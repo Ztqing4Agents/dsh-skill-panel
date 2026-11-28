@@ -113,9 +113,17 @@ test('样式表覆盖设计里点名的每一个挂点类', () => {
 
 test('A.5 图标：容器逐字回归宿主，内容层是 17/700 大写首字母', () => {
   const body = ruleBody(capturedCss(), '.skc_cardIcon');
-  assert.match(body, /(?:^|;)\s*box-sizing\s*:\s*border-box/, 'box-sizing 必须显式写（无全局 reset，边框会把图标撑成 50×50）');
-  assert.match(body, /(?:^|;)\s*width\s*:\s*48px/, '宽 48px');
-  assert.match(body, /(?:^|;)\s*height\s*:\s*48px/, '高 48px');
+  // 旧口径（至 2026-11-28）要求这里显式写 `box-sizing: border-box`，把外框压回 48；
+  // 宿主 `.cardIcon` 的九条声明里**没有这一条**（默认 content-box），所以真机实测宿主是
+  // 48 内容盒 + 两侧 `.5px` 边框 ⇒ 外框 50、卡片头行高 66。判据因此反过来：
+  // 这一条出现即说明我们又自己压小了，与宿主不再逐字一致。
+  assert.equal(
+    /(?:^|;)\s*box-sizing\s*:/.test(body),
+    false,
+    '不写 box-sizing：宿主那九条声明里没有这一条，content-box（48 内容盒 + 外侧 .5px 边框）才是逐字回归',
+  );
+  assert.match(body, /(?:^|;)\s*width\s*:\s*48px/, '宽 48px（内容盒，渲染 50 / 49 按基线 DPR）');
+  assert.match(body, /(?:^|;)\s*height\s*:\s*48px/, '高 48px（内容盒，渲染 50 / 49 按基线 DPR）');
   assert.match(
     body,
     /(?:^|;)\s*border\s*:\s*\.5px\s+solid\s+var\(--dsw-alias-border-l3\)/,
@@ -149,7 +157,7 @@ test('A.5 图标：容器逐字回归宿主，内容层是 17/700 大写首字�
   assert.equal(/font-size\s*:\s*(?:26|14)px/.test(body), false, '不是旧的 26px，也不是站点的 14px（盒子不同）');
   assert.equal(/font-family/.test(body), false, '不引入 Outfit 字体依赖，沿用系统字体栈');
   // 用户原话「除了圆角外，其他都对齐」——圆角 16px 与 48×48 的容器是本轮**不动**的部分。
-  assert.match(body, /(?:^|;)\s*width\s*:\s*48px\s*;\s*height\s*:\s*48px/, '48×48 一字未动');
+  assert.match(body, /(?:^|;)\s*width\s*:\s*48px\s*;\s*height\s*:\s*48px/, '48×48 内容盒一字未动（外框由外侧 .5px 边框给：50 / 49）');
   assert.match(body, /(?:^|;)\s*border-radius\s*:\s*var\(--dsw-radius-lg\)/, '圆角仍是宿主 radius-lg（16px），没有跟着站点改成 8px');
   assert.match(body, /(?:^|;)\s*border\s*:\s*\.5px\s+solid\s+var\(--dsw-alias-border-l3\)/, '0.5px 描边仍在');
   assert.match(body, /(?:^|;)\s*background-clip\s*:\s*padding-box/, 'padding-box 裁切仍在（描边不被粉彩盖掉）');
@@ -161,13 +169,21 @@ test('A.5 图标：容器逐字回归宿主，内容层是 17/700 大写首字�
   assert.match(body, /(?:^|;)\s*flex\s*:\s*none/, '不参与伸缩');
 });
 
-test('A.5 详情图标 49 走修饰类：.skc_cardIcon 仍是 48（列表行不跟着变大）', () => {
+test('A.5 详情图标给 48 内容盒走修饰类：.skc_cardIcon 也是 48（两处外框同为 50 / 49）', () => {
+  // 2026-11-28 之前修饰类写的是 49：那是为了在 border-box 下把详情头凑成「48 外框 + 1」，
+  // 宿主详情头真机读数是 content-box 48 内容盒 ⇒ 渲染 50。两边都改成内容盒 48 后，
+  // 修饰类只剩「显式给宽高」这一件事，取值与基础类相同（不是 49 也不再靠 1px 补偿）。
   const base = ruleBody(capturedCss(), '.skc_cardIcon');
-  assert.match(base, /(?:^|;)\s*width\s*:\s*48px/, '基础类仍是 48 宽');
-  assert.match(base, /(?:^|;)\s*height\s*:\s*48px/, '基础类仍是 48 高');
+  assert.match(base, /(?:^|;)\s*width\s*:\s*48px/, '基础类 48 宽（内容盒，渲染 50 / 49 按基线 DPR）');
+  assert.match(base, /(?:^|;)\s*height\s*:\s*48px/, '基础类 48 高（内容盒，渲染 50 / 49 按基线 DPR）');
   const detail = ruleBody(capturedCss(), '.skc_detailIcon');
-  assert.match(detail, /(?:^|;)\s*width\s*:\s*49px/, '修饰类 49 宽');
-  assert.match(detail, /(?:^|;)\s*height\s*:\s*49px/, '修饰类 49 高');
+  assert.match(detail, /(?:^|;)\s*width\s*:\s*48px(?!\d)/, '修饰类 48 宽（内容盒；旧的 49 已作废）');
+  assert.match(detail, /(?:^|;)\s*height\s*:\s*48px(?!\d)/, '修饰类 48 高（内容盒；旧的 49 已作废）');
+  assert.deepEqual(
+    detail.split(';').map((part) => part.trim()).filter(Boolean),
+    ['width: 48px', 'height: 48px'],
+    '修饰类只有宽高两条：边框、圆角、裁切、居中全由 .skc_cardIcon 给，不复制第二套',
+  );
 });
 
 test('A.5 插件页组件行按宿主刻度：padding 10 0 / 垂直居中 / 两段 + 发丝线', () => {
@@ -245,17 +261,21 @@ test('A.5 正文盒只有上下两条 .5px 发丝线：左右没有、无圆角�
   assert.match(body, /padding\s*:\s*12px 0/, '上下 padding 仍是 12px');
 });
 
-test('A.5/A.9 48px 是「含边框」的外框：border-box + .5px 边框 + padding-box 底色，三者缺一就变样', () => {
+test('A.5/A.9 48px 是内容盒：外侧 .5px 边框 + padding-box 底色，三者缺一就变样', () => {
+  // 旧口径（至 2026-11-28）写的是「48 是含边框的外框」，靠 `box-sizing: border-box` 把边框吃进盒里，
+  // 于是绘画区只剩 47（DPR 2）/ 46（DPR 1）、外框比宿主小一圈。宿主 `.cardIcon` 是 content-box：
+  // 48 是内容盒，`.5px` 边框画在盒外 ⇒ 外框 50（基线 DPR 1，边框取整成 1px）/ 49（基线 DPR 2，
+  // 边框取整成 0.5px），绘画区恒 48。取整跟基线 DPR 走，口径见 `docs/contracts/market.md` 附录 F。
   const body = ruleBody(capturedCss(), '.skc_cardIcon');
-  assert.match(body, /(?:^|;)\s*box-sizing\s*:\s*border-box/, 'border-box：48px 含边框，否则 48 + .5×2 会撑成 49');
-  assert.match(body, /(?:^|;)\s*border\s*:\s*\.5px\s+solid\b/, '.5px 边框在盒内（宿主原样，不是描边在外的 outline）');
-  assert.match(body, /(?:^|;)\s*background-clip\s*:\s*padding-box/, '底色裁到 padding-box：绘画区 47@DPR 2 / 46@DPR 1，半透明边框不被粉彩盖住');
+  assert.equal(/(?:^|;)\s*box-sizing\s*:/.test(body), false, '不写 box-sizing ⇒ 48 是内容盒，边框画在盒外：外框 50（基线 DPR 1）/ 49（基线 DPR 2）');
+  assert.match(body, /(?:^|;)\s*border\s*:\s*\.5px\s+solid\b/, '.5px 边框画在盒外（宿主原样，不是描边在外的 outline）');
+  assert.match(body, /(?:^|;)\s*background-clip\s*:\s*padding-box/, '底色裁到 padding-box：绘画区 = 内容盒 48，半透明边框不被粉彩盖住');
   assert.equal(
     /(?:^|;)\s*border-(?:width|style|color|top|right|bottom|left)\s*:/.test(body),
     false,
     '没有 border-* 长写覆盖 border 简写（简写是唯一真源，否则 .5px / solid / 颜色可以被悄悄改掉）',
   );
-  assert.equal(/outline\s*:/.test(body), false, '没有 outline：边框不是画在盒外的');
+  assert.equal(/outline\s*:/.test(body), false, '没有 outline：边框不是画在盒外的第二套几何');
 });
 
 test('A.5 容器逐字回归宿主：宿主那九条声明一条不少、一条没改值', () => {
@@ -507,9 +527,10 @@ test('A.9 插件位内容 36：`.skc_pluginIconImg` 只两条声明，且靠声�
 test('A.9 插件位：两处同图同尺寸，框内 36', () => {
   const css = capturedCss();
   // 定稿口径：内置插件块与插件页头**同图同尺寸** —— 两张都是 `PluginArtworkDefault`、都 36；
-  // 框各按各的座位（列表块用我们自己的 48 `.skc_cardIcon`，页头 49），所以插件位只剩**一条**
-  // 样式规则：把内容从 `.skc_marketIconImg` 的 100% 收到 36。块本身不加类、不改宽高圆角，
-  // 也没有行高补偿（48 + 8×2 天然是 64）。
+  // 框各按各的座位（列表块用我们自己的 `.skc_cardIcon`，详情头用 `.skc_detailIcon`，两者都是
+  // 48 内容盒 ⇒ 渲染 50 / 49），所以插件位只剩**一条**样式规则：把内容从 `.skc_marketIconImg`
+  // 的 100% 收到 36。块本身不加类、不改宽高圆角，也没有行高补偿（50 + 8×2 天然是 66，
+  // 基线 DPR 2 下 49 + 8×2 = 65）。
 
   // 1) 唯一那条插件位规则：只两条声明，36/36。
   assert.equal(/\.skc_pluginIconImg\{[^}]*width: 100%/.test(css), false, '内容不是 100% 填充（那是技能行与市场卡）');
@@ -528,8 +549,8 @@ test('A.9 插件位：两处同图同尺寸，框内 36', () => {
 
   // 2) 框是 `.skc_cardIcon` 的：48 / 48 / radius-lg，插件位没有自己的框规则。
   const icon = ruleBody(css, '.skc_cardIcon');
-  assert.match(icon, /(?:^|;)\s*width\s*:\s*48px(?!\d)/, '列表块的框仍是 48（border-box）');
-  assert.match(icon, /(?:^|;)\s*height\s*:\s*48px(?!\d)/, '高仍是 48');
+  assert.match(icon, /(?:^|;)\s*width\s*:\s*48px(?!\d)/, '列表块的框仍是 48 内容盒（渲染 50 / 49，与宿主同）');
+  assert.match(icon, /(?:^|;)\s*height\s*:\s*48px(?!\d)/, '高仍是 48 内容盒（渲染 50 / 49）');
   assert.match(icon, /(?:^|;)\s*border-radius\s*:\s*var\(--dsw-radius-lg\)/, '圆角仍是 radius-lg 16');
 
   // 3) 防回潮：撤掉的四样一个都不许回来。
@@ -538,7 +559,7 @@ test('A.9 插件位：两处同图同尺寸，框内 36', () => {
   assert.equal(css.includes('data-skc-plugin'), false, '没有 `data-skc-plugin` 选择器（属性补偿已撤）');
   // `radius-md` 在别处仍有正当用法（按钮、warn 块、骨架动作），所以只钉「插件位那条规则不碰圆角」。
   assert.equal(/border-radius/.test(body), false, '插件位那条规则不碰圆角（圆角由 .skc_cardIcon 的 radius-lg 给）');
-  assert.match(ruleBody(css, '.skc_cardHead'), /(?:^|;)\s*padding\s*:\s*8px(?!\d)/, '.skc_cardHead 仍是 padding: 8px（行高 64 = 48 + 8×2）');
+  assert.match(ruleBody(css, '.skc_cardHead'), /(?:^|;)\s*padding\s*:\s*8px(?!\d)/, '.skc_cardHead 仍是 padding: 8px（行高 66 = 50 + 8×2；基线 DPR 2 下 65 = 49 + 8×2）');
 });
 
 test('K136 类名总数与既有挂点的规则条数（U20 起；U22 添加菜单 +3；插件位 +1）', () => {

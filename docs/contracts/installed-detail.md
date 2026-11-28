@@ -31,7 +31,7 @@
 | # | 区块 | 内容 |
 | --- | --- | --- |
 | 1 | 面包屑 | `detail.back`（值「技能」/`Skills`，与宿主的 `crumbRoot` 同义），唯一返回入口（`.skc_marketCrumb` 配方） |
-| 2 | 头行 | `.skc_detailTop`（`space-between` + `align-items:center`）：左 `IconTile` 加 **`.skc_detailIcon`**（**49×49**，宿主详情页的值；列表行仍是 48）；右侧 `.skc_detailActions`（`gap:16`）= **更新按钮（仅「可更新」态渲染）+ 卸载 + 开关**——顺序固定，与宿主插件详情页的动作组一致（宿主同一个词：`uninstall`）。**卸载**（可用，文案键仍是 `detail.uninstall`）= `Button variant="outline" size="sm" className=detailDanger` + `IconTrashOutlineRegular size={13}` + 文案「卸载」/`Uninstall`，两层可见性照抄宿主：外层**条件渲染**（`deletable(row)` 为 true 才渲染），内层 `disabled`（卸载请求在飞 ⇒ 动作组三枚一起禁用）。开关：`switchMode(row)` 非空 → `EnableSwitch`；软链行 → `ReadonlyTag`；其余不渲染 |
+| 2 | 头行 | `.skc_detailTop`（`space-between` + `align-items:center`）：左 `IconTile` 加 **`.skc_detailIcon`**（**48 内容盒**，与宿主详情头同尺寸、渲染同为 **50**（基线 DPR 1）/ **49**（基线 DPR 2）；列表行同一颗 48 内容盒）；右侧 `.skc_detailActions`（`gap:16`）= **更新按钮（仅「可更新」态渲染）+ 卸载 + 开关**——顺序固定，与宿主插件详情页的动作组一致（宿主同一个词：`uninstall`）。**卸载**（可用，文案键仍是 `detail.uninstall`）= `Button variant="outline" size="sm" className=detailDanger` + `IconTrashOutlineRegular size={13}` + 文案「卸载」/`Uninstall`，两层可见性照抄宿主：外层**条件渲染**（`deletable(row)` 为 true 才渲染），内层 `disabled`（卸载请求在飞 ⇒ 动作组三枚一起禁用）。开关：`switchMode(row)` 非空 → `EnableSwitch`；软链行 → `ReadonlyTag`；其余不渲染 |
 | 3 | 标题组 | `.skc_detailIntro`（图标下方纵向，`gap:8`；到图标行 20 = 列 gap 32 − 12）——**三段，顺序固定**：① 标题行 `.skc_marketTitleRow`：标题 `h3.skc_marketDetailTitle`（20/28/500）+ 版本 Tag（复用 `market.metaVersion` = `v{version}`，有值才画）；② **调用名行** `.skc_detailAuthor`（作者行那条刻度：**12/18 tertiary mono**，纯文本块）：`<code>{kebab 名}</code>`，**只有文字、没有复制按钮**——所以行高就是 18（不再被 22 高的按钮撑到 22），intro 三段总高 = 28 + 8 + 18 + 8 + 22 = **84**，文字级间距 ≈13/13，正好落到宿主的 13.0/12.5（这是去掉按钮的附带收益）；③ 描述（**`.skc_marketDetailDesc` 14/22 不截断**，空串整块不渲染）。**作者行不再显示**——`upstream` 仍供「代码来源 / 版本检查 / 查看仓库」用，只是不露在人眼前 |
 | 4 | 失效原因（可选） | `reason` 非空时一行 `.skc_reason`（`role="alert"`），紧跟在标题组之后 |
 | 5 | 正文盒 | **紧跟描述**，**前面没有区块标题**（宿主也是描述下面直接是 README，`market.detailOverview` 只给市场详情用）：`.skc_detailBodyBox`（`max-height:60vh; padding:12px 0; overflow-y:auto`，宿主 1440×920 实测 552px = 60vh；**上下各一条 0.5px 发丝线、左右无、圆角 0**——宿主就是这样，颜色取标签主色 5% 以随主题翻转；不加 `tabindex`、不拦 `wheel`）。**三态与空态都在盒内就地呈现**：`loading` → 一行 `detail.loading`；`error` → 一行 `detail.error` + 「重试」按钮；`ready` 但无正文 → 一行 `detail.noBody`；`ready` 有正文 → `MarkdownBlock`（必须传 `labels`：6 个 `markdown.*`，缺了它宿主渲染代码围栏时抛错、整段回落纯文本）；`truncated === true` 时正文**下方**再加一行 `detail.truncated` |
@@ -40,7 +40,7 @@
 | 8 | 查看仓库 | 仅详情出参带 `repoUrl` 时（= 有 upstream 身份）：右下角 `<a href={data.repoUrl} target="_blank" rel="noopener noreferrer">` + `detail.viewRepo` + 外链图标；13/20 tertiary、hover 变主色。**URL 由宿主拼好**（`https://skillhub.cn/skills/<owner>/<slug>`，见 `docs/contracts/routes.md` §3.3.3）：浏览器半部不造上游 URL、不发请求（硬约束 13）。**详情页内的普通链接**，不属于「整区可点」（硬约束 9），`target=_blank` 只有这一处 |
 | 9 | 失效态 | 按 `detail.key` 在 `payload` 里取不到行 ⇒ 只渲染面包屑 + `error.E_NOT_FOUND` 一行，不抛异常 |
 
-顺序一句话：**面包屑 → 头行（49 图标 + 卸载占位 + 开关 / 软链只读）→ 标题行（标题+版本）→ 调用名行（kebab，可选中的纯文本）→ 描述 → [reason] → 正文盒 → [版本（仅市场装的技能）] → 来源信息（代码来源 / 当前版本）→ 查看仓库**。正文紧跟描述，其余技术区全在盒下；盒内滚正文，盒外跟页面滚。技能页**不再有「包含的技能」这一节**（调用名已升到标题下那一行）；同一套组件式行样式仍由插件页复用来列它包含的技能。
+顺序一句话：**面包屑 → 头行（48 内容盒图标 + 卸载占位 + 开关 / 软链只读）→ 标题行（标题+版本）→ 调用名行（kebab，可选中的纯文本）→ 描述 → [reason] → 正文盒 → [版本（仅市场装的技能）] → 来源信息（代码来源 / 当前版本）→ 查看仓库**。正文紧跟描述，其余技术区全在盒下；盒内滚正文，盒外跟页面滚。技能页**不再有「包含的技能」这一节**（调用名已升到标题下那一行）；同一套组件式行样式仍由插件页复用来列它包含的技能。
 
 **本页没有文件清单**：宿主详情页也没有，底部的技术区是「版本 / 来源信息 / 查看仓库」。`market.detailFiles` 与 `detail.filesTruncated` 两个键**留着**——市场详情仍用前者，后者留给以后真需要时；本页不再渲染它们。
 
@@ -50,7 +50,7 @@
 
 「内置」分区在列表里**不单列技能**，而是每个**提供它的插件包**折成一个块（见 `docs/contracts/client.md` §3.9.2）；点块进这一页。只有 `partition === 'builtin'` 的行进块，`local` / `installed` 行照旧是列表行；块按**包名**升序。
 
-**块与插件页头的图标**按宿主的来源顺序取两处：① `package.json` 的 `icon`；② 没有可用 `icon` 时看 `exports["./icon"]` 指向的**图片文件**（值可能是字符串，也可能是 `{default: …}` 条件对象）。两处都过同一套闸：相对包根、`resolve` 后不出包根、`lstat` 普通文件（不跟随软链）、只认 `.svg/.png/.jpg/.jpeg/.webp`、≤ **256 KiB**（与宿主一致）；都拿不到就画**宿主给这个面用的那张默认图形**（`PluginArtworkDefault`，36；列表块 48 框、插件页头 49 框，**两处同图同尺寸**，即宿主卡片 / 详情头那一档），不是首字母——插件位的 subject 是「包」，包没有名字首字母可言（第三态口径见 `docs/contracts/client.md` §3.9.2 第 7 条）。由 Host 半部读成 base64 data URL 随行下发为 `Row.pluginIcon`。
+**块与插件页头的图标**按宿主的来源顺序取两处：① `package.json` 的 `icon`；② 没有可用 `icon` 时看 `exports["./icon"]` 指向的**图片文件**（值可能是字符串，也可能是 `{default: …}` 条件对象）。两处都过同一套闸：相对包根、`resolve` 后不出包根、`lstat` 普通文件（不跟随软链）、只认 `.svg/.png/.jpg/.jpeg/.webp`、≤ **256 KiB**（与宿主一致）；都拿不到就画**宿主给这个面用的那张默认图形**（`PluginArtworkDefault`，36；列表块与插件页头同为 48 内容盒框（渲染 50 / 49），**两处同图同尺寸**，即宿主卡片 / 详情头那一档），不是首字母——插件位的 subject 是「包」，包没有名字首字母可言（第三态口径见 `docs/contracts/client.md` §3.9.2 第 7 条）。由 Host 半部读成 base64 data URL 随行下发为 `Row.pluginIcon`。
 
 与宿主的**唯一已知差异**：① 宿主会把 `exports["./icon"]` 当模块**加载**（所以 `.js` 形态也能出图），我们**只认图片文件、绝不执行别人的模块**（副作用风险）——指向 `.js/.mjs/.cjs` 的导出就当没有。拿不到图时的 fallback 与宿主卡片 / 详情头一致（`PluginArtworkDefault` 36，两处同一张，见上）。
 
@@ -61,7 +61,7 @@
 | # | 区块 | 内容 |
 | --- | --- | --- |
 | 1 | 面包屑 | 复用 `DetailCrumb`（`detail.back`），返回**列表** |
-| 2 | 头行 | 复用 `.skc_detailTop` + `.skc_detailIcon`：**49×49** 的 `IconTile`（插件包自己的图标，见上），**右侧留空**——内置没有卸载、也没有属于这个包的开关 |
+| 2 | 头行 | 复用 `.skc_detailTop` + `.skc_detailIcon`：**48 内容盒**（渲染 **50 / 49**，按基线 DPR，与宿主详情头一致）的 `IconTile`（插件包自己的图标，见上），**右侧留空**——内置没有卸载、也没有属于这个包的开关 |
 | 3 | 标题组 | 与技能详情**同一套 intro 刻度**：`.skc_detailIntro` + `.skc_marketTitleRow` 里放包名 `.skc_marketDetailTitle`（**20/28/500**）+ **`v{pluginVersion}` Tag**（复用 `market.metaVersion`，有版本才画）；副行 `.skc_marketDetailDesc` + **`.skc_pluginDesc`**（14/22、margin 0，**2 行裁切**——裁切只加在这个修饰类上，技能页的描述故意不裁）= 插件包 `package.json.description`（`Row.pluginDescription`，≤200 字），**没有描述整行不渲染** |
 | 4 | 包含的技能 | `.skc_sectionHead`（`flex; align-items:baseline; gap:8`）：`plugin.skills` 标题（14/20/500）**紧跟**一个 `.skc_pluginCount`（secondary 13/20）「共 {N} 个 · {M} 运行中」（`plugin.countRunning`，M = 该块里 `enabled === true` 的行数）——宿主就是贴着标题放，**不贴右缘**；标题区不再写「N 个技能」。正文是 `.skc_cards` 容器，行间靠 `border-top: .5px`（`--dsw-alias-border-l2` 那一族）分隔，**第一行没有**。每行是**只读信息行**（`.skc_callRow`：`gap:12`、`padding:10px 0`、`align-items:center`；`10` 是宿主组件行的拆分：41 图标 + 20 名称 + 2 + 32 描述 + 10×2）：**不可点、无 hover**——名称是纯文本 `<p class="skc_callName">`（13.5/20/500），没有 `cardOpen` 点击层、没有 `.skc_callRowOpen`、没有外扩负边距；内置技能没有下一级页面，插件页的行不提供详情入口（详情入口只在「已安装」列表里）。行内顺序固定：**名称** + **描述**（`.skc_callDesc`，11.5/16 tertiary、两行裁切、空串不渲染）+ 右侧状态与开关；**行底没有等宽调用名**——宿主那行的模块名对应的是 `.skc_callMeta`，它已整条删掉（那行常与上面的名称重复，如 `office` / `office`；要复制调用名请去技能详情页，那里的 `<code>` 是可选中的纯文本）；**没有包名行**（一块就是一包，属页级信息）。行高三档按盒模型算：**两行描述 74** = 10 + max(41 图标, 20 名称 + 2 + 32 描述) + 10，回到与宿主「包含的组件」逐项相等的 74；**一行描述 61** 与 **空描述 61**——正文只有 38 / 20，都矮于 41 图标的托底，所以两档同为 10 + 41 + 10。右 `.skc_cardEnd`（本体 28 高、垂直居中）里：`.skc_pluginState`（绿点 + `plugin.running` / 灰点 + `plugin.stopped`，13/20 secondary）**+ 开关**（软链行放 `ReadonlyTag`），状态与开关同一水平线、行内垂直居中 |
 | 5 | 来源信息 | `detail.sectionSource` 标题 + 复用事实表样式（`.skc_marketFacts`，dd 行盒 22）：`detail.factCodeSource` = **`<pkg>@<version>`**（等宽；**三件套全缺时 fallback 成包名 `<code>{pkg}</code>`**，有 version 才拼 `@` 并多出下面那行）、`detail.factVersion` = `<version>`（等宽；**没有 version 这一行整行不渲染**） |
@@ -70,7 +70,7 @@
 
 **风险注记**：「共 N 个 · M 运行中」的 **M 依赖 `row.enabled === true`**——某个 provider 若把 `enabled` 返回成 `undefined`，那一行会被算成「未运行」；改这个判据时这里要一起改。
 
-**两页唯一允许的纵向差异**：技能页有正文盒（45）+ 盒后间距（32），合计 85px 是结构差；再叠加副行行数差（每行 22px，插件页固定 1 行「N 个技能」、技能页是技能描述可能 1–3 行），所以首个区块通常低 **85 + 22×n**（n≥0，实测典型 99px）。面包屑、头行（49 图标）、intro 起点、标题 20/28/500、副行 14/22 `margin 0`、区块标题、组件式行（74/41）两页逐项相同（实测 Δ0）。这些差值都是**内容差异不是错位**，别当 bug 再「修」。返回链是**两级**：`列表 → 插件详情 → 技能详情`。**离开技能页签再回来会复位**（列表页、插件页与两个滚动偏移全清，等价于重新进入）；页签**内部**的返回仍还原偏移——两条规则不冲突，只有跨页签才复位。
+**两页唯一允许的纵向差异**：技能页有正文盒（45）+ 盒后间距（32），合计 85px 是结构差；再叠加副行行数差（每行 22px，插件页固定 1 行「N 个技能」、技能页是技能描述可能 1–3 行），所以首个区块通常低 **85 + 22×n**（n≥0，实测典型 99px）。面包屑、头行（48 内容盒图标）、intro 起点、标题 20/28/500、副行 14/22 `margin 0`、区块标题、组件式行（74/41）两页逐项相同（实测 Δ0）。这些差值都是**内容差异不是错位**，别当 bug 再「修」。返回链是**两级**：`列表 → 插件详情 → 技能详情`。**离开技能页签再回来会复位**（列表页、插件页与两个滚动偏移全清，等价于重新进入）；页签**内部**的返回仍还原偏移——两条规则不冲突，只有跨页签才复位。
 
 整页替换口径与技能详情一致：页头整块不渲染，`pageBody` 里只有一个 `.skc_detailPage`（含那条拖窗口的空条）；详情页通常没有滚动条，靠 `.skc_pageBody` 的 `scrollbar-gutter: stable` 与列表页保持**同一内容宽度**（否则整宽元素右边缘会差一个滚动条宽度）。
 

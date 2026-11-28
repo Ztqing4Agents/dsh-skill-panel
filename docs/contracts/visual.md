@@ -162,7 +162,6 @@
 /* .cardIcon —— 容器逐字回归 [PM-CSS]（边框、圆角、尺寸、盒模型都是宿主的）；
    `background` / `background-clip` / `color` / `font-*` 是本插件新增的**内容层**： 底与字色由行内 `--skc-avatar-bg` / `--skc-avatar-ink` 传入（见 A.5 下方注）， 两个 fallback 供骨架态与缺值兜底。`background-clip: padding-box` 不可省： 宿主边框是半透明的（`.5px` `border-l3`），不裁到 padding box 就会被粉彩底盖掉 */
 .skc_cardIcon{
-  box-sizing: border-box;
   border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg);
   width: 48px; height: 48px; flex: none;
   background: var(--skc-avatar-bg, transparent); background-clip: padding-box;
@@ -198,8 +197,8 @@ min-width: 58px; height: 28px; display: inline-flex; position: relative }
 .skc_detailPage{ display: flex; flex-direction: column; min-width: 0 }
 .skc_detailDrag{ flex: none; height: var(--skc-page-top-inset) }
 [data-platform=darwin] .skc_detailDrag{ height: calc(var(--skc-page-top-inset) + var(--dsh-frame-top-clearance, 0px)) }
-/* 详情头图标 49×49 = 宿主实测（.5px 描边 + 48 内容）；**列表行仍是 48**（64 = 48 + 8×2 是行高来源），只加修饰类 */
-.skc_detailIcon{ width: 49px; height: 49px }
+/* 详情头图标 = 48 内容盒（渲染 50 / 49，按基线 DPR，与宿主详情头同）；**列表行同一颗 48 内容盒**（66 = 50 + 8×2 是行高来源，基线 DPR 2 下 65 = 49 + 8×2），只加修饰类 */
+.skc_detailIcon{ width: 48px; height: 48px }
 /* 头行：宿主实测图标贴左沿、动作组贴右沿、两者垂直居中（中心同为 102.5）⇒ space-between + center */
 .skc_detailTop{ display: flex; justify-content: space-between; align-items: center }
 /* 动作组内 gap 16 = 宿主实测；margin-left:auto 在 space-between 下是冗余保险 */
@@ -228,7 +227,7 @@ min-width: 58px; height: 28px; display: inline-flex; position: relative }
 /* 「查看仓库」是页内普通链接（不是点击层）：右下角、13/20 tertiary、hover 变主色 */
 .skc_detailRepoLink{ align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; text-decoration: none }
 @media (hover: hover){ .skc_detailRepoLink:hover{ color: var(--dsw-alias-label-primary) } }
-/* 组件式行（宿主「包含的组件」实测 74 / 41 / 13.5·20·500 / 11.5·16）只给插件页用，技能页那节已删： 插件页 = .skc_detailTop/.skc_detailIcon(49) + .skc_detailIntro（标题 20/28/500 + v Tag；副行 14/22 + .skc_pluginDesc 两行裁切）+ .skc_sectionHead */
+/* 组件式行（宿主「包含的组件」实测 74 / 41 / 13.5·20·500 / 11.5·16）只给插件页用，技能页那节已删： 插件页 = .skc_detailTop/.skc_detailIcon(48 内容盒，渲染 50 / 49) + .skc_detailIntro（标题 20/28/500 + v Tag；副行 14/22 + .skc_pluginDesc 两行裁切）+ .skc_sectionHead */
 .skc_sectionHead{ align-items: baseline; gap: 8px; display: flex }
 .skc_pluginCount{ color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px }
 /* 两行裁切只给插件页副行（技能页描述故意不裁）：1320 宽看似两行是巧合，700 宽会到三行 */
@@ -250,9 +249,9 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 .skc_detailBody{ font-size: 13px; line-height: 20px }
 ```
 
-> **行可点**：已安装行点标题即进本地详情页，实现只有上一条 `.skc_cardOpen::after` + `.skc_cardEnd{z-index:1}`（见 `AGENTS.md` 硬约束 9 与 `docs/contracts/installed-detail.md`）；不要 `<a href>`、不要第二个可点区域。行高恒 64px（48 图标 + 8×2 padding；内置插件块共用这一颗 48 框）。
+> **行可点**：已安装行点标题即进本地详情页，实现只有上一条 `.skc_cardOpen::after` + `.skc_cardEnd{z-index:1}`（见 `AGENTS.md` 硬约束 9 与 `docs/contracts/installed-detail.md`）；不要 `<a href>`、不要第二个可点区域。行高恒 66px（基线 DPR 1；基线 DPR 2 下是 65 = 49 图标框 + 8×2，两种基线都与宿主同值）——50 图标框 = 48 内容盒 + 两侧 `.5px` 边框；内置插件块共用这一颗框。
 > **行底色的现取值**：宿主用的是两个**令牌**、不是字面量——`@media (hover: hover)` 下 `.cardLink:hover` 取 `--dsw-alias-interactive-bg-hover`（亮 `rgba(38, 49, 72, .06)` = `#2631480f`，暗 `rgba(255, 255, 255, .08)` = `#ffffff14`），`.cardLink:active` 取 `--dsw-alias-interactive-bg-active`（亮 `rgba(38, 49, 72, .1)` = `#2631481a`，暗 `rgba(255, 255, 255, .14)` = `#ffffff24`）。`.skc_card:hover` 用 hover 令牌（与宿主同一个），`.skc_card:active` 用 **active** 令牌（按下比悬停深一档），与宿主两条规则逐条对应；取舍与采集读数见 `docs/contracts/decisions.md` Q-5。
-> 市场卡片**复用** `.skc_cardIcon`（48×48 同一条规则），其声明一字不改——改它会让「已安装」页签 11 行同时回归。来源品牌图标**不是**头像色板的第七组：它是 `src/client/market-marks.jsx` 里两段 `data:image/png;base64` 位图（16×16 显示），只在市场卡片上出现，「已安装」页签不渲染它，也不参与 `avatar.js` 的散列。
+> 市场卡片**复用** `.skc_cardIcon`（同一条 content-box 48 规则），其声明一字不改——改它会让「已安装」页签 11 行同时回归。来源品牌图标**不是**头像色板的第七组：它是 `src/client/market-marks.jsx` 里两段 `data:image/png;base64` 位图（16×16 显示），只在市场卡片上出现，「已安装」页签不渲染它，也不参与 `avatar.js` 的散列。
 
 头像的两种颜色**不走样式表常量，走行内自定义属性**：`row.jsx` 渲染 `<span class="skc_cardIcon" style="--skc-avatar-bg:…;--skc-avatar-ink:…">首字母</span>`，本规则用 `var()` 取值——同一套规则因此能画六种颜色，且不新增类名、不动容器样式；色板与「技能名 → 色板下标」的 FNV-1a 散列在 `src/client/avatar.js`。
 字母取名字里第一个 `\p{L}` 或 `\p{N}` 并大写（中文取首字），空名回落 `#`；头像纯装饰（`aria-hidden`），读屏只念名字；**色板不随主题变化**，深浅两套主题用的是同六个固定值。
@@ -376,9 +375,9 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 | 页签文字 | 14px / 20px，选中 500（sm 档） | `.j-N4uq_tab`（0.2.3-alpha.2；旧 `._tab_1lga9_1` 已失效） |
 | 区标题 | 14px / 22px / 500 | `.skc_groupTitle` |
 | 列表 gap / 行外扩 | 2px / `margin:0 -8px` | `.skc_cards` / `.skc_card` |
-| 行内 gap / padding | 14px / 8px → 行高 **64px**（48 图标 + 8×2；内置插件块共用同一颗 48 框，实测 head 64 / padding 8，与技能行逐字相同） | `.skc_cardHead` |
-| 图标 | 外框 48×48、底色 47×47（DPR 2）/ 46×46（DPR 1）（`background-clip: padding-box`；`border-box` 48 减两侧边框——`.5px` 取整到整设备像素 = 1 / DPR CSS px，Retina 因此是 47，2026-11-27 两档都量了 `clientWidth`），`.5px` `border-l3`，`radius-lg`（16px）；**17px / 700** 大写首字母居中；**6 组** accent 10%（天空 12%）底 + accent 实色字按技能名散列，对齐 skillhub.cn，**字母对比度约 2–3:1（刻意放弃原 ≥4.5:1）** | `.skc_cardIcon`（色板与散列见 `src/client/avatar.js`，理由见 A.5 与 `decisions.md` 附录 H） |
-| **插件位**（列表块 `PluginBlock` / 页头 `detailTop`） | **两处同图同尺寸**：无图标或解码失败画 `PluginArtworkDefault`（`size={36}`），框内 **36×36** 居中（宿主卡片与详情头就是这张；宿主列表行那张 `PluginArtworkSubagent` 30 不采用）。框各按我们的：列表块 48（`radius-lg` 16 / `.5px` `border-l3`）、页头 49（48 内容盒）；两处都不挂粉彩底（粉彩只在画字母那一帧写） | `.skc_pluginIconImg`（与 `.skc_marketIconImg` 同挂，靠声明顺序把 100% 覆盖成 36）；**`.skc_marketIconImg` 的全局值仍是 100% 填满**，技能行与市场卡不变 |
+| 行内 gap / padding | 14px / 8px → 行高 **66px（基线 DPR 1）/ 65px（基线 DPR 2）**（图标框 50 / 49 + 8×2；内置插件块共用同一颗框，实测 head 66 / padding 8，与技能行逐字相同） | `.skc_cardHead` |
+| 图标 | 外框 **50×50（基线 DPR 1）/ 49×49（基线 DPR 2）**（content-box 48 + 两侧 `.5px` 边框按基线取整，2026-11-28 真机 `getBoundingClientRect` 两档都量，与宿主 `.cardIcon` 逐像素相同）、底色 **48×48**（`background-clip: padding-box` + padding 0 ⇒ 底色 = 内容盒），`.5px` `border-l3`，`radius-lg`（16px）；**17px / 700** 大写首字母居中；**6 组** accent 10%（天空 12%）底 + accent 实色字按技能名散列，对齐 skillhub.cn，**字母对比度约 2–3:1（刻意放弃原 ≥4.5:1）** | `.skc_cardIcon`（色板与散列见 `src/client/avatar.js`，理由见 A.5 与 `decisions.md` 附录 H） |
+| **插件位**（列表块 `PluginBlock` / 页头 `detailTop`） | **两处同图同尺寸**：无图标或解码失败画 `PluginArtworkDefault`（`size={36}`），框内 **36×36** 居中（宿主卡片与详情头就是这张；宿主列表行那张 `PluginArtworkSubagent` 30 不采用）。框两处同一刻度：**48 内容盒**（`radius-lg` 16 / `.5px` `border-l3`，加边框渲染 **50 / 49**（按基线 DPR），与宿主列表卡 / 详情头逐像素对齐，2026-11-28 真机两档读数）；两处都不挂粉彩底（粉彩只在画字母那一帧写） | `.skc_pluginIconImg`（与 `.skc_marketIconImg` 同挂，靠声明顺序把 100% 覆盖成 36）；**`.skc_marketIconImg` 的全局值仍是 100% 填满**，技能行与市场卡不变 |
 | 名称 / 描述 | 14/20/500 · 13/18 tertiary 单行（**已安装行**；市场卡描述三行，刻度在 `docs/contracts/market.md` 附录 F） | `.skc_cardTitle` / `.skc_cardDesc` |
 | 开关 | 36×20（`Switch`），左侧预留 14px + 8px | `.skc_bundleToggle` |
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
@@ -390,5 +389,5 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 | **覆盖宿主 primitive 的规则** | **一律双类选择器**（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画、不与 primitive 共用同一元素的容器 | 判据：「这条声明会不会和宿主 primitive 的类撞同一属性」（`padding` / `height` / `width` / `border-radius` / `font-size` / `color` / `background`）——会 ⇒ 必须双类，**不许靠加载顺序取胜**（`0.2.3` 起 primitives 的 CSS 由 renderer 在应用挂载时插入，可能落在我们的 `<style>` 之后，同特异性下宿主胜）。两条边界：① 双类只在**这两个类都是我们自己加在该元素上**时成立（如传给 `Button` 的 `className`），否则选择器永远匹配不上；② **不许拿宿主哈希类凑特异性**（`[class*="sm"]` / `.j-N4uq_tab` 之类）——那同时违反 `AGENTS.md` 硬约束 4 |
 
 > 查法（那条规则的判据不是人眼过的）：`grep -nE 'className: *"skc_' src/client/*.jsx` 取「传给 primitive 的 className」集合，再在 `styles.js` 里逐个确认它们以 `.skc_x.skc_x` 形态出现；单类形态出现在该集合里即返工。
-> **固定尺寸的盒子必须显式写 `box-sizing: border-box`**（宿主那套 CSS 是逐条声明的，没有全局 reset）。2026-11-09 真机验收量到过 50×50 / 行高 66px：`.skc_cardIcon` 带 0.5px 边框、又是 content-box，盒子被撑大了 2px。
-> 该规则现在**逐字回归宿主原件**（边框回来、圆角用 `radius-lg`），所以 `box-sizing: border-box` 比以往更必要：少了它，48px 会立刻变成 50px、行高 66px（锚点：`src/client/styles.js` 的 `.skc_cardIcon`，回归见 `test/styles.test.mjs`）。
+> **尺寸盒按宿主原样，不写 `box-sizing`**（宿主那套 CSS 是逐条声明的，没有全局 reset，`.cardIcon` 就是 content-box）。2026-11-09 量到的「50×50 / 行高 66px」曾被当成「盒子被撑大」，2026-11-28 真机重采（宿主 0.2.3-alpha.2、1440×920，基线 DPR 1 与 2 各跑一次，`getBoundingClientRect` + `getComputedStyle`）确认**那就是宿主原样**：content-box 48 + `.5px` 边框 ⇒ 外框 50、卡片头行高 66（基线 DPR 1，边框取整成 1px），基线 DPR 2 下则是 49 / 65（取整成 0.5px），宿主与我们两档逐像素相同；反倒是我们写了 `box-sizing: border-box`，把外框压回 48、行高压到 64，比宿主小一圈，2026-11-28 起随宿主去掉。
+> 现取值：`.skc_cardIcon` 与宿主 `.cardIcon` 声明逐字一致（无 `box-sizing`），`.skc_detailIcon` 只把宽高给到 48 内容盒（渲染 50 / 49，按基线 DPR，与宿主详情头同尺寸）；改这两条前先对照 `docs/reference/host-plugin-page.md` §4 与 §7.3 的读数，回归见 `test/styles.test.mjs`。

@@ -153,7 +153,6 @@ font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
 .skc_card:active{ background: var(--dsw-alias-interactive-bg-active) }
 .skc_cardHead{ align-items: center; gap: 14px; padding: 8px; display: flex }
 .skc_cardIcon{
-box-sizing: border-box;
 border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg);
 width: 48px; height: 48px; flex: none;
 background: var(--skc-avatar-bg, transparent); background-clip: padding-box;
@@ -435,7 +434,7 @@ font-size: 12px; line-height: 18px;
 .skc_detailPage{ display: flex; flex-direction: column; min-width: 0 }
 .skc_detailDrag{ flex: none; height: var(--skc-page-top-inset) }
 [data-platform=darwin] .skc_detailDrag{ height: calc(var(--skc-page-top-inset) + var(--dsh-frame-top-clearance, 0px)) }
-.skc_detailIcon{ width: 49px; height: 49px }
+.skc_detailIcon{ width: 48px; height: 48px }
 .skc_detailTop{ display: flex; justify-content: space-between; align-items: center }
 .skc_detailActions{ margin-left: auto; display: inline-flex; align-items: center; gap: 16px }
 .skc_detailIntro{ display: flex; flex-direction: column; gap: 8px; margin-top: -12px }

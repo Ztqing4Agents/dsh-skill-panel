@@ -13,6 +13,7 @@
 > 五次采集：全文于 2026-11-15 按宿主 `0.2.2-rc.3` 整份重采。rc.3 的 asar 带 TS/TSX/CSS 源码，读数优先取源码声明值；rc.1 留下的「px 未逐值采集」「`cardLink` 待取色」两处在本轮落实
 > 六次复核（2026-11-19，宿主 `0.2.2-rc.5`）：在同一 `app.asar` 上重跑 §1 的五条计数（**8 / 2 / 5 / 3 / 5**，与五次采集逐条相等），并按 §1 的采集纪律核对 §2–§5 的形状读数与 §7.3 的图标契约——三类类名哈希、页头四段稳定钩子、§4 的几何令牌、`PM/lib/client.js` 的 357 239 B（rc.5 侧 sha256 前 12 位 `ab4d7b1c98bf`）与 `PluginManagerPage.module.css` 的 2318 行 / 50 181 B 全部相同，**正文一字未改**。§7 / §8 的真机读数未逐条重采，其有效性由「`PM`、`SHELL`、`THEME`、`LAYOUT`、`SRV` 这些包与前端产物在 rc.3 与 rc.5 上逐文件相同」保证。
 > 七次采集（2026-11-23，宿主 `0.2.3-alpha.2`）：**只重采读数与指针，不重抄形状**。重采的是 §1 五条探针、§1.1 的 `PM/` 与 `SHELL/`、§3 的类名方案、§7 的字节数与 sha、§8 的来源文件字节数；§2 骨架 / §4 几何 / §5 交互的形状与 §8 的流程形状**没有重采**，依据见 1.2。
+> 八次采集（2026-11-28，同一版宿主 `0.2.3-alpha.2`）：只重采 §4 与 §7.3 的**图标盒与卡片头行高**两处读数——`.cardIcon` 是 content-box 48 + 两侧 `.5px` 边框，渲染 **50×50**、卡片头行高 **66**（基线 DPR 1，边框取整成 1px）；同一份宿主在基线 **DPR 2** 下是 **49×49 / 65**（取整成 0.5px）——旧表的「实际 49」是 Retina 档读数，不是错值，两档都按真机量了。依据为 2026-11-28 真机 `getBoundingClientRect` + `getComputedStyle`（1440×920、两种基线各跑一次），细则见 1.2；其余各节的形状与读数未动。
 > 来源版本：DeepSeek Harness `0.2.3-alpha.2`（`/Applications/DeepSeek Harness.app/Contents/Resources/app.asar`，整包 215 113 994 B；`Info.plist` 的 `CFBundleShortVersionString` 与 asar 内 `dsh/package.json` 的 `version` 双证一致）
 > 读数来源版本：§1 / §1.1 / §3 / §7 与 §8 的字节数采于 `0.2.3-alpha.2`；§2 / §4 / §5 与 §8 的**形状**仍是 `0.2.2-rc.3` 的采集值，理由见上一条与 1.2
 
@@ -80,6 +81,7 @@ grep -ao j-N4uq_tabs "$A" | wc -l        # 第二条的继任者（新类名方�
 | §6 控件来源 | **未重采，只补一句** | primitives 仍是 11 项静态 seed 之一；变的只是它的 CSS 从「包内 `.module.css`」改成「shell JS 里的 stylesheets 表」 |
 | §7 详情页真机读数 / §8 流程形状 | **未重采**（§7 只换字节数，§8 只换来源文件字节数） | 真机读数仍是 2026-11-10 那轮，宿主升级后要按 §1 的采集环境重跑一遍才算数 |
 | §8.1 / §8.2 两个组件探针 | 间接核对：`AddPluginMenu` 3 行、`InstallDialog` 5 行，与 rc.3 / rc.5 相同 | 组件仍在，不等于内部形状逐条复核过 |
+| §4 / §7.3 的图标盒与卡片头行高 | **重采（2026-11-28）**：图标盒 content-box 48 渲染 **50×50**（基线 DPR 1）/ **49×49**（基线 DPR 2）、卡片头行高 **66 / 65**；旧值记作「实际 49」，是 Retina 档读数 | 真机 `getBoundingClientRect` + `getComputedStyle`，宿主 `0.2.3-alpha.2`、1440×920、两种基线各跑一次（computed `border-width` 1px / 0.5px）；`.cardIcon` 规则里无 `box-sizing`（默认 content-box），故外框 = 48 + 两侧边框。形状其余部分仍按上一行的结论未重采 |
 
 **下一轮该补的**：§7 / §8 的真机读数（页头收拢的四段插值、`Menu` 的行为、`Switch` 的焦点环），以及新类名方案下的几何复测。
 
@@ -140,7 +142,7 @@ grep -ao j-N4uq_tabs "$A" | wc -l        # 第二条的继任者（新类名方�
 | 吸顶页头 | 静止高 `--plugin-header-rest-height`、收拢高 `--plugin-header-compact-height`、可滚行程 `--plugin-header-travel` = 两者之差 |
 | 页签（`SegmentedTabs size="sm"`） | 总高 **34px** = 30px tab + 2px×2 内衬；容器圆角 `calc(12px + 2px)`；容器底 `bg-module-platform` |
 | 页签文字 | 14/20，左右 padding 12，选中 `font-weight: 500`（默认尺寸才是 600） |
-| 卡片头部 | 内衬 8、图标后 gap 14、图标盒 48（content-box，加 0.5 边框实际 49）、卡片外扩 -8 |
+| 卡片头部 | 内衬 8、图标后 gap 14、图标盒 **48** content-box（两侧 `.5px` 边框 ⇒ 渲染 **50**（基线 DPR 1）/ **49**（基线 DPR 2），2026-11-28 真机 `getBoundingClientRect` 两档）、头部行高 **66 / 65**（50 / 49 + 8×2）、卡片外扩 -8 |
 | 卡片列表 | `gap: 2px`，卡片圆角 20 |
 | 行内控件 | 开关 36×20（padding 2、圆角 999）；开关左侧预留 `--bundle-progress-size: 14px`，与开关间距 `--bundle-toggle-gap: 8px` |
 | 工具条 | `gap: 8px 16px`；`刷新` 用 primitives `outline/sm`（高 28） |
@@ -179,7 +181,7 @@ grep -ao j-N4uq_tabs "$A" | wc -l        # 第二条的继任者（新类名方�
 区块顺序（自上而下，真机截图与产物一致）：
 
 1. 面包屑 `‹ 插件`（键 `crumbRoot`；列表侧的返回键是 `backToList`「返回插件」，从「更多」子页进来的那一层是 `backToPackage`「返回 {name}」，三个都不是同一个字符串）
-2. 头行：左图标（48 content-box，实际 49）+ 右侧动作组，顺序是 **插槽 → 更新（若有）→ 更新到 {version}（若有）→ 卸载（若有）→ 开关**
+2. 头行：左图标（48 content-box，两侧 `.5px` 边框 ⇒ 渲染 50（基线 DPR 1）/ 49（基线 DPR 2），2026-11-28 真机两档）+ 右侧动作组，顺序是 **插槽 → 更新（若有）→ 更新到 {version}（若有）→ 卸载（若有）→ 开关**
 3. 标题组 `detailMain`：`h3` 标题 + 版本 Tag `versionTag`（`v{version}`）+ 状态标签族（`statusBeta` / `statusProblem` / `statusNotRunning` / 包不可用 / 可更新）+ 包名行 `p.detailName` + 描述
 4. 正文区：`DetailDocument` 渲染的详细介绍，关在一个内滚动盒里（**紧接描述、前面没有区块标题**；读不到时给骨架 / 失败句 + 重试）
 5. 技术区 `detailSections`，固定次序：「包含的组件」（`partsLabel`）→「版本」（`versionsTitle`，仅 registry 来源）→「来源信息」（`sourceTitle`，页尾）
@@ -226,7 +228,7 @@ locale 键值（逐字，来自该包的 zh 表）：
 
 | 角色 | 读数 |
 | --- | --- |
-| 图标盒 | **48** content-box（加 `.5px` 边框实际 49）、圆角 `--dsw-radius-lg`（16）、`border: .5px solid` `border-l3`（亮 `rgba(0,0,0,.12)` / 暗 `rgba(255,255,255,.16)`）、背景透明；内部 `<img>` **36×36** 居中。**详情与列表同尺寸**（详情不放大） |
+| 图标盒 | **48** content-box（两侧 `.5px` 边框 ⇒ 渲染 **50**（基线 DPR 1）/ **49**（基线 DPR 2）；2026-11-28 真机 `getBoundingClientRect` + `getComputedStyle`，两档基线各跑一次，computed `border-width` 1px / 0.5px）、圆角 `--dsw-radius-lg`（16）、`border: .5px solid` `border-l3`（亮 `rgba(0,0,0,.12)` / 暗 `rgba(255,255,255,.16)`）、背景透明；内部 `<img>` **36×36** 居中。**详情与列表同尺寸**（详情不放大）；头行行高 **66 / 65**（基线 DPR 1 / 2），列表卡片头同读数 |
 | 图标来源 | `iconOf()` 把 `package.json` 的 `icon`（**包内相对路径**，只认 SVG / PNG / JPEG / WebP，单文件 **≤256 KiB**）读成 `data:<media>;base64,…` 交给 `<img>` 承载 ⇒ 图内**不能依赖 `currentColor` 或外部样式**（在 `<img>` 里解析成默认黑，深色主题下等于看不见），必须自着色；卡片内 `<img>` 固定 **36×36**（行内图标 30）⇒ **图标文件必须铺满自身 `viewBox`**，图内留白会直接缩小图形（首版底板只占 86.7%，实测只有 32 CSS）；官方内置插件由组件绘制、能画到 40，文件型图标的上限就是 36 |
 | 图标缺失 / 解码失败 | `PackageArtwork` 的 `src === undefined \|\| src === failedSource` 分支 ⇒ 画 `Fallback`，而 `Fallback = row ? PluginArtworkSubagent : PluginArtworkDefault`、`size = row ? 30 : 36`。**两张不是同一张**：· 已安装列表行（`<PackageArtwork src={row.meta?.icon} row />`）⇒ **`PluginArtworkSubagent`**，size **30**（两个偏移圆角方块 + 四段渐变 `#45E7A4→#05909D` / `#69B9FF→#324DE2`）；· 包卡片（`CardHead`）与包详情页头（`DetailTop`）⇒ **`PluginArtworkDefault`**，size **36**（`viewBox="0 0 36 36"`、固定 `#54ECE7 → #658EFF` 渐变）；两者都**不用 `currentColor`**。来源：`PM/PluginManagerPage.tsx` 的 `PackageArtwork({src, row = false, size = row ? 30 : 36})` 与上面三个调用点；两个组件本体读自 `node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/index.js`（`const PluginArtworkDefault` / `PluginArtworkSubagent` 的签名都是 `({size = 36, className})`——默认 36，30 由 `PackageArtwork` 显式传入），宿主前端 bundle 同样导出它们 |
 | 布局 | `display: flex` + `justify-content: space-between` + `align-items: center` + `gap: 12`；图标贴内容左沿（x=380）、动作组贴右沿（right=1340） |

@@ -29,7 +29,8 @@
  * `loading="eager"` does request and fire `onload` (a `loading="lazy"` one never does), and
  * the visible image that follows reuses the decoded bitmap - one network request in total.
  *
- * The container is the host's own `.skc_cardIcon` (48x48, .5px hairline, 16px radius,
+ * The container is the host's own `.skc_cardIcon` (48 content box, .5px hairline drawn
+ * outside it - so it renders 50, which is what the host's own tile renders - 16px radius,
  * padding-box background). Nothing here changes it: the image is a flex child that fills
  * the *content* box, which is what keeps the hairline painted on top of it - except on a
  * package seat, whose image carries `.skc_pluginIconImg` and runs at the host's own content

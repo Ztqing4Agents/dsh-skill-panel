@@ -177,15 +177,17 @@ test('K68 `MarketIcon` 与 `IconTile` 对同一 `iconUrl` 输出相同（同一�
   assert.equal(fromMarket, fromTile, '两条入口渲染同一张瓦片，逐字节相同');
 });
 
-test('K68 容器零回归：`.skc_cardIcon` 六条容器声明逐字未变，`.skc_marketIconImg` 也没动', () => {
+test('K68 容器零回归：`.skc_cardIcon` 五条容器声明逐字未变且不写 box-sizing，`.skc_marketIconImg` 也没动', () => {
   const icon = ruleBody(css, '.skc_cardIcon');
-  // 六条：盒模型、宽、高、边框、圆角、背景裁切（顺序即 A.5 的顺序）
+  // 五条：宽、高、边框、圆角、背景裁切（顺序即 A.5 的顺序）。第六样 `box-sizing` 曾经写在这里
+  // （border-box，把外框压回 48）；宿主 `.cardIcon` 的九条声明里没有它，所以 2026-11-28 起删掉，
+  // 判据变成「规则体不得出现 box-sizing」——这是与宿主逐字对齐的那一条。
   const facts = icon.split(';').map((part) => part.trim()).filter((part) => part !== '');
-  assert.equal(facts[0], 'box-sizing: border-box', '① box-sizing');
-  assert.equal(facts.includes('width: 48px'), true, '② width 48px');
-  assert.equal(facts.includes('height: 48px'), true, '③ height 48px');
-  assert.equal(facts.includes('border: .5px solid var(--dsw-alias-border-l3)'), true, '④ 0.5px 宿主描边');
-  assert.equal(facts.includes('border-radius: var(--dsw-radius-lg)'), true, '⑤ radius-lg（16px）');
+  assert.equal(facts.some((fact) => fact.startsWith('box-sizing')), false, '① 没有 box-sizing（宿主那九条里也没有 ⇒ content-box 48 渲染 50 / 49）');
+  assert.equal(facts[0], 'border: .5px solid var(--dsw-alias-border-l3)', '② 0.5px 宿主描边');
+  assert.equal(facts.includes('border-radius: var(--dsw-radius-lg)'), true, '③ radius-lg（16px）');
+  assert.equal(facts.includes('width: 48px'), true, '④ width 48px（内容盒）');
+  assert.equal(facts.includes('height: 48px'), true, '⑤ height 48px（内容盒）');
   assert.equal(facts.includes('background-clip: padding-box'), true, '⑥ padding-box 裁切');
   // 图标位唯一的图片规则也没被顺手改
   const img = ruleBody(css, '.skc_marketIconImg');

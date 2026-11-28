@@ -213,7 +213,7 @@ test('插件页没有正文盒 / 版本卡 / 仓库链接 / 旧的头行类名',
   assert.equal(html.includes('skc_detailRepoLink'), false, '没有查看仓库');
   assert.equal(html.includes('skc_pluginHead'), false, '旧的 .skc_pluginHead 已不在');
   assert.ok(html.includes('class="skc_detailTop"'), '头行是 .skc_detailTop');
-  assert.ok(html.includes('class="skc_cardIcon skc_detailIcon"'), '头图标是 .skc_detailIcon（49 那颗）');
+  assert.ok(html.includes('class="skc_cardIcon skc_detailIcon"'), '头图标是 .skc_detailIcon（48 内容盒那颗）');
 });
 
 /* ------------------------------------------- 插件页头：包图标位（2026-11-18） */
@@ -242,17 +242,17 @@ function firstTileProps(element) {
 /** The non-null children of one rendered element, flattened. */
 const kidsOf = (node) => [node.props.children].flat().filter((child) => child !== null && child !== undefined);
 
-test('插件页头：没有包图标 ⇒ 画 PluginArtworkDefault（36、49 框、透明底），与列表块同图同尺寸', () => {
+test('插件页头：没有包图标 ⇒ 画 PluginArtworkDefault（36、48 内容盒、透明底），与列表块同图同尺寸', () => {
   const html = render(blockOf('univer', ['sheet', 'docx']));
   const head = headOf(html);
   assert.ok(head.length > 0, '头行在页面上');
-  // 49 那颗框仍是容器，但头上没有内联色板（插件位不挂粉彩底）。
-  assert.ok(head.includes('class="skc_cardIcon skc_detailIcon"'), '头像位还是那颗 49 图标');
+  // 那颗 48 内容盒的框仍是容器，但头上没有内联色板（插件位不挂粉彩底）。
+  assert.ok(head.includes('class="skc_cardIcon skc_detailIcon"'), '头像位还是那颗 48 内容盒图标');
   assert.equal(head.includes('--skc-avatar-bg'), false, '头位不写 --skc-avatar-bg');
   assert.equal(head.includes('--skc-avatar-ink'), false, '头位不写 --skc-avatar-ink');
   assert.match(head, /<svg data-artwork="plugin-default" width="36" height="36"/, '头位画 PluginArtworkDefault，内容 36');
   // 两处插件位（列表块 / 页头）是**同一张图同尺寸**：都是 Default、都是 36；框各按各的座位
-  // （列表块 48、页头 49）。这里正面钉住页头那一半，列表块那一半在 `view-page.test.mjs` K22。
+  // （列表块与页头都是 48 内容盒 ⇒ 渲染 50）。这里正面钉住页头那一半，列表块那一半在 `view-page.test.mjs` K22。
   // 防混面：Default 是 1 个 path + 青→蓝两段渐变，撤掉的 Subagent（2 个 rect + 四段渐变）不该出现。
   assert.equal((head.match(/<path\b/g) ?? []).length, 1, '头位图形是 1 个 path');
   assert.equal((head.match(/<rect\b/g) ?? []).length, 0, '头位图形里没有 rect');
@@ -260,7 +260,7 @@ test('插件页头：没有包图标 ⇒ 画 PluginArtworkDefault（36、49 框�
   assert.equal(head.includes('#45E7A4'), false, '没有行内那张的四段渐变');
   assert.equal(head.includes('plugin-subagent'), false, '整页没有 Subagent（那一档已撤）');
   assert.equal((html.match(/data-artwork="plugin-default"/g) ?? []).length, 1, '整页恰好一张 Default（头位那一张）');
-  assert.equal(html.includes('skc_pluginBlockIcon'), false, '整页不带列表块的行内刻度类（头位是 49/36）');
+  assert.equal(html.includes('skc_pluginBlockIcon'), false, '整页不带列表块的行内刻度类（头位是 48 内容盒/36）');
   assert.equal(head.includes('>P<'), false, '头位没有字母 P（包名首字母不该出现）');
   assert.equal(head.includes('data:image'), false, '没有图标时不出现任何 img 数据');
 });
@@ -268,7 +268,7 @@ test('插件页头：没有包图标 ⇒ 画 PluginArtworkDefault（36、49 框�
 test('插件页头：有包图标 ⇒ 先探测图 + 字母，onload 后是带 36 覆盖类的可见图', () => {
   const url = 'data:image/svg+xml;base64,AAA';
   const withIcon = render({ ...blockOf('univer', ['sheet']), iconUrl: url });
-  assert.ok(withIcon.includes('class="skc_cardIcon skc_detailIcon"'), '头像位还是那颗 49 图标');
+  assert.ok(withIcon.includes('class="skc_cardIcon skc_detailIcon"'), '头像位还是那颗 48 内容盒图标');
   // 头像是「先探测、加载成功才替换字母」（SSR 阶段拿到的是隐藏的 eager 探针图）。
   assert.ok(/<img[^>]*src="data:image\/svg\+xml;base64,AAA"/.test(withIcon), 'data URL 进了 img');
   assert.ok(/<img[^>]*loading="eager"/.test(withIcon), '是 eager 探针图');
