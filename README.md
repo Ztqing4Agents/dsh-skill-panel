@@ -103,7 +103,7 @@ npm run build
 
 安装本插件后，可以通过技能市场或「＋ 添加技能」直接体验作者维护的工程规范类技能：
 
-- **[dev-docs-standards](https://www.skillhub.cn/skills/user_7e37093e/dev-docs-standards)**（[GitHub 源码](https://github.com/Ztqing4Agents/Skills/tree/main/dev-docs-standards)）——一套面向开发文档的标准化编写与组织规范，帮助 Agent 输出结构清晰、风格一致的技术文档。
+- **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)**（[GitHub 源码](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)）——一套面向开发文档的标准化编写与组织规范，帮助 Agent 输出结构清晰、风格一致的技术文档。
 
 ## 致谢
 

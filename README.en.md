@@ -103,7 +103,7 @@ For local debugging, link the plugin in a test profile's `package.json` via `"@z
 
 Once installed, you can try the author's engineering-standards skill directly from the skill market or via **＋ Add skill**:
 
-- **[dev-docs-standards](https://www.skillhub.cn/skills/user_7e37093e/dev-docs-standards)** ([GitHub source](https://github.com/Ztqing4Agents/Skills/tree/main/dev-docs-standards)) — a standardized documentation writing and organization guide for Agents to produce clear, consistent technical docs.
+- **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)** ([GitHub source](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)) — a standardized documentation writing and organization guide for Agents to produce clear, consistent technical docs.
 
 ## Acknowledgements
 
