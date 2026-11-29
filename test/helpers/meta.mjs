@@ -1,17 +1,26 @@
 /**
- * `_meta.json` as the panel writes it: the top-level keys belong to the package, the panel's
- * own account sits in the `_skc` sub-object.
+ * `_meta.json` as the panel writes it: **one flat level**, our seven keys beside whatever the
+ * package put there.
  *
- * Every test that reads the file goes through these two functions. The shape is one decision
- * (`docs/contracts/market-install.md` §3.7.4 I9 / U4), so reading it in ten scattered
- * `JSON.parse(readFile(...))` blocks is how the assertions drift apart - the `_skc` move
- * would otherwise have meant touching every one of them by hand.
+ * The document has had three shapes by now - a flat one (this round), a nested one with our
+ * account under `_skc` (2026-11-29, read-only compatibility now), and before that a flat one
+ * with different field names. Every test reads through these helpers so a shape change lands
+ * in one place instead of twenty assertions.
+ *
+ * `ledgerOf` reads **only the top level**: if the writer ever nests again, it returns null
+ * (or missing keys) and the assertions fail loudly, instead of quietly agreeing with a shape
+ * the contract no longer has.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /** Name of the provenance file inside a skill directory. */
 export const META_FILE = '_meta.json';
+
+/** The seven keys this plugin owns. Every other top-level key belongs to the package. */
+export const OWN_KEYS = Object.freeze([
+  'source', 'publisherId', 'ownerHandle', 'slug', 'version', 'name', 'installedAt',
+]);
 
 /**
  * Parse a skill directory's `_meta.json`.
@@ -28,14 +37,32 @@ export async function metaOf(target) {
 }
 
 /**
- * The panel's own ledger out of a skill directory's `_meta.json`.
+ * Our seven keys, read from the top level of a skill directory's `_meta.json`.
  * @param {string} target - the skill directory, or the file path itself.
- * @returns {Promise<object|null>} `_skc`, or null when the file or the sub-object is absent.
+ * @returns {Promise<object|null>} the keys that are present, or null when none of them are.
  */
 export async function ledgerOf(target) {
   const meta = await metaOf(target);
-  const ledger = meta === null ? undefined : meta._skc;
-  return ledger === undefined || ledger === null || typeof ledger !== 'object' || Array.isArray(ledger)
-    ? null
-    : ledger;
+  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) return null;
+  const own = {};
+  let seen = false;
+  for (const key of OWN_KEYS) {
+    if (Object.hasOwn(meta, key)) {
+      own[key] = meta[key];
+      seen = true;
+    }
+  }
+  return seen ? own : null;
+}
+
+/**
+ * The `_skc` sub-object of a nested (2026-11-29) document - only for the tests that read that
+ * shape on purpose; the writer never produces it any more.
+ * @param {string} target - the skill directory, or the file path itself.
+ * @returns {Promise<object|null>} the nested account, or null.
+ */
+export async function nestedLedgerOf(target) {
+  const meta = await metaOf(target);
+  const nested = meta === null ? undefined : meta._skc;
+  return nested !== null && typeof nested === 'object' && !Array.isArray(nested) ? nested : null;
 }

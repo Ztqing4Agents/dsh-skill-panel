@@ -47,7 +47,7 @@ sequenceDiagram
     IN->>T: mkdir .skc-install-<pid>-<rand>
     IN->>SRC: fetchFile 其余文件（4 路并发）
     IN->>T: 逐文件 wx 写入 + 校验 + fsync
-    IN->>T: 写 _meta.json（顶层上游键原样 + `_skc`：source/publisherId/ownerHandle/slug/version/name/installedAt=epoch 毫秒）
+    IN->>T: 写 _meta.json（一层平铺：上游键原样保留 + 我们的七个键 source/publisherId/ownerHandle/slug/version/name/installedAt=epoch 毫秒）
     IN->>IN: mkdir(skillsRoot/name) 占位 claim → rename(tmp, target)
     IN->>IN: 回读 SKILL.md 与 _meta.json 断言一致（不一致则删目录）
     IN->>L: append 安装记录（原子写）

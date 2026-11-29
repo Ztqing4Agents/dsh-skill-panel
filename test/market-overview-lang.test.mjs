@@ -407,8 +407,9 @@ test('K151 安装整条链路（咬住版）：上游对任何 lang 取件抛错
       'references/query-patterns.md',
     ], '盘上只有清单里的文件 + 一份元数据，没有任何译文文件（skill_zh.md）');
     const meta = await metaOf(join(skillsRoot, 'fpt-cli'));
-    assert.equal(typeof meta._skc, 'object', '我们的账在 `_skc` 里');
-    assert.equal(typeof meta.version, 'string', '包的顶层键还在（这份包自带 _meta.json）');
+    assert.equal(typeof meta.publisherId, 'string', '我们的键平铺在顶层（`publisherId` 在）');
+    assert.equal(meta.version, result.version, '`version` 取本机实际装的那个（重叠时以本机为准）');
+    assert.equal(Object.hasOwn(meta, '_skc'), false, '不再嵌套');
     assert.equal(existsSync(join(skillsRoot, 'fpt-cli', '_meta.upstream.json')), false, '没有 _meta.upstream.json');
     assert.equal(result.files, landing.length, '上报的文件数与盘上实际一致');
     const references = await readFile(join(skillsRoot, 'fpt-cli', 'references', 'query-patterns.md'), 'utf8');
