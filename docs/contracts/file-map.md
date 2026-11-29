@@ -131,6 +131,9 @@ Host 半部（`lib/market/`，纯 node ESM，无构建）：
 | `lib/market/sources/clawhub.js` | ClawHub 的**配置**：身份（`upstream_owner_login`）、镜像行归一化、`namespace` 解析（`keyword=<slug>` 双匹配）、图标事实（同一次查询）、`caps`；HTTP 那半在 `mirror.js` |
 | `lib/market/sources/mirror.js` | 市场面唯一的 HTTP 实现：`createMirrorAdapter(config)`（列表 / 详情 / 清单 / 单文件 / **版本列表** / 分类 / 计数 / 图标缓存），只连 `api.skillhub.cn`；两个适配器都是它的配置 |
 | `lib/market/install.js` | 安装**与覆盖安装**编排：`install()` = 解析名字 → 冲突检测 → 临时目录 → 逐文件校验写入 → 原子 rename → 台账 → 失败清理（唯一 `rm -rf` 处）；`update()` = 同样的管道 + 启用状态搬运 + 两次 rename 交换 + 回滚（§7.11），两者共用同一张锁表 |
+| `lib/market/meta-schema.js` | `_meta.json` 的形状真源：`META_SCHEMA_VERSION`（=2）、`OUR_META_KEYS`（八个自有键）、`flattenMeta`（拍平 R9 的 `_skc`）、`carriesOurKeys`、`dropStaleOwnOwnerId`、`instantOf`、`migrateMetaDocument`（三形态 → 当前形状，只改形态不补身份）、`composeMeta` |
+| `lib/market/migrate.js` | 启动时的静默迁移 `migrateInstalledMeta({skillsRoot, store, logger})`：待迁移集合 = 台账记录 ∪ skills 根下目录；纯本地、幂等、原子、单条失败只记日志（只读/软链按跳过计，缺失目录静默跳过），顺便把台账 `version` 抬到 2 |
+| `lib/market/backfill.js` | `market/versions` 解析后的身份回写：`backfillPublisherId`（按 `source`+`slug`+handle+空 `publisherId` 找记录，在写锁里跑）与 `carryPublisherId`（补 `_meta.json` 与台账，只填空值，失败不影响响应） |
 | `lib/market/store.js` | 自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的读/写（临时文件 + fsync + rename；损坏降级为空；形状与 `lib/ledger.js` 的 `own-record` 兼容）；`writeAtomic(file, text, tempPrefix)` 供收藏复用 |
 | `lib/market/favorites.js` | 自有收藏集合 `$DSH_HOME/dsh-skill-panel/favorites.json` 的读/写（复用 `store.js` 的 `writeAtomic`；进程内串行化；损坏降级为空；上限 500；幂等不写盘） |
 

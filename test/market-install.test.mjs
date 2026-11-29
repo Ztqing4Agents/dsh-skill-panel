@@ -340,7 +340,7 @@ test('K34 非法声明名：422 E_SKILL_NAME_INVALID，只取 1 个文件，skil
       assert.deepEqual(source.calls, ['SKILL.md'], '判名阶段只花了 1 次文件请求（不下载整包）');
       assert.deepEqual(await entriesOf(card.skillsRoot), before, 'skillsRoot 条目集合逐条相同');
       assert.deepEqual(await stagingLeftovers(card.skillsRoot), [], '没有留下 .skc-install-*');
-      assert.deepEqual(await card.store.read(), { doc: { version: 1, installs: [] }, readable: false }, '台账没有写');
+      assert.deepEqual(await card.store.read(), { doc: { version: 2, installs: [] }, readable: false }, '台账没有写');
     } finally {
       await card.cleanup();
     }
@@ -370,7 +370,7 @@ test('K34 上游失败：plan 阶段原样上抛 502/503/504；取文件阶段�
       assert.deepEqual(await entriesOf(card.skillsRoot), before, `${code}@${at}：目录集合逐条相同`);
       assert.deepEqual(await stagingLeftovers(card.skillsRoot), [], `${code}@${at}：没有留下 .skc-install-*`);
       assert.equal(existsSync(storeFile(card.dshHome)), false, `${code}@${at}：台账文件不存在（没写）`);
-      assert.deepEqual(await card.store.read(), { doc: { version: 1, installs: [] }, readable: false }, '读出来仍是空台账');
+      assert.deepEqual(await card.store.read(), { doc: { version: 2, installs: [] }, readable: false }, '读出来仍是空台账');
     } finally {
       await card.cleanup();
     }
@@ -571,7 +571,7 @@ test('K34 台账写失败：目录保留（唯一允许「目录在、台账不�
   const failingStore = {
     append: async () => { throw new Error('disk full'); },
     installed: async () => ({ items: {}, readable: false }),
-    read: async () => ({ doc: { version: 1, installs: [] }, readable: false }),
+    read: async () => ({ doc: { version: 2, installs: [] }, readable: false }),
   };
   const card = await rig(source, { store: failingStore });
   try {
@@ -969,6 +969,7 @@ test('K171 writeMeta 恒写两键：`publisherId` 来自 plan（可为空串）�
     const result = await bCard.install(REF);
     const meta = await metaOf(result.path);
     assert.deepEqual(meta, {
+      schemaVersion: 2,
       source: SOURCE,
       publisherId: 'user_org',
       ownerHandle: 'ake',
@@ -976,7 +977,7 @@ test('K171 writeMeta 恒写两键：`publisherId` 来自 plan（可为空串）�
       version: '1.0.0',
       name: 'dev-god',
       installedAt: AT,
-    }, '_meta.json 恰好这七个键、平铺一层（id 来自 plan、handle 是入库那一刻的，时间戳是毫秒数）');
+    }, '_meta.json 恰好这八个键、平铺一层（`schemaVersion` 领头，id 来自 plan，时间戳是毫秒数）');
     const record = (await bCard.store.read()).doc.installs[0];
     assert.deepEqual({ publisherId: record.publisherId, ownerHandle: record.ownerHandle }, { publisherId: 'user_org', ownerHandle: 'ake' },
       '台账同名字段一致（回读靠的就是这两个键）');
@@ -1089,20 +1090,20 @@ test('K172 R8 的旧平铺记录被更新后：仍是平铺七个键，旧拼法
     assert.deepEqual(
       { source: own.source, publisherId: own.publisherId, ownerHandle: own.ownerHandle, slug: own.slug, version: own.version, name: own.name },
       { source: SOURCE, publisherId: 'user_org', ownerHandle: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god' },
-      '七个事实一个不少，只是换了层',
+      '六个事实一个不少（都在同一层）',
     );
   } finally {
     await card.cleanup();
   }
 });
 
-test('K172 existingVersion 优先 `_skc.version`：顶层没有 version 也能报出已装版本', async () => {
+test('K172 existingVersion 拍平后读 `version`：R9 的 `_skc` 旧形状也能报出已装版本', async () => {
   const card = await rig(fakeSource());
   const dir = join(card.skillsRoot, 'dev-god');
   try {
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, 'SKILL.md'), skillText('dev-god'), 'utf8');
-    // 我们自己的目录：版本只在 `_skc` 里，顶层没有（正是 U30 之后每次落盘的形状）。
+    // 我们自己的目录，形状是 R9 的嵌套（读侧要拍平才读得到 `version`）：顶部只有上游键。
     await writeFile(join(dir, '_meta.json'), `${JSON.stringify({
       _skc: { source: SOURCE, publisherId: 'user_org', ownerHandle: 'ake', slug: 'dev-god', version: '1.2.3', name: 'dev-god', installedAt: '2026-11-01T00:00:00.000Z' },
     }, null, 2)}\n`, 'utf8');
@@ -1110,7 +1111,7 @@ test('K172 existingVersion 优先 `_skc.version`：顶层没有 version 也能�
     await assert.rejects(() => card.install(REF), (error) => {
       assert.equal(error.code, 'E_ALREADY_INSTALLED', '同名目录已存在');
       assert.deepEqual(error.detail.existing, { name: 'dev-god', version: '1.2.3' },
-        '已装版本取自 _skc.version（不是 null、也不是请求里的 1.0.0）');
+        '已装版本取自拍平后的 `version`（不是 null、也不是请求里的 1.0.0）');
       return true;
     });
 
@@ -1244,9 +1245,8 @@ test('K173 写盘永不产生 `ownerId`：装与更新后 `_skc` 只有 `publish
     card.useSource(fakeSource({ version: '2.0.0', publisherId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2') } }));
     await card.update(UPDATE_REF, installed.path);
     const afterUpdate = await ledgerOf(installed.path);
-    assert.deepEqual(Object.keys(afterUpdate).sort(),
-      ['installedAt', 'name', 'ownerHandle', 'publisherId', 'slug', 'source', 'version'],
-      '更新后 `_skc` 恰好七个键，`publisherId` 在、`ownerId` 不在');
+    assert.deepEqual(Object.keys(afterUpdate).sort(), [...OWN_KEYS].sort(),
+      '更新后恰好我们八个键，`publisherId` 在、`ownerId` 不在');
     const record = (await card.store.read()).doc.installs[0];
     assert.deepEqual(Object.keys(record).sort(), [
       'bytes', 'commit', 'dirName', 'files', 'fromPath', 'installedAt', 'name',

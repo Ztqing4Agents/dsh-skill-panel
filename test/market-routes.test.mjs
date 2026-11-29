@@ -1402,7 +1402,7 @@ test('K94 bootstrap 的范围轴：缺省回显 all，三档把各自的 sourceP
 
 /* ---------------------------------- K117 · market/versions（#15） ---------------------------------- */
 
-test('K117 market/versions：正常 200，出参恰好八个键（白名单），source 是身份', async () => {
+test('K117 market/versions：正常 200，出参恰好九个键（白名单），source 是身份', async () => {
   const mounted = await mount();
   try {
     const response = await callRoute(mounted.byPath[ROUTES.marketVersions], {
@@ -1413,8 +1413,9 @@ test('K117 market/versions：正常 200，出参恰好八个键（白名单）�
     assert.equal(response.json.code, 'OK', '信封的 code');
     const data = response.json.data;
     assert.deepEqual(Object.keys(data).sort(), [
-      'latest', 'namespace', 'owner', 'resolvedOwner', 'slug', 'source', 'total', 'versions',
-    ], '出参就是 MarketVersions 的八个字段（上游多给的一律不进信封）');
+      'latest', 'namespace', 'owner', 'publisherId', 'resolvedOwner', 'slug', 'source', 'total', 'versions',
+    ], '出参就是 MarketVersions 的九个字段（上游多给的一律不进信封）');
+    assert.equal(data.publisherId, '', '这条的假适配器没给稳定 id ⇒ 空串（不是 undefined，也不是 handle）');
     assert.equal(data.source, 'skillhub', 'source 回显请求里的身份');
     assert.equal(data.namespace, 'ake', 'namespace 是解析结果');
     // 严格解析成功时两个 handle 相等：漂移才不等，反向断言在 K165。
@@ -2005,4 +2006,278 @@ test('K173 claimsById 键 = `publisherId:slug`（与浏览器 stableClaimKeyOf �
   } finally {
     await mounted.close();
   }
+});
+
+/* ------------- K176 · 检查更新时顺手补空身份（只填空、不覆盖、不影响响应） ------------- */
+
+/**
+ * Write a ledger record (and nothing else) so the backfill has something to match.
+ * @param {object} mounted - the mount() result.
+ * @param {object[]} records - the records to store.
+ * @returns {Promise<void>} when the file is written.
+ */
+async function putLedgerRecords(mounted, records) {
+  await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
+  await writeFile(mounted.storeFile, JSON.stringify({ version: 2, installs: records }, null, 2), 'utf8');
+}
+
+/**
+ * Read one skill directory's `_meta.json`.
+ * @param {string} mounted - the mount() result.
+ * @param {string} name - directory name.
+ * @returns {Promise<object|null>} the document.
+ */
+async function metaIn(mounted, name) {
+  try {
+    return JSON.parse(await readFile(join(mounted.skillsRoot, name, '_meta.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Call `market/versions` for one skill.
+ * @param {object} mounted - the mount() result.
+ * @param {{source: string, owner: string, slug: string}} ref - the identity to ask about.
+ * @returns {Promise<object>} the recorded response.
+ */
+async function checkVersions(mounted, ref) {
+  return callRoute(mounted.byPath[ROUTES.marketVersions], {
+    headers: LOOPBACK_HEADERS,
+    url: `${ROUTES.marketVersions}?source=${ref.source}&owner=${ref.owner}&slug=${ref.slug}`,
+  });
+}
+
+// 断言方式说明：`market/versions` 在 `writeJson` 之后 **await** 了回写，而 `callRoute` 等的是
+// `route.handler` 的 promise ⇒ 它返回时目录与台账都已经写好。所以下面不再轮询文件，
+// 一次 `callRoute` 返回就是「写完了」的证据；反过来「不该写」的用例也不需要 sleep 去等。
+// （2026-11-30 前这里用的是 300ms sleep / 轮询，那是 fire-and-forget 时代的权宜。）
+
+test('K176 回写：`market/versions` 解析到稳定 id ⇒ 空 `publisherId` 被补上（盘与台账同值），响应逐字不变', async () => {
+  const mounted = await mount({
+    skillhub: adapter({
+      id: 'skillhub',
+      versions: {
+        namespace: 'indiv-ztqing',
+        latest: '2.0.0',
+        versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+        total: 1,
+        publisherId: 'user_7e37093e',
+      },
+    }),
+  });
+  try {
+    await writeInstalledSkill(mounted);
+    await putLedgerRecords(mounted, [{
+      source: 'skillhub', publisherId: '', ownerHandle: 'ake', slug: 'dev-god',
+      name: 'dev-god', version: '1.0.0', installedAt: NOW(),
+    }]);
+    const before = await metaIn(mounted, 'dev-god');
+    assert.equal(before.publisherId, undefined, '前提：盘上的记录还没有 `publisherId`（R8 A 态）');
+
+    const first = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
+    assert.equal(first.status, 200, '检查更新 200');
+    assert.equal(first.json.data.publisherId, 'user_7e37093e', '响应里带着解析出的稳定 id');
+
+    const meta = await metaIn(mounted, 'dev-god');
+    assert.equal(meta.publisherId, 'user_7e37093e', '盘上的 `publisherId` 被补上（handler 返回即已写完）');
+    assert.equal(meta.ownerHandle, 'ake', 'handle 不变');
+    assert.equal(meta.version, '1.0.0', '版本不变（回写不是更新）');
+    assert.equal(meta.schemaVersion, 2, '顺带带到当前 schema');
+    assert.equal(meta.installedAt, NOW(), '时间戳不动');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs[0].publisherId, 'user_7e37093e', '台账同一个值');
+
+    const second = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
+    assert.deepEqual(second.json.data, first.json.data, '回写前后两次响应逐字相同（读路由不因写而变）');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K176 回写认得「台账两字段都空、handle 只在磁盘上」：这正是真实旧记录的形状', async () => {
+  // 用户机器上的旧记录就是这样：台账是 R7 写的（`publisherId` / `ownerHandle` 两个字段都没有），
+  // handle 只写在 `_meta.json` 里。判据必须从盘上取，否则永远认不到目标 —— 这条钉的就是它。
+  const mounted = await mount({
+    skillhub: adapter({
+      id: 'skillhub',
+      versions: {
+        namespace: 'indiv-ztqing',
+        latest: '2.0.0',
+        versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+        total: 1,
+        publisherId: 'user_7e37093e',
+      },
+    }),
+  });
+  try {
+    // 文件是**启动迁移之后**的形状：handle 已经在 `ownerHandle` 里（A 态那个 id 槽是迁移搬的），
+    // 缺的只有 `publisherId`；台账则两字段都空（R7 写的记录连 handle 都没留）。
+    await writeInstalledSkill(mounted);
+    await writeFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), JSON.stringify({
+      schemaVersion: 2, source: 'skillhub', publisherId: '', ownerHandle: 'ake',
+      slug: 'dev-god', version: '1.0.0', name: 'dev-god', installedAt: NOW(),
+    }, null, 2), 'utf8');
+    await putLedgerRecords(mounted, [{
+      source: 'skillhub', publisherId: '', ownerHandle: '', slug: 'dev-god',
+      name: 'dev-god', version: '1.0.0', installedAt: NOW(),
+    }]);
+
+    const response = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
+    assert.equal(response.status, 200, '200');
+
+    const meta = await metaIn(mounted, 'dev-god');
+    assert.equal(meta.publisherId, 'user_7e37093e', '盘上补上了（handle 是从文件里取的）');
+    assert.equal(meta.ownerHandle, 'ake', 'handle 同时落成正式字段');
+    assert.equal(meta.schemaVersion, 2, '顺带带到当前 schema');
+    assert.equal(meta.version, '1.0.0', '版本不变');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs[0].publisherId, 'user_7e37093e', '台账也补上同一个值');
+    // 回写只补 id，不动别的字段（包括台账里空着的 `ownerHandle`）—— 那条链的后果
+    // （旧记录的精确键退化成 `source::slug`）不在本用例里断言，已单独报给队长。
+    assert.equal(ledger.installs[0].ownerHandle, '', '台账其余的字段一个不动（回写只填空 id）');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K176 回写反向：磁盘 handle 与请求的 `owner`/`resolvedOwner` 都不等 ⇒ 一个字节都不写', async () => {
+  // 同源同名不同发布者（`dev-expert` 那种同 slug 四条）不能靠 slug 单独认领：
+  // 盘上的 handle 与这次解析的 handle 对不上，就必须什么都不做。
+  const mounted = await mount({
+    skillhub: adapter({
+      id: 'skillhub',
+      versions: {
+        namespace: 'someone-else',
+        resolvedOwner: 'someone-else',
+        latest: '2.0.0',
+        versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+        total: 1,
+        publisherId: 'user_other',
+      },
+    }),
+  });
+  try {
+    await writeInstalledSkill(mounted, { owner: 'ake' });
+    await putLedgerRecords(mounted, [{
+      source: 'skillhub', publisherId: '', ownerHandle: '', slug: 'dev-god',
+      name: 'dev-god', version: '1.0.0', installedAt: NOW(),
+    }]);
+    const beforeText = await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8');
+
+    const response = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
+    assert.equal(response.status, 200, '200');
+    assert.equal(response.json.data.publisherId, 'user_other', '响应照样带着解析出的 id');
+
+    assert.equal(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'), beforeText,
+      '盘上一个字节没变（handle 对不上 ⇒ 不认领）');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs[0].publisherId, '', '台账也没变');
+    assert.equal(ledger.installs[0].ownerHandle, '', '连 handle 都不补');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K176 回写只填空：已有 `publisherId` ⇒ 不覆盖（上游给出另一个值时也一样）', async () => {
+  const mounted = await mount({
+    skillhub: adapter({
+      id: 'skillhub',
+      versions: {
+        namespace: 'indiv-ztqing',
+        latest: '2.0.0',
+        versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+        total: 1,
+        publisherId: 'user_should_not_land',
+      },
+    }),
+  });
+  try {
+    await writeInstalledSkill(mounted);
+    await writeFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), JSON.stringify({
+      schemaVersion: 2, source: 'skillhub', publisherId: 'user_keep_me', ownerHandle: 'ake',
+      slug: 'dev-god', version: '1.0.0', name: 'dev-god', installedAt: NOW(),
+    }, null, 2), 'utf8');
+    await putLedgerRecords(mounted, [{
+      source: 'skillhub', publisherId: 'user_keep_me', ownerHandle: 'ake', slug: 'dev-god',
+      name: 'dev-god', version: '1.0.0', installedAt: NOW(),
+    }]);
+    const response = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
+    assert.equal(response.status, 200, '200');
+    const meta = await metaIn(mounted, 'dev-god');
+    assert.equal(meta.publisherId, 'user_keep_me', '已有值不被覆盖');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs[0].publisherId, 'user_keep_me', '台账也不动');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K176 回写：解析不到稳定 id ⇒ 一个字节都不写（空串照旧）', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub' }) });
+  try {
+    await writeInstalledSkill(mounted);
+    await putLedgerRecords(mounted, [{
+      source: 'skillhub', publisherId: '', ownerHandle: 'ake', slug: 'dev-god',
+      name: 'dev-god', version: '1.0.0', installedAt: NOW(),
+    }]);
+    const before = await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8');
+    const response = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
+    assert.equal(response.status, 200, '200');
+    assert.equal(response.json.data.publisherId, '', '响应里是空串');
+    assert.equal(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'), before, '盘上一个字节没变');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs[0].publisherId, '', '台账也没变');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K176 回写只挂在 `market/versions` 上：`market/icons` 读了同样的解析结果也不写盘', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub' }) });
+  try {
+    mounted.sources[0].icons = async (refs) => {
+      const icons = {};
+      const names = {};
+      for (const ref of refs) {
+        icons[`skillhub:${ref.owner}:${ref.slug}`] = null;
+        names[`skillhub:${ref.owner}:${ref.slug}`] = null;
+      }
+      return { icons, names };
+    };
+    await writeInstalledSkill(mounted);
+    await putLedgerRecords(mounted, [{
+      source: 'skillhub', publisherId: '', ownerHandle: 'ake', slug: 'dev-god',
+      name: 'dev-god', version: '1.0.0', installedAt: NOW(),
+    }]);
+    const before = await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8');
+    const response = await callRoute(mounted.byPath[ROUTES.marketIcons], {
+      method: 'POST',
+      headers: LOOPBACK_HEADERS,
+      url: ROUTES.marketIcons,
+      body: JSON.stringify({ source: 'skillhub', items: [{ owner: 'ake', slug: 'dev-god' }] }),
+    });
+    assert.equal(response.status, 200, 'icons 200');
+    assert.equal(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'), before, 'icons 不回写');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K176 回写是「响应先落盘、写盘再完成」：`market/versions` 里 `await backfillPublisherId` 必须在 `writeJson` 之后', async () => {
+  // 本文件里 K176 的反向用例（不覆盖 / 不写 / icons 不写）都在 `callRoute` 返回后立刻断言，
+  // 依据是「handler 返回即写完」。这条把那个依据钉在源码上：一旦回写改回 fire-and-forget，
+  // 那几条会安静地变成假绿，这里先红。
+  const source = await readFile(new URL('../lib/routes.js', import.meta.url), 'utf8');
+  const versionsStart = source.indexOf("path: ROUTES.marketVersions,");
+  assert.notEqual(versionsStart, -1, '找得到 versions 路由');
+  const body = source.slice(versionsStart, source.indexOf("path: ROUTES.marketUpdate,"));
+  const writeAt = body.indexOf('writeJson(response, 200, ok({');
+  const awaitAt = body.indexOf('await backfillPublisherId({');
+  assert.notEqual(writeAt, -1, '先写出响应');
+  assert.notEqual(awaitAt, -1, '`await` 了回写（不是 `void backfillPublisherId(`）');
+  assert.equal(awaitAt > writeAt, true, '顺序：writeJson 在前、await 回写在后');
+  assert.equal(body.includes('void backfillPublisherId('), false, '没有 fire-and-forget 的残留');
+  assert.equal(body.includes('}).catch((error) => logger.warn({ route: \'market/versions\''), false,
+    '没有把 promise 丢给 catch 的老写法');
 });

@@ -17,9 +17,16 @@ import { join } from 'node:path';
 /** Name of the provenance file inside a skill directory. */
 export const META_FILE = '_meta.json';
 
-/** The seven keys this plugin owns. Every other top-level key belongs to the package. */
+/** The `_meta.json` schema this plugin writes (bumped when the *shape* changes). */
+export const META_SCHEMA = 2;
+
+/**
+ * The keys this plugin owns, in the order `writeMeta` emits them. Every other top-level key
+ * belongs to the package - `schemaVersion` leads because its presence is what makes a file
+ * recognisably current.
+ */
 export const OWN_KEYS = Object.freeze([
-  'source', 'publisherId', 'ownerHandle', 'slug', 'version', 'name', 'installedAt',
+  'schemaVersion', 'source', 'publisherId', 'ownerHandle', 'slug', 'version', 'name', 'installedAt',
 ]);
 
 /**
