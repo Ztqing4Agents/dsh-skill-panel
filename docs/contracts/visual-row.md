@@ -78,9 +78,10 @@ min-width: 58px; height: 28px; display: inline-flex; position: relative }
 /* 作者行 = 宿主的包名行：12/18、tertiary、mono（宿主那行用 ui-monospace 一族） */
 /* 标题下那行是调用名（原作者行刻度 12/18 mono），行内 flex 贴名字；按钮压到 22 高，否则 intro 比宿主大 9.5px */
 .skc_detailAuthor{ margin: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); font-size: 12px; line-height: 18px }
-/* 卸载占位：红字 + inset 1px 红环（不是 border，会让高度多 2px），红用 error 令牌 */
-.skc_detailDanger{ --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent); --dsh-hairline-width: 1px; color: var(--dsw-alias-state-error-primary); height: 28px; padding: 0 10px; border-radius: 8px; gap: 4px; font-size: 12px; line-height: 18px }
-.skc_detailDanger:disabled{ opacity: .4 }
+/* 卸载按钮 = 红色描边 + 红字，与宿主 danger 规则逐条对应：描边色 30% 由 outline 变量注入（不是 border——border 会让高度多 2px）、红字取 error 令牌；几何（28 高 / 0 10 / 12·18 / gap 4 / 圆角 / inset 0.5px 描边）一律交给 primitives 的 sm，宿主不设 --dsh-hairline-width ⇒ 那圈描边是默认 0.5px（原来写 1px 等于粗一倍）。hover 的红雾用一条 :hover:not(:disabled) 规则以真实 background 落地（color-mix(… 8% …)），不写同名 --dsw-*（硬约束 4 / K154 的机检）——宿主是用变量绑定的，我们用等价属性，观感同值 */
+.skc_detailDanger.skc_detailDanger{ --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent); color: var(--dsw-alias-state-error-primary) }
+.skc_detailDanger.skc_detailDanger:disabled{ opacity: .4 }
+@media (hover: hover){ .skc_detailDanger.skc_detailDanger:hover:not(:disabled){ background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent) } }
 /* 正文盒只有上下两条 0.5px 发丝线（左右 none、圆角 0），色取标签主色 5% 随主题翻转（l3 约 12% 太重） */
 .skc_detailBodyBox{ max-height: 60vh; padding: 12px 0; overflow-y: auto; border-top: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); border-bottom: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent) }
 /* 版本区块只在市场装的技能上渲染：标题 14/20/500 + Button sm；卡片 1px 描边 + 16 内边距；✓ 圆底 32 */

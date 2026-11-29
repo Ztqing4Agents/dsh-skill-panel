@@ -1,4 +1,4 @@
-# 各轮用例编号（K28–K167）
+# 各轮用例编号（K28–K169）
 
 > 类型：契约
 > 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
@@ -10,13 +10,11 @@
 
 ## 范围
 
-逐轮用例族：市场轮（D.5）、已安装行图标与标题（D.6）、更新检测与覆盖安装（D.7）、添加与卸载（D.8）、GitHub 添加（D.9）、添加菜单（D.10）、卡片描述与署名取值链（D.11 / D.12）、中文译本通道（D.13）、宿主代际兼容（D.14）、英文界面（D.15）、已装⇒更新入口（D.16）。
-
-不覆盖：分层、夹具与编号规则（`docs/contracts/acceptance.md`）。
+逐轮用例族：市场轮（D.5）、已安装行图标与标题（D.6）、更新检测与覆盖安装（D.7）、添加与卸载（D.8）、GitHub 添加（D.9）、添加菜单（D.10）、卡片描述与署名取值链（D.11 / D.12）、中文译本通道（D.13）、宿主代际兼容（D.14）、英文界面（D.15）、已装⇒更新入口（D.16）。不覆盖：分层、夹具与编号规则（`docs/contracts/acceptance.md`）。
 
 ## 条款
 
-### 附录 D 用例族（K28–K167）
+### 附录 D 用例族（K28–K169）
 
 #### D.5 市场轮用例编号（K28–K61）
 
@@ -156,7 +154,7 @@
 | **K73** | 嵌套 `metadata.displayName` | 块内带引号/不带引号都读；**顶层 `display-name` 优先**（谁在前都算）；`metadata` 块里没有该键 ⇒ `undefined`；`metadata.summary: >` 块标量正文里的 `displayName:` 行**不得**被当成真键；BOM+CRLF 文件照读（读侧接字符串）；完全没有 `metadata` 块 ⇒ `undefined`；同一文件跑 `setDisableModelInvocation` 后仍只改开关那一行、行尾仍是纯 CRLF、嵌套标题与块标量原样 | L1 · `test/frontmatter.test.mjs` |
 | **K74** | 行标题渲染 | 传 `title` ⇒ 可见文字是 `title`，**不带任何 tooltip**；**不传 `title` 时可见文字是 `row.name`**，本地 `displayName` 既不进可见文字也不进 `title`（输出只由 `row.name` 决定）；长标题整串渲染、单行省略（`nowrap`/`ellipsis`/`hidden`），`.skc_cardTitle` 的字号/行高逐字未变、没有多行截断一类新声明；标题里的 HTML 元字符被转义 | L3 · `test/view-row.test.mjs` |
 
-#### D.8 添加/卸载技能用例编号（K126–K137）
+#### D.8 添加/卸载技能用例编号（K126–K137、K169）
 
 「已安装」页签的「添加技能」（只吃本机目录路径）与「卸载技能」（只删用户技能根下的真目录 + 清自有台账）。规范见 `docs/contracts/routes.md` §3.3.4 §8.1、`docs/contracts/client.md` §3.9.7 与 `docs/contracts/installed-detail.md` 的「卸载技能」一节；实现时的取舍与偏离见 `docs/contracts/decisions.md` 附录 S。K126 接 K125 往后排、全仓库唯一；**K33 / K58 / K60 / K80 已退役、号不复用**。
 
@@ -174,8 +172,9 @@
 | **K135** | 卸载确认与结局 | 确认弹窗 `role="dialog"` + `aria-modal`、标题 `delete.title`「卸载「{name}」？」、正文 `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」、事实区**一行**（`delete.factDir`「目录」 + 目录、等宽；不复用 `market.factInstallTo`）、两枚按钮 `market.confirmCancel` / `delete.confirm`「卸载」；**没有勾选框**；取消 ⇒ **零请求**且回详情；点卸载 ⇒ **先关弹窗再发请求**（记录调用顺序）；成功 ⇒ `detail === null`（回列表）+ 一次 `load('refresh')` + `marketInstalledStale()` + **notice 仍是原来那一条/无新 toast**；失败 ⇒ `detail` 仍在、`.skc_reason` 有 `reasonKeyOf(code)` 的文案、`E_NOT_FOUND`/`E_STALE_PATH` 触发重扫 | L3/L1 · `test/view-installed-detail.test.mjs` + `test/state.test.mjs` |
 | **K136** | 门禁同步 | `Object.keys(ROUTES).length === 16`；§3.3 说十六条、本地面七条（#1–#4 #14 #17 #18）、市场面九条；§8.1 四个新码在表、§8.6 是二十一个单码行；`check:i18n` 报 **200**；产物 ≤ **190000** B（**当前实测以 `npm run check:client` 输出为准**）；`styles.js` U26 **只新增插件位的一条规则**（`.skc_pluginIconImg`：插件位框内 36，列表块与页头共用；`.skc_cardIcon`（含 48 框）与 `.skc_marketIconImg` 的声明都不动）——四个挂点仍各有规则，条数逐点钉死：`.skc_addGroup` **1** / `.skc_addPrimary` **3** / `.skc_addMore` **2** / `.skc_detailDanger` **2**——`.skc_addPrimary` 本来就有三条〔基础形状 / 圆角修正 / 页头内修正〕，所以**不要求「每挂点只出现一次」**；`.skc_` 类名总数 **139**（138 + 行内标的 `.skc_statusTag`；那 138 含添加菜单那 3 个与插件位那 1 个，见 K148），多一个就是有人顺手加了新类；弹窗复用 `.skc_marketDialog` / `.skc_marketConfirmBody` / `.skc_detailActions`）；`check:docs`/`check:board` 0 warn | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` + `test/styles.test.mjs` |
 | **K137** | 页头状态位两段式 | `headerUpdateNote` 纯函数语义不动；`done` 且无检测目标 ⇒ 不渲染 `.skc_status`；**首轮进行中**（没有任何一轮 `done`）⇒ 不渲染；**已有上一轮结论 + 新一轮进行中** ⇒ `.skc_status` 里那一句的**文本与 `data-tone` 与上一轮逐字相同**（不回退成空白、不换成「检查中」）；新一轮 `done` ⇒ **就地替换**成新结论（可更新 / 部分失败 / 全部最新三态按优先级）；新一轮结论为空 ⇒ 按「无对象」消失；刷新按钮的 `aria-busy` 只跟列表重扫，不因状态位保持而延长（列表重扫结束即恢复）；**页头工具条整行只在「已安装」页签渲染**——切到「技能市场」后 `.skc_toolbar`（状态位 + 刷新 + 添加组）**整行不渲染**，市场页签只有它自己的工具栏（搜索 / 范围 / 排序 / 分类）与整页错误态的「重试」 | L3 · test/view-page.test.mjs + L1 · test/model.test.mjs |
+| **K169** | `.skc_detailDanger` 与宿主 danger 等价（几何交给 primitive） | ① 规则体恰好两条声明：`--dsh-button-outline-color` 的 30% 环色（`color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent)`）与 `color: var(--dsw-alias-state-error-primary)`；**没有** `border`（`border-radius` 不算）、也没有 `--dsh-hairline-width` / `height` / `padding` / `line-height` / `font-size` / `border-radius` / `gap` 这七条几何—— 重复声明一次就与 primitive 的 `sm` 脱钩（旧写法正是红环比宿主厚一倍的原因）；② `:disabled` 仍只有 `opacity: .4`；③ hover 红雾在 `@media (hover: hover)` 之内，选择器逐字 `.skc_detailDanger.skc_detailDanger:hover:not(:disabled)`，`background` 是 `color-mix(` + `8%` + `--dsw-alias-state-error-primary`（宿主靠绑定 `--dsw-alias-interactive-bg-hover`，本仓不声明 `--dsw-*`，改用真实 background 复刻同一档）；④ 整个样式表 `--dsw-*:` 声明仍 0 命中（沿用既有机检口径）；⑤ `.skc_detailDanger` 出现次数 6（三条规则 × 双类，与 K136 同一读数） | L1 · `test/styles.test.mjs` + `test/view-installed-detail.test.mjs` |
 
-**红绿口径**：K126–K137 全部进 `npm test`（含 L3 的字符串渲染半边）；真机项是上面清单的第 9、10 两条，不进 `npm test`。
+**红绿口径**：K126–K137、K169 全部进 `npm test`（含 L3 的字符串渲染半边）；真机项是上面清单的第 9、10 两条，不进 `npm test`。
 
 #### D.9 GitHub 添加用例编号（K138–K147）
 
@@ -278,9 +277,9 @@
 
 **红绿口径**：①–③、⑧ 在 L1/L3 可判（假 store + 字符串渲染），④–⑦ 用假 `api` 驱动面板的确认链路；不新增真机项——动作位、弹窗与卡片全部复用既有视觉单元，类名只多出 U27 的行内标（`skc_` 138 → 139），点击边界不动（`marketCardEnd{z-index:1}` 仍是唯一动作位）。
 
-#### D.17 行内更新提示与上游身份漂移（K162–K167）
+#### D.17 行内更新提示与上游身份漂移（K162–K168）
 
-判据来自 U27 + U28 的两份 PRD 与同轮设计：`source` + `slug` 逐字相等即同一技能（`owner` 不参与），唯一性是**候选集内**的性质；行内标只由 `hasUpdateOf` 决定。编号接 K161 往后、全仓库唯一。
+判据来自 U27 + U28 的两份 PRD、同轮设计，以及 R5 的详情页对齐（K168）：`source` + `slug` 逐字相等即同一技能（`owner` 不参与），唯一性是**候选集内**的性质；行内标只由 `hasUpdateOf` 决定。编号接 K161 往后、全仓库唯一。
 
 | # | 目标 | 断言 | 层 |
 | --- | --- | --- | --- |
@@ -290,8 +289,9 @@
 | **K165** | 读侧兜底：严格失败才发生，解析不到仍失败，10 分钟内不重复打上游 | ① skillhub：`versions` 以旧 handle 404 ⇒ 一次 `keyword=<slug>` 兜底 ⇒ 用新 `namespace` 再读一次，`resolvedOwner` / `namespace` 都是新的；② 解析不到（两条同 slug、或 `data.total` 大于这一页）⇒ 原样抛出严格那次的错，不降级成空列表；③ 第二次调用只读一次版本表（成功与失败都缓存：失败只省掉那次兜底查找）；④ `market/icons` 复用同一次解析：只按新 `namespace` 发一次 detail，图标按**请求键**回填；⑤ clawhub：解析在 `resolve` 里就抛，兜底去掉 owner 一半，`resolvedOwner` 是原生 `upstream_owner_login`、`namespace` 是镜像 handle；`plan` 没有兜底（写路径不猜） | L1 · `test/market-drift.test.mjs` |
 | **K166** | 护栏：新包声明名合规但不属于本机 ⇒ 422 `E_SKILL_NAME_MISMATCH` | 更新时 `declaredName` 合规却 ≠ 本机目录名 ⇒ 新码 422，`detail` 为 `{declaredName, name}`；`SKILL.md`、`_meta.json`、台账逐字节不变、无 `.skc-*` 残留；反向：名字**不合文法**仍报 `E_SKILL_NAME_INVALID`（两句话各管一件事，不许互相顶替） | L2 · `test/market-install.test.mjs` |
 | **K167** | 判据纯函数：`identityKeyOf` / `slugKeyOf` / `sameSkill` / `pickRow` | ① `identityKeyOf` 与 `normalize.js` 的 `marketId` 逐字同源，`source` 与 `sourceId` 两种拼法都收，非字符串字段落空段而非变成 `42`；② 浏览器的 `claimKeyOf` 与 Host 的 `slugKeyOf` 对同一组输入产出同一串（跨半部唯一自拼的字符串）；③ `sameSkill` 三档：`exact` / `drifted`（仅 owner 不等）/ `none`（source 或 slug 不等、任一侧缺字段）；④ `pickRow` 三档：同 owner 或同 `namespaceId` ⇒ `exact`，多条命中即落档；`unique` 只在「同 slug 恰好一条 **且** `complete: true`」时成立，缺证据或两条同 slug 一律 `null`；`rows[].namespaceId` 是拍平后的值（`namespaceIdOf` 拍），跨源行由调用方先滤掉 | L1 · `test/market-identity.test.mjs` |
+| **K168** | 详情页标题行状态标与头行更新按钮形态（R5 对齐宿主） | ① `face === 'available'` ⇒ 标题行里 `data-tone="info"` 的「可更新」标**紧跟版本 Tag**（同一个 `.skc_marketTitleRow`，整页仅此一枚 info 标），且标题行不写「更新到 x」；`upToDate` ⇒ 无标、无更新按钮（整枚不渲染，不是 disabled）；软链行（face 仍 `available`）⇒ **有标、无更新按钮**，版本区块仍整块不渲染（硬约束 5 的第三层不动）；② 头行按钮 `variant="primary"` + `size="sm"`、可见文案 = `aria-label` = `t('detail.updateTo', { version: candidate })`，`updating` 时二者同切 `detail.updating` 并禁用；③ 顺带钉住未改动：版本区块五态 `data-skc-version-face` 与头行共用同一个 `face`、展开列表那枚「更新到 {version}」仍是候选行专属（同串两处）、动作组顺序更新 → 卸载 → 开关 | L3 · `test/view-installed-detail.test.mjs` |
 
-**红绿口径**：K162–K167 全部进 `npm test`（假 `io` / 假适配器 / 假 store 驱动，不联网）。真机项不新增：行高两 DPR（66 / 65）与「点标仍进详情」沿用既有 L4 清单，`E_NOT_MARKET_INSTALLED` 改值后的卡高仍待重测。
+**红绿口径**：K162–K168 全部进 `npm test`（假 `io` / 假适配器 / 假 store 驱动，不联网）。真机项不新增：行高两 DPR（66 / 65）与「点标仍进详情」沿用既有 L4 清单，K168 的①③同批复核（详情页标与按钮形态、进详情零写请求），`E_NOT_MARKET_INSTALLED` 改值后的卡高仍待重测。
 
 ## 验收
 

@@ -5,7 +5,8 @@
  *
  * Contract: `docs/contracts/installed-detail.md` (page structure, states, 19 keys),
  * `docs/contracts/acceptance-cases.md` 附录 D.5 K112 (the two flags on screen), K113 (body
- * rendering and its fallback), K114 (the version tag).
+ * rendering and its fallback), K114 (the version tag), D.17 K168 (the title row's status tag
+ * and the header button's host shape).
  *
  * Rendering is string-only, plus one structural pass: the component holds no hooks of its
  * own, so `InstalledDetail(props)` can be called directly to reach a handler - that is how
@@ -406,7 +407,7 @@ test('K133 动作组顺序：更新 → 卸载 → 开关，开关仍是 role="s
   assert.notEqual(actions, -1, '有动作组');
   // 动作组一直画到 detailIntro 之前（按钮里没有 <div>，所以用区块边界切，别用正则数 div）。
   const block = html.slice(actions, html.indexOf('class="skc_detailIntro"'));
-  const update = block.indexOf(t('detail.update'));
+  const update = block.indexOf(t('detail.updateTo', { version: '2.0.0' }));
   const remove = block.indexOf(t('detail.uninstall'));
   const toggle = block.indexOf('skc_bundleToggle');
   assert.notEqual(update, -1, '动作组里有更新');
@@ -487,7 +488,7 @@ test('K133 删除在飞（deleting）：三枚动作一起禁用、文案不变�
   const buttons = elementsOf(tree).filter((element) => element.type !== undefined
     && typeof element.props?.className === 'string'
     && /skc_detailDanger|skc_detailActions/.test(element.props.className) === false);
-  const update = elementsOf(tree).find((element) => element.props?.children === t('detail.update'));
+  const update = elementsOf(tree).find((element) => element.props?.children === t('detail.updateTo', { version: '2.0.0' }));
   const remove = elementsOf(tree).find((element) => element.props?.children === t('detail.uninstall'));
   const toggle = elementsOf(tree).find((element) => element.props?.onToggle !== undefined);
   assert.ok(update !== undefined && remove !== undefined, '更新与删除都在（deleting 不改可见性）');
@@ -503,7 +504,7 @@ test('K133 删除在飞（deleting）：三枚动作一起禁用、文案不变�
   assert.match(danger[0], /disabled=""/, '删除按钮禁用');
   assert.match(danger[0], /data-icon="trash"/, 'icon 仍是垃圾桶（不是转圈）');
   assert.equal(/data-state=/.test(danger[0]), false, '按钮里没有 StateDot');
-  assert.equal(update.props.children, t('detail.update'), '更新文案不变（删除不改别人的文案）');
+  assert.equal(update.props.children, t('detail.updateTo', { version: '2.0.0' }), '更新文案不变（删除不改别人的文案）');
   void buttons;
 });
 
@@ -608,22 +609,21 @@ test('H1 区块节奏单一来源：.skc_marketDetail gap 32、区块自己不�
   assert.match(introRule[1], /margin-top:\s*-12px/, '标题组上提 12');
 });
 
-test('H1 卸载红环不是 border：红字 + 1px 内环走 primitives 的两个 knob', async () => {
+test('H1 卸载按钮与宿主 danger 等价：只留环色与红字两条，几何不重复声明', async () => {
   const css = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
   const block = /\.skc_detailDanger\{([^}]*)\}/.exec(css);
   assert.ok(block !== null, '有 .skc_detailDanger 规则');
   const body = block[1];
-  // 宿主用 inset ring（0 0 0 1px）而不是 border——border 会多占 2px 盒宽，把按钮撑到 30。
+  // 宿主 `.danger` 只有两条声明：环色（30% error）与红字；几何一律由 primitive 的 `sm` 给。
+  // 重复声明就会与它脱钩 —— 旧的那七条几何 + `--dsh-hairline-width:1px` 正是红环比宿主厚一倍
+  // 的来源（真机读数 1px，宿主 0.5px）。
   assert.equal(/(^|[\s;])border(?!-radius)(-[a-z]+)?\s*:/.test(body), false, '没有 border 声明（border-radius 不算）');
   assert.match(body, /--dsh-button-outline-color/, '红环走 outline 色 knob');
-  assert.match(body, /--dsh-hairline-width:\s*1px/, '环宽走 1px 发丝 knob');
   assert.match(body, /color:\s*var\(--dsw-alias-state-error-primary\)/, '红字走 error token');
-  assert.match(body, /height:\s*28px/, '高 28');
-  assert.match(body, /padding:\s*0 10px/, '左右 10');
-  assert.match(body, /line-height:\s*18px/, '行高 18');
-  assert.match(body, /font-size:\s*12px/, '字号 12');
-  assert.match(body, /border-radius:\s*8px/, '圆角 8');
-  assert.match(body, /gap:\s*4px/, '图标与文字 4');
+  for (const declaration of ['--dsh-hairline-width', 'height', 'padding', 'line-height', 'font-size', 'border-radius', 'gap']) {
+    const pattern = new RegExp(`(^|[\\s;])${declaration}\\s*:`);
+    assert.equal(pattern.test(body), false, `不写 ${declaration}（几何交给 primitives 的 sm）`);
+  }
   assert.match(css, /\.skc_detailDanger:disabled\{[^}]*opacity:\s*\.4/, '禁用态只降透明度到 .4');
 });
 
@@ -1185,11 +1185,23 @@ function buttonsOf(setup) {
     .filter((element) => element.props?.children !== undefined && typeof element.type === 'function');
 }
 
-/** The update button element, when it is rendered (outside any dialog). */
+/**
+ * The update button element, when it is rendered (outside any dialog).
+ *
+ * Since U27 the header button names the version it would install (`detail.updateTo`), and it
+ * keeps that name while it is busy only for the verb (`detail.updating`). The label comes from
+ * the verdict's own candidate, so the matcher reads it from the setup instead of hard-coding
+ * a string - a matcher on the old `detail.update` would only pass by accident (the dialog
+ * still uses that word).
+ * @param {{row: object, check?: object|null, updating?: boolean}} setup - the props under test.
+ * @returns {object|null} the button element, or null when nothing offers an update.
+ */
 function updateButtonOf(setup) {
+  const candidate = typeof setup?.check?.candidate === 'string' ? setup.check.candidate : '';
+  const labels = new Set([t('detail.updating')]);
+  if (candidate !== '') labels.add(t('detail.updateTo', { version: candidate }));
   return deepElements(modules.installedDetail.InstalledDetail(props(setup)))
-    .find((element) => element.props?.children === t('detail.update')
-      || element.props?.children === t('detail.updating')) ?? null;
+    .find((element) => labels.has(element.props?.children)) ?? null;
 }
 
 /** The confirmation dialog element, if it is rendered. */
@@ -1234,7 +1246,7 @@ test('K122 动作组顺序：更新 → 删除 → 开关', () => {
   const labelled = deepElements(actions.props.children).filter((element) => element.props !== undefined);
   const indexOfLabel = (label) => labelled.findIndex((element) => element.props.children === label
     || element.props.label === label);
-  const update = indexOfLabel(t('detail.update'));
+  const update = indexOfLabel(t('detail.updateTo', { version: '2.0.0' }));
   const remove = indexOfLabel(t('detail.uninstall'));
   const toggle = labelled.findIndex((element) => element.props.onToggle !== undefined);
   assert.equal(update >= 0, true, '第一个位置是更新');
@@ -1348,6 +1360,115 @@ test('K122 软链行：有身份、有结论、本地也有版本，动作组里
   // 没有这一半，上面「找不到按钮」也可能只是选择器写错了。
   const button = updateButtonOf({ row: marketRow(), check: verdict });
   assert.ok(button !== null, '非软链行（同数据）有「更新」按钮');
-  assert.equal(button.props.children, t('detail.update'), '文案是「更新」');
+  assert.equal(button.props.children, t('detail.updateTo', { version: '2.0.0' }), '文案是「更新到 2.0.0」（复用 detail.updateTo）');
   assert.equal(button.props.disabled, false, '空闲时可点');
+});
+
+/* ------------- K168 · 详情页标题行状态标 + 头行更新按钮形态（R5 对齐宿主） ------------- */
+
+/**
+ * The title row's slice of the markup: from `marketTitleRow` up to the call-name line.
+ * @param {string} html - the rendered page.
+ * @returns {string} that slice.
+ */
+function titleRowOf(html) {
+  const start = html.indexOf('class="skc_marketTitleRow"');
+  const end = html.indexOf('class="skc_detailAuthor"');
+  assert.notEqual(start, -1, '有标题行');
+  assert.ok(start < end, '标题行在调用名行之前');
+  return html.slice(start, end);
+}
+
+test('K168 available：标题行里「可更新」标紧跟版本 Tag（tone=info、与列表行同词）', () => {
+  const html = render({ row: marketRow(), check: readyVerdict({ candidate: '2.0.0' }) });
+  const block = titleRowOf(html);
+  const versionTag = `<span data-tone="neutral">${t('market.metaVersion', { version: '1.2.4' })}</span>`;
+  const badge = `<span data-tone="info">${t('row.updateAvailable')}</span>`;
+  assert.ok(block.includes(versionTag), '标题行里先有版本 Tag');
+  assert.ok(block.includes(versionTag + badge), '版本 Tag 之后紧贴「可更新」：同一个标题行、中间没有别的节点');
+  assert.equal([...html.matchAll(/data-tone="info"/g)].length, 1, '整页只有这一枚 info 标（标题行不重复画）');
+  assert.equal(block.includes('更新到'), false, '标题行只写状态词——「可更新到 x」是版本区块的话');
+
+  // 判据是同一个 `face`：同一份 props 换成「已是最新」，两处一起消失（对照，防止只改了一处）。
+  const latest = render({ row: marketRow(), check: readyVerdict({ candidate: '1.2.4' }) });
+  assert.equal(latest.includes('data-tone="info"'), false, 'upToDate 时标题行没有标');
+  assert.equal(titleRowOf(latest).includes(t('row.updateAvailable')), false, 'upToDate 时连词都不出现');
+});
+
+test('K168 upToDate：没有标、也没有头行更新按钮（不是 disabled，是整枚不渲染）', () => {
+  const setup = { row: marketRow(), check: readyVerdict({ candidate: '1.2.4' }) };
+  assert.equal(updateButtonOf(setup), null, 'upToDate ⇒ 没有更新按钮');
+  const html = render(setup);
+  assert.ok(html.includes('data-skc-version-face="upToDate"'), '版本区块仍是 upToDate');
+  assert.equal(html.includes(t('detail.upToDate')), true, '「已是最新」照常显示');
+});
+
+test('K168 软链行：有「可更新」标、没有更新按钮（标说的是上游，不是本页能写什么）', () => {
+  const linked = marketRow({
+    symlink: true,
+    path: null,
+    realPath: '/Users/me/Skills/dev-god/SKILL.md',
+    writable: false,
+    readonlyReason: 'symlink',
+  });
+  const setup = { row: linked, check: readyVerdict({ candidate: '2.0.0' }) };
+  const html = render(setup);
+  assert.ok(titleRowOf(html).includes(`<span data-tone="info">${t('row.updateAvailable')}</span>`), '软链行照样画标');
+  assert.equal(updateButtonOf(setup), null, '更新按钮不出现（face 是 available，但 showUpdate 自己再挡一次 symlink）');
+  assert.equal(html.includes('data-skc-version-face='), false, '版本区块仍整块不渲染（硬约束 5 的第三层没动）');
+});
+
+test('K168 头行按钮：variant=primary、size=sm、可见文案 = aria-label = 「更新到 {candidate}」', () => {
+  const setup = { row: marketRow(), check: readyVerdict({ candidate: '2.9.0' }) };
+  const button = updateButtonOf(setup);
+  assert.ok(button !== null, 'available 态有头行按钮');
+  assert.equal(button.props.variant, 'primary', '主按钮（宿主形态），不再是 outline');
+  assert.equal(button.props.size, 'sm', '尺寸仍是 sm');
+  const label = t('detail.updateTo', { version: '2.9.0' });
+  assert.equal(button.props.children, label, '可见文案带目标版本号');
+  assert.equal(button.props['aria-label'], button.props.children, '无障碍名与可见文案逐字相同');
+  assert.equal(button.props.disabled, false, '空闲时可点');
+  assert.ok(render(setup).includes(`aria-label="${label}"`), 'SSR 里也带着同一个 aria-label');
+
+  // 进行中：动词换成「正在更新」，aria-label 跟着换（不许留着旧的目标版本号）。
+  const busy = updateButtonOf({ row: marketRow(), updating: true, check: readyVerdict({ candidate: '2.9.0' }) });
+  assert.ok(busy !== null, '进行中仍有这枚按钮');
+  assert.equal(busy.props.children, t('detail.updating'), '文案切到 detail.updating');
+  assert.equal(busy.props['aria-label'], t('detail.updating'), 'aria-label 同步切');
+  assert.equal(busy.props.disabled, true, '进行中禁用');
+});
+
+test('K168 顺带不动：版本区块五态、展开列表那枚「更新到 v」、动作组顺序', () => {
+  const faces = [
+    ['checking', null],
+    ['upToDate', readyVerdict({ candidate: '1.2.4' })],
+    ['available', readyVerdict({ candidate: '2.0.0' })],
+    ['offline', { key: CHECK_KEY, phase: 'offline', at: CHECKED_AT }],
+    ['failed', { key: CHECK_KEY, phase: 'failed', at: CHECKED_AT }],
+  ];
+  for (const [face, check] of faces) {
+    const html = render({ row: marketRow(), check });
+    assert.ok(html.includes(`data-skc-version-face="${face}"`), `${face}：版本区块的 face 没变`);
+    assert.equal(updateButtonOf({ row: marketRow(), check }) !== null, face === 'available',
+      `${face}：只有 available 画头行按钮（头行与版本区块同一个判据）`);
+  }
+
+  const html = render({
+    row: marketRow(),
+    expanded: true,
+    check: readyVerdict({ candidate: '3.0.0', versions: VERSION_LIST, total: 6 }),
+  });
+  const label = t('detail.updateTo', { version: '3.0.0' });
+  assert.equal([...html.matchAll(new RegExp(`>${label}</button>`, 'g'))].length, 2,
+    '同串两处：头行一枚 + 展开列表的候选行一枚');
+  assert.equal(html.includes(t('detail.updateTo', { version: '2.5.0' })), false, '中间版本仍然没有按钮（这一条没被顺手改掉）');
+
+  const actions = html.indexOf('class="skc_detailActions"');
+  const intro = html.indexOf('class="skc_detailIntro"');
+  const block = html.slice(actions, intro);
+  const update = block.indexOf(label);
+  const remove = block.indexOf(t('detail.uninstall'));
+  const toggle = block.indexOf('skc_bundleToggle');
+  assert.ok(update !== -1 && remove !== -1 && toggle !== -1, '动作组三件都在');
+  assert.ok(update < remove && remove < toggle, '顺序仍是更新 → 卸载 → 开关');
 });

@@ -456,13 +456,18 @@ font-size: 12px; line-height: 18px;
 margin: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code);
 font-size: 12px; line-height: 18px;
 }
+/* The uninstall button is the host's danger button: two declarations, the two the host's own
+   rule carries (ring at 30%, red text). Every measurement belongs to the primitive's sm -
+   restating them stops tracking it, and the hairline override this rule used to carry made the
+   ring twice as thick (the host never sets --dsh-hairline-width). The host binds its hover haze
+   by scoping --dsw-alias-interactive-bg-hover; this repo never declares a --dsw-* variable, so
+   the same 8% colour is applied as a real background instead. */
 .skc_detailDanger.skc_detailDanger{
 --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
---dsh-hairline-width: 1px;
-color: var(--dsw-alias-state-error-primary); height: 28px; padding: 0 10px;
-border-radius: 8px; gap: 4px; font-size: 12px; line-height: 18px;
+color: var(--dsw-alias-state-error-primary);
 }
 .skc_detailDanger.skc_detailDanger:disabled{ opacity: .4 }
+@media (hover: hover){ .skc_detailDanger.skc_detailDanger:hover:not(:disabled){ background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent) } }
 .skc_detailBodyBox{
 max-height: 60vh; padding: 12px 0; overflow-y: auto;
 border-top: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);

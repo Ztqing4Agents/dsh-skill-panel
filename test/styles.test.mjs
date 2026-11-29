@@ -567,9 +567,10 @@ test('K136 类名总数与既有挂点的规则条数（U20 起；U22 添加菜�
   // 用两件事一起钉：几个挂点仍各有规则（名称没被改名/删掉），以及**类名总数**恰好是
   // 实测值 —— 多一个，就是有人顺手加了新类。
   // 注：不能要求「每个挂点只出现一次」：`.skc_addPrimary` 本来就有三条规则
-  // （基础形状 / 圆角修正 / 页头内的修正），`skc_addMore` 与 `skc_detailDanger` 各两条。
+  // （基础形状 / 圆角修正 / 页头内的修正），`skc_addMore` 两条，`skc_detailDanger` 三条
+  // （基础 / `:disabled` / hover 红雾，全走双类）。
   const counts = (selector) => (css.match(new RegExp(`\\.${selector}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
-  const expected = { skc_addGroup: 1, skc_addPrimary: 5, skc_addMore: 4, skc_detailDanger: 4 };
+  const expected = { skc_addGroup: 1, skc_addPrimary: 5, skc_addMore: 4, skc_detailDanger: 6 };
   for (const [selector, want] of Object.entries(expected)) {
     assert.equal(counts(selector), want, `.${selector} 的出现次数是 ${want}（实际 ${counts(selector)}）`);
   }
@@ -580,6 +581,41 @@ test('K136 类名总数与既有挂点的规则条数（U20 起；U22 添加菜�
   for (const reused of ['.skc_marketDialog', '.skc_marketConfirmBody', '.skc_detailActions']) {
     assert.ok(css.includes(reused), `${reused} 已有规则（复用它，不另造一套）`);
   }
+});
+
+test('K169 .skc_detailDanger 与宿主 danger 等价：两条声明、几何不重复、hover 红雾在 @media 内', () => {
+  const css = capturedCss();
+  const selector = '.skc_detailDanger.skc_detailDanger';
+  const body = ruleBody(css, selector);
+
+  // ① 恰好两条声明：环色（宿主 `--dsh-button-outline-color` 的 30% error）+ 红字。
+  //    几何一条都不许写 —— 宿主的 danger 只有这两条，尺寸全部来自 primitive 的 `sm`。
+  const declarations = body.split(';').map((part) => part.trim()).filter((part) => part !== '');
+  assert.equal(declarations.length, 2, `规则体恰好两条声明（实际 ${declarations.length}：${declarations.join(' | ')}）`);
+  assert.match(declarations[0], /^--dsh-button-outline-color:\s*color-mix\(in srgb, var\(--dsw-alias-state-error-primary\) 30%, transparent\)$/,
+    '第一条是环色 knob，取值 30% error + transparent');
+  assert.equal(declarations[1], 'color: var(--dsw-alias-state-error-primary)', '第二条是红字');
+  assert.equal(/(^|[\s;])border(?!-radius)(-[a-z]+)?\s*:/.test(body), false, '没有 border 声明（环不是 border 画的，border-radius 不算）');
+  for (const declaration of ['--dsh-hairline-width', 'height', 'padding', 'line-height', 'font-size', 'border-radius', 'gap']) {
+    assert.equal(new RegExp(`(^|[\\s;])${declaration}\\s*:`).test(body), false,
+      `不写 ${declaration}（几何交给 primitive 的 sm，重复声明一次就与它脱钩）`);
+  }
+
+  // ② 禁用态只降透明度，不换色、不改尺寸。
+  const disabled = /\.skc_detailDanger\.skc_detailDanger:disabled\{([^}]*)\}/.exec(css);
+  assert.ok(disabled !== null, '有 :disabled 规则（双类）');
+  assert.match(disabled[1], /opacity:\s*\.4/, ':disabled 仍是 opacity .4');
+
+  // ③ hover 红雾：只在真 hover 环境里生效，选择器逐字双类 + :hover:not(:disabled)，背景 8% error。
+  const hover = /@media \(hover: hover\)\{\s*\.skc_detailDanger\.skc_detailDanger:hover:not\(:disabled\)\{\s*background:\s*color-mix\(in srgb, var\(--dsw-alias-state-error-primary\) 8%, transparent\)\s*\}\s*\}/.exec(css);
+  assert.ok(hover !== null, 'hover 红雾在 @media (hover: hover) 内，且背景是 8% error');
+  assert.equal((css.match(/:hover:not\(:disabled\)/g) ?? []).length, 1, '只有这一处 hover 规则（没有第二个漏在 @media 外）');
+
+  // ④ 整个样式表仍然不声明任何 --dsw-*（宿主令牌只读不写）。
+  assert.equal(/--dsw-[a-z0-9-]+\s*:/.test(css), false, '没有 --dsw-* 声明');
+
+  // ⑤ 出现次数：三条规则（基础 / :disabled / hover）× 双类 = 6。
+  assert.equal((css.match(/\.skc_detailDanger(?![A-Za-z0-9_])/g) ?? []).length, 6, '.skc_detailDanger 出现 6 次');
 });
 
 test('K148 添加菜单的四条宿主刻度（逐字取宿主「插件」页那个菜单）', () => {

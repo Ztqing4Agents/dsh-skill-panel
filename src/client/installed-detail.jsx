@@ -133,6 +133,10 @@ export function InstalledDetail({
   // upstream that list is the read-side fallback's answer, so the version table, the "update
   // to" buttons and the dialog's author row are all describing the same real package.
   const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
+  // The header button names the version it would install, in its text *and* in its accessible
+  // name - that is the host's own reading of its package-level update button. `detail.update`
+  // ("Update") stays the market card's/dialog's word; this page uses `detail.updateTo`.
+  const updateLabel = t(updating ? 'detail.updating' : 'detail.updateTo', { version: candidate });
   const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
   const checkedAt = clockText(Number.isFinite(verdict?.at) ? verdict.at : null);
   const showAt = (face === 'upToDate' || face === 'available') && checkedAt !== '';
@@ -185,15 +189,16 @@ export function InstalledDetail({
               disabled treatment is reserved for features that will exist). */}
           {showUpdate ? (
             <Button
-              variant="outline"
+              variant="primary"
               size="sm"
               disabled={updating || busy || deleting}
               onClick={() => onUpdatePrompt?.(candidate)}
+              aria-label={updateLabel}
               icon={updating
                 ? <StateDot state="ongoing" size={13} />
                 : <IconRefreshOutlineRegular size={13} />}
             >
-              {t(updating ? 'detail.updating' : 'detail.update')}
+              {updateLabel}
             </Button>
           ) : null}
           {/* Delete sits between update and the switch, which is the host's own order. The
@@ -230,6 +235,12 @@ export function InstalledDetail({
           {typeof row.version === 'string' && row.version !== ''
             ? <Tag tone="neutral">{t('market.metaVersion', { version: row.version })}</Tag>
             : null}
+          {/* The host keeps its status tags in this row, and this is the one status this page
+              knows: the same word as the list row's badge, decided by the same `face` the
+              version block below uses - so the two can never disagree. It also appears on a
+              symlinked skill, because it states where upstream stands, not what this panel may
+              write (the host's rule for status tags). */}
+          {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
         </div>
         {/* The call name sits where the author line used to be: it is what a person types to
             invoke the skill, so it belongs in the title group. The upstream identity still
