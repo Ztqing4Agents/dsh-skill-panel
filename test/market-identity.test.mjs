@@ -168,3 +168,67 @@ test('K167 pickRow 只看行、不看来源：不同 source 的行由调用方�
     '滤过之后只剩一条 ⇒ 认',
   );
 });
+
+/* ------------- K170 · 稳定 id 档：拿「发布者 id」认出改名后的同一技能 ------------- */
+
+/** 真实样本的两行：企业版（同名词条）+ 真身（社区行，displayName 仍是旧自动 id）。 */
+const renamedRows = () => [
+  { slug: 'find-skills', source: 'enterprise', namespace: { handle: 'org-b6kzcl68', displayName: 'org-b6kzcl68' } },
+  { slug: 'find-skills', source: 'community', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' } },
+];
+
+test('K170 稳定 id 档：namespace.displayName == 记录 owner ⇒ 命中真身，tier=exact，不需要 complete', () => {
+  const record = { source: 'skillhub', owner: 'user_2dc8a2f8', slug: 'find-skills' };
+  const rows = renamedRows();
+  // 关键词查到的是一条不完整页（上游 `total` 232）：唯一档因此永不可达，这一档必须自己站得住。
+  const picked = pickRow(record, rows, { complete: false });
+  assert.deepEqual(picked, { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
+    '命中 displayName 那一行：owner 报当前的 handle，namespaceId 报记录的 id');
+  assert.equal(picked.owner, rows[1].namespace.handle, 'owner 是那一行的 handle（更新请求要送它）');
+  assert.equal(picked.owner === rows[0].namespace.handle, false, '没有落到排在前面的企业版同名词条');
+
+  // 与顺序无关：把真身放前面，答案一样。
+  assert.deepEqual(pickRow(record, [...rows].reverse(), { complete: false }), picked, '行序不影响结论');
+  // 缺 `complete` 也命中（这一档的证据不是计数）。
+  assert.deepEqual(pickRow(record, rows), picked, '不传 options 也命中');
+});
+
+test('K170 稳定 id 档允许跨 source：记录写 clawhub、候选行是 community/enterprise 也认', () => {
+  // 认领会把同一个发布重新贴标（community ⇒ clawhub），记录里的 source 是「装的时候它在哪个货架」，
+  // 所以这一档的判据只能是「同发布者 + 同 slug」——比数候选条数强。
+  const rows = renamedRows();
+  const asClawhub = pickRow({ source: 'clawhub', owner: 'user_2dc8a2f8', slug: 'find-skills' }, rows, { complete: false });
+  assert.deepEqual(asClawhub, { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
+    '记录写 clawhub、真身在 community 行也认');
+  assert.deepEqual(
+    asClawhub,
+    pickRow({ source: 'skillhub', owner: 'user_2dc8a2f8', slug: 'find-skills' }, rows, { complete: false }),
+    '只换记录里的 source，答案逐字相同',
+  );
+
+  // 反面：两条同 slug 且都没有可用稳定 id 时，跨 source 这件事本身不是证据。
+  const anonymous = [
+    { slug: 'find-skills', source: 'enterprise', namespace: { handle: 'org-b6kzcl68' } },
+    { slug: 'find-skills', source: 'community', namespace: { handle: 'indiv-guipi' } },
+  ];
+  assert.equal(pickRow({ source: 'clawhub', owner: 'user_2dc8a2f8', slug: 'find-skills' }, anonymous, { complete: true }), null,
+    '两条候选、没有稳定 id ⇒ 仍然是 null（跨 source 不能替代证据）');
+});
+
+test('K170 反向：候选行的稳定 id 都不等于记录 owner ⇒ 只剩唯一档，complete:false 时拒绝', () => {
+  const record = { source: 'skillhub', owner: 'user_2dc8a2f8', slug: 'find-skills' };
+  const others = [
+    { slug: 'find-skills', source: 'community', namespace: { handle: 'indiv-guipi', displayName: 'user_other' } },
+  ];
+  assert.equal(pickRow(record, others, { complete: false }), null, 'displayName 是别人 ⇒ 稳定 id 档不成立，也不许猜');
+  assert.equal(pickRow(record, others, {}), null, '缺 complete ⇒ 唯一档也不接');
+  assert.deepEqual(pickRow(record, others, { complete: true }), { owner: 'indiv-guipi', namespaceId: 'user_other', tier: 'unique' },
+    '完整的单候选页 ⇒ 唯一档命中（旧路径仍然在）');
+
+  // 两条都没有稳定 id ⇒ 唯一档也拒绝（唯一性要求「候选集内恰好一条」）。
+  const two = [
+    { slug: 'find-skills', source: 'community', namespace: { handle: 'indiv-guipi' } },
+    { slug: 'find-skills', source: 'enterprise', namespace: { handle: 'org-b6kzcl68' } },
+  ];
+  assert.equal(pickRow(record, two, { complete: true }), null, '两条候选 ⇒ null');
+});

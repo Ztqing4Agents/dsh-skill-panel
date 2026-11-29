@@ -1842,3 +1842,77 @@ test('K124 成功：200 + 九个字段，from 是更新前版本，目录已换�
     await mounted.close();
   }
 });
+
+test('K170 端到端：resolvedOwner 送进 update ⇒ _meta.json.ownerId 与台账 owner 都换成新 handle', async () => {
+  // 用户样本走完整条链路：记录写着旧自动 id（`user_2dc8a2f8`），上游答案属于原生 handle
+  // （`guipi888`）。稳定 id 档把它认出来（K170 的纯函数半边 + K165/K170 的适配器半边），
+  // 这里验的是最后一段：拿 `resolvedOwner` 更新之后，盘上两个地方都换名，没有第三个旧名。
+  const mounted = await mount({
+    clawhub: adapter({
+      id: 'clawhub',
+      packageKind: 'zip',
+      declaredName: 'find-skills',
+      planVersion: '1.7.0',
+      versions: {
+        namespace: 'indiv-guipi',
+        owner: 'user_2dc8a2f8',
+        resolvedOwner: 'guipi888',
+        latest: '1.7.0',
+        versions: [{ version: '1.7.0', publishedAt: 1762396800000 }],
+        total: 1,
+      },
+    }),
+  });
+  try {
+    const skillPath = await writeInstalledSkill(mounted, {
+      name: 'find-skills',
+      source: 'clawhub',
+      owner: 'user_2dc8a2f8',
+      slug: 'find-skills',
+      version: '1.0.0',
+    });
+
+    // ① 检查更新：请求里的 owner 原样回显，答案属于 resolvedOwner。
+    const check = await callRoute(mounted.byPath[ROUTES.marketVersions], {
+      headers: LOOPBACK_HEADERS,
+      url: `${ROUTES.marketVersions}?source=clawhub&owner=user_2dc8a2f8&slug=find-skills`,
+    });
+    assert.equal(check.status, 200, '检查更新 200');
+    assert.equal(check.json.data.owner, 'user_2dc8a2f8', 'owner 是请求回显（记录里的旧 id）');
+    assert.equal(check.json.data.resolvedOwner, 'guipi888', 'resolvedOwner 是原生 handle');
+    assert.equal(check.json.data.latest, '1.7.0', '最新版是上游那条');
+
+    // ② 用 resolvedOwner 更新：P5 只看 source+slug，漂移不挡。
+    const updated = await updateRoute(mounted, {
+      source: 'clawhub',
+      owner: check.json.data.resolvedOwner,
+      slug: 'find-skills',
+      version: '1.7.0',
+      name: 'find-skills',
+      path: skillPath,
+    });
+    assert.equal(updated.status, 200, '漂移不挡更新');
+
+    // ③ 落盘：_meta.json 与台账都记新 handle + 新版本。
+    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'find-skills', '_meta.json'), 'utf8'));
+    assert.equal(meta.ownerId, 'guipi888', '_meta.json.ownerId 是原生 handle');
+    assert.equal(meta.version, '1.7.0', '_meta.json.version 是 1.7.0');
+    assert.equal(meta.source, 'clawhub', 'source 不变（换的只是 handle）');
+    assert.equal(meta.slug, 'find-skills', 'slug 不变');
+    assert.equal(meta.name, 'find-skills', '目录名不变');
+
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.deepEqual(
+      ledger.installs.map((record) => ({ name: record.name, owner: record.owner, version: record.version, source: record.source })),
+      [{ name: 'find-skills', owner: 'guipi888', version: '1.7.0', source: 'clawhub' }],
+      '台账一条、记新 handle（否则下一次检查又拿旧名去问）',
+    );
+
+    // ④ 已装面：精确键跟着换名，claims 用 source+slug 仍能认领。
+    const installed = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
+    assert.deepEqual(Object.keys(installed.json.data.items), ['clawhub:guipi888:find-skills'], '精确键换到新 handle');
+    assert.equal(installed.json.data.claims['clawhub:find-skills'].owner, 'guipi888', 'claims 值也带新 handle');
+  } finally {
+    await mounted.close();
+  }
+});

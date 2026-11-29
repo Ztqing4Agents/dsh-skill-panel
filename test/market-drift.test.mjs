@@ -29,6 +29,23 @@ const DRIFT = {
   namespaceId: 'user_2dc8a2f8',
 };
 
+/**
+ * One row that carries **no usable stable id**: the namespace has a handle and nothing else.
+ *
+ * `pickRow`'s publisher-id tier reads `namespace.displayName`, so a row without it can only be
+ * pinned by the unique tier - which is exactly what the ambiguity cases below need to exercise
+ * (a fixture whose `displayName` equalled the record's owner would resolve on that tier and the
+ * case would stop testing "拒绝" at all).
+ * @param {string} handle - the current namespace handle.
+ * @returns {object} the row.
+ */
+const anonymousRow = (handle) => ({
+  slug: DRIFT.slug,
+  source: 'community',
+  name: 'Find Skills',
+  namespace: { handle },
+});
+
 /** One SkillHub list row for the drifted skill. */
 const driftedRow = (extra = {}) => ({
   slug: DRIFT.slug,
@@ -92,8 +109,10 @@ test('K165 skillhub：严格 404 ⇒ 兜底解析出 resolvedOwner，版本表�
 test('K165 解析不到仍按失败：原样抛出严格那次的错，不降级成空列表', async () => {
   resetSkillhubIconCache();
   // 两条同 slug 的候选 ⇒ `pickRow` 的 unique 档拒绝（不猜是哪一条）。
+  // 两条同 slug，且两行的 `namespace.displayName` 都给不出记录里的 owner（一行没有、一行是别人）
+  // ⇒ 稳定 id / 同 handle 两档都不成立，只剩「候选集唯一」这一档可判。
   const ambiguous = fakeUpstream({
-    rows: [driftedRow(), driftedRow({ namespace: { handle: 'indiv-second' } })],
+    rows: [anonymousRow('indiv-second'), driftedRow({ namespace: { handle: 'indiv-third', displayName: 'user_other' } })],
   });
   await assert.rejects(
     () => skillhubSource.versions({ owner: DRIFT.oldOwner, slug: DRIFT.slug }, ambiguous.io),
@@ -111,7 +130,7 @@ test('K165 解析不到仍按失败：原样抛出严格那次的错，不降级
 
   // 不完整的一页也不是证据：total 大于这一页 ⇒ 拒绝唯一档。
   resetSkillhubIconCache();
-  const partial = fakeUpstream({ rows: [driftedRow()], total: 7 });
+  const partial = fakeUpstream({ rows: [anonymousRow(DRIFT.newNamespace)], total: 7 });
   await assert.rejects(
     () => skillhubSource.versions({ owner: DRIFT.oldOwner, slug: DRIFT.slug }, partial.io),
     (error) => error.code === 'E_SOURCE_BAD_RESPONSE',
@@ -133,7 +152,9 @@ test('K165 10 分钟内第二次调用零额外上游请求（成功与失败都
   // 负结果记住的是「兜底查过了、没查到」：第二次仍要读一次版本表（阅读者问的就是版本，
   // 不读没法回答），但**不再打那次兜底查找**。一次上游抖动因此不会让同一行在一轮里打三次。
   resetSkillhubIconCache();
-  const miss = fakeUpstream({ rows: [driftedRow(), driftedRow({ namespace: { handle: 'indiv-second' } })] });
+  const miss = fakeUpstream({
+    rows: [anonymousRow('indiv-second'), driftedRow({ namespace: { handle: 'indiv-third', displayName: 'user_other' } })],
+  });
   await assert.rejects(() => skillhubSource.versions({ owner: DRIFT.oldOwner, slug: DRIFT.slug }, miss.io));
   assert.equal(miss.calls.length, 2, '第一次：严格一次 + 兜底一次');
   const missed = miss.calls.length;
@@ -194,4 +215,50 @@ test('K165 clawhub：解析在 resolve 里就抛，兜底去掉 owner 一半，r
     (error) => error.code === 'E_SOURCE_BAD_RESPONSE',
     'plan 没有兜底（写路径不猜 namespace）',
   );
+});
+
+test('K170 clawhub 真实形状：displayName 仍是旧自动 id ⇒ 稳定 id 档救回，resolvedOwner 是原生 handle', async () => {
+  // 用户样本的真实形状（2026-11 实测）：关键词页上两条同 slug —— 企业版同名词条 + 真身
+  // （镜像把 `community` 重贴标成 `clawhub`，`namespace.handle` 已改成 `indiv-guipi`，
+  // 但 `namespace.displayName` 至今仍是当初自动发的 `user_2dc8a2f8`）。上游 `total` 是 232，
+  // 所以唯一档永远拿不到 `complete` —— 救回这一条只能靠稳定 id 档。
+  resetClawhub();
+  const rows = [
+    { slug: 'find-skills', source: 'enterprise', name: 'Find Skills', namespace: { handle: 'org-b6kzcl68', displayName: 'org-b6kzcl68' } },
+    {
+      slug: 'find-skills',
+      source: 'clawhub',
+      name: 'Find Skills',
+      namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' },
+      upstream_owner_login: 'guipi888',
+    },
+  ];
+  const calls = [];
+  const io = {
+    /**
+     * 答一次 GET：关键词页给两行 + 大 total；版本表只认镜像的 namespace。
+     * @param {URL|string} url - 请求地址。
+     * @returns {Promise<object>} 解析后的 body。
+     */
+    async getJson(url) {
+      const parsed = new URL(String(url));
+      calls.push({ path: parsed.pathname, ns: parsed.searchParams.get('namespace'), keyword: parsed.searchParams.get('keyword') });
+      if (parsed.pathname === '/api/skills') return { data: { total: 232, skills: rows } };
+      if (parsed.searchParams.get('namespace') === 'indiv-guipi') {
+        return { versions: [{ version: '1.7.0', createdAt: '2026-11-20T00:00:00.000Z' }] };
+      }
+      throw Object.assign(new Error('Skill not found'), { code: 'E_SOURCE_BAD_RESPONSE' });
+    },
+  };
+
+  const answer = await clawhubSource.versions({ owner: 'user_2dc8a2f8', slug: 'find-skills' }, io);
+  assert.equal(answer.resolvedOwner, 'guipi888', 'resolvedOwner 是原生 handle（原生 login 变了）');
+  assert.equal(answer.namespace, 'indiv-guipi', '读版本用的是镜像的 namespace（不是原生 handle）');
+  assert.equal(answer.latest, '1.7.0', '最新版就是上游那条');
+  assert.deepEqual(answer.versions, [{ version: '1.7.0', publishedAt: Date.parse('2026-11-20T00:00:00.000Z') }], '版本表来自真身那一行');
+  assert.deepEqual(calls, [
+    { path: '/api/skills', ns: null, keyword: 'find-skills' },
+    { path: '/api/skills', ns: null, keyword: 'find-skills' },
+    { path: '/api/v1/skills/find-skills/versions', ns: 'indiv-guipi', keyword: null },
+  ], '严格双匹配 miss（原生 login 已是 guipi888）⇒ 兜底一次 ⇒ 用镜像 namespace 读版本');
 });

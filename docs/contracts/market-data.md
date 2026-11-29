@@ -82,7 +82,7 @@ slugKeyOf({source|sourceId, slug}): string               // `${source}:${slug}` 
 sameSkill(a, b): 'exact'|'drifted'|'none'                // source+slug 逐字相等即同一技能；owner 相等是 exact，不等是 drifted；其余 none
 pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|null
 ```
-`pickRow` 的三档：同 `namespaceId`（预留，上游行今天没有该字段）→ 同 `owner` → **候选集内唯一**，且唯一档要求 `complete === true`（该次 `keyword=` 查询的 `data.total` 被这一页覆盖）。`slug` 在一个 source 内**不全局唯一**（实测 `dev-expert` 有 4 条），所以唯一性永远是「候选集内的性质」，不是 URL 的性质；不使用名字、顺序或相似度去挑。
+`pickRow` 的四档：记录侧自带 `namespaceId`（预留，上游行今天没有该字段）→ **候选行的命名空间稳定 id（`namespace.displayName`）== 记录的 `owner`**（本轮启用：改名换 handle、不换发布者 id，所以装机时写下的旧记录仍精确可认；**这一档允许跨 source**，依据是「同一发布者 + 同一 slug」，`source` 只是装机时的归类，认领会把 `community` 重标成 `clawhub`）→ 同 `owner` → **候选集内唯一**，且唯一档要求 `complete === true`（该次 `keyword=` 查询的 `data.total` 被这一页覆盖）。前三档多条命中一律继续往下走，不猜。`slug` 在一个 source 内**不全局唯一**（实测 `dev-expert` 有 4 条），所以唯一性永远是「候选集内的性质」，不是 URL 的性质；不使用名字、顺序或相似度去挑。
 
 契约要点：
 
