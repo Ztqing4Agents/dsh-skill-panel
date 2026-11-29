@@ -1,4 +1,4 @@
-# 各轮用例编号（K28–K173）
+# 各轮用例编号（K28–K174）
 
 > 类型：契约
 > 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
@@ -11,7 +11,7 @@
 **K33 / K58 / K60 / K80 已退役，号不复用**；真机项（K50 / K51 / K109）不进 `npm test`。
 ## 条款
 
-### 附录 D 用例族（K28–K173）
+### 附录 D 用例族（K28–K174）
 
 #### D.5 市场轮用例编号（K28–K61）
 
@@ -112,7 +112,7 @@
 
 **红绿口径**：K28–K115 全部绿（**K33 / K58 / K60 / K80 已退役、号不复用**；K94–K109 的落点见上表末十六行）。编号是**增量**：新用例接在前一个之后，从不重排、不复用。**改值不改号**：既有用例只就地改写原有的那条断言，编号不动，**现行判据只以测试文件为准**（本表不复述断言细节，写在这里就会与代码打架）。**不进 `npm test` 的三条**是 K50 / K51 / K109（像素命中、真实上游、滚动容器与几何），由 agent 驱动无头浏览器在隔离 `DSH_HOME` 上验。用例总数与通过率**不写在这里**（每加一条就漂）；产物体积上限也不是 K 号，它是门禁（`test/bundle-contract.test.mjs`）。
 
-#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172）
+#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172、K174）
 
 「已安装」页签的自动更新检测与详情页的「更新」动作（覆盖安装 + 失败回滚）。设计取舍见 `docs/contracts/decisions.md` 附录 R，规范见 `docs/contracts/market-routes.md` §3.7.7 §8.6、`docs/contracts/market.md` §7.10 §7.11 与 `docs/contracts/installed-detail.md`。K116 接 K115 往后排、全仓库唯一；**K33 / K58 / K60 / K80 已退役、号不复用**。
 
@@ -129,6 +129,7 @@
 | **K124** | 回滚四路与不变式（D9–D12/D14） | 暂存失败 ⇒ `SKILL.md`/`_meta.json`/台账逐字节等于更新前、无 `.skc-update-*`；交换失败回滚成功 ⇒ `E_UPDATE_RESTORED` 且旧版本完整；回滚也失败 ⇒ `E_UPDATE_LOST` 且目录不在、`.skc-backup-*` 保留；台账失败 ⇒ `E_UPDATE_UNCONFIRMED` 且目录是**新版本**；软链 409 `E_SYMLINK_READONLY`、身份不符 409 `E_NOT_MARKET_INSTALLED`、同版本 409 `E_ALREADY_UP_TO_DATE`、坏 path 409 `E_STALE_PATH`，四种都字节零改动 | L2 · `test/market-install.test.mjs` + `test/market-routes.test.mjs` |
 | **K125** | 门禁同步（D15） | `Object.keys(ROUTES).length === 16`；§3.3 说十六条、§3.7.1 九条、§8.6 是二十一个单码行（四个新码在 §8.1）；`check:i18n` 报 **200** 且 zh/en 键集相等；`check:client` 逐字节；产物 ≤ **190000** B（**当前实测以 `npm run check:client` 输出为准**）；`check:docs`/`check:board` 0 warn | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` |
 | **K172** | `_meta.json` 的「只补不改」：顶层是包的，`_skc` 是我们的 | ① 顶层上游键只读：包自带 `_meta.json`（ClawHub 形状 `{ownerId:"820028", publishedAt:1795886930890, slug, version}`）装完后四个键逐字原值仍在，`Object.keys` = 包的键 + 一个 `_skc`，`_skc.publisherId` 是 `plan()` 给的稳定 id 而不是顶层那个数值 id；② U30 之前的平铺七键（`source`/`ownerId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`）被更新后**全部搬进 `_skc`**，顶层 `Object.keys` 只剩 `['_skc']`，七个事实一个不少；③ `existingVersion` 优先 `_skc.version`：顶层没有 `version` 时同名冲突仍报出已装版本（不会回落成 `null`、也不回显请求版本），两处都没有才 `null`；④ 装与更新都**不再生成** `_meta.upstream.json`（目录里只有清单文件 + 一份 `_meta.json`），旧版本残留的那份随整目录替换消失、不另存副本；⑤ 「保留键逐个原值仍在」的回读闸按 `JSON.stringify` 逐值比、失败即 `E_INSTALL_IO` —— 两份事实出自同一次 `writeMeta`，负向分支从包数据注入不到，故只做代码级断言（与 K124 的 `E_UPDATE_RESTORED` 同体例），不写成假绿 | L1 · `test/market-install.test.mjs` |
+| **K174** | `installedAt` 的形状：写侧只出一种（epoch 毫秒），读侧三态容忍 | ① 写侧：`_meta.json` 的 `_skc.installedAt` 与台账 `installs[].installedAt` 都是**数字**且等于注入时钟（与上游 `publishedAt` 同形，读侧不再拼 ISO 串）；② 读侧三态（`deserializeStore` 的注入时钟）：数字原样（含 `0` —— 合法时刻，不当成「没有」）、旧 ISO 字符串解析成毫秒、缺失 / 空串 / 解析不出的串一律落 `now()`（不当成 1970）；三种读出来都是数字；③ `isLegacyOwnDocument` 对「旧平铺七键 + **数字** `installedAt`」与「旧平铺 + ISO」同样判为我们自己的文档 ⇒ 更新后顶层只剩 `_skc`（旧键不会被当成包的键留在顶层）；④ 上游顶层四键（`ownerId: 820028` / `publishedAt` / `slug` / `version`）逐字原样，`installedAt` 改类型不牵连它们；`_skc.installedAt` 与 `publishedAt` 是两个不同的数字（安装 ≠ 发布） | L1 · `test/market-install.test.mjs` |
 
 **D16（真机）不新增 K 号**：端到端（装旧版 → 页头出「N 个技能可更新」→ 更新 → Tag/卡面/停用状态都对 → 断网时区块说「无法连接安装源」而已安装列表照常）按 K50 / K51 / K109 的先例留在真机抽查、不进 `npm test`。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP）**：装 `dev-god@1.2.4` → 停用 → 把 `skills/dev-god/_meta.json` 与自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的 version 同改成 1.2.3（检测读 `row.version`，台账同改只为保持一致）→ 页头刷新后「1 个技能可更新」（`data-tone=info`）、详情「可更新到 1.2.4 / 1 个新版本」，「重新检查」后读数不变 → 更新弹窗 `aria-modal=true`、正文「将从 1.2.3 更新到 1.2.4」→ 约 10.4s 后 Tag `v1.2.4`、卡面「已是最新版本」、`_meta.json` 与台账都回填 1.2.4（73 文件 / 385900 B）、`SKILL.md` 仍带 `disable-model-invocation: true` 且开关仍关，回列表页头「所有技能均为最新版本」；断网一侧的「无法连接安装源」见 K51 行。
 

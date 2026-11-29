@@ -47,7 +47,7 @@ sequenceDiagram
     IN->>T: mkdir .skc-install-<pid>-<rand>
     IN->>SRC: fetchFile 其余文件（4 路并发）
     IN->>T: 逐文件 wx 写入 + 校验 + fsync
-    IN->>T: 写 _meta.json（顶层上游键原样 + `_skc`：source/publisherId/ownerHandle/slug/version/name/installedAt）
+    IN->>T: 写 _meta.json（顶层上游键原样 + `_skc`：source/publisherId/ownerHandle/slug/version/name/installedAt=epoch 毫秒）
     IN->>IN: mkdir(skillsRoot/name) 占位 claim → rename(tmp, target)
     IN->>IN: 回读 SKILL.md 与 _meta.json 断言一致（不一致则删目录）
     IN->>L: append 安装记录（原子写）
@@ -128,7 +128,7 @@ sequenceDiagram
     LS->>LS: S9 清点（≤2000 条 / 单文件 ≤8 MiB / 总 ≤64 MiB / 内部软链即拒）
     LS->>T: S10 临时目录 → 复制 → 目录 fsync → 占位 mkdir + rename
     LS->>LS: S11 回读 SKILL.md 断言 name 一致（不一致 ⇒ 删目录 + 500）
-    LS->>L: S12 store.append({source:'local', name, dirName, fromPath, installedAt})
+    LS->>L: S12 store.append({source:'local', name, dirName, fromPath, installedAt=epoch 毫秒})
     LS-->>RT: {name, path, files, bytes}
     RT-->>API: 200 OK
     API-->>PG: 结局屏「已添加」+ 副行给落位路径 + toast「已安装 <name> · 新会话生效」+ 一次 load('refresh')

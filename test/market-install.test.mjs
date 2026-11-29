@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { readLedger } from '../lib/ledger.js';
 import { ledgerOf, metaOf } from './helpers/meta.mjs';
 import { MAX_CONCURRENT_INSTALLS, createInstaller, INSTALL_BUDGET_MS } from '../lib/market/install.js';
-import { createStore, storeFile } from '../lib/market/store.js';
+import { createStore, deserializeStore, storeFile } from '../lib/market/store.js';
 import { tempDir } from './helpers/tree.mjs';
 
 /** The source id every fake adapter answers to. */
@@ -126,7 +126,7 @@ async function rig(source, options = {}) {
   const { dir, cleanup } = await tempDir();
   const skillsRoot = join(dir, 'skills');
   await mkdir(skillsRoot, { recursive: true });
-  const now = options.now ?? (() => Date.parse('2026-11-09T06:00:00.000Z'));
+  const now = options.now ?? (() => AT);
   const store = options.store ?? createStore({ dshHome: dir, skillsRoot, now });
   // A holder, not a bound reference: an update test installs 1.0.0 from one package and
   // then hands the same source id a different package (2.0.0), which is exactly what the
@@ -153,6 +153,12 @@ async function rig(source, options = {}) {
 
 /** The ref every case installs. */
 const REF = { sourceId: SOURCE, owner: 'ake', slug: 'dev-god', version: '1.0.0' };
+
+/**
+ * The clock every case injects, in epoch milliseconds - `installedAt` is written as a number
+ * now (the same shape as upstream's `publishedAt`), so the expectation is the number itself.
+ */
+const AT = Date.parse('2026-11-09T06:00:00.000Z');
 
 /**
  * Names under a directory, sorted; missing directories answer `[]`.
@@ -225,7 +231,8 @@ test('K34 成功路径：SKILL.md + _meta.json{_skc} + 台账，且台账被 lib
     assert.equal(own.slug, 'dev-god', 'slug 非空');
     assert.equal(own.version, '1.0.0', 'version 是解析出的版本');
     assert.equal(own.name, 'dev-god', 'name 与目录名一致（回读会断言）');
-    assert.equal(own.installedAt, '2026-11-09T06:00:00.000Z', 'installedAt 是注入时钟的 ISO 串');
+    assert.equal(own.installedAt, AT, 'installedAt 是注入时钟的毫秒数（与上游 publishedAt 同形）');
+    assert.equal(typeof own.installedAt, 'number', 'installedAt 是数字，不是 ISO 串');
     assert.deepEqual(Object.keys(own).sort(),
       ['installedAt', 'name', 'ownerHandle', 'publisherId', 'slug', 'source', 'version'],
       '_skc 恰好七个键（不夹带顶层字段）');
@@ -971,9 +978,9 @@ test('K171 writeMeta 恒写两键：`publisherId` 来自 plan（可为空串）�
         slug: 'dev-god',
         version: '1.0.0',
         name: 'dev-god',
-        installedAt: '2026-11-09T06:00:00.000Z',
+        installedAt: AT,
       },
-    }, '_meta.json 恰好一个 _skc：它里面恰好七个键（id 来自 plan、handle 是入库那一刻的）');
+    }, '_meta.json 恰好一个 _skc：它里面恰好七个键（id 来自 plan、handle 是入库那一刻的，时间戳是毫秒数）');
     const record = (await bCard.store.read()).doc.installs[0];
     assert.deepEqual({ publisherId: record.publisherId, ownerHandle: record.ownerHandle }, { publisherId: 'user_org', ownerHandle: 'ake' },
       '台账同名字段一致（回读靠的就是这两个键）');
@@ -1239,6 +1246,98 @@ test('K173 写盘永不产生 `ownerId`：装与更新后 `_skc` 只有 `publish
       'bytes', 'commit', 'dirName', 'files', 'fromPath', 'installedAt', 'name',
       'ownerHandle', 'publisherId', 'ref', 'repo', 'slug', 'source', 'version',
     ].sort(), '台账记录同样是 `publisherId` + `ownerHandle`，没有 `ownerId`');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+/* ------------- K174 · `installedAt` 的形状：写侧只出一种（毫秒数），读侧三态容忍 ------------- */
+
+test('K174 写侧只出一种形状：`_skc.installedAt` 与台账 `installs[].installedAt` 都是注入时钟的毫秒数', async () => {
+  const card = await rig(fakeSource({ publisherId: 'user_org' }));
+  try {
+    const installed = await card.install(REF);
+    const own = await ledgerOf(installed.path);
+    assert.equal(typeof own.installedAt, 'number', '`_skc.installedAt` 是数字');
+    assert.equal(own.installedAt, AT, '值就是注入的时钟（不多不少）');
+    const record = (await card.store.read()).doc.installs[0];
+    assert.equal(typeof record.installedAt, 'number', '台账也是数字');
+    assert.equal(record.installedAt, AT, '两边同一个瞬间');
+    // 与上游 `publishedAt` 同形：都是 epoch 毫秒，读的时候不用来回转字符串。
+    assert.equal(typeof new Date(own.installedAt).toISOString(), 'string', '仍然是有效的时刻');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+test('K174 读侧三态：数字原样 / 旧 ISO 解析成毫秒 / 缺失或非法落 now()', async () => {
+  const FALLBACK = 1_700_000_123_456;
+  const raw = JSON.stringify({
+    version: 1,
+    installs: [
+      { name: 'number', installedAt: 1_760_000_000_000 },
+      { name: 'iso', installedAt: '2026-11-09T06:00:00.000Z' },
+      { name: 'zero', installedAt: 0 },
+      { name: 'missing' },
+      { name: 'garbage', installedAt: 'sometime last week' },
+      { name: 'empty-string', installedAt: '' },
+      { name: 'nan', installedAt: 'NaN' },
+    ],
+  });
+  const { doc, readable } = deserializeStore(raw, () => FALLBACK);
+  assert.equal(readable, true, '文档读');
+  const at = (name) => doc.installs.find((entry) => entry.name === name).installedAt;
+  assert.equal(at('number'), 1_760_000_000_000, '① 数字原样');
+  assert.equal(at('iso'), Date.parse('2026-11-09T06:00:00.000Z'), '② 旧 ISO 解析成毫秒');
+  assert.equal(at('zero'), 0, '0 是合法的数字时刻（不当成「没有」）');
+  assert.equal(at('missing'), FALLBACK, '③ 缺失 ⇒ now()');
+  assert.equal(at('garbage'), FALLBACK, '③ 非法字符串 ⇒ now()（不当成 1970）');
+  assert.equal(at('empty-string'), FALLBACK, '③ 空串 ⇒ now()');
+  assert.equal(at('nan'), FALLBACK, '③ 解析不出的 ISO ⇒ now()');
+  for (const name of ['number', 'iso', 'zero', 'missing', 'garbage', 'empty-string', 'nan']) {
+    assert.equal(typeof at(name), 'number', `${name} 读出来一定是数字`);
+  }
+});
+
+test('K174 `isLegacyOwnDocument`：旧平铺文档无论 `installedAt` 是数字还是 ISO，都仍是我们自己的（会被剥成只剩 `_skc`）', async () => {
+  for (const [label, stamp] of [['数字', AT], ['ISO 串', '2026-11-01T00:00:00.000Z']]) {
+    const card = await rig(fakeSource({ files: { 'SKILL.md': skillText('dev-god') } }));
+    try {
+      const installed = await card.install(REF);
+      // 平铺七键（U30 之前我们写的形状），只换 `installedAt` 的类型。
+      await writeFile(join(installed.path, '_meta.json'), `${JSON.stringify({
+        source: SOURCE, publisherId: 'user_old', ownerHandle: 'ake', slug: 'dev-god',
+        version: '1.0.0', name: 'dev-god', installedAt: stamp,
+      }, null, 2)}\n`, 'utf8');
+      card.useSource(fakeSource({ version: '2.0.0', publisherId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2') } }));
+      await card.update(UPDATE_REF, installed.path);
+      const meta = await metaOf(installed.path);
+      assert.deepEqual(Object.keys(meta), ['_skc'], `旧平铺（${label} installedAt）⇒ 顶层只剩 _skc`);
+      assert.equal(typeof meta._skc.installedAt, 'number', `${label} 更新后写回数字`);
+      assert.equal(meta._skc.installedAt, AT, '更新那一刻的时钟');
+    } finally {
+      await card.cleanup();
+    }
+  }
+});
+
+test('K174 上游顶层四键不受牵连：`installedAt` 改类型，包的 `ownerId`/`publishedAt`/`slug`/`version` 仍逐字原样', async () => {
+  const upstreamMeta = { ownerId: 820028, publishedAt: 1795886930890, slug: 'dev-god', version: '1.3.1' };
+  const source = fakeSource({
+    files: { 'SKILL.md': skillText('dev-god'), '_meta.json': `${JSON.stringify(upstreamMeta, null, 2)}\n` },
+    publisherId: 'user_7e37093e',
+  });
+  const card = await rig(source);
+  try {
+    const result = await card.install(REF);
+    const meta = await metaOf(result.path);
+    assert.equal(JSON.stringify(meta.ownerId), '820028', '上游 `ownerId` 仍是数值 820028');
+    assert.equal(meta.publishedAt, 1795886930890, '上游 `publishedAt` 仍是数字（与我们的毫秒同形，但不混）');
+    assert.equal(meta.slug, 'dev-god', '上游 `slug` 未动');
+    assert.equal(meta.version, '1.3.1', '上游 `version` 未动');
+    assert.deepEqual(Object.keys(meta).sort(), ['_skc', 'ownerId', 'publishedAt', 'slug', 'version'], '顶层仍是包的四键 + _skc');
+    assert.equal(typeof meta._skc.installedAt, 'number', '我们的时间戳在 `_skc` 里，也是个数字');
+    assert.notEqual(meta._skc.installedAt, meta.publishedAt, '两个数字是两件事（安装时刻 ≠ 发布日期）');
   } finally {
     await card.cleanup();
   }

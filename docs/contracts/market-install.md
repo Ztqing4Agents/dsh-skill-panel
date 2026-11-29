@@ -29,11 +29,11 @@
 | I6 冲突 | `lstat(skillsRoot/<name>)`：**存在即拒绝**（目录/文件/软链一视同仁）；台账有记录但目录不存在 → 允许 | `409 E_ALREADY_INSTALLED`（`data.path` + `data.existing{name,version}`；version 取自目标目录的 `_meta.json`，读不到为 `null`） |
 | I7 临时目录 | `mkdir(skillsRoot/.skc-install-<pid>-<rand6>, 0o755)`（点开头 → `scan.js` 跳过） | `500 E_INSTALL_IO` |
 | I8 写其余文件 | 4 路并发，逐文件：`isSafeRelativePath` → 父目录 `mkdir -p` → `open(path,'wx')` → 写 → `fsync` → 逐文件比 `sha256`/CRC 与 `size` | `422 E_PACKAGE_INVALID`（不符/重名条目）/ `500 E_INSTALL_IO` |
-| I9 来源元数据 | 写 `_meta.json`：**顶层一个上游键都不动**，我们的账全部进 `_skc` 子对象 —— `{…上游键原样…, `_skc`: {source, publisherId, ownerHandle, slug, version, name, installedAt}}`。三条规则：① 文件已有 `_skc` ⇒ 顶层全是上游的 ⇒ 逐键原值保留（`publishedAt` 也在内）；② 无 `_skc` 但有 `source` + `installedAt` ⇒ 是本插件旧格式 ⇒ 旧平铺的那七个键（`source`/`ownerId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`，当时 id 就叫 `ownerId`）一个都不保留，只写 `_skc`；③ 其余（无 `source`，通常有数值 `ownerId`/`publishedAt`）⇒ 上游 CLI 留的 ⇒ 全量原样保留。**`publisherId`（`_skc` 内）是发布者的稳定 id**（SkillHub：`namespace.displayName`；ClawHub：`upstream_owner_login`；上游没给就写 `""`）。**它与顶层的 `ownerId` 是两个 id 空间**：顶层那个是上游 CLI 写的数值账号 id（如 `820028`），本插件解析不了、只读不动；`_skc.publisherId` 才是我们的（如 `user_7e37093e`）——这也是我们的字段不叫 `ownerId` 的原因，**`ownerHandle` 是安装那一刻的公开 handle**；`ownerHandle` 缺失 ⇔ 嵌套之前写的记录（那时平铺的 `ownerId` 里装的是 handle，读侧据此判定，见 `docs/contracts/data-model.md` §3.2.1）。**不再创建 `_meta.upstream.json`**（顶层已原样保留，那个备份与它逐字重复）。旧目录里遗留的那份**不开保留例外**：更新是整目录替换，它随旧目录一起消失——那是我们自己的过期副本，不是上游资产，为它单开一条「搬进新目录」的规则只会让写入面多一条无收益的分支 | `500 E_INSTALL_IO` |
+| I9 来源元数据 | 写 `_meta.json`：**顶层一个上游键都不动**，我们的账全部进 `_skc` 子对象 —— `{…上游键原样…, `_skc`: {source, publisherId, ownerHandle, slug, version, name, installedAt}}`（**`installedAt` 是 epoch 毫秒数字**，与上游 `publishedAt` 同形；读侧兼容旧的 ISO 字符串）。三条规则：① 文件已有 `_skc` ⇒ 顶层全是上游的 ⇒ 逐键原值保留（`publishedAt` 也在内）；② 无 `_skc` 但有 `source` + `installedAt` ⇒ 是本插件旧格式 ⇒ 旧平铺的那七个键（`source`/`ownerId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`，当时 id 就叫 `ownerId`）一个都不保留，只写 `_skc`；③ 其余（无 `source`，通常有数值 `ownerId`/`publishedAt`）⇒ 上游 CLI 留的 ⇒ 全量原样保留。**`publisherId`（`_skc` 内）是发布者的稳定 id**（SkillHub：`namespace.displayName`；ClawHub：`upstream_owner_login`；上游没给就写 `""`）。**它与顶层的 `ownerId` 是两个 id 空间**：顶层那个是上游 CLI 写的数值账号 id（如 `820028`），本插件解析不了、只读不动；`_skc.publisherId` 才是我们的（如 `user_7e37093e`）——这也是我们的字段不叫 `ownerId` 的原因，**`ownerHandle` 是安装那一刻的公开 handle**；`ownerHandle` 缺失 ⇔ 嵌套之前写的记录（那时平铺的 `ownerId` 里装的是 handle，读侧据此判定，见 `docs/contracts/data-model.md` §3.2.1）。**不再创建 `_meta.upstream.json`**（顶层已原样保留，那个备份与它逐字重复）。旧目录里遗留的那份**不开保留例外**：更新是整目录替换，它随旧目录一起消失——那是我们自己的过期副本，不是上游资产，为它单开一条「搬进新目录」的规则只会让写入面多一条无收益的分支 | `500 E_INSTALL_IO` |
 | I10 fsync | 目录 fsync（best-effort，同 `lib/write-skill.js` 的做法） | —— |
 | I11 原子落位 | `mkdir(skillsRoot/<name>)` **占位 claim**（`EEXIST` → 409）→ `rename(tmp, target)` → `fsync(skillsRoot)` | `409 E_ALREADY_INSTALLED` / `500 E_INSTALL_IO`（rename 失败会删掉 claim 空目录） |
 | I12 回读 | 读 `<name>/SKILL.md` 重新 `parseFrontmatter` 断言 `name` 一致；读 `_meta.json` 断言 `source` 存在且等于来源 id | `500 E_INSTALL_IO`（此时把刚落位的目录删掉，保证「要么全有、要么全无」） |
-| I13 台账 | `store.append({source,owner,slug,name,version,installedAt,files,bytes})`（临时文件 + fsync + rename；同名只保留一条） | `500 E_INSTALL_IO`（**目录不回滚**：见下） |
+| I13 台账 | `store.append({source,publisherId,ownerHandle,slug,name,version,installedAt,files,bytes})`（临时文件 + fsync + rename；同名只保留一条）。**`installedAt` 也是 epoch 毫秒数字**，与 `_skc` 同一个形状 | `500 E_INSTALL_IO`（**目录不回滚**：见下） |
 
 §3.7.4 的阶段编号是 **`I0–I13`**（install），与 `docs/contracts/routes.md` §3.3.4 本地守卫的 `S0–S12` 不是同一套——两套编号同名不同义，不因为它们现在分居两个文件就可以混着读。顺序上有一处刻意的排列：**回读（I12）在写台账（I13）之前**。这样任何失败都停在「无目录、无台账」，而写台账失败是唯一允许「目录在、台账不在」的窗口（后果只是卡片显示未安装，下次安装会被同名检查拦下，不产生坏数据）。
 
@@ -57,10 +57,10 @@ fail(k) ⇔ ∄ skillsRoot/<name>
 
 ```jsonc
 { "source": "skillhub", "publisherId": "ake", "slug": "dev-god",   // source 走 lib/scan.js 的 metaSource（R6）；publisherId + slug 皆非空才认 metaRelease（R7）
-  "version": "1.2.4", "name": "dev-god", "installedAt": "2026-11-09T06:00:00.000Z" }   // name 与目录名一致、回读时断言；installedAt 是 ISO 8601 UTC，不上屏
+  "version": "1.2.4", "name": "dev-god", "installedAt": 1794211200000 }   // name 与目录名一致、回读时断言；installedAt 是 epoch 毫秒（数字），与上游 publishedAt 同形，不上屏
 ```
 
-自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的形状是 `{version:1, installs:[{source,owner,slug,name,version,installedAt,files,bytes}]}`：`installs[].name` 正是 `lib/ledger.js` 的 `own-record` 读取器要找的字段（`installs[].files` / `bytes` 与 install 出参同口径）。因此装完的技能必然命中 R5，`lib/classify.js` 一行不改。 包内容的安全边界（逐条，`files` 形态下没有压缩包要解）：清单非空且含 `SKILL.md`；路径过 `isSafeRelativePath` 且落在临时目录内（`isWithin`）；同一路径两次 ⇒ 拒绝整包；逐文件比 `size`（清单给了 `sha256` 再比摘要）；**永不执行**包内任何文件；只写清单里列出的 `path`；落位前磁盘上唯一的痕迹是点开头的临时目录（目录 0755、文件 0644）。
+自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的形状是 `{version:1, installs:[{source,publisherId,ownerHandle,slug,name,version,installedAt,files,bytes}]}`（`installedAt` 为 epoch 毫秒数字；读侧容忍旧的 ISO 字符串与缺失，后者落到读盘那一刻）：`installs[].name` 正是 `lib/ledger.js` 的 `own-record` 读取器要找的字段（`installs[].files` / `bytes` 与 install 出参同口径）。因此装完的技能必然命中 R5，`lib/classify.js` 一行不改。 包内容的安全边界（逐条，`files` 形态下没有压缩包要解）：清单非空且含 `SKILL.md`；路径过 `isSafeRelativePath` 且落在临时目录内（`isWithin`）；同一路径两次 ⇒ 拒绝整包；逐文件比 `size`（清单给了 `sha256` 再比摘要）；**永不执行**包内任何文件；只写清单里列出的 `path`；落位前磁盘上唯一的痕迹是点开头的临时目录（目录 0755、文件 0644）。
 
 ### 7.11 覆盖安装：启用状态搬运、原子交换与回滚
 
