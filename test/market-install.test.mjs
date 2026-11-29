@@ -1078,13 +1078,12 @@ test('K172 R8 的旧平铺记录被更新后：仍是平铺七个键，旧拼法
     await card.update(UPDATE_REF, installed.path);
 
     const meta = await metaOf(installed.path);
-    // R8 那轮的记录把 handle 写在 `ownerId` 里；按「只写七个自有键、其余键原样保留」这条规则，
-    // `ownerId` 现在是**别人的键**（上游也用这个名字），所以它连同旧值一起留在顶层、不被改写。
-    // 读侧只认 `publisherId`（`firstField` 里它排第一），这个残留值不会冒充身份。
-    assert.deepEqual(Object.keys(meta).sort(), [...OWN_KEYS, 'ownerId'].sort(),
-      '顶层 = 我们的七个键 + 保留下来的旧 `ownerId`（没有 `_skc`）');
-    assert.equal(Object.hasOwn(meta, '_skc'), false, '不再嵌套');
-    assert.equal(meta.ownerId, 'ake', '旧 `ownerId` 原值保留（我们不再写它）');
+    // R8 那轮把 handle 写在 `ownerId` 里；这条窄规则说：文档是**我们写的**（有 `source` +
+    // `installedAt`）而 `ownerId` 不是纯数字 ⇒ 那是我们的旧 handle，丢掉——留着就和
+    // `publisherId` 并列出两个 id 形状的键。纯数字（上游账号 id）才照留，见下一条用例。
+    assert.deepEqual(Object.keys(meta).sort(), [...OWN_KEYS].sort(),
+      '顶层恰好是我们七个键（陈旧 `ownerId` 被丢掉）');
+    assert.equal(Object.hasOwn(meta, 'ownerId'), false, '格局里不再有陈旧 `ownerId`');
     assert.equal(meta.publisherId, 'user_org', '身份只认 `publisherId`');
     const own = await ledgerOf(installed.path);
     assert.deepEqual(
@@ -1409,6 +1408,47 @@ test('K175 包不自带 `_meta.json` 更新：目标目录里已有的上游键�
       [...new Set(['ownerId', 'publishedAt', ...OWN_KEYS])].sort(),
       '顶层 = 继承来的两个上游键 ∪ 我们刚写的七个键');
     assert.equal(meta.version, '2.0.0', '我们自己的 version 是新装的版本');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+test('K172 窄规则的边界：纯数字照留（数字与数字串两种）、纯上游文档不参与', async () => {
+  // ① / ② 我们自己的文档 + 纯数字 `ownerId`：那是上游账号 id，照留（两种写法都认）。
+  for (const [label, value] of [['数字', 820028], ['纯数字字符串', '820028']]) {
+    const card = await rig(fakeSource({ files: { 'SKILL.md': skillText('dev-god') } }));
+    try {
+      const installed = await card.install(REF);
+      await writeFile(join(installed.path, '_meta.json'), `${JSON.stringify({
+        source: SOURCE, publisherId: 'user_org', ownerHandle: 'ake', slug: 'dev-god',
+        version: '1.0.0', name: 'dev-god', installedAt: AT, ownerId: value,
+      }, null, 2)}\n`, 'utf8');
+      card.useSource(fakeSource({ version: '2.0.0', publisherId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2') } }));
+      await card.update(UPDATE_REF, installed.path);
+
+      const meta = await metaOf(installed.path);
+      assert.equal(Object.hasOwn(meta, 'ownerId'), true, `${label}：\`ownerId\` 保留（不是我们的 handle）`);
+      assert.equal(meta.ownerId, value, `${label}：值逐字保留`);
+      assert.equal(meta.publisherId, 'user_org', `${label}：我们的 id 另有一格`);
+    } finally {
+      await card.cleanup();
+    }
+  }
+
+  // ③ 纯上游文档（没有 `source` / `installedAt`）⇒ 规则不参与：`ownerId` 里就算是 handle 形状也照留。
+  const upstreamMeta = { ownerId: 'indiv-ztqing', slug: 'dev-god', version: '1.0.0' };
+  const source = fakeSource({
+    files: { 'SKILL.md': skillText('dev-god'), '_meta.json': `${JSON.stringify(upstreamMeta, null, 2)}\n` },
+    publisherId: 'user_7e37093e',
+  });
+  const card = await rig(source);
+  try {
+    const result = await card.install(REF);
+    const meta = await metaOf(result.path);
+    assert.equal(meta.ownerId, 'indiv-ztqing', '纯上游文档的 `ownerId` 原样保留（哪怕长得像 handle）');
+    assert.deepEqual(Object.keys(meta).sort(),
+      [...new Set([...Object.keys(upstreamMeta), ...OWN_KEYS])].sort(), '顶层 = 包的键 ∪ 我们的七个键');
+    assert.equal(meta.publisherId, 'user_7e37093e', '我们的 id 在 `publisherId` 里，和那个 handle 不混');
   } finally {
     await card.cleanup();
   }
