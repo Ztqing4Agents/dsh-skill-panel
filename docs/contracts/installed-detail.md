@@ -1,14 +1,22 @@
 # 已安装详情页（内嵌：本地事实 + 当场读盘的正文）
 
-> 类型：规范
+> 类型：契约
 > 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`）、它的第 12 条路由、更新检测 / 覆盖安装的前端口径或它那 35 个文案键的人
 > 真源：`src/client/installed-detail.jsx`、`src/client/state.js` 的 `detail`、`lib/routes.js` 的 detail 路由与 `lib/scan.js` 的 `readSkillContent`
-> 更新触发：改区块顺序、检测状态机、返回口径、更新动作或这 35 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market.md` §7.11 一起改
-> 规模上限：400
+> 更新触发：区块顺序、检测状态机、返回口径、更新动作或这 35 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
+> 规模上限：300
 
-`docs/contracts/client.md` §3.9.2 只留指针。点击边界见 `AGENTS.md` 硬约束 9，刻度见 `docs/contracts/visual.md` A.5。
+`docs/contracts/client.md` §3.9.2 只留指针。点击边界见 `AGENTS.md` 硬约束 9，刻度见 `docs/contracts/visual-row.md` A.5。
 
-## 定位：与市场详情不是同一个东西
+## 范围
+
+已安装详情页的整页契约：定位（与市场详情不是同一种东西）、数据来源、页面结构、插件详情分支、状态与返回、更新检测与页头、版本区块五态、更新动作与五个结局、状态机、35 个文案键、点击边界、卸载入口与「不做」清单。
+
+不覆盖：市场面的详情（`docs/contracts/market.md`）、覆盖安装的算法（`docs/contracts/market-install.md` §7.11）。
+
+## 条款
+
+### 定位：与市场详情不是同一个东西
 
 | 项 | 已安装详情（本页） | 市场详情 |
 | --- | --- | --- |
@@ -18,13 +26,13 @@
 
 `upstream === null` 是常态，所以**不**拿市场数据兜底：同一个技能在两个页签允许不一致。
 
-## 数据：Row 快照 + 第 12 条路由
+### 数据：Row 快照 + 第 12 条路由
 - 身份与版本（`upstream` / `version` / `name`）来自列表里的 `Row`：打开详情**不重扫列表、不重拉 `list`**。**整页以宿主为准**：分区 Tag、软链 Tag、技能文件/真实位置/提供者/只读原因那张事实表都不渲染（宿主没有这些块）；软链只读只靠头部的「软链·只读」标记说明，`no-file` 行不解释原因——这两条是有意的。
 - 正文与文件清单来自第 12 条路由 `GET /api/dsh-skill-panel/detail?name=<kebab>` → `SkillContent{name,path,size,truncated,body,files,filesTruncated}`；围栏见 `docs/contracts/routes.md` §3.3.3。
 - `body === null` 是「这条没有可读文件」（内置行）⇒ `detail.noBody` 文案，**不是错误**；`files === null` 时文件段整段不渲染。
 - `Row.version` 是展示字段（`_meta.json` 的 `version`，0 次新增磁盘读）：它**只做两件事**——画版本 Tag、与候选版本做**严格相等**比对（§更新检测）；不排序、不比较大小、不参与分区判据。为空时版本 Tag 整块不渲染，不写「未知」，且该行的版本区块落「无法检查更新」。
 
-## 页面结构（自上而下）
+### 页面结构（自上而下）
 
 **整页替换**：详情打开时**页头整块不渲染**（标题 / 介绍 / 计数 / 刷新 / 添加技能 / 页签全部不可见），详情从面包屑开始，`pageBody` 里只有一个详情容器；容器顶端有一条**仅用于拖窗口的空条**（`.skc_detailDrag`，`data-window-drag` 只挂在这一条上——整块当拖动区会吃掉文字选择与按钮点击；高度 = 页头的顶部内边距，darwin 再叠加安全区，所以进出详情头部不跳）。市场详情不是这样：它仍就地替换网格、页头保留（宿主只对插件详情覆盖整页，我们只对齐已安装详情）。
 
@@ -44,9 +52,9 @@
 
 **本页没有文件清单**：宿主详情页也没有，底部的技术区是「版本 / 来源信息 / 查看仓库」。`market.detailFiles` 与 `detail.filesTruncated` 两个键**留着**——市场详情仍用前者，后者留给以后真需要时；本页不再渲染它们。
 
-区块骨架逐字复用 `.skc_marketDetail*` 族（**详情族，两个页签共用**，不改名）。已安装详情新增刻度共 23 条，规则体只有一处真源：`docs/contracts/visual.md` A.5（`.skc_detailPage` / `.skc_detailDrag` / `.skc_detailIcon` / `.skc_detailTop` / `.skc_detailActions` / `.skc_detailIntro` / `.skc_detailAuthor` / `.skc_detailDanger` / `.skc_detailBodyBox` / `.skc_detailVersionHead` / `.skc_detailVersionCard` / `.skc_detailVersionRow` / `.skc_detailVersionMark` / `.skc_detailVersionText` / `.skc_detailVersionTitle` / `.skc_detailRepoLink` / `.skc_detailBody`）＋调用名区块 5 条（`.skc_callRow` / `.skc_callIcon` / `.skc_callBody` / `.skc_callName` / `.skc_callDesc`），实现逐字相同，在 `src/client/styles.js`。
+区块骨架逐字复用 `.skc_marketDetail*` 族（**详情族，两个页签共用**，不改名）。已安装详情新增刻度共 23 条，规则体只有一处真源：`docs/contracts/visual-row.md` A.5（`.skc_detailPage` / `.skc_detailDrag` / `.skc_detailIcon` / `.skc_detailTop` / `.skc_detailActions` / `.skc_detailIntro` / `.skc_detailAuthor` / `.skc_detailDanger` / `.skc_detailBodyBox` / `.skc_detailVersionHead` / `.skc_detailVersionCard` / `.skc_detailVersionRow` / `.skc_detailVersionMark` / `.skc_detailVersionText` / `.skc_detailVersionTitle` / `.skc_detailRepoLink` / `.skc_detailBody`）＋调用名区块 5 条（`.skc_callRow` / `.skc_callIcon` / `.skc_callBody` / `.skc_callName` / `.skc_callDesc`），实现逐字相同，在 `src/client/styles.js`。
 
-## 插件详情（内置 provider）
+### 插件详情（内置 provider）
 
 「内置」分区在列表里**不单列技能**，而是每个**提供它的插件包**折成一个块（见 `docs/contracts/client.md` §3.9.2）；点块进这一页。只有 `partition === 'builtin'` 的行进块，`local` / `installed` 行照旧是列表行；块按**包名**升序。
 
@@ -73,6 +81,10 @@
 **两页唯一允许的纵向差异**：技能页有正文盒（45）+ 盒后间距（32），合计 85px 是结构差；再叠加副行行数差（每行 22px，插件页固定 1 行「N 个技能」、技能页是技能描述可能 1–3 行），所以首个区块通常低 **85 + 22×n**（n≥0，实测典型 99px）。面包屑、头行（48 内容盒图标）、intro 起点、标题 20/28/500、副行 14/22 `margin 0`、区块标题、组件式行（74/41）两页逐项相同（实测 Δ0）。这些差值都是**内容差异不是错位**，别当 bug 再「修」。返回链是**两级**：`列表 → 插件详情 → 技能详情`。**离开技能页签再回来会复位**（列表页、插件页与两个滚动偏移全清，等价于重新进入）；页签**内部**的返回仍还原偏移——两条规则不冲突，只有跨页签才复位。
 
 整页替换口径与技能详情一致：页头整块不渲染，`pageBody` 里只有一个 `.skc_detailPage`（含那条拖窗口的空条）；详情页通常没有滚动条，靠 `.skc_pageBody` 的 `scrollbar-gutter: stable` 与列表页保持**同一内容宽度**（否则整宽元素右边缘会差一个滚动条宽度）。
+
+### 列表重扫的指示时长
+
+列表重扫有 **400 ms 最小指示时长**（短于它时按钮的忙态不闪烁，重置是同一段）。判「状态位换句」的真机判据是**恰好换一次、缺帧不缺、按钮自己恢复**——别拿 `aria-busy` 当代理：它跟的是刷新按钮而不是状态位那句（K137）。
 
 ## 状态与返回
 
@@ -108,7 +120,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 - **不支持 Esc**（与市场详情一致：加全局 keydown 会让两个详情页行为分叉）。
 - 开关：详情头里就是行内那一个 `EnableSwitch`，读同一份 `state.rows`；失败原因 `.skc_reason` 照旧显示在头下。
 
-## 更新检测与页头
+### 更新检测与页头
 
 **检测对象**（`detectionTargets(rows)`，纯函数，按 identity 去重）：`installed` 分区里同时满足三条的行——`upstream !== null`、`symlink !== true`、`version` 非空。手工装 / 软链 / 内置行**一次请求都不发**；`upstream` 有而 `version` 空的行**整块不发请求**、直接落「无法检查更新」。
 
@@ -137,7 +149,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 优先级 **可更新 > 部分失败 > 全部最新**；`skipped` 两边都不算（既不算失败也不计入页头，由那一行的区块自己说「无法检查更新」）。
 
-## 版本区块五态与展开列表
+### 版本区块五态与展开列表
 
 渲染条件是 `row.upstream !== null && row.symlink !== true`（软链整块不渲染）。卡内恒定「一行主文案 + 一条副行」：
 
@@ -154,7 +166,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 **展开列表**（只在「不一致」态出现，`.skc_detailVersionList` + `.skc_detailVersionItem`）：展开器收起态 `detail.newVersionCount`（`{count} 个新版本`）、展开态 `detail.collapse`；每行 `v{version}` + `detail.publishedAt`（`publishedAt` 格式化成 `YYYY-MM-DD`），当前版本那一行右侧挂 `market.installed` Tag；**只有第一条（候选）有 `detail.updateTo` 按钮**，其余行纯文本（中间版本能不能装判不了，给按钮就是替上游承诺）。`count` = `versions` 里排在当前 `row.version` 之前的条数，当前版本不在列表里时 `count = total`。最多列 **5 行**，超出显示尾行 `detail.moreNewVersions`。**不显示 changelog**（实测全是 `New version` 这类占位）。
 
-## 更新动作、确认弹窗与五个结局
+### 更新动作、确认弹窗与五个结局
 
 - **按钮**：`.skc_detailActions` 里顺序固定「更新 → 卸载 → 开关」；更新按钮**只在「不一致」态渲染**（其它态不出现，不是 disabled），`variant="outline" size="sm"` + `IconRefreshOutlineRegular size={13}`；进行中文案 `detail.updating` + `StateDot`，与开关同时禁用。
 - **确认弹窗**：复用 `market-confirm.jsx` 的座位（`Modal`，`role="dialog"` + `aria-modal`）：标题 `detail.updateTitle`（`更新 {name}`）、正文 `detail.updateBody`、事实区三行（`market.factSource` / `market.factVersion` = `{from} → {to}` / `market.factInstallTo`）、按钮 `market.confirmCancel` + `detail.update`（`autoFocus`）。**没有第三方信任提示、没有勾选框**；取消零请求，弹窗开合是组件局部 `useState`（**不新增 store 字段**：确认只是「不一致」态上的一个可见子态）。
@@ -170,7 +182,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 成功**不关详情**（宿主也不关）：先就地刷 Tag，再后台重扫 + 重拉正文。这与「页头刷新 = 先关详情」不冲突——刷新是列表态的动作，更新成功是详情态的动作。
 
-## 状态机
+### 状态机
 
 | 态 | 进入 | 出去 |
 | --- | --- | --- |
@@ -182,20 +194,20 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 弹窗**不是**状态：它只是「不一致」上的可见子态，取消即回「不一致」——store 里不许出现两个能互相覆盖的结论字段。
 
-## 文案（`locale/*.json`，单层扁平点号键，本页 35 个）
+### 文案（`locale/*.json`，单层扁平点号键，本页 35 个）
 
 本页另有 4 个 `delete.{title,body,confirm,factDir}`（卸载确认弹窗用的键族，不计入上面那 35 个 `detail.*`）。**用户可见词汇统一是「卸载」**（宿主详情头那枚按钮就是 `uninstall`，用户真机对照后要求同词；键名不改——`delete.*` 是内部标识）：`delete.title`「卸载「{name}」？」/ `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」/ `delete.confirm`「卸载」/ `delete.factDir`「目录」。`delete.factDir` 只给那一行路径事实当标签，**不复用** `market.factInstallTo`——本页要显示的是**将被删掉的那个目录**，「安装到」在卸载语境里是错的。`detail.{back,loading,error,retry,noBody,truncated,filesTruncated,uninstall}`（`detail.uninstallSoon` 已退役：卸载可用，按钮不再需要 title 说明；`detail.uninstall` 的值改成「卸载」/`Uninstall`，**键不动**）、版本与底部键组 `detail.{sectionVersion,checkAgain,checking,upToDate,checkedAt,newerVersion,checkOffline,checkFailed,factCodeSource,factVersion,viewRepo}`、`detail.{sectionSource,sourceBuiltin}`（`detail.back` = 「技能」/`Skills`，头部的面包屑根）、更新（9 个）`detail.{update,updating,updateTitle,updateBody,updateOk,updateFailed,updateRolledBack,updateLost,updateUnknown}`、版本列表（6 个）`detail.{newVersionCount,collapse,moreNewVersions,updateTo,publishedAt}`。**退役 2 个**：`detail.checkIdle`（自动检测后「尚未检查」不再是可见态）与 `detail.checkUnavailable`（语义被 `detail.checkFailed` 吸收，`upstream` 有而 `version` 空的行现在也落它）。**改文案不改键 2 个**：`detail.newerVersion` → 「可更新到 {version}」、`detail.checkFailed` → 「无法检查更新」。
 
 复用而不造同义词：`row.{enable,disable,applying,symlinkReadonly,symlinkTitle}`、`market.{detailOverview,detailFiles,factSource}` + `market.source.*`、`error.E_NOT_FOUND`。另加 6 个 `markdown.*`（`codeCopy`/`codeCopied`/`codePlain`/`codeWrap`/`codeUnwrap`/`footnotes`）：它们不是本页文案，而是宿主 `MarkdownText` 的**代码围栏与脚注 chrome**，`labels` 缺了它宿主读 `labels.code.copyLabel` 直接抛错、整篇正文回落成纯文本，所以两个详情页共用这一段。全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项；形状与键族约定见 `docs/contracts/client.md` §8.3）。本页与页头相关的退役键：`detail.checkUnavailable`、`detail.checkIdle`、`status.count`、`status.offSuffix`——都不会再回来。`detail.filesTruncated` 与 `market.detailFiles` 不再上屏（文件清单已删），键留着。版本 Tag 不新增键：复用 `market.metaVersion`（`v{version}`）；作者行已不显示，`market.metaAuthor` 不再被本页读取。
 
-## 点击边界
+### 点击边界
 
 - 行可点只用 `AGENTS.md` 硬约束 9 的那一个手段：标题 `<button class="skc_cardTitle skc_cardOpen">` 的 `::after{inset:0}` 铺满整行 + `.skc_cardEnd{z-index:1}` 浮起；`<li>` 上不加 `onClick` / `role` / `tabIndex`，也不加 `<a>` 与第二可点区域。
 - 可点的行才给 hover / active 底色（hover 只在 `@media (hover:hover)`，`:active` 是触屏唯一可靠证据），键盘走 `:focus-visible::after`；**不加 chevron、不加「点开详情」文案**。
 - 详情页内部的面包屑、开关、重新检查、**更新**、**卸载**（含它的确认弹窗两枚按钮）与展开列表里那一枚「更新到 {version}」都是普通按钮，不开第二套点击层（复制入口已全部去掉）；展开列表的其它行是纯文本，**没有**点击层、没有 hover——不可点就不给反馈（硬约束 9）。
 - 本页与插件页都**没有**复制入口：调用名与等宽名是可选中的纯文本，复制靠系统选区——不写 clipboard、不放按钮、不留播报位。
 
-## 卸载技能
+### 卸载技能
 
 入口只有详情页头动作组第 2 位（`deletable(row)` 为 false 的行走不到这里：软链行该位是 `ReadonlyTag`，内置行没有动作位，`path === null` 与 `readonlyReason !== null` 同理）。点它开 `DeleteConfirm`（`skill-dialogs.jsx`，规范见 `docs/contracts/client.md` §3.9.7）：标题 `delete.title`「卸载「{name}」？」、正文 `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」、**一行路径事实**（`delete.factDir`「目录」 + 要删的**目录**，与「来源信息 → 代码来源」同一次 `dirname` 推导；不复用 `market.factInstallTo`，理由见「文案」一节）、`market.confirmCancel` + `delete.confirm`（`.skc_detailDanger` 同族红）。**没有勾选框、没有信任提示**；点卸载**先关弹窗再发请求**（宿主 `confirm()` 同序），取消零请求。
 
@@ -207,12 +219,12 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 进行中详情页不转骨架、不跳页，动作组三枚一起 `disabled`，按钮文案不变、不加 spinner（宿主同）。写路由的 D0–D9 与不变式见 `docs/contracts/routes.md` §3.3.4。
 
-## 不做
+### 不做
 
 版本回退仍是看板 M6 的活口：卸载可用，回退没有入口。覆盖安装走后端的更新链路（本页只给「更新」按钮），所以「重装」不是这里的事；`查看仓库 ↗`（`_meta.json` 里没有仓库地址）、收藏入口（按 L-5 不做，后端保留）、编辑正文 / 重命名 / 移动（写侧只改一行 frontmatter，见 `docs/contracts/routes.md` §3.4）都没有入口。版本列表只给候选行按钮，历史行纯文本——**不做回退**。
 
 ## 验收
 
-- `npm run check:client` 逐字节通过；`npm run check:i18n` 的键集一致（键数以它自报为准）、`lib/**` 与 `src/client/**` 无 CJK；产物 ≤ **190000** B（当前实测见 `npm run check:client` 输出；上限 190000 由用户预授权——2026-11-27 的 D21 从 180000 抬到 190000，K115 行与本文件同值）。
-- K110–K115（`docs/contracts/acceptance.md` 附录 D.5）、K116–K125（附录 D.7）与 K126–K136（附录 D.8）逐条绿。
+- `npm run check:client` 逐字节通过；`npm run check:i18n` 的键集一致（键数以它自报为准）、`lib/**` 与 `src/client/**` 无 CJK；产物 ≤ **190000** B（上限由用户预授权，2026-11-27 的 D21 从 180000 抬到 190000，K115 行与本文件同值）。
+- K110–K115（`docs/contracts/acceptance-cases.md` 附录 D.5）、K116–K125（附录 D.7）与 K126–K136（附录 D.8）逐条绿。
 - 真机三项：面包屑返回落点与打开前一致、40 KB 正文可滚且 Markdown 正常、触屏 `:active` 有底色。

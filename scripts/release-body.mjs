@@ -14,7 +14,7 @@
  *
  * **不追加任何收尾句**（2026-11-28 用户裁决）：仓库里的正文与线上 Release 正文 1:1，
  * 差的就是那一行一级标题。以前那句「末尾缺收尾句才补」的兜底已删除——它会让线上多出
- * 一行仓库里没有的字，正文对不上。体例见 `docs/contracts/release-doc-standard.md`。
+ * 一行仓库里没有的字，正文对不上。体例见 `docs/standards/release-doc-standard.md`。
  *
  * 用法：node scripts/release-body.mjs <tag> [docs/releases/<tag>.md]
  *   缺参数、tag 不是 `vX.Y.Z`、文件不存在、正文为空 —— 一律非零退出，

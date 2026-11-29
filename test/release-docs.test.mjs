@@ -1,7 +1,7 @@
 /**
  * 逐版 Release 正文（`docs/releases/*.md`）的结构对账。
  *
- * 体例见 `docs/contracts/release-doc-standard.md`：文件与 tag 逐字同名、一级标题只写纯版本号、
+ * 体例见 `docs/standards/release-doc-standard.md`：文件与 tag 逐字同名、一级标题只写纯版本号、
  * 章节按固定顺序、文末两行制（完整变更记录 + 详细变更日志）。这几条都能机械判定，所以钉成
  * 用例——「首尾相接的 Compare 链」与「锚点对着 `## [x.y.z] - YYYY-MM-DD`」一旦写错，读者点到
  * 的就是 404 或错误的那一节，而门禁不会替人看一眼。

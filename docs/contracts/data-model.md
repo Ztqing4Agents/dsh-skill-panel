@@ -1,14 +1,24 @@
-# 类型、判据与纯函数契约
+# 类型、判据与纯函数契约（本地面）
 
-> 类型：规范
+> 类型：契约
 > 读者：改 `lib/classify.js`、`lib/scan.js`、`lib/frontmatter.js`、`lib/registry.js` 或要读 payload 的人
 > 真源：上述模块的导出签名与 `test/classify.test.mjs`、`test/scan.test.mjs`、`test/frontmatter.test.mjs`
-> 更新触发：改 payload 字段、判据阶梯、rank 反推表或 frontmatter 读写规则时，同步改 §3.1 / §3.2
-> 规模上限：400
+> 更新触发：改 payload 字段、判据阶梯、rank 反推表或 frontmatter 读写规则时同步改 §3.1 / §3.2；市场类型与归一化在 `docs/contracts/market-data.md` §3.8
+> 规模上限：300
 
 编号 §3.1 / §3.2 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号 `EX/` `PROF/` `SHELL/` `HIDDER/` 的定义见 `docs/reference/host-plugin-page.md` §1。
 
-## 3.1 类型总览（classDiagram）
+2026-11-29 拆分：§3.2.5（`src/client/model.js` / `header-scroll.js`）迁入 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）迁入 `docs/contracts/routes.md`，§3.8（市场类型与归一化）迁入 `docs/contracts/market-data.md`，编号不变。
+
+## 范围
+
+本地面的数据形状与纯函数：`SkillSummary` / `ListPayload` 的类型总览（§3.1），以及 `names` / `classify` / `frontmatter` 的判据阶梯、合并规则与字节级读写（§3.2.1–§3.2.4）。
+
+不覆盖：前端纯逻辑在 `docs/contracts/client.md` §3.2.5，`lib/local/rules.js` 的添加/删除判据在 `docs/contracts/routes.md` §3.2.6，市场面类型在 `docs/contracts/market-data.md` §3.8。
+
+## 条款
+
+### 3.1 类型总览（classDiagram）
 
 ```mermaid
 classDiagram
@@ -149,7 +159,7 @@ classDiagram
     PageStore --> PageState : snapshot
 ```
 
-## 3.2 纯函数契约（QA 可直接单测）
+### 3.2 纯函数契约（QA 可直接单测）
 
 > 全部为**无 I/O、无 DOM、无时间依赖**的函数。参数/返回值即断言面。市场面**不参与这里的 9 级阶梯**：装出来的目录靠 R5/R6（台账与 `_meta.json` 的 `source`）命中 `installed`，**不加第 10 级**；市场侧的类型与纯函数见 §3.8。
 
@@ -201,7 +211,7 @@ classifySkill(input: ClassifyInput): Classification
 rankOf(level: string): number       // 1.4.3 表；未知 → 600（不是 Infinity，避免 NaN 比较）
 ```
 
-判定表（**首个命中即定**，与 `PRD` §3.1.2 逐条对应；`rule` 是给 QA 的断言点）：
+判定表（**首个命中即定**，与 `PRD` 的 3.1.2 节 逐条对应；`rule` 是给 QA 的断言点）：
 
 | 序 | 条件 | partition | rule |
 | --- | --- | --- | --- |
@@ -215,7 +225,7 @@ rankOf(level: string): number       // 1.4.3 表；未知 → 600（不是 Infin
 | 8 | `dirName` 匹配 `^[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9-]*$` 且 `--` 后段 === `declaredName` | `installed`（`confidence:'medium'`） | `R8` |
 | 9 | 其余 | `local` | `R9` |
 
-冲突处理（`PRD` §3.1.2 的五条，逐条变成可断言行为）：
+冲突处理（`PRD` 的 3.1.2 节 的五条，逐条变成可断言行为）：
 
 | 冲突 | 断言 |
 | --- | --- |
@@ -243,7 +253,7 @@ mergeCatalog(input: MergeInput): Catalog
 
 1. 输出的所有 `name` 全局唯一（三分区合起来）。
 2. 每条输出的 `rank` 等于输入中同名候选的最小 rank；若并列则来自 `scanned`。
-3. `excluded + Σ|groups| === 输入中不同 name 的个数`。4. 输入含 `PRD` §3.1.3 的五条 fixture 时：`dev-docs-standards → local/R4`、两个 `clawhub-* → installed/R7`、两个 `indiv-* → installed/R8(medium)`。
+3. `excluded + Σ|groups| === 输入中不同 name 的个数`。4. 输入含 `PRD` 的 3.1.3 节 的五条 fixture 时：`dev-docs-standards → local/R4`、两个 `clawhub-* → installed/R7`、两个 `indiv-* → installed/R8(medium)`。
 
 #### 3.2.4 `lib/frontmatter.js`（字节级）
 
@@ -280,101 +290,6 @@ parseFrontmatter(text: string): Frontmatter
 
 真机样本：`~/.dsh/skills/clawhub-wpank--ui-design/SKILL.md` 的 `description: >` + 三行缩进正文 → 三句以空格连接、末尾一个 `\n`；修复前该行被读成一个 `>`（QA 报告 KI-2）。
 
-#### 3.2.5 `src/client/model.js` / `header-scroll.js`
-
-```js
-rowViewState(row: Row, rows: Map<string,RowRuntime>): 'idle'|'pending'|'failed'
-groupEmptyKey(key: 'builtin'|'local'|'installed'): string             // 'group.builtinEmpty' 等
-interpolateParts(parts: PartGeometry[], offset: number): Frame[]      // 纯几何插值，无 DOM
-```
-
-#### 3.2.6 `lib/local/rules.js`（添加/删除的判据）
-
-```js
-expandHome(value: string): string|null     // '~' 与 '~/…' 按 homedir() 展开；展开后非绝对 / 含 NUL / 超 MAX_PATH_CHARS（1024）⇒ null
-skillNameOf(declaredName: string, dirName: string): string|null   // 声明名 trim 优先，空则退回目录名；两者都过 isSkillName 才返回值（不改名、不用别的名字顶替）；git 形态的「目录名兜底」取**源目录名**（`skills/foo` 的 `foo`），不是仓库名
-shadowOf(summaries: RegistrySummary[], name: string): {rank: int, provider: string}|null   // 同名摘要里最小 rank 且 < rankOf('user-dsh') 的那条；否则 null
-LOCAL_LIMITS = {maxEntries: 2000, maxFileBytes: 8 MiB, maxTotalBytes: 64 MiB}   // S9 的源目录上限；超限 ⇔ E_PACKAGE_INVALID
-isSkippedEntry(name: string): boolean      // 'node_modules' 与点开头：跳过不复制，不算失败（`.git` 因此也不会进副本）
-checkPlan(entries: {path: string, size: int, symlink: boolean}[]): {ok: boolean, code?: string}   // 纯判据：含软链 / 超条目 / 超单文件 / 超总量 ⇒ ok:false
-classifyAddSpec(spec: string): {kind:'path', path} | {kind:'github', owner, repo, ref:string|null, subdir:string|null, spec:string}   // 顺序固定：trim → 空 ⇒ `E_BAD_REQUEST`；`/` 或 `~` 开头 ⇒ path（`~` 的展开仍在 S1，这里不展开，保持纯）→ `github:o/r` 或 `https?://` 且折 host 为 `github.com`/`*.github.com` ⇒ github；其余 ⇒ `E_GIT_SPEC_INVALID`。「形态对但不在支持面」（非 github.com、SSH、tarball、URL 带凭据）⇒ `E_GIT_NOT_SUPPORTED`。段规则：repo 去尾部 `.git`、尾斜杠归一、去空段后 ≥2 段、第 3 段只允许 `tree`；`tree` 后**第一段**是 ref（含 `/` 的分支名不支持）、其余拼 subdir；`#path:` 与 tree 的 subdir 只许出现一处。subdir 的**形状**（相对 / 非空 / 无 NUL / 段不为 `.`·`..` / 不以 `/` 开头）在这里判，**是否越界由 locateSkillDir 判**（要文件系统事实）。超 2048 字符 / 40 位 sha / 两处 subdir 冲突 都归 `E_GIT_SPEC_INVALID`
-locateSkillDir(root: string, subdir: string|null): {dir: string}   // ① 给了 subdir ⇒ 只认 `<root>/<subdir>/SKILL.md`，**不再往下探测**（0 个 / 不合用 ⇒ `E_ADD_NOT_SKILL_DIR`）② 没给且 `<root>/SKILL.md` 存在 ⇒ 源目录 = root ③ 都没有 ⇒ 探测：深度 ≤4（根为第 1 层）、跳过 `.git`/`node_modules`/点开头、不跟随软链；恰好 1 个 ⇒ 它的所在目录（**不提示**）；0 个 ⇒ `E_ADD_NOT_SKILL_DIR`；≥2 个 ⇒ `E_ADD_AMBIGUOUS_SKILL`，`data:{candidates: 目录相对路径[]（去重、按字符串排序、≤10 条）, candidateTotal}`
-```
-
-与 `src/client/model.js` 的 `deletable(row)`（`partition !== 'builtin'` ∧ `symlink !== true` ∧ `path !== null` ∧ `readonlyReason === null`）同属判据族，**无时钟、无网络、不写盘**：`classifyAddSpec` 连 I/O 都没有（纯，同步）；**`locateSkillDir` 是 `async` 且会读盘**（`lstat`/`readdir` 探测），「纯」在这里指**只读、不写、无时钟、无网络**，node 里用真目录或注入的假目录直测（见 `docs/contracts/decisions.md` 附录 T-13）。`shadowOf` 只读 `rankOf` 的那张表（**不改 `classifySkill` 的九级阶梯**），判据理由见 `docs/contracts/decisions.md` 附录 S-6。同族的编排入口 `createLocalSkills({skillsRoot, dshHome, store, withWriteLock, rescan, copy?})` 里 **`copy` 是可选依赖**（注入点 `planCopy` / `copyPlan` / `landSkill` / `tempDirOf`，缺省走 `lib/local/copy.js`）：它只用来把 S10 / S11 的失败点变成 node 里造得出来的输入，**注入不得改变守卫顺序（S0–S12）与错误码**，也不得绕过 `.skc-install-*` 的清理。
-
-## 3.8 市场类型与归一化纯函数
-
-#### 3.8.1 `MarketItem` / `MarketDetail` / `MarketVersions` / `SourcePage`
-
-四个类型的**形状与类型**在下面；每个字段的来源、缺失怎么补、为什么这么定，统一在 `docs/contracts/market.md` §7.4 的字段表，本节不复述——**两个例外以本节为真源**（`market.md` §7.4 的那两行只留指针）：`summary` 的两槽位取值形状（下面第 2 条）与 `iconUrl` 的形态判定和降级（第 4 条）。
-
-```ts
-// MarketItem —— 市场页唯一的渲染输入，也是去重键的来源
-type MarketItem = {
-  sourceId: string; id: string;
-  owner: string | null; slug: string | null;
-  displayName: string; summary: string;
-  iconUrl: string | null; author: string | null;
-  version: string | null; downloads: number | null;
-  saves: number | null; score: number | null; tags: string[];
-  updatedAt: number | null; category: string | null; packageKind: string;
-};
-
-// MarketDetail —— market/detail 的 data
-type MarketDetail = {
-  item: MarketItem; iconUrl: string;
-  overview: string; declaredName: string; nameValid: boolean;
-  installTo: string; files: { path: string; size: number }[]; filesComplete: boolean;
-};
-
-// MarketVersions —— market/versions 的 data（新的在前，不排序、不过滤，保留前 50 条）
-type MarketVersions = {
-  source: string; owner: string; slug: string; namespace: string | null;
-  latest: string | null; versions: { version: string; publishedAt: number | null }[]; total: number;
-};
-```
-
-`SourcePage`（`list` / `search` 的返回）= `{items: MarketItem[], next: string|null, total: number|null}`：`next` 由 `encodeCursor` 产出、客户端原样回传（`null` = 没有下一页），`total` 只有 SkillHub 给。
-
-「缺 = null」不变式（逐条可断言）：
-
-1. 每个字段都存在，不出现 `undefined`；上游没给的一律 `null`，`downloads`、`saves`、`score` 不补 `0`、`version` 不补 `'latest'`、`category` 不补 `''`、**`tags` 是 `[]` 不是 `null`**。
-2. `id` 全仓库唯一；同一 `id` 出现两次时保留第一次出现的那条（浏览器侧 `mergeBatches` 负责）；`installTo` 在 `nameValid === false` 时等于 `skillsRoot` 本身（不吃掉最后一级目录名），界面据此显示「不能安装」。`overview` 不含 frontmatter 分隔行与 `name:`/`description:` 头字段。**描述的两槽位**：上游把描述拆成「原文槽位 + 中文槽位」，两个槽位各有两种拼法——列表行 `description` / `description_zh`，详情 `skill` 是 `summary` / `summary_zh`；`summaryTextOf()` 按 `description_zh` → `summary_zh` → `description` → `summary` → `''` 取，所以 `MarketItem.summary` 是**折叠后的单字符串**（截断发生在选定之后，见 §3.8.2 第 2 条）。
-3. 卡片与详情**不显示任何时间**：`updatedAt` 只影响顺序。**唯一例外**：已安装详情的版本展开列表显示 `publishedAt`（上游 `createdAt`，格式化成 `YYYY-MM-DD`）——不同字段、不同页面，登记在 `docs/contracts/decisions.md` 附录 R-1。
-4. `iconUrl` 只有两种合法形态：① 绝对 `https:`（可解析即接受，**不做 host/path 白名单**——两个图床都是逐技能真图）；② `null`。`http:`、相对路径、空值与非字符串归 `null`；`null` 与**加载失败**都是「回落首字母头像」，破图由浏览器侧 `onError` 兜住。`lucide:FileText` 与 `/api/v1/skill-icons/<64hex>` 两种旧形态不存在（随 `clawhub.ai` 与两条代理路由一起退场）。
-
-#### 3.8.2 `lib/market/normalize.js` 与 `mergeBatches` 的纯函数契约
-
-```js
-// lib/market/normalize.js —— 无 I/O、无时钟
-textOrNull(value): string|null / numberOrNull(value): number|null / finiteOrNull(value): number|null / timestampOrNull(value): number|null / mirrorOwnerOf(raw): string|null   // 空串与不可解析 → null；numberOrNull 取整、finiteOrNull 不截断（score 是连续分）；mirrorOwnerOf 取原生 ClawHub owner（upstream_owner_login → 剥 clawhub_ → null）
-clampLine(value, max) / clampBlock(value, max): string / tagListOf(value): string[] / summaryTextOf(raw): string   // 单行折叠 / 保留换行，超长截断 / 标签：≤3 条、取 subCategories[].name、去重、保留大小写 / 描述两槽位取值链（description_zh → summary_zh → description → summary → 空串，永不 null），见 §3.8.1 第 2 条
-marketId(sourceId, owner, slug): string    // `${sourceId}:${owner ?? ''}:${slug ?? ''}`；marketItem(fields): MarketItem 补齐字段（上表）
-fromSkillhubListItem(raw, packageKind?): MarketItem|null / fromMirrorRow(raw): MarketItem|null   // 后者按 raw.source 折叠身份（两个适配器共用）
-fromSkillhubDetail(raw, packageKind?): MarketItem|null / fromClawhubMirrorItem(raw, packageKind?): MarketItem|null   // 镜像条目：复用 fromSkillhubListItem 的字段读取，owner 取 upstream_owner_login，id 重拼，version 过 versionLike
-fromClawhubMirrorDetail(raw, owner): MarketItem|null        // 镜像详情：字段同 SkillHub，身份用调用方解析出的原生 owner（detail() 用）
-overviewOf(sourceText, fallback?): string   // stripFrontmatter → 正文；空则回落 fallback；declaredNameOf(sourceText): string / nameIsValid(name): boolean   // 声明名，及其是否合文法
-sortByUpdatedDesc(items): MarketItem[]      // 新的降序数组；null 时间排最后，相等时保持原序
-```
-
-契约要点：
-
-1. **同一个上游响应重复喂进去，输出必须逐字段相同**（无随机、无时钟、无缓存）。2. `fromSkillhubListItem` 的 `owner` 取自 `namespace.handle`；缺失时 `owner = null` 且该条不可安装（不猜、不补）。`summary` 超 400 字符时截断并以 ASCII `...` 结尾。
-3. `fromClawhubMirrorItem` **认不出身份就返回 `null`**（`upstream_owner_login` 缺且 `namespace.handle` 不是 `clawhub_<owner>`、或 `slug` 为空）：装不上的卡片不如不出现；`version` 过 `versionLike()`，像 id 的串一律 `null`。
-
-```js
-// src/client/market-model.js —— 合并只在这里发生，纯函数、node 可直测
-marketKeyOf(item): string   // item.id，缺则 `${sourceId}:${owner}:${slug}`
-metaSegments(item) / authorTextOf(item) / statSegments(item, locale?) / ratingOf(item) / ratingTextOf(rating) / countText(value, locale?)   // 作者行的段（@owner/slug + 版本）／handle 三级回落／三格数字槽（**顺序 评分·下载·收藏**，两格计数按 locale 缩写）／score 折 4.0–5.0／一位小数字符串（不走 Intl）／紧凑计数（locale 空则退回运行时默认）
-mergeBatches(pages: {sourceId: string, items: MarketItem[]}[], options?: {existing?: MarketItem[]}): MarketItem[]
-```
-
-`mergeBatches` 的语义（每条都是断言）：**不交错、不排序**（2026-11-09 队长裁决取消 1:1 交错与「让位」）。
-
-- `existing` 原样保留在前；新一页的条目按 `pages` 给的**来源顺序整段拼接**（先第一个源那一页的全部，再第二个源的），已有项的相对顺序永不被打乱。**函数不排序**：`updated` 的页内顺序由适配器负责（`sortByUpdatedDesc`），跨源不重排。
-- 去重按 `marketKeyOf`：同一个 key 第二次出现即丢弃，**保留第一次出现的条目**；短页照收（n < limit 就只追加 n 条），「还有没有下一页」只看 `next === null`、不看本页条数；输入为空时返回 `existing` 的副本，函数不修改任何入参。
-
 ## 验收
 
-用例编号即验收：K1–K5（判据阶梯 / rank / 同名裁决，`test/classify.test.mjs`）、K7–K10（frontmatter 保真，`test/frontmatter.test.mjs`）、K11–K12（扫描，`test/scan.test.mjs`）、K26（计数文案取自同一份 payload，`test/model.test.mjs`）。
+用例编号即验收：K1–K5（判据阶梯 / rank / 同名裁决，`test/classify.test.mjs`）、K7–K10（frontmatter 保真，`test/frontmatter.test.mjs`）、K11–K12（扫描，`test/scan.test.mjs`）。市场类型的那一半见 `docs/contracts/market-data.md` 的验收。

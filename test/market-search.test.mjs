@@ -3,7 +3,7 @@
  *
  * Contract: docs/contracts/market.md 附录 F (`.skc_marketSearchField` / `.skc_marketClear`
  * and the padding the button floats over), docs/contracts/client.md §3.9.6 (the toolbar),
- * docs/contracts/acceptance.md 附录 D.5 (K99); reference implementation
+ * docs/contracts/acceptance-cases.md 附录 D.5 (K99); reference implementation
  * `dsh-market/src/client/SearchInput.tsx` (the clear button lives inside the field).
  *
  * What this layer can prove: the wrapper exists, the button is a child of it rather than a

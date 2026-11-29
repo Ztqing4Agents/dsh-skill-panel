@@ -4,7 +4,7 @@
  * bound what one source directory may cost.
  *
  * Contract: docs/contracts/routes.md §3.3.4 (S1, S5, S7, S9) and
- * docs/contracts/data-model.md §3.2.6 (the six pure functions); case id K126.
+ * docs/contracts/routes.md §3.2.6 (the six pure functions); case id K126.
  *
  * Everything here is a pure function of its arguments, so every case is a plain table:
  * no temp directory, no clock, no counter, and therefore no cleanup. The numbers are

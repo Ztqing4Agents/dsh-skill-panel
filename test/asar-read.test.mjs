@@ -4,7 +4,7 @@
  *
  * Contract: docs/reference/host-plugin-page.md §1.1 records the archive geometry
  * ("`u32@4 = headerSize`、`u32@12 = jsonLen`、JSON 从 byte 16 起、内容区 = `8 + headerSize`");
- * docs/contracts/acceptance.md 附录 D.14 carries this case as K152.
+ * docs/contracts/acceptance-cases.md 附录 D.14 carries this case as K152.
  *
  * Why this file exists: `scripts/asar-read.mjs` used to start the data section at
  * `16 + jsonLength`, which drops the 4-byte alignment padding that `headerSize` already

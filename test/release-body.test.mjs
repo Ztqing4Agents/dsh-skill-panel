@@ -6,7 +6,7 @@
  * 直接把测试进程带走。这里按 `.github/workflows/publish.yml` 的真实调用方式跑，
  * 第二参数指向临时正文，切法能逐字验。
  *
- * 体例本身见 `docs/contracts/release-doc-standard.md`：正文从 `# vX.Y.Z` 之后开始，文末是
+ * 体例本身见 `docs/standards/release-doc-standard.md`：正文从 `# vX.Y.Z` 之后开始，文末是
  * 「完整变更记录 / 详细变更日志」两行制。**脚本不追加任何收尾句**（2026-11-28 用户裁决）：
  * 仓库里写什么，线上就是什么，多一个字都算分叉。
  */

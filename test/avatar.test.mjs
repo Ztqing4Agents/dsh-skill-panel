@@ -17,7 +17,7 @@
  *   3. the glyph is the first letter or digit of the name, uppercased, `#` when there is
  *      neither. `avatarOf` never throws, whatever it is handed.
  *
- * Contract: docs/contracts/visual.md A.5 / A.9, docs/contracts/client.md §3.6,
+ * Contract: docs/contracts/visual-row.md A.5 / A.9, docs/contracts/client.md §3.6,
  * docs/contracts/decisions.md 附录 H. Cases K22 (row icon, in view-row) and K59 (the
  * palette does not follow the theme) live here as well.
  * Case: K22 (the row's icon) is asserted structurally in test/view-row.test.mjs; this file

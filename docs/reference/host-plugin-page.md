@@ -285,7 +285,7 @@ locale 键值（逐字，来自该包的 zh 表）：
 
 ### 7.7 复刻口径不在本文
 
-「哪些照抄、哪些有意不追」写在契约里：整行可点与 `cardLink` 取色、详情页的 `.skc_detail*` 刻度见 `docs/contracts/visual.md` A.5 / A.6，详情页结构与删除入口见 `docs/contracts/installed-detail.md`，两次采集之间的取舍见 `docs/contracts/decisions.md` 附录 Q。本文只记宿主原样。
+「哪些照抄、哪些有意不追」写在契约里：整行可点与 `cardLink` 取色、详情页的 `.skc_detail*` 刻度见 `docs/contracts/visual-row.md` A.5 / A.6，详情页结构与删除入口见 `docs/contracts/installed-detail.md`，两次采集之间的取舍见 `docs/contracts/decisions.md` 附录 Q。本文只记宿主原样。
 
 ### 7.8 采集坑（下次别再花时间）
 

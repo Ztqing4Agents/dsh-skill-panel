@@ -144,12 +144,12 @@ const headings = (f) => lines(f).flatMap((l) => {
 /* -------------------------------------------------------------- R1 whitelist */
 
 const ALLOW_EXACT = new Set(['AGENTS.md', 'README.md', 'README.en.md', 'CHANGELOG.md']);
-const ALLOW_PREFIX = ['docs/contracts/', 'docs/reference/', 'docs/releases/'];
+const ALLOW_PREFIX = ['docs/contracts/', 'docs/standards/', 'docs/reference/', 'docs/releases/'];
 const allowed = (f) => ALLOW_EXACT.has(f) || ALLOW_PREFIX.some((p) => f.startsWith(p));
 
 for (const f of files) {
   if (!allowed(f)) {
-    red('R1', `${f}: not on the doc whitelist (allowed: AGENTS.md / README.md / README.en.md / CHANGELOG.md / docs/contracts/** / docs/reference/** / docs/releases/**)`);
+    red('R1', `${f}: not on the doc whitelist (allowed: AGENTS.md / README.md / README.en.md / CHANGELOG.md / docs/contracts/** / docs/standards/** / docs/reference/** / docs/releases/**)`);
   }
 }
 
@@ -172,7 +172,7 @@ for (const f of files) {
   // `docs/releases/` is a published artefact, not an internal contract: its body is exactly
   // what readers get on the GitHub Release page, so the five `>` meta lines and a `## 验收`
   // section must not leak into it. The shape that replaces those checks lives in
-  // `docs/contracts/release-doc-standard.md`; R1 / R7 / R8 / R9 / R13 still apply there.
+  // `docs/standards/release-doc-standard.md`; R1 / R7 / R8 / R9 / R13 still apply there.
   if (HEADLESS.has(f) || f.startsWith('docs/releases/')) continue;
   const head = headOf(f);
   if (!head['类型']) {
@@ -230,7 +230,7 @@ for (const f of files) {
 if (text.has('CHANGELOG.md')) {
   const ls = lines('CHANGELOG.md');
 
-  // Added 2026-11-28 (docs/contracts/changelog-standard.md §10.2 item 5 / §10.7), two rules only:
+  // Added 2026-11-28 (docs/standards/changelog-standard.md §10.2 item 5 / §10.7), two rules only:
   //
   // (a) the first level-1 heading is `# Changelog` -- Keep a Changelog fixes that title, and a
   //     file that opens with a version heading reads as if it has no changelog at all;
@@ -266,7 +266,9 @@ if (text.has('CHANGELOG.md')) {
 
 /* ---------------------------------------- R7 anchors: §x.y / 附录 X resolve */
 
-const contractDocs = files.filter((f) => f.startsWith('docs/contracts/'));
+// Bare `§x.y` refs resolve against every numbered document: the contracts (§1–§8, 附录 A–AA)
+// and the three writing standards in `docs/standards/` (§9–§11). One namespace, split by reader.
+const numberedDocs = files.filter((f) => f.startsWith('docs/contracts/') || f.startsWith('docs/standards/'));
 
 /** Does `num` (e.g. "3.2.4") exist as a heading anywhere in `doc`? */
 const hasNumberHeading = (doc, num) =>
@@ -301,8 +303,8 @@ for (const f of [...allDocs, ...testModules]) {
     const before = textOf(f).slice(Math.max(0, m.index - 60), m.index);
     if (/PRD/.test(before)) continue;
     const num = m[1];
-    if (!contractDocs.some((d) => hasNumberHeading(d, num))) {
-      red('R7', `${f}: 锚点失效 → §${num}（没有任何契约文档含该编号的章节）`);
+    if (!numberedDocs.some((d) => hasNumberHeading(d, num))) {
+      red('R7', `${f}: 锚点失效 → §${num}（没有任何契约或体例文档含该编号的章节）`);
     }
   }
 }
@@ -403,7 +405,7 @@ for (const f of allDocs) {
 /* ------------------------ R14 every acceptance case row lands on a test title */
 
 /**
- * `docs/contracts/acceptance.md` numbers its cases (`| **K123** | …`) and a test title
+ * The contracts number their cases (`| **K123** | …`) and a test title
  * repeats the number (`test('K123 …')`). Nothing enforced that link until 2026-11-15:
  * six cases had quietly lost their landing, and only a manual audit found them.
  *
@@ -430,14 +432,30 @@ const EXEMPT_CASES = new Map([
   ['K109', 'real-machine spot check — the three-line description geometry at 1320×940'],
 ]);
 
-if (text.has('docs/contracts/acceptance.md')) {
-  const CASES = 'docs/contracts/acceptance.md';
-  const CASES_ROW = /^\|\s*\*\*(K\d+)\*\*/;
-  const rows = new Map();
-  lines(CASES).forEach((line, i) => {
+/**
+ * The case rows are numbered in the contracts, but not in a single file: `acceptance.md` holds
+ * the rules (D.1–D.4) while `acceptance-cases.md` holds the per-round families (D.5–D.16) —
+ * split on 2026-11-29 so each file stays inside its 300-line budget. Scanning the whole
+ * `docs/contracts/` tree keeps the rule ("every case lands on a test title, and a number is
+ * issued exactly once") independent of where the tables happen to live.
+ */
+const CASES_ROW = /^\|\s*\*\*(K\d+)\*\*/;
+const CASE_DOCS = files.filter((f) => f.startsWith('docs/contracts/'));
+const rows = new Map(); // K number -> { file, line }
+for (const doc of CASE_DOCS) {
+  lines(doc).forEach((line, i) => {
     const hit = CASES_ROW.exec(line);
-    if (hit !== null) rows.set(hit[1], i + 1);
+    if (hit === null) return;
+    const seen = rows.get(hit[1]);
+    if (seen !== undefined) {
+      red('R14', `${doc}:${i + 1}: 用例 ${hit[1]} 重复发号（另一处在 ${seen.file}:${seen.line}）`);
+      return;
+    }
+    rows.set(hit[1], { file: doc, line: i + 1 });
   });
+}
+
+if (CASE_DOCS.length) {
   /** K number → the first test module whose title leads with it. */
   const landed = new Map();
   for (const file of testModules) {
@@ -461,18 +479,18 @@ if (text.has('docs/contracts/acceptance.md')) {
   }
   for (const [id, at] of rows) {
     if (landed.has(id) || EXEMPT_CASES.has(id)) continue;
-    red('R14', `${CASES}:${at}: 用例 ${id} 没有测试落点（没有任何 test() 标题带这个号，也不在豁免集里）`);
+    red('R14', `${at.file}:${at.line}: 用例 ${id} 没有测试落点（没有任何 test() 标题带这个号，也不在豁免集里）`);
   }
   for (const [id, reason] of EXEMPT_CASES) {
     if (!rows.has(id)) {
-      red('R14', `${CASES}: 豁免集里的 ${id} 在 acceptance 没有用例行——删掉这条豁免，或把用例行补回来`);
+      red('R14', `豁免集里的 ${id} 在 docs/contracts/ 没有用例行——删掉这条豁免，或把用例行补回来`);
     } else if (landed.has(id)) {
-      red('R14', `${CASES}: 豁免已失效——${id} 已经有测试落点（${landed.get(id)}），删掉豁免集里那一行（当初的理由：${reason}）`);
+      red('R14', `${rows.get(id).file}: 豁免已失效——${id} 已经有测试落点（${landed.get(id)}），删掉豁免集里那一行（当初的理由：${reason}）`);
     }
   }
   for (const [id, file] of landed) {
     if (rows.has(id) || EXEMPT_CASES.has(id)) continue;
-    red('R14', `${file}: 测试标题里的 ${id} 在 ${CASES} 没有对应的用例行（编号只在用例表里发）`);
+    red('R14', `${file}: 测试标题里 ${id} 在 docs/contracts/ 没有对应的用例行（编号只在用例表里发）`);
   }
 }
 

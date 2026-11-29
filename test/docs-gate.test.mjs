@@ -16,6 +16,21 @@ import { tempDir } from './helpers/tree.mjs';
 
 const GATE = fileURLToPath(new URL('../scripts/check-docs.mjs', import.meta.url));
 
+/** One case-table row, in the shape the gate anchors: `| **K1** | … |`. */
+const caseRow = (id) => `**${id}** | 某事 | 断言 | L1`;
+
+/**
+ * The numbers the gate exempts (retired / real-machine). R14 asserts *both* directions:
+ * every exempt number must still own a case row somewhere under `docs/contracts/` (or the
+ * exemption is stale and must go), and no test title may land on it. Since 2026-11-29 the
+ * rule scans the whole `docs/contracts/` tree instead of `acceptance.md` alone, so the
+ * baseline tree has to carry these rows itself — otherwise every case that mounts
+ * `BASELINE` inherits seven "豁免集里的 Kn 没有用例行" reds that say nothing about it.
+ * They live in the example contract here purely because that is the one contract the
+ * baseline owns; in the repository they sit in `acceptance-cases.md`.
+ */
+const EXEMPT_ROWS = ['K33', 'K58', 'K60', 'K80', 'K50', 'K51', 'K109'].map((id) => caseRow(id));
+
 const CONTRACT = `# 示例契约
 
 > 类型：规范
@@ -31,6 +46,10 @@ const CONTRACT = `# 示例契约
 ## 验收
 
 \`npm test\` 全绿。
+
+| ID | 目标 | 断言 | 层 |
+| --- | --- | --- | --- |
+${EXEMPT_ROWS.map((row) => `| ${row} |`).join('\n')}
 `;
 
 const REFERENCE = `# 示例参考
@@ -48,7 +67,7 @@ const REFERENCE = `# 示例参考
 
 /**
  * The baseline CHANGELOG keeps the compare-link block: since 2026-11-28 R6 asserts a
- * `[Unreleased]:` definition unconditionally (`docs/contracts/changelog-standard.md`
+ * `[Unreleased]:` definition unconditionally (`docs/standards/changelog-standard.md`
  * §10.2 item 5), so a fixture without one would red every case that mounts this tree.
  */
 const CHANGELOG = `# Changelog
@@ -204,7 +223,7 @@ test('R5 时效：参考类缺采集日期红；超过 180 天只告警', async 
 
 /**
  * `docs/releases/` 是发布产物：文件正文就是 GitHub Release 页面上的那段话，仓库侧的五行头注与
- * `## 验收` 章节不该出现在里面（体例见 `docs/contracts/release-doc-standard.md`）。豁免只覆盖
+ * `## 验收` 章节不该出现在里面（体例见 `docs/standards/release-doc-standard.md`）。豁免只覆盖
  * R2–R5，下面两个用例把「放行哪一侧、仍然拦哪一侧」一起钉住。
  */
 const RELEASE_NOTE = `# v9.9.9
@@ -327,23 +346,13 @@ const CASES_DOC = (rows) => `# 验收
 ${rows.map((row) => `| ${row} |`).join('\n')}
 `;
 
-/** One case-table row, in the shape the gate anchors: `| **K1** | … |`. */
-const caseRow = (id) => `**${id}** | 某事 | 断言 | L1`;
-
 /** A test module whose titles carry the given numbers. */
 const titles = (...ids) => ids.map((id) => `test('${id} 某事', () => {});\n`).join('');
-
-/**
- * The numbers the gate exempts (retired / real-machine). The gate also asserts that every
- * exempt number still has a case row, so a fixture that models an acceptance file has to
- * carry these rows too — that is the invariant, not fixture noise.
- */
-const EXEMPT_ROWS = ['K33', 'K58', 'K60', 'K80', 'K50', 'K51', 'K109'].map((id) => caseRow(id));
 
 test('R14 用例挂载：acceptance 的 K 行在测试标题里查不到就红，并点名号与该行的行号', async () => {
   const { dir, cleanup } = await tree({
     ...BASELINE,
-    'docs/contracts/acceptance.md': CASES_DOC([...EXEMPT_ROWS, caseRow('K1'), caseRow('K2'), caseRow('K3')]),
+    'docs/contracts/acceptance.md': CASES_DOC([caseRow('K1'), caseRow('K2'), caseRow('K3')]),
     'test/case-a.test.mjs': titles('K1', 'K3'),
   });
   try {
@@ -355,16 +364,16 @@ test('R14 用例挂载：acceptance 的 K 行在测试标题里查不到就红�
   }
 });
 
-test('R14 编号双向：测试标题里出现 acceptance 没有的 K 号也要红', async () => {
+test('R14 编号双向：测试标题里出现 docs/contracts 没有的 K 号也要红', async () => {
   const { dir, cleanup } = await tree({
     ...BASELINE,
-    'docs/contracts/acceptance.md': CASES_DOC([...EXEMPT_ROWS, caseRow('K1')]),
+    'docs/contracts/acceptance.md': CASES_DOC([caseRow('K1')]),
     'test/case-b.test.mjs': titles('K1', 'K9'),
   });
   try {
     const { status, out } = runGate(dir);
     assert.equal(status, 1, out);
-    assert.match(out, /R14 test\/case-b\.test\.mjs: 测试标题里的 K9 在 docs\/contracts\/acceptance\.md 没有对应的用例行/, out);
+    assert.match(out, /R14 test\/case-b\.test\.mjs: 测试标题里 K9 在 docs\/contracts\/ 没有对应的用例行/, out);
   } finally {
     await cleanup();
   }
@@ -373,7 +382,7 @@ test('R14 编号双向：测试标题里出现 acceptance 没有的 K 号也要�
 test('R14 豁免会自己失效：K109 缺落点时绿，标题一带上 K109 就红', async () => {
   const exempt = {
     ...BASELINE,
-    'docs/contracts/acceptance.md': CASES_DOC([...EXEMPT_ROWS, caseRow('K1')]),
+    'docs/contracts/acceptance.md': CASES_DOC([caseRow('K1')]),
     'test/case-c.test.mjs': titles('K1'),
   };
   const first = await tree(exempt);
@@ -388,7 +397,7 @@ test('R14 豁免会自己失效：K109 缺落点时绿，标题一带上 K109 �
   try {
     const { status, out } = runGate(landed.dir);
     assert.equal(status, 1, out);
-    assert.match(out, /R14 docs\/contracts\/acceptance\.md: 豁免已失效——K109 已经有测试落点/, out);
+    assert.match(out, /R14 docs\/contracts\/example\.md: 豁免已失效——K109 已经有测试落点/, out);
   } finally {
     await landed.cleanup();
   }
@@ -421,7 +430,7 @@ test('R6 CHANGELOG：非官方类目与坏版本号都必须红', async () => {
 });
 
 /**
- * R6 的两条字面断言（2026-11-28 起，见 `docs/contracts/changelog-standard.md` §10.2 第 1 / 5 条）：
+ * R6 的两条字面断言（2026-11-28 起，见 `docs/standards/changelog-standard.md` §10.2 第 1 / 5 条）：
  * 一级标题固定 `# Changelog`；文末必须有 `[Unreleased]:` 定义行。两条都是**无条件**的——
  * 一份从来没有对比链接的 CHANGELOG 恰恰是这两条要抓的腐化，所以下面第三个用例专门钉住
  * 「整块链接都没写」也照红，免得日后有人把它当成「历史遗留、不算数」而放行。

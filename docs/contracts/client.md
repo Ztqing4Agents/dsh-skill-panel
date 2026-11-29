@@ -1,14 +1,22 @@
 # 前端组件、状态与命名约定
 
-> 类型：规范
+> 类型：契约
 > 读者：改 `src/client/**`、`locale/*.json` 的人
-> 真源：`src/client/**` 与 `locale/{zh,en}.json`；页面刻度的取值在 `docs/contracts/visual.md`
-> 更新触发：改组件结构、状态机、文案键、命名约定或 i18n 形状时，同步改 §3.5 / §3.6 / §3.9 / §8.2–§8.5
-> 规模上限：400
+> 真源：`src/client/**` 与 `locale/{zh,en}.json`；页面刻度的取值在 `docs/contracts/visual.md` 与 `docs/contracts/visual-row.md`
+> 更新触发：改组件结构、状态机、文案键、命名约定、i18n 形状或前端纯逻辑（§3.2.5）时，同步改 §3.2.5 / §3.5 / §3.6 / §3.9 / §3.10 / §8.2–§8.5
+> 规模上限：300
 
-编号 §3.5 / §3.6 / §8.2–§8.5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。
+编号 §3.5 / §3.6 / §8.2–§8.5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）；2026-11-29 收进原 `docs/contracts/client.md` §3.2.5（`model.js` / `header-scroll.js` 的纯函数契约），编号不变。
 
-## 3.5 Client 组件与状态契约
+## 范围
+
+前端半部的组件与状态：座位与页面状态机（§3.5）、视觉契约的边界（§3.6）、市场页状态机与组件树（§3.9）、已安装详情页指针（§3.10）、命名与 i18n（§8.2–§8.5），以及前端纯逻辑 `model.js` / `header-scroll.js`（§3.2.5）。
+
+不覆盖：px 与类名的取值（`docs/contracts/visual.md`、`docs/contracts/visual-row.md`）、市场刻度（`docs/contracts/market.md` 附录 F）、详情页全文（`docs/contracts/installed-detail.md`）。
+
+## 条款
+
+### 3.5 Client 组件与状态契约
 
 ```
 ClientPlugin.apply(ctx)
@@ -27,19 +35,19 @@ ClientPlugin.apply(ctx)
 
 **滚动偏移的不变式（两种，别当成一回事）**：**进详情再返回**⇒恢复原偏移（打开详情时记 `scrollTop`，返回逐项还原且不重拉，见 §3.9.1 与 §3.9.5）；**切页签不恢复**⇒离开「已安装」页签再回来会复位（列表页、插件页与两个滚动偏移全清，从列表顶重新开始），这是刻意的「一次页签访问＝一次独立读取」。两条都是既有行为，不是待办，也不许为「看起来更连贯」而对齐成一种。
 
-## 3.6 视觉契约
+### 3.6 视觉契约
 
 完整、可直接抄进代码的样式表见 **`docs/contracts/visual.md`**：类名↔宿主规则的映射逐条写在它的规则注释里（`[PM-CSS] .page`、`[PM-CSS] .cards / .card / …`、`SHELL` 这几类记号），本文不另存一份副本。
 页骨架的 `skc_` 前缀与「不引第二套样式系统」见 `AGENTS.md` 硬约束 4。
 
 `.skc_cardIcon` 的**容器是宿主 `.cardIcon` 原样式**（`.5px` `border-l3` 描边、`radius-lg` 圆角、48 内容盒、不写 `box-sizing`），不随头像需求改动（内置插件块共用这一颗 48 内容盒）；变化都在内容层：宿主画通用技能图标，本面板的**技能位**画首字母、**插件位**（列表块与插件页头）画宿主那张默认插件图形 `PluginArtworkDefault`，**两处同图同尺寸**（框内 36；两处框同为 48 内容盒，渲染 50 / 49 按基线 DPR），刻度见 visual.md A.9（第三态见 §3.9.2 第 7 条）。
-颜色不是样式表常量，而是 `avatar.js` 的 6 组色板（对齐 skillhub.cn 的 accent 10% 底 + 实色字，字母对比度约 2–3:1 是刻意取舍）经 `row.jsx` 以 `--skc-avatar-bg` / `--skc-avatar-ink` 行内传入（刻度见 `docs/contracts/visual.md` A.5）；`background-clip: padding-box` 保证粉彩底不盖住半透明描边。骨架复用同一个类，由 `.skc_skeletonIcon` 自己再写灰色底，加载态不出现彩色块、也不出现字母。
+颜色不是样式表常量，而是 `avatar.js` 的 6 组色板（对齐 skillhub.cn 的 accent 10% 底 + 实色字，字母对比度约 2–3:1 是刻意取舍）经 `row.jsx` 以 `--skc-avatar-bg` / `--skc-avatar-ink` 行内传入（刻度见 `docs/contracts/visual-row.md` A.5）；`background-clip: padding-box` 保证粉彩底不盖住半透明描边。骨架复用同一个类，由 `.skc_skeletonIcon` 自己再写灰色底，加载态不出现彩色块、也不出现字母。
 
-## 3.9 市场页组件与状态
+### 3.9 市场页组件与状态
 
 「技能市场」是同一个全局页的第二个页签：仍是 `main` 槽里的 `SkillsPage`，**不新增座位、不新增 `ctx.*` 服务**（`inject` 见 `AGENTS.md` 硬约束 11）；安装成功的提示复用既有 `shell.overlay`。样式与取值来源见 `docs/contracts/market.md` 附录 F。
 
-### 3.9.1 状态机
+#### 3.9.1 状态机
 
 `PageState.market` 与 `tab` 一样放在模块级 store 里，因此**离开市场页签再回来，已加载的页、筛选、排序、详情状态与滚动位置都还在**（页签离开不销毁任何东西）。
 
@@ -101,7 +109,7 @@ market = {
 
 **落地归属按「发请求那一刻的查询」定，不按落地那一刻的当前查询**：三条落地 action（`marketListFailed`/`marketPageAppended`/`marketPageFailed`）收到的 `key` 是面板发请求时捕获的 `marketQueryKeyOf`，快照就写在它下面；`key` 与当前查询不等 ⇒ **整条丢弃**（不换 `items`、不写快照、不写游标、**不动 `stale`**），因为那是读者已经离开的那份列表。第一页另有一道令牌（`firstToken`，写法同 `boot` 的 `bootToken`）：同键的旧答案迟到时直接丢弃，不覆盖新答案。没有这条，「搜 a → 请求在飞 → 改成 b → a 的答案落地」会把 a 的结果写进 b 的快照，b 随后失败时就变成「打着陈旧标记、显示的却是 a 的结果」。
 
-### 3.9.2 组件树与文件
+#### 3.9.2 组件树与文件
 
 ```text
 SkillsPage (page.jsx：页头 + 两个页签)
@@ -133,7 +141,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
    ClawHub 的图标是**后到的**：列表先给 `iconUrl:null`，页面渲染完成后由 `market/icons` 批量补齐，所以同一张卡会先字母、后换图。
 8. **图标补齐不阻塞渲染**：`market/list` 回来后先画卡片，再由面板 effect 把「ClawHub + 无图标 + 本会话没问过」的条目打包（≤24）调 `market/icons`；**同一 id 只问一次**（`iconsTried` 同时记正负结果），请求失败静默保持字母；切来源 / 搜索 / 页头刷新都**不清**已拿到的图标（缓存按身份键，重问同一个身份不会得到不同答案；清掉只会让卡片先回退成字母再换图，还会多打一轮 `market/icons`）。技能位与市场位的图片是 `.skc_cardIcon` 的 flex 子项、只填满内容盒（插件位按第 7 条跑 36），所以宿主那条 `.5px` 描边始终压在图片之上；头像盒既有声明（48×48 / `border .5px` / `radius-lg` / `background-clip: padding-box` / 粉彩底）一字不改。
 
-### 3.9.3 store action（`src/client/state.js`）
+#### 3.9.3 store action（`src/client/state.js`）
 
 | action | 入参 | 做什么 |
 | --- | --- | --- |
@@ -171,7 +179,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 `marketPageAppended` 的入参仍是**数组**（设计文档写的是单源形状）：现在是「一源一项」，数组形态保留（同屏多源的余地，不必再改签名；决策见 `decisions.md` L-5）；语义（写游标、合并、翻页计数）不变。
 
-### 3.9.4 api 方法（`src/client/api.js`）
+#### 3.9.4 api 方法（`src/client/api.js`）
 
 | 方法 | 路由 | 备注 |
 | --- | --- | --- |
@@ -186,13 +194,13 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 全部走既有 `request()`：文档相对 URL + 信封解包 + `ApiError{code, message, data}`（`data` 是信封里的 `data`，安装失败时用来取冲突路径与声明名）。安装永不自动重试。
 
-### 3.9.5 详情就地替换网格的返回契约
+#### 3.9.5 详情就地替换网格的返回契约
 
 「返回市场」必须逐项恢复，且**不重拉**：`items` 与 `pages` 不动、`filters` 与 `keyword` 不动、`scrollTop` 写回滚动容器、`detail` 置 `null`。列表顺序同样不动——顺序就是各源各自的分页顺序，客户端不二次排序（见 §8.4）。这是结构保证（状态在 store 里），不是补丁：面板卸载/重挂都不影响。
 
-市场用例（K28–K51）与 PRD 的 A1–A17 对照见 `docs/contracts/acceptance.md` 的附录 D.5（由 QA 落地）。
+市场用例（K28–K51）与 PRD 的 A1–A17 对照见 `docs/contracts/acceptance-cases.md` 的附录 D.5（由 QA 落地）。
 
-### 3.9.6 已安装行的图标解析
+#### 3.9.6 已安装行的图标解析
 
 已安装行与市场卡片共用 `market.icons`（键都是 `source:owner:slug`）。切到已安装页签时**分两种情况**，别写成笼统的「立刻」：
 
@@ -214,7 +222,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 收藏的持久化在 `docs/contracts/market.md` §7.7；本页只负责「画对不对」：卡片上的「收藏 N」是上游 `saves`，与本地书签不同源、不互相修正（卡片上没有书签控件，集合与写路由仍在）。
 
-### 3.9.7 添加技能弹窗与卸载确认
+#### 3.9.7 添加技能弹窗与卸载确认
 
 - **添加入口**：`＋ 添加技能` 主按钮与 chevron 的菜单项都打开 `AddSkillDialog`；`state.payload === null`（还没读到列表）时两枚都禁用，添加请求在飞时两枚都禁用、主按钮文案转 `add.busy`。宿主同位是 `addGroup`（主按钮 + chevron），菜单项**不带描述副行**（宿主那条描述是为了区分 npm/Git/本地三种形态，我们只有一种）。
 - **添加弹窗**：`Modal` + **一条输入**（`spec`，一个字段吃两种形态：本机目录路径或 GitHub 链接；`input` 元素**恰好 1 个**）+ `role="note"` 的安全提示 + 一枚主按钮。三态：`idle`（可编辑 + `add.run`）→ `busy`（输入 `readOnly`、按钮 `StateDot` + **前 800 ms `add.busy`、之后仍在飞则切 `add.fetching`**「正在从 GitHub 取仓库…」；不可取消但**关闭即放弃追踪**，请求继续跑完）→ `done`（结局块 `add.done` + **git 形态多一行 `add.doneFrom`「来自 github.com/o/r@main」**（path 形态不渲染；**不显示 commit**）+ 副行 `market.installOkHint` + `add.close`）。失败回 `idle`，字段下一行 `role="alert"` 显示 `error.E_*`，**输入内容保留**；空串时主按钮 disabled（形状校验交给路由，客户端只判空）；回车提交并做 IME 组字保护。
@@ -226,7 +234,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 - **卸载确认**：`Modal`（`DeleteConfirm`）：标题 `delete.title`（「卸载「{name}」？」）、正文 `delete.body`（「卸载后这个技能的文件会被永久移除，本机不再加载它。」）、一行路径事实（`delete.factDir`「目录」 + 该技能的**目录**，等于来源信息里 `codeSource` 的同一次 `dirname` 推导；**不复用** `market.factInstallTo`——卸载语境里「安装到」是错的）、`market.confirmCancel` + `delete.confirm`（危险红，`.skc_detailDanger` 同族）。**没有勾选框、没有信任提示**；点卸载时**先关弹窗再发请求**（对齐宿主 `confirm()`），取消零请求。
 - **卸载进行中与结局**：详情页留在原地（不转骨架、不跳页），动作组三枚一起 disabled、文案不变、不加 spinner（`deleting` 是页面局部 `useState`，与 `updatingKey` 同级，**不进 store**）。成功 ⇒ `closeDetail()` + `load('refresh')` + `marketInstalledStale()`，**没有成功 toast**（宿主成功静默）；被拒 / 失败 ⇒ 留在详情 + `.skc_reason` 一行（`store.actions.fail(key, reasonKeyOf(code))`），`E_NOT_FOUND` / `E_STALE_PATH` 同时触发一次重扫。
 
-### 3.9.8 页头状态位：首轮 vs 后续轮
+#### 3.9.8 页头状态位：首轮 vs 后续轮
 
 `.skc_status` 那一句的规则只有下面几条，**不许出现「进行中闪成空白」这种额外状态**：
 
@@ -235,10 +243,10 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 - **刷新按钮的 `aria-busy` 仍只跟列表重扫**：状态位「保持上一轮」不延长刷新按钮的忙态——两者恢复点不同步是刻意的，理由是「状态位空一块」会被读成卡住（`docs/contracts/decisions.md` 附录 S-13）。
 - `src/client/model.js` 的 `headerUpdateNote` 只做一件事：按当前 `checks` 与 `checkRun` 算一句话；「保留上一轮」是页面持有的**上一轮结论快照**，属于行为口径，不是那个纯函数的职责。四态表见 `docs/contracts/installed-detail.md` 的「页头四态」。
 
-## 3.10 已安装详情页
+### 3.10 已安装详情页
 组件树、`detail` 三态、返回与失败口径、五个更新结局与 35 个文案键见 `docs/contracts/installed-detail.md`（本节只留指针）。「已安装」页签的**自动检测**（进页签串行查一轮、单行 2s / 整轮 8s、按 `source:owner:slug` 去重、会话内 10 分钟缓存、失败只影响那一行）与**页头更新提示四态**（可更新 `info` / 部分失败 `error` / 全部最新无色 / 检查中与无检测对象不渲染；宿主同位只有这一句、没有计数，所以 `.skc_status` 里就是一个 `<span>`、`data-tone` 只做 info/error 换色）的规范句同在 `docs/contracts/installed-detail.md` §「更新检测与页头」；键数口径见 §8.3。
 
-## 8.2 命名约定
+### 8.2 命名约定
 
 | 对象 | 规则 | 例 |
 | --- | --- | --- |
@@ -253,7 +261,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | 技能名文法 | `^[a-z0-9]+(?:-[a-z0-9]+)*$`（宿主同文法） | `dev-docs-standards` |
 | 身份键 | `${provider}#${name}`（内存）；磁盘用 `{provider,name}` 数组 | `filesystem#ui-design` |
 
-## 8.3 i18n 键约定
+### 8.3 i18n 键约定
 
 - 命名空间 `NS = 'dsh-skill-panel'`；`locale/zh.json` / `locale/en.json` 是**唯一文案真源**，键集必须一致。
 - **文件形状：单层扁平点号键**（`"panel.label": "技能"`），**不是**嵌套对象（`{"panel":{"label":…}}`）。依据是宿主实现：`ctx.locale` 的 `lookup(ns,key)` 是 `locales.get(locale)?.[key]` ——**字面量属性查找**，找不到就 `?? key` 回落成键名；它不做点号路径遍历。嵌套字典在真机上的表现是**整页显示原始键名**（`page.title` / `group.builtin` / `status.updatesAvailable`…）。
@@ -262,20 +270,28 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 - 占位符用 `{name}`（宿主同款：`t('partToggle', { name: title })`）。
 - 入口名与插件名是两个键，**职责不同、可各自独立取值**：`panel.label` = 侧栏行标题（`label: () => t('panel.label')`），`meta.title` = 宿主插件列表里的插件名（`PROF/*/locale/zh.json` 四家都是 `{meta:{title,description}}`）。自 2026-11-17 起二者取值不同：侧栏 `技能` / `Skills`，插件名 `技能面板` / `Skill Panel`；两者都必须在 `locale/*.json` 里存在（`check:i18n` 校验）、都随 DSH 显示语言自适应，改文案只改 `locale/*.json`，代码零改动。
 - 市场面沿用两族键：`market.*` 与 `error.E_*`（码表见 `docs/contracts/routes.md` §8.1 与 `docs/contracts/market-routes.md` §8.6）；已安装详情页另有 35 个 `detail.*`（键表见 `docs/contracts/installed-detail.md` 的「文案」一节，K115 逐处核这个数），外加 6 个 `markdown.*`（宿主 `MarkdownText` 的代码围栏与脚注 chrome，缺了它就整段回落成纯文本）。
-- **键与值不在本文件维护**：真源是 `locale/{zh,en}.json`（`zh` 值逐字来自 `PRD` §3.3.5 与本设计），全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项），新增键必须 zh/en 同轮加、由 `test/i18n.test.mjs` 的按名断言兜住。
+- **键与值不在本文件维护**：真源是 `locale/{zh,en}.json`（`zh` 值逐字来自 `PRD` 的 3.3.5 节 与本设计），全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项），新增键必须 zh/en 同轮加、由 `test/i18n.test.mjs` 的按名断言兜住。
 - 已退役的键不会再回来：`add.comingSoon`、`detail.uninstallSoon`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.copy`、`detail.copied`、`plugin.copyCommand`、`status.count`、`status.offSuffix`、`market.placeholder`（缘由散见 `docs/contracts/decisions.md` 各附录）。
 
-## 8.4 时间与其他
+### 8.4 时间与其他
 
 - 日志与 `health` 里的时间一律 **ISO 8601 UTC**（`new Date().toISOString()`）；**界面上不显示任何时间**，只有两个例外：已安装详情的版本区块的「上次检查于 `HH:MM`」与展开列表的「发布于 `YYYY-MM-DD`」（`docs/contracts/installed-detail.md`，登记在 `docs/contracts/decisions.md` 附录 R-1）。
 - 市场条目的 `updatedAt` **客户端不读**：三种排序都由路由按 `sort` 在各源内完成，浏览器侧不二次排序；卡片与详情都不显示任何时间（不写「3 天前」、不写日期）；市场列表的 `total` 也不上屏。
 - 布尔：YAML 侧接受 `true/false/yes/no/on/off/1/0`（大小写不敏感，宿主同文法，`EX/dsh-skill-filesystem/README.md`「Skill format」）；**写回只用 `true`/`false`**。
 - 数字：`counts` 全部是整数，缺失按 0（不做 `undefined` 透出）。日志：`ctx.logger.warn(error)` 记录，**不把路径之外的敏感内容打进日志**。
 
-## 8.5 样式字面量单点
+### 8.5 样式字面量单点
 
 尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**，也不改 `.skc_cardIcon` 的任何一条声明。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:contain`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；`contain` 是因为上游图标尺寸从 256×64 的横版 logo 到 1024×1024 都有，`cover` 会把横版裁成怪形状。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/styles.test.mjs`；把刻度搬进组件时那条用例先红。
 
+### 3.2.5 `src/client/model.js` / `header-scroll.js`
+
+```js
+rowViewState(row: Row, rows: Map<string,RowRuntime>): 'idle'|'pending'|'failed'
+groupEmptyKey(key: 'builtin'|'local'|'installed'): string             // 'group.builtinEmpty' 等
+interpolateParts(parts: PartGeometry[], offset: number): Frame[]      // 纯几何插值，无 DOM
+```
+
 ## 验收
 
-K22–K27：`test/view-row.test.mjs`、`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-toast.test.mjs`、`test/state.test.mjs`、`test/header-scroll.test.mjs`、`test/i18n.test.mjs`；`npm run check:i18n` 兜住「代码里不许有中文」。K28–K51（市场）：见 `docs/contracts/acceptance.md` 的附录 D.5。
+K22–K27：`test/view-row.test.mjs`、`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-toast.test.mjs`、`test/state.test.mjs`、`test/header-scroll.test.mjs`、`test/i18n.test.mjs`；`npm run check:i18n` 兜住「代码里不许有中文」。K26（计数文案取自同一份 payload）在 `test/model.test.mjs`。K28–K51（市场）：见 `docs/contracts/acceptance-cases.md` 的附录 D.5。

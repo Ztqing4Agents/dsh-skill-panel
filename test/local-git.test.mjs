@@ -3,7 +3,7 @@
  *
  * Contract: `docs/contracts/routes.md` §3.3.4 (G0–G12 + S5–S12), §8.1 (the eleven local
  * codes), `docs/contracts/decisions.md` 附录 T; case ids K142–K146
- * (`docs/contracts/acceptance.md` D.9).
+ * (`docs/contracts/acceptance-cases.md` D.9).
  *
  * How a clone is faked: `lib/local/git.js` starts `git` from `PATH`, so the rig writes a
  * **fake `git` executable** into a temp bin directory and puts it first on `PATH`. That

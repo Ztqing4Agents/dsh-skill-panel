@@ -4,7 +4,7 @@
  * read-only shape of a symlinked skill.
  *
  * Contract: `docs/contracts/installed-detail.md` (page structure, states, 19 keys),
- * `docs/contracts/acceptance.md` 附录 D.5 K112 (the two flags on screen), K113 (body
+ * `docs/contracts/acceptance-cases.md` 附录 D.5 K112 (the two flags on screen), K113 (body
  * rendering and its fallback), K114 (the version tag).
  *
  * Rendering is string-only, plus one structural pass: the component holds no hooks of its

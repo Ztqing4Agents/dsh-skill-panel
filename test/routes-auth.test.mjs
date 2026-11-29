@@ -3,7 +3,7 @@
  *
  * Contract: docs/contracts/routes.md §3.3.5 (why the sixteen routes write the policy down
  * instead of inheriting the host default) and §3.3 (the route table itself);
- * docs/contracts/acceptance.md 附录 D.14 carries this case as K153.
+ * docs/contracts/acceptance-cases.md 附录 D.14 carries this case as K153.
  *
  * Why this file exists: host 0.2.3 turned an omitted `auth` into `required` — the server then
  * demands a live Peer and answers `401` (or `503` when no provider is installed) to anything

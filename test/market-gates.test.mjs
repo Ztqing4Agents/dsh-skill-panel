@@ -4,7 +4,7 @@
  *
  * Contracts: AGENTS.md rules 2 / 4 / 9 / 13 (no CJK in sources, no host hash class
  * names, click affordance boundaries, the browser never calls an upstream), and
- * docs/contracts/acceptance.md 附录 D.5 numbering; case ids K40, K41, K81, K83, K84, K85, K89.
+ * docs/contracts/acceptance-cases.md 附录 D.5 numbering; case ids K40, K41, K81, K83, K84, K85, K89.
  *
  * The three scripts are executed as subprocesses, exactly as `npm run check` runs
  * them: importing them would skip their `process.exitCode` handling, which is the
@@ -76,32 +76,34 @@ test('K40 check:docs 绿：0 warn（文档份数只增不减）', async () => {
 test('K40 本轮新增的市场编号都能在契约里解析，且全仓库只出现一次', async () => {
   const files = await contractFiles();
   const all = await Promise.all(files.map(async (file) => ({ file, text: await readFile(file, 'utf8') })));
+  // 层级无关：编号是该节的身份，`#` 的个数随文档重组在变（2026-11-29 全线降了一级）。
   const headings = all.flatMap(({ file, text }) => text
     .split('\n')
-    .filter((line) => /^#{2,4} /.test(line))
+    .filter((line) => /^#{2,6} /.test(line))
     .map((line) => ({ file, line })));
 
   const required = [
-    ['§3.7', /^#{2} 3\.7 /],
-    ['§3.8', /^#{2} 3\.8 /],
-    ['§3.9', /^#{2} 3\.9 /],
-    ['§7', /^#{2} 7 /],
-    ['§8.6', /^#{2} 8\.6 /],
-    ['附录 E', /^#{2} 附录 E /],
-    ['附录 F', /^#{2} 附录 F /],
-    ['附录 G', /^#{2} 附录 G /],
+    ['§3.7', /^#{2,6} 3\.7 /],
+    ['§3.8', /^#{2,6} 3\.8 /],
+    ['§3.9', /^#{2,6} 3\.9 /],
+    ['§7', /^#{2,6} 7 /],
+    ['§8.6', /^#{2,6} 8\.6 /],
+    ['附录 E', /^#{2,6} 附录 E /],
+    ['附录 F', /^#{2,6} 附录 F /],
+    ['附录 G', /^#{2,6} 附录 G /],
   ];
   for (const [label, pattern] of required) {
     const hits = headings.filter(({ line }) => pattern.test(line));
     assert.equal(hits.length, 1, `${label} 的章节标题恰好一处（实际 ${hits.length} 处：${hits.map((hit) => hit.line).join(' | ')}）`);
   }
 
-  // 附录 D.5 是本轮验收编号的落点（K28–K51）。
-  const acceptance = all.find(({ file }) => file.endsWith('acceptance.md'));
-  assert.ok(acceptance !== undefined, 'acceptance.md 在契约目录里');
-  assert.match(acceptance.text, /### D\.5 /, 'acceptance.md 有 D.5 小节');
-  assert.match(acceptance.text, /K28/, 'D.5 从 K28 起编号');
-  assert.match(acceptance.text, /K51/, 'D.5 编到 K51');
+  // 附录 D.5 是本轮验收编号的落点（K28–K61）。D.5–D.16 自 2026-11-29 起住在 acceptance-cases.md，
+  // acceptance.md 只留 D.1–D.4 与真机项——所以这两条断言要读用例族那一份，不能沿用旧的 acceptance.md。
+  const cases = all.find(({ file }) => file.endsWith('acceptance-cases.md'));
+  assert.ok(cases !== undefined, 'acceptance-cases.md 在契约目录里');
+  assert.match(cases.text, /^#{2,6} D\.5 /m, 'acceptance-cases.md 有 D.5 小节');
+  assert.match(cases.text, /K28/, 'D.5 从 K28 起编号');
+  assert.match(cases.text, /K51/, 'D.5 编到 K51');
 });
 
 test('K40 styles.js 里没有宿主构建哈希类名（形如 abc123_）', async () => {
@@ -570,7 +572,7 @@ test('K89 图标管道与分类开关不回归：market/icons、icons()、caps�
 });
 
 
-test('K93 单源退场：lib 与 client 里没有 clawhub.ai，退役的模块与路由全为零引用', async () => {
+test('K93 单源退场：lib 与 client 里没有 clawhub.ai，契约里没有带 scheme 的端点，退役的模块与路由全为零引用', async () => {
   const libDir = join(ROOT, 'lib');
   const clientDir = join(ROOT, 'src', 'client');
 
@@ -592,6 +594,20 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，退役的模块�
   for (const [name, text] of [...hostFiles, ...clientFiles, ['index.js', entryText]]) {
     assert.equal(text.includes('clawhub.ai'), false, `${name} 里没有 clawhub.ai（U7 之后只有一个上游）`);
   }
+
+  // 契约面是同一条闸的另一半（2026-11-29 用户拍板）：退役域名只许当**历史叙述**出现，而叙述用的是
+  // 裸名 `clawhub.ai`（§7.8「不再出现在任何代码路径上」、decisions 附录 N 的退役登记都靠它讲清来龙去脉）。
+  // 一旦带上 scheme，它就从「讲过去的事」变回「一个可请求的端点」——那正是单源退场要收掉的东西。
+  // 所以这里只禁「scheme + 退役域名」这一种形态，**不做裸名零出现**：那会把合法的历史叙述判红。
+  const proseOffenders = [];
+  for (const file of await contractFiles()) {
+    if ((await readFile(file, 'utf8')).includes('https://clawhub.ai')) proseOffenders.push(file.slice(ROOT.length + 1));
+  }
+  assert.deepEqual(
+    proseOffenders,
+    [],
+    `契约里不许出现 https://clawhub.ai —— 退役域名只许作历史叙述（裸名 clawhub.ai），带 scheme 即等于又把它写成端点；违规文件：${proseOffenders.join(', ') || '（无）'}`,
+  );
 
   // Retired modules and factories: nothing may reference them any more.
   const all = [...hostFiles, ...clientFiles].map(([, text]) => text).join('\n');
@@ -628,23 +644,52 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，退役的模块�
 /* --------------------------------------------- K115 · 契约自洽门禁（U1 详情页） */
 
 /**
- * One section of one contract file.
- * @param {string} text - file contents.
- * @param {string} start - heading that opens the section, e.g. `## 3.3 `.
- * @param {string} [end] - heading that closes it; defaults to the next heading of the same level.
- * @returns {string} the slice.
+ * A heading line, matched by its text instead of by its `#` depth.
+ * @param {string} title - heading text without the `#`s, e.g. `3.3`.
+ * @returns {RegExp} `^(#{2,6})\s+<title>(?=\s|$)`.
  */
-function sectionOf(text, start, end) {
-  const from = text.indexOf(start);
-  assert.notEqual(from, -1, `契约里有 ${start.trim()} 这一节`);
-  const rest = text.slice(from);
+function headingOf(title) {
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^(#{2,6})\\s+${escaped}(?=\\s|$)`);
+}
+
+/**
+ * One section of one contract file, anchored on the heading's text.
+ *
+ * 2026-11-29 的重构把每份契约切成「`## 范围` / `## 条款` / `## 验收`」，原有章节整体降一级
+ * （`## 3.3` → `### 3.3`、`#### 3.3.1` → `##### 3.3.1`），写死 `## 3.3 ` 的切片当场读成空串。
+ * 切片钉在层级上，下一次调层级还会以同样的方式静默失准，所以这里只认编号：层级是文档自己的事，
+ * 断言只关心「这一节里写了什么」。编号既是一节的起点也是另一节的终点，`3.3` 与 `3.3.1` 不会互撞
+ * （终点判定要求编号后紧跟空白或行尾）。
+ *
+ * @param {string} text - file contents.
+ * @param {string} title - heading text without the `#`s, e.g. `3.3` or `附录 Q`.
+ * @param {string} [end] - heading that closes it; defaults to the next heading of the same or higher level.
+ * @returns {string} the slice, from the opening heading up to (not including) the closing one.
+ */
+function sectionOf(text, title, end) {
+  const lines = text.split('\n');
+  const at = (name, from) => {
+    const pattern = headingOf(name);
+    for (let i = from; i < lines.length; i += 1) {
+      const hit = pattern.exec(lines[i]);
+      if (hit !== null) return { index: i, level: hit[1].length };
+    }
+    return null;
+  };
+  const open = at(title, 0);
+  assert.notEqual(open, null, `契约里有 ${title} 这一节`);
   if (end !== undefined) {
-    const to = rest.indexOf(end);
-    assert.notEqual(to, -1, `${start.trim()} 一直延伸到 ${end.trim()}`);
-    return rest.slice(0, to);
+    const close = at(end, open.index + 1);
+    assert.notEqual(close, null, `${title} 一直延伸到 ${end}`);
+    return lines.slice(open.index, close.index).join('\n');
   }
-  const next = rest.slice(start.length).search(/\n#{2,3} /);
-  return next === -1 ? rest : rest.slice(0, start.length + next);
+  const close = lines.findIndex((line, i) => {
+    if (i <= open.index) return false;
+    const hit = /^(#{2,6}) /.exec(line);
+    return hit !== null && hit[1].length <= open.level;
+  });
+  return lines.slice(open.index, close === -1 ? lines.length : close).join('\n');
 }
 
 /**
@@ -668,8 +713,8 @@ test('K115 契约自洽：ROUTES、§3.3 与 §3.7.1 两张路由表说的是同
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   assert.match(text, /十六条 \*\*exact\*\* 路由/, '§3.3 头注说十六条');
   assert.match(text, /本地面 7 条/, '§3.3 头注说本地面七条');
-  const local = routeNumbersOf(sectionOf(text, '## 3.3 ', '#### 3.3.1'));
-  const market = routeNumbersOf(sectionOf(marketText, '#### 3.7.1', '#### 3.7.2'));
+  const local = routeNumbersOf(sectionOf(text, '3.3', '3.3.1'));
+  const market = routeNumbersOf(sectionOf(marketText, '3.7.1', '3.7.2'));
   assert.deepEqual(local, ['1', '2', '3', '4', '14', '17', '18'], '本地面七条：#1–#4、#14、#17/#18（历史编号不重排、不复用）');
   assert.deepEqual(market, ['5', '6', '7', '8', '9', '11', '13', '15', '16'], '市场面九条：#10 与 #12 已退役，编号留空；#15/#16 是 U19 的两条');
   assert.equal(local.length + market.length, 16, '两张表的条数合计就是 16 条');
@@ -678,7 +723,7 @@ test('K115 契约自洽：ROUTES、§3.3 与 §3.7.1 两张路由表说的是同
   // U20 的两条写路由（#17 add / #18 remove）与它们的守卫节。
   assert.match(text, /\| 17 \| `POST \/api\/dsh-skill-panel\/add` \|/, '#17 就是 add（POST + {path}）');
   assert.match(text, /\| 18 \| `POST \/api\/dsh-skill-panel\/remove` \|/, '#18 就是 remove（POST + {name,path}）');
-  assert.match(text, /#### 3\.3\.4 add（#17）与 remove（#18）的守卫与不变式/, '§3.3.4 记着 S0–S12 / D0–D9 的守卫表');
+  assert.match(text, /^#{2,6} 3\.3\.4 add（#17）与 remove（#18）的守卫与不变式/m, '§3.3.4 记着 S0–S12 / D0–D9 的守卫表');
   for (const step of ['S0', 'S7', 'S12', 'D1', 'D6', 'D9']) {
     assert.ok(text.includes(`${step} `), `§3.3.4 逐条编号到 ${step}`);
   }
@@ -691,7 +736,7 @@ test('K115 契约自洽：ROUTES、§3.3 与 §3.7.1 两张路由表说的是同
 
 test('K115 §3.3.3 的读盘围栏与出参都在契约里', async () => {
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
-  const detail = sectionOf(text, '#### 3.3.3', '## 3.4');
+  const detail = sectionOf(text, '3.3.3', '3.4');
   for (const fact of [
     'MAX_TEXT_BYTES = 262144',
     'filesTruncated: true',
@@ -709,7 +754,7 @@ test('K115 §3.3.3 的读盘围栏与出参都在契约里', async () => {
 
 test('K115 decisions 附录 Q：宿主确有插件详情页，上一轮判「没有」是 grep 假阴性；px 仍待采', async () => {
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'decisions.md'), 'utf8');
-  const appendix = sectionOf(text, '## 附录 Q', '## 验收');
+  const appendix = sectionOf(text, '附录 Q', '验收');
   assert.match(text, /## 附录 Q 已安装详情页的设计参照/, '附录 Q 在（U1 的参照登记）');
   // 活结论必须是「宿主确有这一页」——旧结论（真源缺失）已被同日的二次采集推翻。
   assert.match(appendix, /宿主\*\*确有\*\*「插件详情页」/, 'Q-1 的活结论是「宿主确有插件详情页」');
@@ -732,7 +777,7 @@ test('K115 host-plugin-page.md §7：真源三件套齐全，且每条尺寸读�
   assert.match(text, /二次采集：§7/, '头注登记了 §7 的二次采集');
   // 切片必须一直切到 §8：旧版的终点是 `undefined`，于是只切到 `### 7.1 ` 之前——§7 的读数长在
   // 7.1–7.6，断言只看了引言块，任何人往子节里编一个 px 都抓不到（2026-11-15 看板 D5 收口）。
-  const section = sectionOf(text, '## 7 ', '## 8 ');
+  const section = sectionOf(text, '7', '8');
   assert.ok(section.includes('### 7.6'), '切片覆盖到 7.6（不是只切到 7.1 之前）');
   assert.ok(section.includes('### 7.8'), '切片覆盖到 7.8，本节的复刻口径与采集坑也在内');
   // 真源三件套：包路径、locale 键值、区块顺序。少一样都说明这节在凭记忆写。
@@ -783,15 +828,16 @@ test('K115 host-plugin-page.md §7：真源三件套齐全，且每条尺寸读�
   // 也不许把我们的实现细节写成宿主读数（那是「照着实现补写」）。范围收在读数区（§7 到 7.6）：
   // 7.7 是「复刻口径不在本文」的指针、7.8 是采集坑，按设计会点我们的类名（`.skc_detail*`、
   // `.skc_page`），那不是宿主读数。
-  const readings = sectionOf(text, '## 7 ', '### 7.7 ');
+  const readings = sectionOf(text, '7', '7.7');
   for (const word of ['skc_detail', 'skc_marketDetail', 'MAX_TEXT_BYTES']) {
     assert.equal(readings.includes(word), false, `§7 的读数区里没有我们的实现词汇「${word}」`);
   }
 });
 
-test('K115 visual.md A.5 有整行可点的三条刻度与行底色的现取值（hover / active 两个令牌）', async () => {
-  const text = await readFile(join(ROOT, 'docs', 'contracts', 'visual.md'), 'utf8');
-  const a5 = sectionOf(text, '## A.5', '## A.6');
+test('K115 visual-row.md A.5 有整行可点的三条刻度与行底色的现取值（hover / active 两个令牌）', async () => {
+  // A.5 / A.6（行级刻度）2026-11-29 从 visual.md 拆到 visual-row.md；页面级刻度仍在 visual.md。
+  const text = await readFile(join(ROOT, 'docs', 'contracts', 'visual-row.md'), 'utf8');
+  const a5 = sectionOf(text, 'A.5', 'A.6');
   assert.match(a5, /\.skc_cardOpen\{/, 'A.5 有 .skc_cardOpen 的规则');
   assert.match(a5, /\.skc_cardOpen::after\{[^}]*inset: 0/, 'A.5 写了 inset:0 的点击层');
   assert.match(a5, /\.skc_cardEnd\{[^}]*z-index: 1/, 'A.5 写了 z-index:1 的动作位');
@@ -915,7 +961,7 @@ test('K115 check:docs 认这份新契约：installed-detail.md 在白名单里�
 
 test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名单，跟两张表一致', async () => {
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
-  const intro = sectionOf(text, '## 3.7 ', '#### 3.7.1');
+  const intro = sectionOf(text, '3.7', '3.7.1');
   const claim = /市场面 (\d+) 条/.exec(intro);
   assert.ok(claim !== null, '§3.7 头注里有一个条数');
   assert.equal(Number(claim[1]), 9, `§3.7 头注说的条数与 §3.7.1 的九行表一致（实际写的是 ${claim[1]}）`);

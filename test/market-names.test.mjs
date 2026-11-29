@@ -7,7 +7,7 @@
  * cache at all.
  *
  * Contract: docs/contracts/client.md §3.9.6, docs/contracts/data-model.md §3.2.1,
- * docs/contracts/acceptance.md 附录 D.6 K72.
+ * docs/contracts/acceptance-cases.md 附录 D.6 K72.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

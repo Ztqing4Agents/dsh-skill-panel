@@ -1,7 +1,7 @@
 /**
  * `lib/market/install.js` + `lib/market/store.js` — the install pipeline, end to end.
  *
- * Contract: docs/contracts/market-routes.md §3.7.4 (the fourteen stages and the "no half a
+ * Contract: docs/contracts/market-install.md §3.7.4 (the fourteen stages and the "no half a
  * skill" predicate) and docs/contracts/market.md §7.4 (`_meta.json` shape); case id K34.
  *
  * Every case runs against a throwaway `dshHome` and `skillsRoot` under `os.tmpdir()`.

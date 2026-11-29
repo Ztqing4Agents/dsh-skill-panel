@@ -70,8 +70,8 @@
 
 | # | 原口径 | 站点实测真值 | 处理 |
 | --- | --- | --- | --- |
-| F-1 | 12 组粉彩底 + 深色字，色相 30° 等分，字母对比度 4.95–6.62（`visual.md` A.5 原表） | 无图标条目只有 **6 组**：底色是该 accent 的 10%（天空那组 12%），字色是该 accent 的**实色**；滚动 25 屏没有出现第七组。天空组底色 `rgba(90,200,250,.12)` 与字色 `#32ADE6` 不是同一个值，照抄 | 色板换成这 6 组（`SKC_AVATAR_TONES` 12 → 6，形状 `{bg, ink}` 不变）。散列（FNV-1a）与首字规则本来就跟站点一致，不动 |
-| F-2 | 字母 ≥4.5:1 对比度是一条硬判据（`styles.test.mjs` 与 `visual.md` A.5 都按它写） | 这 6 组的字母对底色只有约 **2–3:1**（橙/黄系最吃紧），站点就长这样 | **主动放弃 ≥4.5:1 判据**，改由「与站点逐值一致」当判据。这是本轮唯一一处我们明知降低可读性仍照抄的地方：用户拿站点当参照，对齐的价值高于这条自定阈值。已写进 `visual.md` A.5 与 A.9，避免后人再按 4.5:1 去「修正」 |
+| F-1 | 12 组粉彩底 + 深色字，色相 30° 等分，字母对比度 4.95–6.62（`visual-row.md` A.5 原表） | 无图标条目只有 **6 组**：底色是该 accent 的 10%（天空那组 12%），字色是该 accent 的**实色**；滚动 25 屏没有出现第七组。天空组底色 `rgba(90,200,250,.12)` 与字色 `#32ADE6` 不是同一个值，照抄 | 色板换成这 6 组（`SKC_AVATAR_TONES` 12 → 6，形状 `{bg, ink}` 不变）。散列（FNV-1a）与首字规则本来就跟站点一致，不动 |
+| F-2 | 字母 ≥4.5:1 对比度是一条硬判据（`styles.test.mjs` 与 `visual-row.md` A.5 都按它写） | 这 6 组的字母对底色只有约 **2–3:1**（橙/黄系最吃紧），站点就长这样 | **主动放弃 ≥4.5:1 判据**，改由「与站点逐值一致」当判据。这是本轮唯一一处我们明知降低可读性仍照抄的地方：用户拿站点当参照，对齐的价值高于这条自定阈值。已写进 `visual-row.md` A.5 与 A.9，避免后人再按 4.5:1 去「修正」 |
 | F-3 | 瓦片 48×48、`radius-lg`（16px）、26px/500 首字母 | 瓦片 40×40、圆角 8px、字号 14px、字重 700、`font-family: Outfit, -apple-system, …` | 字号字重按 14/40 比例投到 48px 盒：**17px / 700**（16.8 舍入）。**圆角保持 16px、尺寸保持 48×48**——用户明确「除了圆角外，其他都对齐」，且 `.skc_cardIcon` 是「已安装」页签 11 行共用的容器，改尺寸会让行高回归。`Outfit` 字体不引入（不自造字体依赖），沿用系统字体栈 |
 
 ## 附录 I 已安装技能图标同步轮
@@ -147,7 +147,7 @@
 
 ## 附录 N ClawHub 数据源改走 SkillHub 镜像（2026-11-09）
 
-> 用户原话：「ClawHub 的数据来源，你看 skillhub.cn/skills?sortBy=score&source=clawhub 这个网站就有下载量等情况」。字段口径见 `docs/contracts/market.md` §7 与 `docs/contracts/market-routes.md` §3.7；用例见 `docs/contracts/acceptance.md` 的 K86–K88。
+> 用户原话：「ClawHub 的数据来源，你看 skillhub.cn/skills?sortBy=score&source=clawhub 这个网站就有下载量等情况」。字段口径见 `docs/contracts/market.md` §7 与 `docs/contracts/market-routes.md` §3.7；用例见 `docs/contracts/acceptance-cases.md` 的 K86–K88。
 
 | # | 待定说法 | 实际（实测证据） | 处理 |
 | --- | --- | --- | --- |
@@ -165,7 +165,7 @@
 
 ## 附录 O 筛选向 skillhub.cn 靠拢（2026-11-10）
 
-> 用户原话：「ClawHub 顶部的类别是不是应该有，另外，你看下镜像站的 skillhub 和 clawhub 及其所有来源，是怎么排的（比如所有来源），我想完全向它靠拢」。逐值对照见下表；用例见 `docs/contracts/acceptance.md` 的 K98 与 `docs/contracts/market.md` §7。
+> 用户原话：「ClawHub 顶部的类别是不是应该有，另外，你看下镜像站的 skillhub 和 clawhub 及其所有来源，是怎么排的（比如所有来源），我想完全向它靠拢」。逐值对照见下表；用例见 `docs/contracts/acceptance-cases.md` 的 K98 与 `docs/contracts/market.md` §7。
 
 | # | 事项 | 站点做法（bundle 抠出 / 实测） | 我们的处置 |
 | --- | --- | --- | --- |
@@ -178,7 +178,7 @@
 
 ## 附录 P 重取期间旧列表直出（U13 / M10，2026-11-10）
 
-> 用户原话：「只要是刷新都会，右上角刷新，切换页签，搜索都会」（U13）；「可以落实，我发现确实还有这个问题」（M10，指切来源/排序）。判据与用例见 `docs/contracts/acceptance.md` 的 K101–K108（U13 四条 / M10 四条）与 `test/market-view.test.mjs`、`test/state.test.mjs` 的对应用例；表里每组数字都是隔离实例上逐帧（页内 `requestAnimationFrame`）实测的。
+> 用户原话：「只要是刷新都会，右上角刷新，切换页签，搜索都会」（U13）；「可以落实，我发现确实还有这个问题」（M10，指切来源/排序）。判据与用例见 `docs/contracts/acceptance-cases.md` 的 K101–K108（U13 四条 / M10 四条）与 `test/market-view.test.mjs`、`test/state.test.mjs` 的对应用例；表里每组数字都是隔离实例上逐帧（页内 `requestAnimationFrame`）实测的。
 
 | # | 事项 | 原先做法与实测 | 现在的处置 |
 | --- | --- | --- | --- |
@@ -197,23 +197,23 @@
 | Q-1 | 宿主有插件详情页 | `app.asar` 内 `dsh/node_modules/@deepseek-ai/dsh-client-ui-plugin-manager/lib/client.js`（node 读 asar 实测 438 450 B，含 zh/en/ja locale 表）的详情页键：`crumbRoot:"插件"`、`backToList:"返回插件"`、`openDetail:"查看 {name}"`、`uninstall:"卸载"`、`uninstallLabel:"卸载 {name}"`、`versionTag:"v{version}"`、`sourceTitle:"来源信息"`、`sourceSpec:"代码来源"`、`sourceVersion:"当前版本"`、`sourceBuiltIn:"内置"`；渲染侧顺序是「头行（图标 + 卸载按钮(`outline/sm`, `IconTrashOutlineRegular` 13) + 开关）→ `titleRow`(`h3` + `versionTag`) → 描述 → 正文/说明 → 来源信息」 |
 | Q-2 | 上一轮判「没有」是**采集方法**错，不是宿主没有 | 同一份 213 MB asar：`grep -ac "卸载"` → **0**（假阴性）、`grep -ac "uninstall"` → 111（ASCII 正常）、node 逐字节读同一包时「卸载」「插件」各命中上百次。⇒ **对 asar 不能只用 grep 搜中文**；采集一律 node 读 asar（`u32@4 = headerSize`、`u32@12 = jsonLen`、JSON 从 byte 16 起、内容区 = `8 + headerSize`，按 offset 切片）。同一条规矩适用于以后任何「0 命中」的结论 |
 | Q-3 | 本轮按宿主重排头部 | 面包屑「技能」（对 `crumbRoot`，不是 `backToList`）→ 图标行右侧「卸载（`disabled` 占位，无 onClick）+ 开关」→ 名称 + 版本（`v{version}`）+ 作者（`@owner/slug`，仅 `upstream` 非空）+ 描述；来源信息移到页尾。真实卸载仍是看板 M6（C-3「可见的不可点」先例） |
-| Q-4 | 余项：**px 未逐值采集** | 宿主详情页的类名是构建哈希、样式在另一份产物里，本轮只对齐结构与顺序（用户也只要「先这样」）；详情页的确切 px/色值与 `.cardLink:hover` 一样标「待真机取色」（`docs/contracts/visual.md` A.5）；**其中 hover 的色值已由 Q-5 收口，现在只剩 px**。下次若采到样式，按 `docs/reference/host-plugin-page.md` 头注「整份重采」，不在旧的 §7 上补值 |
-| Q-5 | Q-4 的两项余项于 2026-11-15 **落实**（宿主 `0.2.2-rc.3`），按 Q-4 说的整份重采而非补值 | ①rc.3 的 asar 带 CSS 模块源码，详情页刻度不再只能靠真机：声明值与二次采集的真机值并列在 `docs/reference/host-plugin-page.md` §7；②行底色是**令牌**不是字面量——hover = `--dsw-alias-interactive-bg-hover`（亮 `rgba(38, 49, 72, .06)` = `#2631480f`、暗 `rgba(255, 255, 255, .08)` = `#ffffff14`），active = `--dsw-alias-interactive-bg-active`（亮 `.1` = `#2631481a`、暗 `.14` = `#ffffff24`），**两者是不同令牌**。结论：hover 我们一直绑的就是宿主那个令牌（`docs/contracts/visual.md` A.5）；`:active` 改前绑 hover 令牌是**已知偏离**——按下比宿主浅一档，改法只是在 A.5 把那一行的令牌名换掉——**用户 2026-11-15 裁决跟改，已执行**：`src/client/styles.js` 的 `.skc_card:active` 改成 `--dsw-alias-interactive-bg-active`，产物随之 177491 → 177492 B，`docs/contracts/visual.md` A.5 的注与 CSS 块同轮同步。令牌可用性实测（2026-11-15）：该令牌自 `0.1.5-rc.3` 起就有、`0.2.0-rc.2` / `0.2.1-rc.1` / `0.2.2-rc.1` 与 rc.3 四版值一致，且宿主与 client-ui 包版本锁步，故 `engines.dsh: ">=0.2.1"` 已覆盖，不抬下限、不加 `var()` fallback |
+| Q-4 | 余项：**px 未逐值采集** | 宿主详情页的类名是构建哈希、样式在另一份产物里，本轮只对齐结构与顺序（用户也只要「先这样」）；详情页的确切 px/色值与 `.cardLink:hover` 一样标「待真机取色」（`docs/contracts/visual-row.md` A.5）；**其中 hover 的色值已由 Q-5 收口，现在只剩 px**。下次若采到样式，按 `docs/reference/host-plugin-page.md` 头注「整份重采」，不在旧的 §7 上补值 |
+| Q-5 | Q-4 的两项余项于 2026-11-15 **落实**（宿主 `0.2.2-rc.3`），按 Q-4 说的整份重采而非补值 | ①rc.3 的 asar 带 CSS 模块源码，详情页刻度不再只能靠真机：声明值与二次采集的真机值并列在 `docs/reference/host-plugin-page.md` §7；②行底色是**令牌**不是字面量——hover = `--dsw-alias-interactive-bg-hover`（亮 `rgba(38, 49, 72, .06)` = `#2631480f`、暗 `rgba(255, 255, 255, .08)` = `#ffffff14`），active = `--dsw-alias-interactive-bg-active`（亮 `.1` = `#2631481a`、暗 `.14` = `#ffffff24`），**两者是不同令牌**。结论：hover 我们一直绑的就是宿主那个令牌（`docs/contracts/visual-row.md` A.5）；`:active` 改前绑 hover 令牌是**已知偏离**——按下比宿主浅一档，改法只是在 A.5 把那一行的令牌名换掉——**用户 2026-11-15 裁决跟改，已执行**：`src/client/styles.js` 的 `.skc_card:active` 改成 `--dsw-alias-interactive-bg-active`，产物随之 177491 → 177492 B，`docs/contracts/visual-row.md` A.5 的注与 CSS 块同轮同步。令牌可用性实测（2026-11-15）：该令牌自 `0.1.5-rc.3` 起就有、`0.2.0-rc.2` / `0.2.1-rc.1` / `0.2.2-rc.1` 与 rc.3 四版值一致，且宿主与 client-ui 包版本锁步，故 `engines.dsh: ">=0.2.1"` 已覆盖，不抬下限、不加 `var()` fallback |
 
 ## 附录 R 更新检测对齐宿主（U19，2026-11-12）
 
-> 用户原话：「将更新检测也对齐宿主的机制，并补充更新功能」；二选一确认：检测＝**完整对齐宿主**（自动检测 + 页头提示 + 候选判据 + 详情页头「更新」按钮），动作＝**覆盖安装 + 失败回滚**（保留下载前的启用状态、失败保留原版本）。宿主机制采集自 `app.asar` 内 `dsh-client-ui-plugin-manager` 的 `client.js`（0.2.2-rc.1），映射表即本附录的 R-1–R-4；用例见 `docs/contracts/acceptance.md` 附录 D.7 的 K116–K125。
+> 用户原话：「将更新检测也对齐宿主的机制，并补充更新功能」；二选一确认：检测＝**完整对齐宿主**（自动检测 + 页头提示 + 候选判据 + 详情页头「更新」按钮），动作＝**覆盖安装 + 失败回滚**（保留下载前的启用状态、失败保留原版本）。宿主机制采集自 `app.asar` 内 `dsh-client-ui-plugin-manager` 的 `client.js`（0.2.2-rc.1），映射表即本附录的 R-1–R-4；用例见 `docs/contracts/acceptance-cases.md` 附录 D.7 的 K116–K125。
 
 | # | 事项 | 依据 / 处理 |
 | --- | --- | --- |
-| R-1 | 版本区块的「发布于 `{date}`」是**唯一**允许上屏的时间（「上次检查于 `{time}`」是同一轮新增的第二处，来自 `check.at`） | 它与 `docs/contracts/data-model.md` §3.8.1 不变式 3「卡片与详情不显示任何时间：`updatedAt` 只影响顺序」**不冲突**：那是**另一个字段**（市场条目的 `updatedAt`，只用于排序），而这里显示的是 `versions[].createdAt`（版本自身的发布时刻，上游给的真实事实），且只在**已安装详情的展开列表**里出现。不登记这句，下一个人会拿「不显示任何时间」来删它。口径：绝对日期 `YYYY-MM-DD`，不用相对时间（「3 天前」会随时间漂） |
+| R-1 | 版本区块的「发布于 `{date}`」是**唯一**允许上屏的时间（「上次检查于 `{time}`」是同一轮新增的第二处，来自 `check.at`） | 它与 `docs/contracts/market-data.md` §3.8.1 不变式 3「卡片与详情不显示任何时间：`updatedAt` 只影响顺序」**不冲突**：那是**另一个字段**（市场条目的 `updatedAt`，只用于排序），而这里显示的是 `versions[].createdAt`（版本自身的发布时刻，上游给的真实事实），且只在**已安装详情的展开列表**里出现。不登记这句，下一个人会拿「不显示任何时间」来删它。口径：绝对日期 `YYYY-MM-DD`，不用相对时间（「3 天前」会随时间漂） |
 | R-2 | 候选版本 = **`versions[0]`**，判据沿用「只比相等、不排序」 | 宿主取「第一个可安装（声明 bundle 且不与宿主版本冲突）∧ 非弃用 ∧ 非预发布」的版本，那四个字段在技能包里**都不存在**（`_meta.json` 只有 `source/ownerId/slug/version/name/installedAt`，上游 `versions` 每条只有 `version/versionId/changelog/createdAt/securityReports`）。所以取「第一条」——候选判据（两个版本逐字相等即一致）与上屏文案「可更新到 {candidate}」的唯一真源在 `docs/contracts/installed-detail.md`（版本区块五态与展开列表那一节）。**代价如实登记**：若上游把预发布或降级版本排在首位，我们会显示「可更新到 x」并允许装——那是**上游的排序**，不是我们的判断；客户端不做任何版本排序或大小比较（预发布、日期式版本号都会骗人，`checkVersion` 的旧注释同理）。补正路径只有一条：上游给字段后改这一处判据 |
 | R-3 | 宿主的**四个分支整条删除**：`新版本需要更新 DSH` / `没有可直接安装的新版本` / `预发布`·`已弃用`·`需要 {peers}` 标签 / `安装源 {registry}` 一行 | ①「需要更新 DSH」要有 peer 依赖与宿主版本约束字段——技能包没有，写进代码就是永远绿的假覆盖率；②「没有可直接安装的新版本」要有 `bundle` 声明——技能能不能装由安装期的包闸判（`E_PACKAGE_INVALID`），检测期无条件可装；③ 预发布/弃用/peer 三个字段都没有，且**不拿版本号字符串猜预发布**（猜错就把可装的新版说成不可装）；④ 两个 `source` 都打同一个镜像 `api.skillhub.cn`，来源已在「来源信息 → 代码来源」显示，再列一行是同一句话说两遍。四项都是「插件包对一个宿主能不能装」的问题，技能包没有宿主要求、只有一个镜像、上游也不标预发布与弃用 |
-| R-4 | 覆盖安装承接看板 **M2**，M2 原「先移出再装」的两段式被否 | 那个中间窗口会留下「已移出、未装成」的坏态；`rename` 的两次原子交换（旧目录 → `.skc-backup-*`、暂存 → 目标）没有这个窗口，失败路径见 `docs/contracts/market.md` §7.11。M6（卸载与版本回退）仍不做 |
+| R-4 | 覆盖安装承接看板 **M2**，M2 原「先移出再装」的两段式被否 | 那个中间窗口会留下「已移出、未装成」的坏态；`rename` 的两次原子交换（旧目录 → `.skc-backup-*`、暂存 → 目标）没有这个窗口，失败路径见 `docs/contracts/market-install.md` §7.11。M6（卸载与版本回退）仍不做 |
 
 ## 附录 S 添加技能与卸载技能（U20，2026-11-12）
 
-> 用户原话：「完善功能，删除技能以及添加技能的功能，与宿主对齐」。宿主的「添加插件」与「卸载」两条流程逐行采集自 `app.asar` 内 `dsh-client-ui-plugin-manager` 的 `client.js`（0.2.2-rc.1）与其 `PluginManagerPage.tsx` 渲染侧，坐标见 `git show a8141eb:docs/PRD.md` 附录 A，宿主侧读数见 `docs/reference/host-plugin-page.md` §8；用例见 `docs/contracts/acceptance.md` 附录 D.8 的 K126–K136。**附录 Q-3 那句「真实卸载仍是看板 M6」由本轮作废**：M6 的「卸载」部分已被 U20 吃掉，剩下的「版本回退」仍留在板上。
+> 用户原话：「完善功能，删除技能以及添加技能的功能，与宿主对齐」。宿主的「添加插件」与「卸载」两条流程逐行采集自 `app.asar` 内 `dsh-client-ui-plugin-manager` 的 `client.js`（0.2.2-rc.1）与其 `PluginManagerPage.tsx` 渲染侧，坐标见 `git show a8141eb:docs/PRD.md` 附录 A，宿主侧读数见 `docs/reference/host-plugin-page.md` §8；用例见 `docs/contracts/acceptance-cases.md` 附录 D.8 的 K126–K136。**附录 Q-3 那句「真实卸载仍是看板 M6」由本轮作废**：M6 的「卸载」部分已被 U20 吃掉，剩下的「版本回退」仍留在板上。
 
 | # | 事项 | 依据 / 处理 |
 | --- | --- | --- |
@@ -232,7 +232,7 @@
 | S-13 | **页头状态位在后续轮进行中保留上一轮结论**（不是清空重算） | 用户实测：点刷新后列表重扫很快结束、刷新按钮先恢复，而 `.skc_status` 那一句先整块消失，要等更新检查那一轮（逐行串行、整轮上限 8 秒）跑完才回来——两个恢复点不同步，被读成「卡住了」。产品裁决：**已有上一轮 `done` 结论时，新一轮进行中沿用上一轮那句文案与 `data-tone`，一轮结束就地替换**；首轮（还没有任何结论）仍是一轮跑完才出现；结论确实为空（无检测对象）时该消失就消失；**刷新按钮的 `aria-busy` 仍只跟列表重扫**，不因状态位保持而延长。实现上不碰 `model.js` 的 `headerUpdateNote` 语义（纯函数照旧按当前 `checks`/`checkRun` 算一句话），页面另存一份「上一轮结论快照」兜底——契约只写行为口径，理由与代价：**宿主 `.updatesNote` 在「重新检查进行中」到底保持还是消失没有采集过**（`docs/reference/host-plugin-page.md` 只采了静态形状与页头三态），所以这条按用户反馈定，日后采到宿主行为再回改。**2026-11-15 已采到（宿主 `0.2.2-rc.3`）：`updatesNote()` 在任一检测仍 `checking` 时返回 `undefined`，整句直接消失、没有「保持上一轮」**——所以「保留上一轮」是**有意偏离**（用户实测的主诉是「被读成卡住」），口径不变，宿主侧读数见 `docs/reference/host-plugin-page.md` §5。口径见 `docs/contracts/client.md` §3.9.8 与 `docs/contracts/installed-detail.md` 的「页头四态」，用例 K137 |
 | S-14 | **用户可见词汇从「删除」改回「卸载」**（推翻本附录 S-2） | 用户看了宿主「插件」详情页的真机截图后要求同词：宿主详情头那枚按钮就是 `uninstall`（zh「卸载」），我们上一轮为了「技能是磁盘上的目录」这个语义自己另起了「删除」，在同一个动作上出现了两套词。裁决：**宿主同词优先**——按钮、确认弹窗标题 / 正文 / 确认键、失败文案统一「卸载」。**键名一律不改**（`detail.uninstall`、`delete.{title,body,confirm,factDir}`、`error.E_DELETE_IO` 都只改**值**），所以字典仍是 **182** 键（U21 再加 11 个 git 形态的键 ⇒ **193**，见附录 T-10）、`check:i18n` 的键集一行不动；路由名 `remove` 与错误码 `E_DELETE_IO` 是内部标识、不面向用户，同样不改（改它们要动 `ROUTES`、两张码表与三条 K 用例，收益为零）。描述**行为**的词保留「删除」——「删除目录」「把目录删掉」说的是磁盘动作，不是界面上的那颗按钮 |
 | S-15 | **「技能市场」页签不再渲染页头工具条**（状态位 + 刷新 + 添加组整行都不在） | 宿主那条工具条是**整行** `hidden={!onInstalled}`；我们上一轮只在**按钮级**做条件（状态位与添加组按页签隐藏，刷新按钮仍单独留在市场页签），结果市场页签多出一枚没有任何对象可刷新的按钮。用户要求靠齐整行口径。后果如实登记：`marketReload()` 因此**失去了页头入口**（市场侧的重取只剩面板自己的 effect：切回页签 / 搜索 / 筛选变化，以及整页错误态的「重试」），它的「保留 `items` 与图标、只清分页与详情」语义仍然有效（那几行口径没变）。~~「`marketReload()` 这个 action 保留、只失去入口」的说法作废~~——用户随后裁决**直接删除**，见 S-16。契约落点见 `docs/contracts/client.md` §3.5 的组件树、§3.9.1 的「已删除」行与 §3.9.8，用例扩在 K137 |
-| S-16 | **`marketReload()` 删除，不留「预留」** | 市场页签撤掉页头工具条（S-15）之后这个 action 已经**零调用方**。用户裁决删掉而不是留着：市场重取本来就有两条真实 driver（面板自身的 effect：切回页签 / 搜索 / 筛选变化；整页错误态的「重试」），再留一个没人调、语义又与它们重叠的 action，就是第二个真相源——下一轮一定有人照它写代码，然后发现它不在任何调用链上。同轮连带：`state.js` 删 action（实现侧）、`docs/contracts/client.md` §3.9.3 动作表删行且 §3.9.1 那行改「已删除」、`acceptance.md` 的 **K49** 改成「市场页签没有页头刷新且 `marketReload` 已退役」、**K101** 的 driver 换成面板重取（断言值等价：`items` 留 1 条、`pages=0`、`listStatus='loading'`）。`clearedPaging` / `pages=0` 的口径不随之消失，只是现在挂在那两条 driver 上。K 号保留、不退役、不复用 |
+| S-16 | **`marketReload()` 删除，不留「预留」** | 市场页签撤掉页头工具条（S-15）之后这个 action 已经**零调用方**。用户裁决删掉而不是留着：市场重取本来就有两条真实 driver（面板自身的 effect：切回页签 / 搜索 / 筛选变化；整页错误态的「重试」），再留一个没人调、语义又与它们重叠的 action，就是第二个真相源——下一轮一定有人照它写代码，然后发现它不在任何调用链上。同轮连带：`state.js` 删 action（实现侧）、`docs/contracts/client.md` §3.9.3 动作表删行且 §3.9.1 那行改「已删除」、`acceptance-cases.md` 的 **K49** 改成「市场页签没有页头刷新且 `marketReload` 已退役」、**K101** 的 driver 换成面板重取（断言值等价：`items` 留 1 条、`pages=0`、`listStatus='loading'`）。`clearedPaging` / `pages=0` 的口径不随之消失，只是现在挂在那两条 driver 上。K 号保留、不退役、不复用 |
 
 ## 附录 T GitHub 添加形态（U21，2026-11-12）
 
@@ -253,11 +253,11 @@
 
 | T-11 | **相对路径与裸 `o/r` 归 `E_GIT_SPEC_INVALID`，不新建码** | 分类器接管后，`E_BAD_PATH` 只覆盖「**看起来是路径**（`/` 或 `~` 开头）却不合法」（含 NUL / 展开后超 1024 / 展开后仍非绝对）。`rel/path`、`./x`、`../x`、`o/r`、`github.com/o/r`（无 scheme）一律落 `E_GIT_SPEC_INVALID`——它的文案「认不出这个输入：请填本机目录或 GitHub 链接」对这几类都更有用，而 `E_BAD_PATH` 那句「需要以 / 或 ~ 开头」会把一个想填 GitHub 链接的人引向错的方向。落地：`lib/local/rules.js` 的 `classifyAddSpec` 尾部兜底就是它；`docs/contracts/routes.md` §8.1 的 `E_BAD_PATH` 行与 §3.3.4 的 S1/G1 措辞已同步（D.9 的 K138 钉的就是这次收窄） |
 | T-12 | **git 形态不另取 `local:<name>` 那把锁**：`S8` 的 key 用 `github:<owner>/<repo>` | 克隆开始的那一刻**还不知道技能叫什么**（名字要等 G4 定位 + S5 取名才有），拿不到 `local:<name>`；嵌套两把锁会同时占掉全局 2 个名额里的两个，让并发的 path 形态 `add` 无谓吃 `429 E_INSTALL_BUSY`。同名并发仍由 **S6（重扫后同名即拒）+ `landSkill` 的 `mkdir` claim（`EEXIST` ⇒ 409）** 兜住——两道闸都在落位前，不依赖锁。切子目录不改锁：同一仓库不并行克隆两次 |
-| T-13 | **`locateSkillDir` 放在 `rules.js`，但它是 `async` 且会读盘** | 它要 `lstat` / `readdir` 才能探测，同步做不了。这里「纯」的定义收紧为：**无时钟、无网络、不写盘、只读**（对比 `classifyAddSpec`：连 I/O 都没有）。放在 `rules.js` 是为了让「一份输入怎么变成一棵树里的一个目录」这两步挨着，而不是把它塞进 `git.js`（那会与子进程混在一起）。`docs/contracts/data-model.md` §3.2.6 的注已按此改写，测试用真目录或注入的假目录均可 |
+| T-13 | **`locateSkillDir` 放在 `rules.js`，但它是 `async` 且会读盘** | 它要 `lstat` / `readdir` 才能探测，同步做不了。这里「纯」的定义收紧为：**无时钟、无网络、不写盘、只读**（对比 `classifyAddSpec`：连 I/O 都没有）。放在 `rules.js` 是为了让「一份输入怎么变成一棵树里的一个目录」这两步挨着，而不是把它塞进 `git.js`（那会与子进程混在一起）。`docs/contracts/routes.md` §3.2.6 的注已按此改写，测试用真目录或注入的假目录均可 |
 | T-14 | **7 条 git 错误文案按体积预案①压短**（`add.fetching` 等新键不动） | 设计 §12 预估客户端增量 ≈ +4.4 KB、会顶穿**当时的上限 175000**；预案①（错误句压到 ≤60 汉字、把「为什么」挪进 `add.description`）执行后产物 **174755 B / 175000**（U21 当时的上限；U22 抬到 **180000**，D21（2026-11-27）抬到 **190000**，此后每次改动的实测以 `npm run check:client` 输出为准，上限见 K115）。代价是文案比 PRD §10.1 草拟的短（例如 `E_GIT_SPEC_INVALID` 由「…请填本机目录的完整路径（以 / 或 ~ 开头），或 GitHub 链接（https://github.com/owner/repo 或 github:owner/repo）」压成「认不出这个输入：请填本机目录或 GitHub 链接」）。**键与值的真源是 `locale/zh.json`**，以此为准；U21 收口时键数 **193**（U22 的添加菜单再加 4 键 ⇒ **197**，见附录 U；此后 M2 收口按 PM 口径补 `error.E_NOT_MARKET_INSTALLED` 1 键 ⇒ **198**），没有为省体积退役任何键 |
 
-| T-15 | **`E_ADD_AMBIGUOUS_SKILL` 的 `data` 必须带 `owner`/`repo`**（U21 缺陷 P1 的裁决） | `locateSkillDir` 只看克隆目录，天然不知道仓库是谁，它给的 detail 只有 `{candidates, candidateTotal}`；客户端要拼 `github:<o>/<r>#path:<sub>` 就必须知道 owner/repo，于是这一支在真机上表现为「弹窗只显示一句话、画不出候选按钮」。裁决：**由编排层补齐**——`lib/local/index.js` 的 `addFromGithub` 在 G4 只对 `E_ADD_AMBIGUOUS_SKILL` 重新包一层 `localError(..., { ...error.detail, owner, repo })`（取入参原样大小写），其余码原样透出、`E_ADD_NOT_SKILL_DIR` 的 detail 仍是 null。`locateSkillDir` 与码表、`LOCAL_STATUS`、`src/**` 都不动。契约落点：`docs/contracts/acceptance.md` 附录 D.9 的 K143 与真机第 11 条② |
-| T-16 | **产物上限 D21 抬到 190000（用户裁决）** | 这条上限只有一个作用：拦住「误把 react/react-dom 打进产物」这类构建事故（它们本该 require 自 shell 由宿主提供），不是省字节的预算。三轮连着贴边（178337 → 179476 → 179611，距 180000 只剩 389 B）说明它已经在拦错东西，用户于 2026-11-27 裁决抬到 **190000**。代价如实记下：错装 react 的产物估计落在 190 KB 附近，新上限对它的余量归零——这道闸仍有判别力（超了照样红），但不再有缓冲，下一次再贴边应当先清存量。落地：`test/bundle-contract.test.mjs` 的 `size < 190_000` 与 K115 / K125 两处的正则、`docs/contracts/acceptance.md` 的 K115 / K125 / K136 行、`docs/contracts/installed-detail.md` 的验收行同轮改值，K 号一律不动 |
+| T-15 | **`E_ADD_AMBIGUOUS_SKILL` 的 `data` 必须带 `owner`/`repo`**（U21 缺陷 P1 的裁决） | `locateSkillDir` 只看克隆目录，天然不知道仓库是谁，它给的 detail 只有 `{candidates, candidateTotal}`；客户端要拼 `github:<o>/<r>#path:<sub>` 就必须知道 owner/repo，于是这一支在真机上表现为「弹窗只显示一句话、画不出候选按钮」。裁决：**由编排层补齐**——`lib/local/index.js` 的 `addFromGithub` 在 G4 只对 `E_ADD_AMBIGUOUS_SKILL` 重新包一层 `localError(..., { ...error.detail, owner, repo })`（取入参原样大小写），其余码原样透出、`E_ADD_NOT_SKILL_DIR` 的 detail 仍是 null。`locateSkillDir` 与码表、`LOCAL_STATUS`、`src/**` 都不动。契约落点：`docs/contracts/acceptance-cases.md` 附录 D.9 的 K143 与真机第 11 条② |
+| T-16 | **产物上限 D21 抬到 190000（用户裁决）** | 这条上限只有一个作用：拦住「误把 react/react-dom 打进产物」这类构建事故（它们本该 require 自 shell 由宿主提供），不是省字节的预算。三轮连着贴边（178337 → 179476 → 179611，距 180000 只剩 389 B）说明它已经在拦错东西，用户于 2026-11-27 裁决抬到 **190000**。代价如实记下：错装 react 的产物估计落在 190 KB 附近，新上限对它的余量归零——这道闸仍有判别力（超了照样红），但不再有缓冲，下一次再贴边应当先清存量。落地：`test/bundle-contract.test.mjs` 的 `size < 190_000` 与 K115 / K125 两处的正则、`docs/contracts/acceptance-cases.md` 的 K115 / K125 / K136 行、`docs/contracts/installed-detail.md` 的验收行同轮改值，K 号一律不动 |
 
 ## 附录 U 添加菜单两项（U22，2026-11-13）
 
@@ -284,11 +284,11 @@
 
 | # | 事项 | 硬闸 |
 | --- | --- | --- |
-| W-1 | README 骨架 | 全文（定位边界、九节骨架、双语同构、徽标与门禁、更新触发与自检清单）见 `docs/contracts/readme-standard.md`（2026-11-28 起取代本单元格原口述）。**保留的硬闸**：体量 ≤160 行（`check:docs` 的 R12 对两条 README 各判一次）；正文只写使用者视角，内部架构、路由表、错误码与像素刻度不进 README |
-| W-2 | 双语同构 | 口径见 `docs/contracts/readme-standard.md`。**保留的口径**：`README.md` 与 `README.en.md` 章节一一对应、同名条目数相等，改一侧必须同轮改另一侧（该条目前靠提交前自检与评审核对，`check:hosts` 只校验 DSH 徽标与可选兼容行）；命令、包名、错误码、路径字面量不翻译 |
+| W-1 | README 骨架 | 全文（定位边界、九节骨架、双语同构、徽标与门禁、更新触发与自检清单）见 `docs/standards/readme-standard.md`（2026-11-28 起取代本单元格原口述）。**保留的硬闸**：体量 ≤160 行（`check:docs` 的 R12 对两条 README 各判一次）；正文只写使用者视角，内部架构、路由表、错误码与像素刻度不进 README |
+| W-2 | 双语同构 | 口径见 `docs/standards/readme-standard.md`。**保留的口径**：`README.md` 与 `README.en.md` 章节一一对应、同名条目数相等，改一侧必须同轮改另一侧（该条目前靠提交前自检与评审核对，`check:hosts` 只校验 DSH 徽标与可选兼容行）；命令、包名、错误码、路径字面量不翻译 |
 | W-3 | 徽标出处 | 只放有可验证来源的徽标（npm 版本 / npm 下载量 / `engines` 里的 `dsh` 与 `node` 静态值 / 许可），不放 CI 徽标、自造数字与「100% 安全」类断言；**许可徽标取 `github/license/<owner>/<repo>`（读仓库 `LICENSE` 文件），不用 `npm/l`**——后者读的是已发布包的不可变元数据，仓库换许可后它会长期显示旧值 |
-| W-4 | Release 正文 | 分类式体例：`## 破坏性变更` / `## 新增` / `## 改进` / `## 修复` / `## 移除` / `## 注意事项`，只留本版实际涉及的章节，文末**两行制**：`**完整变更记录**` + Compare 链接（行末两个空格）与次行 `**详细变更日志**` + 带版本锚点的 `CHANGELOG.md` 链接；全文（含篇幅红线、正反例与标准模板）见 `docs/contracts/release-doc-standard.md`（2026-11-28 起取代原五段式）。不复制 `CHANGELOG` 长列表，不写「改了哪些文件」；**标题只用纯版本号 `vX.Y.Z`**，不带副标题与发布日期，正文不写仓库侧五行头注。**落盘**：发版**同轮**在 `docs/releases/` 下补一份与 tag 逐字同名的文件（`v1.1.1` → `v1.1.1.md`），正文即该版本的 Release 正文，`check-version` 断言每个 tag 都有对应文件、缺了发不出去。**单一真源**：`CHANGELOG.md` 记变更条目，release 文档只回答「对升级者意味着什么」、不复制条目正文——`CHANGELOG` 多一条而 release 少写不冲突，反过来不行 |
-| W-5 | CHANGELOG 体例 | 全文（结构、分类判定、写作骨架、正反例与标准模板）见 `docs/contracts/changelog-standard.md`（2026-11-28 起取代本单元格原先的六条口述）。**两道结构硬闸**：`check-docs` 的 R6 与 `check-docs:standards` 的 G6 交叉校验——`# Changelog` 一级标题、`## [Unreleased]` 置顶、版本标题逐字 `## [x.y.z] - YYYY-MM-DD`、`### ` 只许官方六类英文、文末 `[Unreleased]:` 对比链接；措辞、分类归属与链首正确性靠 review。**单一真源**：`CHANGELOG.md` 记全部可感知变更、精确规格与迁移动作，`docs/releases/` 的逐版正文只做摘要、事实不得超出它（反过来可以） |
+| W-4 | Release 正文 | 分类式体例：`## 破坏性变更` / `## 新增` / `## 改进` / `## 修复` / `## 移除` / `## 注意事项`，只留本版实际涉及的章节，文末**两行制**：`**完整变更记录**` + Compare 链接（行末两个空格）与次行 `**详细变更日志**` + 带版本锚点的 `CHANGELOG.md` 链接；全文（含篇幅红线、正反例与标准模板）见 `docs/standards/release-doc-standard.md`（2026-11-28 起取代原五段式）。不复制 `CHANGELOG` 长列表，不写「改了哪些文件」；**标题只用纯版本号 `vX.Y.Z`**，不带副标题与发布日期，正文不写仓库侧五行头注。**落盘**：发版**同轮**在 `docs/releases/` 下补一份与 tag 逐字同名的文件（`v1.1.1` → `v1.1.1.md`），正文即该版本的 Release 正文，`check-version` 断言每个 tag 都有对应文件、缺了发不出去。**单一真源**：`CHANGELOG.md` 记变更条目，release 文档只回答「对升级者意味着什么」、不复制条目正文——`CHANGELOG` 多一条而 release 少写不冲突，反过来不行 |
+| W-5 | CHANGELOG 体例 | 全文（结构、分类判定、写作骨架、正反例与标准模板）见 `docs/standards/changelog-standard.md`（2026-11-28 起取代本单元格原先的六条口述）。**两道结构硬闸**：`check-docs` 的 R6 与 `check-docs:standards` 的 G6 交叉校验——`# Changelog` 一级标题、`## [Unreleased]` 置顶、版本标题逐字 `## [x.y.z] - YYYY-MM-DD`、`### ` 只许官方六类英文、文末 `[Unreleased]:` 对比链接；措辞、分类归属与链首正确性靠 review。**单一真源**：`CHANGELOG.md` 记全部可感知变更、精确规格与迁移动作，`docs/releases/` 的逐版正文只做摘要、事实不得超出它（反过来可以） |
 
 ## 附录 X 写入不保 mode 的取舍（V4/V5 撤回，2026-11-18）
 

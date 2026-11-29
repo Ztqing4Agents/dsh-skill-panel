@@ -1,7 +1,7 @@
 /**
  * `src/client/market-model.js` — every "what should the market tab draw" decision.
  *
- * Contract: docs/contracts/data-model.md §3.8.2 (`mergeBatches` interleave / yield /
+ * Contract: docs/contracts/market-data.md §3.8.2 (`mergeBatches` interleave / yield /
  * dedupe / stable order, the pure-function inventory) and docs/contracts/market.md
  * §7.2 (short pages, missing versions); case ids K37, K98 (scopes, sorts, and what a
  * scope change restarts).

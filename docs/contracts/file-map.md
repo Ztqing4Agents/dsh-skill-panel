@@ -1,0 +1,159 @@
+# 文件清单与依赖
+
+> 类型：契约
+> 读者：找「这个文件管哪一段」、要加删文件，或要核对依赖包与宿主区间的人
+> 真源：`git ls-files` 的实况、`package.json` 与 `scripts/hosts.mjs`
+> 更新触发：加删文件、换目录归属、改依赖或宿主区间时同步改 §2 / §6 / 附录 G
+> 规模上限：300
+
+2026-11-29 从 `docs/contracts/architecture.md` 迁出（原 §2 文件清单、§6 依赖包），并从 `docs/contracts/market.md` 收进附录 G；编号保持原值。
+
+## 范围
+
+一张「哪个文件是什么」的表（§2）、依赖包与 peer 区间（§6），以及市场半部逐文件的职责与归属（附录 G）。
+
+它回答「东西在哪、引了谁」；为什么这样接在 `docs/contracts/architecture.md` §1，接口与错误码在各自契约里。
+
+## 条款
+
+### 2 文件清单
+
+相对仓库根；标 **★** 的由构建产出并入库。
+
+#### 2.1 包根与接线
+
+| 文件 | 职责 |
+| --- | --- |
+| `package.json` | 包清单：`exports` / `dsh.client` / `peerDependencies` / `scripts`（build、check、check:i18n、test）/ `files` |
+| `cordis.patch.yml` | bundle 层：一条 `insert` 让包可被 profile 选中 |
+| `index.js` | **Host 半部入口**：`name` / `inject` / `apply(ctx, config)`；解析 `dshHome`/`skillsRoot`，装配 `makeRoutes()`，`ctx.effect` 注册与释放路由 |
+| `client.js` ★ | **Client 半部产物**：`__ModuleLoader__.load` 外壳 + 全部页面代码（由 `scripts/build-client.mjs` 生成） |
+| `assets/icon.svg` | 插件列表图标（`package.json` 的 `icon` 指向它） |
+| `README.md` / `AGENTS.md` | 使用者视角（能力、安装、已知限制）与维护者视角（命令、真源文件地图、硬约束：不手改产物、不硬编码中文） |
+| `locale/{zh,en}.json` | 两语唯一文案真源（`zh.json` 含 `meta.title` = 插件名、`panel.label`、全部 UI 键）；两语键集必须完全一致，`check:i18n` 强制 |
+
+#### 2.2 Host 半部（`lib/`，纯 node ESM，无构建）
+
+| 文件 | 职责 |
+| --- | --- |
+| `lib/names.js` | `isSkillName()`（`^[a-z0-9]+(?:-[a-z0-9]+)*$`）、`isAbsoluteSkillFile()`、`isWithin(root, path)`、`identityKey(provider,name)`、上游身份三段正则 + `isUpstreamIdentity(sourceId, owner, slug)`（市场路由的白名单也取这三个常量） |
+| `lib/loopback.js` | loopback 围栏纯函数：`isLoopbackAddress` / `isLoopbackHostname` / `isProxiedRequest` / `isLoopbackRequest(req)` |
+| `lib/http.js` | `readJsonBody(req, {maxBytes, objectOnly})`、`asJsonObject`、`writeJson(res, status, body)`、`ok()/fail()` 信封 |
+| `lib/frontmatter.js` | `parseFrontmatter(text)`、`stripFrontmatter(text)`、`setDisableModelInvocation(bytes, disabled)`（**字节级纯函数**） |
+| `lib/write-skill.js` | 指纹 → 临时文件 → fsync → rename → 回读校验 → 失败回滚（`writeDisableFlag(path, disabled)`） |
+| `lib/ledger.js` | R5 四个台账的只读解析（`installed.json` / `repositories.json` / `.skills-lock.json` / 自有记录），全部损坏降级 |
+| `lib/scan.js` | 扫描 `$DSH_HOME/skills`（跳过 `.system`、点文件、非技能条目）；产出 `ScanCandidate[]`（含 `symlink`/`realPath`、`upstream` 身份三元组、`version`）；`readSkillContent(row)` = 详情页那一次读盘（围栏见 `docs/contracts/routes.md` §3.3.3） |
+| `lib/registry.js` | `snapshotRegistry(ctx.skills, cwd)` + `rankOfSummary(summary)`（= 先按 `source`/`provider` 映射成 level，再调 `classify.rankOf(level)`；映射表见 1.4.3）；summary 的 `resourceBase.path` 由 `lib/classify.js` 的 `buildRow` 透出成 `Row.originPath`（内置块靠它算包名，纯展示，不参与判据） |
+| `lib/classify.js` | **纯函数核心**：`rankOf(level)`、`classifySkill(input)`、`mergeCatalog({scanned, registry, ledger})`、`buildGroups()` |
+| `lib/provider-toggles.js` | 自有存储 `$DSH_HOME/dsh-skill-panel/provider-toggles.json`：`deserialize`/`serialize`/`read`/`setEnabled`（原子写、损坏降级）。同族的另一份自有存储是 `lib/market/store.js` 的安装台账（形状与 `writeAtomic` 见 `docs/contracts/market-install.md` §3.7.4） |
+| `lib/routes.js` | `makeRoutes(ctx, deps) → WebRoute[]`：本地面逐条清单见 `docs/contracts/routes.md` §3.3；市场面（批量图标 `market/icons`、本地收藏写 `market/favorite`、版本列表 `market/versions` 与覆盖安装 `market/update` 在内；两条图片端点已不存在）+ 围栏 + 身份校验；**逐条清单与条数以 `docs/contracts/routes.md` §3.3 与 `docs/contracts/market-routes.md` §3.7 为准** |
+| `lib/local/`（本地写入面） | `errors.js`（`LOCAL_STATUS` 四个新码 + `asLocalError` 归一）、`rules.js`（纯判据：`expandHome` / `skillNameOf` / `shadowOf` / `LOCAL_LIMITS` / `checkPlan` / **`classifyAddSpec`**（`spec` → path 或 github）/ **`locateSkillDir`**（克隆后定位源目录），见 `docs/contracts/routes.md` §3.2.6）、**`git.js`**（唯一的子进程出口：`cloneRepo` 走 `execFile` + `--depth 1 --single-branch [--branch <ref>] --no-recurse-submodules`；**env 自建、不带父环境**（`PATH`/`HOME`/可选 `TMPDIR` + `LC_ALL=C`/`GIT_TERMINAL_PROMPT=0`/空 `GIT_ASKPASS`·`SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE=never`/`GCM_INTERACTIVE=never` + `GIT_CONFIG_COUNT|KEY_0|VALUE_0` 表达 `credential.helper=''`，共 11–12 键）；输出 ≤16384、60s 超时 + SIGKILL、诊断不落日志也不过 `message`）、`copy.js`（复制管线：`.skc-install-*` 临时目录 → 逐文件复制 → 目录 fsync → 占位 `mkdir` + `rename`）、`index.js`（`createLocalSkills({skillsRoot, dshHome, store, withWriteLock, rescan, copy?, git?})` → `{add, remove}`，守卫 S0–S12 / D0–D9 / G0–G12 在 `docs/contracts/routes.md` §3.3.4；**`copy` 与 `git` 都可注入**——缺省用 `copy.js` 的真实实现，前者只为让 S10「落位失败」与 S11「回读名不一致」在 node 里造得出失败点、后者让「无 git / 超时 / 404 / 定位多候选」在 L2 里造得出来；两者都**不改变守卫顺序与错误码**）。**它不弹自己的锁**：`withWriteLock` 由 `createInstaller` 提供（同一张锁表，见 `docs/contracts/decisions.md` 附录 S-8） |
+| `lib/market/`（市场面） | 源适配器、上游客户端、安装**与覆盖安装**链路、两份自有存储（台账 / 收藏），共 11 个文件；本表不展开，逐个职责见 `docs/contracts/file-map.md` 附录 G |
+
+#### 2.3 Client 半部源码（`src/client/`，ESM + JSX，esbuild 打包）
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/client/index.jsx` | `apply(ctx)`：注册 locale 字典、注入样式表、注册 `sidebar.panellist` + `main` + `shell.overlay`（toast），返回 disposer |
+| `src/client/api.js` | `SkillCenterApi`：`list()` / `toggle({name,path,enabled})` / `toggleProvider({provider,name,enabled})` / `skillDetail({name})`；文档相对 URL；把 `{code,data,message}` 归一成 `ApiError{code}` |
+| `src/client/state.js` | 模块级 store（`createStore` 形状：`getSnapshot`/`subscribe`/`actions`）：`tab` / `payload` / `status` / `error` / `rows` / `notice` / `detail`（详情三态）/ `detailScrollTop` |
+| `src/client/model.js` | **纯函数**：`toGroups(payload)`、`rowViewState(row, rows)`、`isPending(rows, key)`、`groupEmptyKey(key)`、`rowByKey(payload, key)`、`detailStateOf(state, key)` |
+| `src/client/avatar.js` | **纯函数（无 React）**：`SKC_AVATAR_TONES`（6 组 `{bg, ink}` 粉彩，对齐 skillhub.cn 的 accent 10% 底 + 实色字）+ `avatarOf(name)`（首个 `\p{L}`/`\p{N}` 大写字母 + FNV-1a 散列选色），node 可直接测 |
+| `src/client/page.jsx` | 页面组件：`page` → `pageBody` → `pageBar`(header) + 两个 `tabPanel`；骨架/空/错/页脚的组装 |
+| `src/client/row.jsx` | `SkillRow`（首字母头像/标题/描述/`cardEnd`）、`EnableSwitch`（`bundleToggle` + `toggleProgress` + primitives `Switch`）、`ReadonlyTag`（软链只读标记） |
+| `src/client/skeleton.jsx` | 加载态：区标题占位 + 4 行骨架卡（规格见 `docs/contracts/visual-row.md` A.6） |
+| `src/client/header-scroll.js` | `attachHeader(bar)`（克隆量测 + 观测）+ **纯函数** `interpolateParts(parts, offset)` |
+| `src/client/styles.js` | 单一 CSS 字符串（`docs/contracts/visual.md` 的全文）+ `injectStyles()`（按 `data-plugin-css` 去重） |
+| `src/client/toast.jsx` | `shell.overlay` 占位者：渲染刷新失败 toast（primitives `Toast`），离开页面后仍可见 |
+| `src/client/icon-tile.jsx` | `IconTile` / `tileElement()` / `useIconState()`：头像槽的唯一画法（有上游图标画图标；没有画首字母，插件位则由调用方传 `artwork` 画宿主的默认插件图形），拆成「无 hook 的纯函数 + 两个状态的 hook」两种入口，行 / 详情 / 插件页共用；容器仍是 `.skc_cardIcon`（48 框），不改它——插件位只改框内内容尺寸（36） |
+| `src/client/plugin-detail.jsx` | `PluginDetail({block, t, rows, onBack, onToggle})`：内置 provider 的第二级页（一个包里的技能逐行可开关，行本身只读、没有下一级），没有**独立的**版本区块与仓库链接（版本只出现在来源事实的一行里） |
+| `src/client/skill-dialogs.jsx` | 已安装页签的两个弹窗：`AddSkillDialog`（一条路径输入 + 三态 + 就地报因）与 `DeleteConfirm`（标题 + 正文 + 一行路径事实）；座位与 `market-confirm.jsx` 同一套 `Modal`，规范见 `docs/contracts/client.md` §3.9.7 |
+| `src/client/` 下的 `market-*` 文件 | 市场页的纯函数模块与 6 个组件（列表 / 筛选 / 卡片 / 详情 / 骨架 / 确认）加图形单元（品牌位图与三段字形）；职责见 `docs/contracts/file-map.md` 附录 G。`src/client/installed-detail.jsx`（已安装详情页）与 `src/client/markdown.jsx`（两页共用的正文渲染 + 兜底）见 `docs/contracts/installed-detail.md` |
+
+#### 2.4 构建与门禁脚本（`scripts/`）
+
+| 文件 | 职责 |
+| --- | --- |
+| `scripts/build-client.mjs` | esbuild 打包 + `__ModuleLoader__` 外壳 + sourcemap |
+| `scripts/check-client.mjs` | 重新构建到临时文件并与 `client.js` 逐字节比对；校验产物含 `__ModuleLoader__.load({ id: "<包名>"`；无 esbuild 时给出可读报错 |
+| `scripts/check-i18n.mjs` | `zh.json`/`en.json` 键集一致；`src/client/**` 与 `lib/**` 中**禁止 CJK 字面量**；`panel.label` 键存在 |
+| `scripts/check-docs.mjs`、`scripts/check-board.mjs` | 文档门禁（白名单 / 头注 / 章节 / 锚点 / 引用 / 零行号 / 体积 R10–R12 / 用例落点 R14，自测在 `test/docs-gate.test.mjs`）与看板门禁（格式 + 依据锚点，无 `.agents/work/` 时跳过） |
+| `scripts/hosts.mjs`、`scripts/sync-hosts.mjs`、`scripts/semver-lite.mjs` | 宿主真源：`supportedHosts` / `peerRange` / `developmentHost` / `requiredHostPeers` 与 `assertHostPeers()`；`sync-hosts` 就是第五门 `check:hosts`——**默认只读校验**（`package.json` 与两条 README 漂移即红），**回写必须显式 `--write`**；`semver-lite` 是前两者与 `check-version` 共用的最小 semver 实现（含 `includePrerelease` 口径） |
+| `scripts/check-version.mjs`、`scripts/test-compat.mjs`、`scripts/asar-read.mjs`、`scripts/cdp.mjs` | 发布前三断言（tag 逐字等于 `v<package.json version>`、`engines` 与 peer 同串且覆盖 `supportedHosts`、预发布禁发 `latest`）与真机冒烟 H1–H7（`--host <ver>`，隔离 `DSH_HOME` 起实例；不进本地门禁）；后两只只在冒烟脚本内用——读 `app.asar` 与零依赖 CDP 驱动 |
+| `scripts/release-body.mjs` | GitHub Release 正文生成器：由 `docs/releases/` 下与 tag 同名的正文去掉 `# vX.Y.Z` 标题与紧随空行、其余原样输出，文末收尾句文档已有则不补、缺才补；工作流的建 Release 步骤与手工补建共用同一条命令（体例见 `docs/standards/release-doc-standard.md`，链路见 `docs/contracts/decisions.md` 附录 Z 的 Z-16） |
+
+#### 2.5 测试与文档
+
+全部用例在 `test/**/*.test.mjs`，`npm test` 一次跑完；**分层依据、夹具与用例编号见附录 D**（本设计只给口径，不给骨架）。本文件是架构与接口契约，「想知道什么该看哪份」的读者入口见 `AGENTS.md` 的文档地图；页面视觉刻度在 `docs/contracts/visual.md`，宿主页面形状（外部取值来源）在 `docs/reference/host-plugin-page.md`。
+
+### 6 依赖包
+
+运行时**零依赖**；以下全部是 devDependency（不进 `dependencies`，因为本插件靠 `link:` 安装、Host 半部只用 node 内置模块）。
+
+```
+esbuild@0.25.0            —— 打包 client 半部；与 PROF/@michengai/dsh-skills-manager 同版本
+react@18.3.1              —— JSX 类型与本地渲染测试（运行时由宿主 seed 提供）
+react-dom@18.3.1          —— renderToStaticMarkup 结构测试（运行时由宿主 seed 提供）
+@types/react@~18.3.1 / @types/react-dom@~18.3.1 —— 编辑器补全（仅类型）
+```
+
+`peerDependencies`（声明我们依赖宿主提供什么，不安装；七条宿主包共用一条**代际区间** `>=0.2.3-0 <0.3.0-0`，**字面量与 `package.json` 逐字一致**；改区间只改 `scripts/hosts.mjs` 一处——`check:hosts` **只校验**（默认只读，漂移即红），要补齐声明得显式 `node scripts/sync-hosts.mjs --write`）：
+
+```
+@deepseek-ai/cordis                    >=4.2.0-0                                  —— Host 半部 ctx（0.2.3 代际的 cordis 是 4.2.0-alpha.1）
+@deepseek-ai/dsh-host-webserver        >=0.2.3-0 <0.3.0-0                       —— ctx.webServer.register
+@deepseek-ai/dsh-skill                 >=0.2.3-0 <0.3.0-0                       —— ctx.skills.snapshot
+@deepseek-ai/dsh-session               >=0.2.3-0 <0.3.0-0                       —— ctx.sessions.list（解析 cwd）
+@deepseek-ai/dsh-client-locale         >=0.2.3-0 <0.3.0-0                       —— ctx.locale.register/bind
+@deepseek-ai/dsh-client-ui-layout      >=0.2.3-0 <0.3.0-0                       —— main 座位
+@deepseek-ai/dsh-client-ui-sidebar     >=0.2.3-0 <0.3.0-0                       —— sidebar.panellist 座位
+@deepseek-ai/dsh-client-ui-primitives  >=0.2.3-0 <0.3.0-0                       —— 控件与图标（经 seed）
+react / react-dom                      ^18.2.0
+```
+
+依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 的第五门 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.2.3` 会把 `0.2.3-alpha.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/decisions.md` 附录 Z 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-16；当前支持面是 `0.2.3` 代际，`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
+
+市场面同样**不新增任何 dependency / devDependency**：`node:https`、`node:crypto`、`node:fs/promises` 都是 node 内置；没有 zip 读取器（`package:'zip'` 那条路已不存在）。
+
+### 附录 G 市场半部文件清单
+
+Host 半部（`lib/market/`，纯 node ESM，无构建）：
+
+| 文件 | 职责 |
+| --- | --- |
+| `lib/market/upstream.js` | 唯一对外出口：`getJson` / `getBytes`（`node:https`）、连接与总超时、响应字节上限、302 白名单跟随、`maxSockets` 与两道并发闸、网络失败映射成 `E_SOURCE_*` |
+| `lib/market/query.js` | 参数白名单（`source/sort/category/keyword/limit/cursor` 与 `owner/slug/version`）、游标 `encodeCursor`/`decodeCursor`、`limit` 夹取、`buildUrl` 的 origin 断言 |
+| `lib/market/normalize.js` | 两源原始条目 → `MarketItem`、`overviewOf`/`declaredNameOf` 派生、`sortByUpdatedDesc`；「缺 = null」的唯一落点 |
+| `lib/market/errors.js` | `MarketError{code,message,detail}`、`code → HTTP status` 表、`asMarketError` 兜底 |
+| `lib/market/sources/index.js` | 源注册表（`SOURCES` / `getSource` / `descriptors` / `descriptorsOf`）与 `makeMarketDeps`（装配 io / store / installer，供 `index.js` 注入路由） |
+| `lib/market/sources/skillhub.js` | SkillHub 的**配置**：身份（owner 即 namespace）、SkillHub 行归一化、图标事实（一次 detail）、`caps`、`counts: true`；另有 `resetSkillhubIconCache` / `resetCategoryCache` / `resetCountCache` 三个转发 |
+| `lib/market/sources/clawhub.js` | ClawHub 的**配置**：身份（`upstream_owner_login`）、镜像行归一化、`namespace` 解析（`keyword=<slug>` 双匹配）、图标事实（同一次查询）、`caps`；HTTP 那半在 `mirror.js` |
+| `lib/market/sources/mirror.js` | 市场面唯一的 HTTP 实现：`createMirrorAdapter(config)`（列表 / 详情 / 清单 / 单文件 / **版本列表** / 分类 / 计数 / 图标缓存），只连 `api.skillhub.cn`；两个适配器都是它的配置 |
+| `lib/market/install.js` | 安装**与覆盖安装**编排：`install()` = 解析名字 → 冲突检测 → 临时目录 → 逐文件校验写入 → 原子 rename → 台账 → 失败清理（唯一 `rm -rf` 处）；`update()` = 同样的管道 + 启用状态搬运 + 两次 rename 交换 + 回滚（§7.11），两者共用同一张锁表 |
+| `lib/market/store.js` | 自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的读/写（临时文件 + fsync + rename；损坏降级为空；形状与 `lib/ledger.js` 的 `own-record` 兼容）；`writeAtomic(file, text, tempPrefix)` 供收藏复用 |
+| `lib/market/favorites.js` | 自有收藏集合 `$DSH_HOME/dsh-skill-panel/favorites.json` 的读/写（复用 `store.js` 的 `writeAtomic`；进程内串行化；损坏降级为空；上限 500；幂等不写盘） |
+
+Client 半部（`src/client/`，纯逻辑模块 node 可直接 import）：
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/client/market-model.js` | **纯函数**：`marketKeyOf` / `marketQueryKeyOf` / `mergeBatches` / `metaSegments` / `visibleCategories` / `chipList` / `installViewOf` / `updateFailKeyOf` / `emptyKindOf` / `detailFacts` / `reasonKeyOf` |
+| `src/client/market-panel.jsx` | `MarketPanel`：工具栏 / 分类 chips / 网格 / 尾部（骨架 / 重试 / 没有更多了）/ 整页态 / 详情切换 / 确认弹窗 / 触底预取 |
+| `src/client/market-filters.jsx` | 搜索框（250ms 防抖 + 回车立即 + 清空复位）、来源选择、排序选择、分类 chips、分类作用域说明 |
+| `src/client/market-card.jsx` | 一张卡：头像（复用 `avatar.js`）+ 标题按钮（`skc_marketCardOpen` 铺满整卡）+ 来源品牌图 + 作者行 + 描述（3 行）+ 三段等宽数字 + 安装动作位 |
+| `src/client/market-detail.jsx` | 内嵌详情：面包屑返回 + 头（头像/标题/版本 Tag/动作）+ 事实表 + 概览 + 文件清单 + 三种失败态 |
+| `src/client/market-skeleton.jsx` | 首屏 6 张卡骨架 + 分类 chips 占位；尾部 3 张骨架 |
+| `src/client/market-confirm.jsx` | 安装确认（primitives `Modal` + 头像 + 名称 + 版本 + 事实表 + 第三方提示） |
+| `src/client/market-marks.jsx` | 两枚来源品牌位图（data URI 常量）+ 三段字形 + 书签字形；无 hook、无状态 |
+
+三句不变量：
+
+1. **不新增依赖**：`node:https` / `node:zlib` / `node:crypto` / `node:fs/promises` 全是内置；`dependencies` 恒空。
+2. **客户端不新增 require**：仍只用平台 seed 的 `react` / `react/jsx-runtime` / primitives，`inject` 见 `AGENTS.md` 硬约束 11。
+3. **不新增座位**：安装成功的 toast 复用既有 `shell.overlay`，市场页仍是 `main` 槽里的同一个全局页。
+
+## 验收
+
+- 本表点名的每条路径都由 `npm run check:docs` 的 R8「引用可达」与 `npm run check:docs:standards` 的 G8 逐条核对：表里出现、磁盘上没有即红。
+- `test/index.test.mjs` 守 §2.1 的包根清单，`test/bundle-contract.test.mjs` 守 `exports["./client"]` 是字符串 `./client.js`。
+- `npm run check:hosts` 守 §6 的宿主区间与七条 peer 同串，声明只改 `scripts/hosts.mjs` 一处。

@@ -8,7 +8,7 @@
 
 本规范定义 `README.md`（简体中文）与 `README.en.md`（英文）的定位边界、标准骨架、双语同构原则、徽标与宿主同步契约及体量红线，确保项目首页面向使用者清晰可读，并与仓库自动化门禁（`check:docs`、`check:hosts`）保持一致。
 
-版本演进与逐版正文分别由《CHANGELOG 编写规范》（`docs/contracts/changelog-standard.md`）与《Release 文档编写规范》（`docs/contracts/release-doc-standard.md`）约束，本规范只管首页。
+版本演进与逐版正文分别由《CHANGELOG 编写规范》（`docs/standards/changelog-standard.md`）与《Release 文档编写规范》（`docs/standards/release-doc-standard.md`）约束，本规范只管首页。
 
 ## 11.1 定位与职责边界
 

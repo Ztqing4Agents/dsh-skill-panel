@@ -12,7 +12,7 @@
 
 ## 9.1 核心原则与分工
 
-- **10 秒扫读，不复读 `CHANGELOG.md`**：Release 只提炼用户可感知的核心变化与必做动作，细节、边界条件与完整文案留给 `CHANGELOG.md`（条目怎么写、怎么分类见 `docs/contracts/changelog-standard.md`）。
+- **10 秒扫读，不复读 `CHANGELOG.md`**：Release 只提炼用户可感知的核心变化与必做动作，细节、边界条件与完整文案留给 `CHANGELOG.md`（条目怎么写、怎么分类见 `docs/standards/changelog-standard.md`）。
 - **有则写，无则省**：仅保留本版本实际涉及的分类，不留空章节，也不重复粘贴 `README.md` 中的通用安装教程。
 - **不混入长期限制**：不属于本版本新引入的长期设计边界（如功能暂未提供、宿主配色令牌限制）归入 `README.md`，不写进单版 Release。
 - **单一真源**：事实与 `CHANGELOG.md` 保持一致；分类按用户直觉归属（例如从用户视角新增的交互能力可归入 `## 新增`）。
@@ -109,7 +109,10 @@
 
 1. **`scripts/check-docs.mjs`**：将 `docs/releases/` 豁免于 R2–R5（不再强制要求内部五行头注与 `## 验收`），仍保留白名单、路径可达性与零行号校验。
 2. **`.docs-standards.json`**：将 `"docs/releases/**"` 加入 `exclude`，vendored 的标准门禁只把逐版正文当产品内容排除，契约与根文件仍全量受检。
-3. **`scripts/release-body.mjs`**：去掉首行 `# vX.Y.Z` 标题与紧随空行后原样输出正文（正文里本就没有仓库侧头注要剥），**不追加任何收尾句**——仓库文件与线上 Release 正文 1:1 一致（2026-11-28 用户裁决，取代此前「末尾缺收尾句才补一句」的兜底）。
+3. **发布身份与 OIDC**：提交身份统一 GitHub noreply `76529765+Ztqing@users.noreply.github.com`（整仓重写历史会让 `BOARD*.md` 的短 sha 失效，需浅克隆后按 `rev-list --reverse` 逐行配对替换）；workflow 的 Secrets 禁写 `NODE_AUTH_TOKEN`（会让 npm 绕开 OIDC 报 `ENEEDAUTH`）、`setup-node` 不加 `registry-url`（会 404），Trusted Publisher 绑 `Ztqing4Agents/dsh-skill-panel` + `publish.yml`。
+4. **registry 可见性有延迟**：`dist-tags` 约 3 分钟、tarball 约 10 分钟才查得到。终验用 `npm pack`，或用 `%40scope%2Fname` 直查、jsDelivr / unpkg 交叉验证；别据 404 重发（`E403` / `E409`）。`npm deprecate` 在 CLI 侧被 403 挡（automation token 过不了 2FA），逐版本去 npmjs.com 点 Deprecate。
+5. **发布链只能在干净副本里验证**：Linux 容器 `npm ci` 冷装跑 `check` + `test`，本机 `node_modules` 沿用旧代际，冷装才暴露 peer 过期、目录参数与「没有 `.agents/work` 时看板门禁跳过」这类假红。
+6. **`scripts/release-body.mjs`**：去掉首行 `# vX.Y.Z` 标题与紧随空行后原样输出正文（正文里本就没有仓库侧头注要剥），**不追加任何收尾句**——仓库文件与线上 Release 正文 1:1 一致（2026-11-28 用户裁决，取代此前「末尾缺收尾句才补一句」的兜底）。
 
 ## 9.7 验收
 

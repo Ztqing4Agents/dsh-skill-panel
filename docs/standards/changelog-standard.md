@@ -6,7 +6,7 @@
 > 更新触发：改结构、改分类边界、改写作风格，或改这两道结构门禁的覆盖范围时，同轮改本文件
 > 规模上限：400
 
-本规范定义 `CHANGELOG.md` 的结构、分类边界、写作风格与门禁约束，并与《Release 文档编写规范》（`docs/contracts/release-doc-standard.md`）形成清晰分工：Release 负责 **10 秒扫读的重点摘要**，`CHANGELOG.md` 负责 **完整、精准、可追溯的版本变更档案**。
+本规范定义 `CHANGELOG.md` 的结构、分类边界、写作风格与门禁约束，并与《Release 文档编写规范》（`docs/standards/release-doc-standard.md`）形成清晰分工：Release 负责 **10 秒扫读的重点摘要**，`CHANGELOG.md` 负责 **完整、精准、可追溯的版本变更档案**。
 
 ## 10.1 与 Release 文档的分工
 

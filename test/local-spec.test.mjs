@@ -2,9 +2,9 @@
  * The import spec classifier — one pure function that decides which front half of an
  * add runs, before anything touches a disk or a process.
  *
- * Contract: `docs/contracts/data-model.md` §3.2.6 (the rule), `docs/contracts/routes.md`
+ * Contract: `docs/contracts/routes.md` §3.2.6 (the rule), `docs/contracts/routes.md`
  * §3.3.4 (G0–G5 sit in front of U20's S5–S12) and §8.1 (the eleven local codes);
- * case ids K138–K141 (`docs/contracts/acceptance.md` D.9).
+ * case ids K138–K141 (`docs/contracts/acceptance-cases.md` D.9).
  *
  * Why this file is separate from `local-routes.test.mjs`: nothing here needs a route, a
  * temp tree or a child process. The classifier is a string rule, and pinning it at that

@@ -1,14 +1,37 @@
-# 路由、写盘与错误码
+# 路由、写盘与错误码（本地面）
 
-> 类型：规范
+> 类型：契约
 > 读者：加改路由、错误码、请求围栏或写盘实现的人
 > 真源：`lib/routes.js`、`lib/write-skill.js`、`lib/loopback.js`、`lib/http.js` 与 `test/routes.test.mjs`
-> 更新触发：改路由表、访问策略、错误码、body 上限或写盘步骤时，同步改 §3.3 / §3.4 / §8.1
-> 规模上限：400
+> 更新触发：改路由表、访问策略、错误码、body 上限、写盘步骤或 add/remove 判据时，同步改 §3.2.6 / §3.3 / §3.4 / §8.1
+> 规模上限：300
 
-编号 §3.3 / §3.4 / §8.1 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号定义见 `docs/reference/host-plugin-page.md` §1。
+编号 §3.3 / §3.4 / §8.1 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号定义见 `docs/reference/host-plugin-page.md` §1。2026-11-29 收进原 `docs/contracts/routes.md` §3.2.6（`lib/local/rules.js` 的添加/删除判据），编号不变。
 
-## 3.3 Host 路由清单
+## 范围
+
+本地面 7 条路由与它们的围栏、入参与出错（§3.3）、开关写入的三条路径与原子落盘（§3.4）、统一信封与错误码（§8.1），以及 add/remove 的分类与定位判据（§3.2.6）。
+
+不覆盖：市场面 9 条路由与市场错误码（`docs/contracts/market-routes.md` §3.7 / §8.6）、写侧调用顺序（`docs/contracts/flows-write.md`）。
+
+## 条款
+
+### 3.2.6 `lib/local/rules.js`（添加/删除的判据）
+
+```js
+expandHome(value: string): string|null     // '~' 与 '~/…' 按 homedir() 展开；展开后非绝对 / 含 NUL / 超 MAX_PATH_CHARS（1024）⇒ null
+skillNameOf(declaredName: string, dirName: string): string|null   // 声明名 trim 优先，空则退回目录名；两者都过 isSkillName 才返回值（不改名、不用别的名字顶替）；git 形态的「目录名兜底」取**源目录名**（`skills/foo` 的 `foo`），不是仓库名
+shadowOf(summaries: RegistrySummary[], name: string): {rank: int, provider: string}|null   // 同名摘要里最小 rank 且 < rankOf('user-dsh') 的那条；否则 null
+LOCAL_LIMITS = {maxEntries: 2000, maxFileBytes: 8 MiB, maxTotalBytes: 64 MiB}   // S9 的源目录上限；超限 ⇔ E_PACKAGE_INVALID
+isSkippedEntry(name: string): boolean      // 'node_modules' 与点开头：跳过不复制，不算失败（`.git` 因此也不会进副本）
+checkPlan(entries: {path: string, size: int, symlink: boolean}[]): {ok: boolean, code?: string}   // 纯判据：含软链 / 超条目 / 超单文件 / 超总量 ⇒ ok:false
+classifyAddSpec(spec: string): {kind:'path', path} | {kind:'github', owner, repo, ref:string|null, subdir:string|null, spec:string}   // 顺序固定：trim → 空 ⇒ `E_BAD_REQUEST`；`/` 或 `~` 开头 ⇒ path（`~` 的展开仍在 S1，这里不展开，保持纯）→ `github:o/r` 或 `https?://` 且折 host 为 `github.com`/`*.github.com` ⇒ github；其余 ⇒ `E_GIT_SPEC_INVALID`。「形态对但不在支持面」（非 github.com、SSH、tarball、URL 带凭据）⇒ `E_GIT_NOT_SUPPORTED`。段规则：repo 去尾部 `.git`、尾斜杠归一、去空段后 ≥2 段、第 3 段只允许 `tree`；`tree` 后**第一段**是 ref（含 `/` 的分支名不支持）、其余拼 subdir；`#path:` 与 tree 的 subdir 只许出现一处。subdir 的**形状**（相对 / 非空 / 无 NUL / 段不为 `.`·`..` / 不以 `/` 开头）在这里判，**是否越界由 locateSkillDir 判**（要文件系统事实）。超 2048 字符 / 40 位 sha / 两处 subdir 冲突 都归 `E_GIT_SPEC_INVALID`
+locateSkillDir(root: string, subdir: string|null): {dir: string}   // ① 给了 subdir ⇒ 只认 `<root>/<subdir>/SKILL.md`，**不再往下探测**（0 个 / 不合用 ⇒ `E_ADD_NOT_SKILL_DIR`）② 没给且 `<root>/SKILL.md` 存在 ⇒ 源目录 = root ③ 都没有 ⇒ 探测：深度 ≤4（根为第 1 层）、跳过 `.git`/`node_modules`/点开头、不跟随软链；恰好 1 个 ⇒ 它的所在目录（**不提示**）；0 个 ⇒ `E_ADD_NOT_SKILL_DIR`；≥2 个 ⇒ `E_ADD_AMBIGUOUS_SKILL`，`data:{candidates: 目录相对路径[]（去重、按字符串排序、≤10 条）, candidateTotal}`
+```
+
+与 `src/client/model.js` 的 `deletable(row)`（`partition !== 'builtin'` ∧ `symlink !== true` ∧ `path !== null` ∧ `readonlyReason === null`）同属判据族，**无时钟、无网络、不写盘**：`classifyAddSpec` 连 I/O 都没有（纯，同步）；**`locateSkillDir` 是 `async` 且会读盘**（`lstat`/`readdir` 探测），「纯」在这里指**只读、不写、无时钟、无网络**，node 里用真目录或注入的假目录直测（见 `docs/contracts/decisions.md` 附录 T-13）。`shadowOf` 只读 `rankOf` 的那张表（**不改 `classifySkill` 的九级阶梯**），判据理由见 `docs/contracts/decisions.md` 附录 S-6。同族的编排入口 `createLocalSkills({skillsRoot, dshHome, store, withWriteLock, rescan, copy?})` 里 **`copy` 是可选依赖**（注入点 `planCopy` / `copyPlan` / `landSkill` / `tempDirOf`，缺省走 `lib/local/copy.js`）：它只用来把 S10 / S11 的失败点变成 node 里造得出来的输入，**注入不得改变守卫顺序（S0–S12）与错误码**，也不得绕过 `.skc-install-*` 的清理。
+
+### 3.3 Host 路由清单
 
 十六条 **exact** 路由（`kind:'exact'`，`ctx.webServer.register(route)` 返回 disposer；重复注册同路径会抛错，见 `EX/dsh-host-webserver/README.md`「Registering routes」）。本地面 7 条（下表 #1–#4、#14、#17、#18；`#` 是历史编号，不重排也不复用，两条退役的图片端点不回收），市场面 9 条见 `docs/contracts/market-routes.md` §3.7。
 
@@ -120,9 +143,9 @@ const st = await lstat(file)                                           // ⑤ �
 
 #### 3.3.4 add（#17）与 remove（#18）的守卫与不变式
 
-- **`add`**：S0 body 是对象且 ≤ 64 KiB（这两件在**路由层**），`path` 是非空字符串（这一件在**编排层**，码不变，仍 `400 E_BAD_REQUEST`；**空串与全空白归 S0**，S0 之后先由分类器判形态：**相对路径与裸 `o/r` 落 `400 E_GIT_SPEC_INVALID`（不是 `E_BAD_PATH`）**，只有「以 `/` 或 `~` 开头」的才进 S1，S1 判它展开后是否是可用的绝对路径）→ S1 `~` / `~/…` 按当前用户家目录展开后须绝对、无 NUL、≤1024（`400 E_BAD_PATH`；展开同样在编排层）→ S2 `lstat(path)` 成功（`404 E_ADD_NOT_FOUND`）→ S3 是目录（**顶层软链允许**，按 `realpath` 取真实目录再判）→ S4 该目录下 `SKILL.md` 是普通文件（`lstat`，不跟随软链；S3/S4 同为 `422 E_ADD_NOT_SKILL_DIR`）→ S5 目标名 = `parseFrontmatter` 的 `name` `trim()`，空则退回目录名，须过 `isSkillName`（`422 E_SKILL_NAME_INVALID` + `data.declaredName`，**不改名、不用别的名字顶替**）→ S6 `lstat(skillsRoot/<name>)` 存在即拒，目录/文件/软链一视同仁（`409 E_ALREADY_INSTALLED` + `data.path`）→ S7 重扫后同名候选里存在 `rank < rankOf('user-dsh')` 的注册表行即拒（`409 E_ADD_SHADOWED` + `data.provider`：那条会在同名裁决里压掉刚落位的目录，用户会「加成功但看不见」）→ S8 复用 `docs/contracts/market-routes.md` §3.7.4 的 I1 **同一张锁表**与全局上限 2（`429 E_INSTALL_BUSY`）→ S9 源目录清点：条目 ≤2000、单文件 ≤8 MiB、总计 ≤64 MiB、**内部任一条目是软链即整次拒**，`node_modules` 与点开头条目跳过不复制（`422 E_PACKAGE_INVALID`）→ S10 建 `.skc-install-*` 临时目录 → 复制 → 目录 fsync → `mkdir` 占位 + `rename` 原子落位（`500 E_INSTALL_IO`）→ S11 回读 `<name>/SKILL.md` 重新断言 `name` 一致（不一致则删掉刚落位的目录，`500 E_INSTALL_IO`）→ S12 写自有台账一条（`500 E_INSTALL_IO`，**目录不回滚**，与 `docs/contracts/market-routes.md` §3.7.4 的 I13 同一处例外）。 **同一个路由装两种形态**：`spec` 先过纯函数 `classifyAddSpec`（`docs/contracts/data-model.md` §3.2.6）——以 `/` 或 `~` 开头的 path 形态**从 S1 起原样走**，GitHub 形态走 G1–G5 后再**并入 S5–S12**（`S` 编号与码一字不改）：G0 = S0 那一层（body 对象 / ≤64 KiB / `spec` 非空）→ G1 分类（`400 E_GIT_SPEC_INVALID` / `400 E_GIT_NOT_SUPPORTED`）→ G2 仓库级锁 `github:<owner>/<repo>`（切子目录不改锁，`429 E_INSTALL_BUSY`）→ G3 浅克隆到 `<skillsRoot>/.skc-clone-*`（argv = `clone --depth 1 --single-branch [--branch <ref>] --no-recurse-submodules -- <https://github.com/o/r.git> <dir>`；**env 自建、不带父环境**：`PATH`/`HOME`/可选 `TMPDIR` + `LC_ALL=C` + `GIT_TERMINAL_PROMPT=0` + 空 `GIT_ASKPASS`/`SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=never` + `GCM_INTERACTIVE=never`，并用 `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` 表达 `credential.helper=''`（共 11–12 个键，`TMPDIR` 视父环境有无）；60s 超时、`SIGKILL`、输出 ≤16384 只进内存后按 stderr 分类即丢弃、**不落日志**；失败映射见 `docs/contracts/flows.md` §4.8）→ G4 定位 `422 E_ADD_AMBIGUOUS_SKILL` / `422 E_ADD_NOT_SKILL_DIR` → G5 `SKILL.md` 是普通文件（同 S4 那句）→ **S5–S7 名字 / 同名即拒 / 影子**（`S5` 的目录名兜底取**源目录名**，不是仓库名）→ **S9 清点对象是要复制的那个子目录**（不是整个克隆）→ **S10–S12 落位 / 回读 / 台账**。`finally` 两条清理，G3 起任何分支都不许绕过：删 `.skc-clone-*`、删 `.skc-install-*`。不变式：`ok ⇔ ∃ <skillsRoot>/<name>/SKILL.md ∧ 台账有该条 ∧ ∄ .skc-clone-* ∧ ∄ .skc-install-* ∧ 副本里没有 .git`；`fail ⇔ ∄ <skillsRoot>/<name> ∧ 两条都在 ∄ 里 ∧ 台账逐字节未变`。
+- **`add`**：S0 body 是对象且 ≤ 64 KiB（这两件在**路由层**），`path` 是非空字符串（这一件在**编排层**，码不变，仍 `400 E_BAD_REQUEST`；**空串与全空白归 S0**，S0 之后先由分类器判形态：**相对路径与裸 `o/r` 落 `400 E_GIT_SPEC_INVALID`（不是 `E_BAD_PATH`）**，只有「以 `/` 或 `~` 开头」的才进 S1，S1 判它展开后是否是可用的绝对路径）→ S1 `~` / `~/…` 按当前用户家目录展开后须绝对、无 NUL、≤1024（`400 E_BAD_PATH`；展开同样在编排层）→ S2 `lstat(path)` 成功（`404 E_ADD_NOT_FOUND`）→ S3 是目录（**顶层软链允许**，按 `realpath` 取真实目录再判）→ S4 该目录下 `SKILL.md` 是普通文件（`lstat`，不跟随软链；S3/S4 同为 `422 E_ADD_NOT_SKILL_DIR`）→ S5 目标名 = `parseFrontmatter` 的 `name` `trim()`，空则退回目录名，须过 `isSkillName`（`422 E_SKILL_NAME_INVALID` + `data.declaredName`，**不改名、不用别的名字顶替**）→ S6 `lstat(skillsRoot/<name>)` 存在即拒，目录/文件/软链一视同仁（`409 E_ALREADY_INSTALLED` + `data.path`）→ S7 重扫后同名候选里存在 `rank < rankOf('user-dsh')` 的注册表行即拒（`409 E_ADD_SHADOWED` + `data.provider`：那条会在同名裁决里压掉刚落位的目录，用户会「加成功但看不见」）→ S8 复用 `docs/contracts/market-install.md` §3.7.4 的 I1 **同一张锁表**与全局上限 2（`429 E_INSTALL_BUSY`）→ S9 源目录清点：条目 ≤2000、单文件 ≤8 MiB、总计 ≤64 MiB、**内部任一条目是软链即整次拒**，`node_modules` 与点开头条目跳过不复制（`422 E_PACKAGE_INVALID`）→ S10 建 `.skc-install-*` 临时目录 → 复制 → 目录 fsync → `mkdir` 占位 + `rename` 原子落位（`500 E_INSTALL_IO`）→ S11 回读 `<name>/SKILL.md` 重新断言 `name` 一致（不一致则删掉刚落位的目录，`500 E_INSTALL_IO`）→ S12 写自有台账一条（`500 E_INSTALL_IO`，**目录不回滚**，与 `docs/contracts/market-install.md` §3.7.4 的 I13 同一处例外）。 **同一个路由装两种形态**：`spec` 先过纯函数 `classifyAddSpec`（`docs/contracts/routes.md` §3.2.6）——以 `/` 或 `~` 开头的 path 形态**从 S1 起原样走**，GitHub 形态走 G1–G5 后再**并入 S5–S12**（`S` 编号与码一字不改）：G0 = S0 那一层（body 对象 / ≤64 KiB / `spec` 非空）→ G1 分类（`400 E_GIT_SPEC_INVALID` / `400 E_GIT_NOT_SUPPORTED`）→ G2 仓库级锁 `github:<owner>/<repo>`（切子目录不改锁，`429 E_INSTALL_BUSY`）→ G3 浅克隆到 `<skillsRoot>/.skc-clone-*`（argv = `clone --depth 1 --single-branch [--branch <ref>] --no-recurse-submodules -- <https://github.com/o/r.git> <dir>`；**env 自建、不带父环境**：`PATH`/`HOME`/可选 `TMPDIR` + `LC_ALL=C` + `GIT_TERMINAL_PROMPT=0` + 空 `GIT_ASKPASS`/`SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=never` + `GCM_INTERACTIVE=never`，并用 `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_0`/`GIT_CONFIG_VALUE_0` 表达 `credential.helper=''`（共 11–12 个键，`TMPDIR` 视父环境有无）；60s 超时、`SIGKILL`、输出 ≤16384 只进内存后按 stderr 分类即丢弃、**不落日志**；失败映射见 `docs/contracts/flows-write.md` §4.8）→ G4 定位 `422 E_ADD_AMBIGUOUS_SKILL` / `422 E_ADD_NOT_SKILL_DIR` → G5 `SKILL.md` 是普通文件（同 S4 那句）→ **S5–S7 名字 / 同名即拒 / 影子**（`S5` 的目录名兜底取**源目录名**，不是仓库名）→ **S9 清点对象是要复制的那个子目录**（不是整个克隆）→ **S10–S12 落位 / 回读 / 台账**。`finally` 两条清理，G3 起任何分支都不许绕过：删 `.skc-clone-*`、删 `.skc-install-*`。不变式：`ok ⇔ ∃ <skillsRoot>/<name>/SKILL.md ∧ 台账有该条 ∧ ∄ .skc-clone-* ∧ ∄ .skc-install-* ∧ 副本里没有 .git`；`fail ⇔ ∄ <skillsRoot>/<name> ∧ 两条都在 ∄ 里 ∧ 台账逐字节未变`。
 - **`remove`**：D0 body 是对象（`400 E_BAD_REQUEST`）→ D1 `isSkillName(name)`（`400 E_BAD_NAME`）→ D2 重扫后按 name 找到行（`404 E_NOT_FOUND`）→ D3 该行软链（`409 E_SYMLINK_READONLY`，硬约束 5 第三层）→ D4 `row.path === null`（builtin / provider-store 行，`409 E_NOT_WRITABLE`）→ D4b 请求**根本没带** `path`（空串）⇒ `409 E_NOT_WRITABLE`（「没有可写路径」而不是「路径变了」）→ D5 带了但不相等：`row.path !== path`（严格字符串相等，不 `realpath`、不折叠大小写；`409 E_STALE_PATH`，硬约束 6）→ D6 纵深防御：`dirname(row.path)` 的父目录**逐字等于** `skillsRoot` 且该目录本身不是软链（`409 E_NOT_WRITABLE`）→ D7 共用同一把锁（`429 E_INSTALL_BUSY`）→ D8 递归删目录（`500 E_DELETE_IO`，`data:null`）→ D9 清台账里同名那一条（临时文件 + fsync + rename），**失败仍是 `200`**（`data.ledger:'kept'` + `message` 记「目录已删、台账未清」）。
-- **顺序理由与不变式**：D2→D3→D4→D5 与 §3.3.2 的 toggle 四步是同一套语义（任何一步先返回都能给出可区分的码），D6 是「kind 校验」不是身份校验所以排在 D5 之后。**先删目录（D8）后清台账（D9）**：目录删不掉时台账一点没动（无副作用、可重试），台账没清掉时用户看到的结果已正确（行消失），且残留被 S6 的「台账有记录但目录不存在 ⇒ 允许」容忍。`ok ⇔ ∃ <skillsRoot>/<name>/SKILL.md ∧ 台账有 {source:'local', name} ∧ ∄ .skc-install-*`；`fail ⇔ ∄ <skillsRoot>/<name> ∧ ∄ .skc-install-* ∧ 台账逐字节未变`；删除侧 `ok ⇔ ∄ <skillsRoot>/<name>`。四个新码（`E_ADD_NOT_FOUND` / `E_ADD_NOT_SKILL_DIR` / `E_ADD_SHADOWED` / `E_DELETE_IO`）登记在 §8.1，其余复用的码见 `docs/contracts/market-routes.md` §8.6。阶段时序图见 `docs/contracts/flows.md` §4.8、§4.9。
+- **顺序理由与不变式**：D2→D3→D4→D5 与 §3.3.2 的 toggle 四步是同一套语义（任何一步先返回都能给出可区分的码），D6 是「kind 校验」不是身份校验所以排在 D5 之后。**先删目录（D8）后清台账（D9）**：目录删不掉时台账一点没动（无副作用、可重试），台账没清掉时用户看到的结果已正确（行消失），且残留被 S6 的「台账有记录但目录不存在 ⇒ 允许」容忍。`ok ⇔ ∃ <skillsRoot>/<name>/SKILL.md ∧ 台账有 {source:'local', name} ∧ ∄ .skc-install-*`；`fail ⇔ ∄ <skillsRoot>/<name> ∧ ∄ .skc-install-* ∧ 台账逐字节未变`；删除侧 `ok ⇔ ∄ <skillsRoot>/<name>`。四个新码（`E_ADD_NOT_FOUND` / `E_ADD_NOT_SKILL_DIR` / `E_ADD_SHADOWED` / `E_DELETE_IO`）登记在 §8.1，其余复用的码见 `docs/contracts/market-routes.md` §8.6。阶段时序图见 `docs/contracts/flows-write.md` §4.8、§4.9。
 
 #### 3.3.5 访问策略：十六条路由逐条显式 `auth: 'anonymous'`
 
@@ -132,9 +155,9 @@ const st = await lstat(file)                                           // ⑤ �
 - **旧宿主上该字段被忽略**：`0.2.2` 的 `WebRoute` 没有这个成员，多出来的属性不读也不校验，行为与 `1.1.3` 逐字相同。换代际前后接口的可达性没有变化，这条由 `scripts/test-compat.mjs` 的 H7 在隔离实例上按「无凭据请求逐条回 4xx／2xx 而不是 401／403／503」守着。
 - **为什么不写 `required`**：那会把「打开面板」变成「必须先拿到宿主 Peer」，本脚本与非浏览器消费者、隔离冒烟全要另配凭据；安全策略升级应当单独一轮做、单独配判据，不夹在宿主适配里。
 
-## 3.4 开关写入实现
+### 3.4 开关写入实现
 
-本节是「开关改写一张已有的 `SKILL.md`」；市场侧的落盘（新装一个技能目录）是另一条路径，见 `docs/contracts/market-routes.md` §3.7.4。
+本节是「开关改写一张已有的 `SKILL.md`」；市场侧的落盘（新装一个技能目录）是另一条路径，见 `docs/contracts/market-install.md` §3.7.4。
 
 #### 3.4.1 三类行，两条写入路径（队长决策 2 之后的最终语义）
 
@@ -160,7 +183,7 @@ else block.lines.push({ text: `disable-model-invocation: ${enabled ? 'false' : '
 return concat(bom, block, body.subarray(block.end))   // 其余字节一个不动
 ```
 
-- **启用路径写 `false`，不删键**：双向切换幂等（`PRD` §3.4 允许「删除或写 false」，这里取「写 false」——删键会让 `git diff` 在 enable/disable 之间反复增删行，且删掉了作者原本的写入意图）。此为对 PRD 的实现选择，非偏离。目标键已存在且带行尾注释（`disable-model-invocation: true  # 临时关闭`）时，**保留注释**，只换值（正则 `^(\s*disable-model-invocation\s*:\s*)([^\s#]+)(.*)$`）。
+- **启用路径写 `false`，不删键**：双向切换幂等（`PRD` 的 3.4 节 允许「删除或写 false」，这里取「写 false」——删键会让 `git diff` 在 enable/disable 之间反复增删行，且删掉了作者原本的写入意图）。此为对 PRD 的实现选择，非偏离。目标键已存在且带行尾注释（`disable-model-invocation: true  # 临时关闭`）时，**保留注释**，只换值（正则 `^(\s*disable-model-invocation\s*:\s*)([^\s#]+)(.*)$`）。
 - 真实约束：本机 `indiv-guipi--find-skills/SKILL.md` 是 CRLF，现成实现（`PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `setFrontmatterField`）会把整块换成 LF —— 因此我们不用它，且 QA 必须有一条 CRLF fixture（§6 A3）。
 
 #### 3.4.3 原子落盘 + 指纹 + 回读（`lib/write-skill.js`）
@@ -184,14 +207,14 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 { "version": 1, "disabled": [ { "provider": "runtime", "name": "office" } ] }
 ```
 
-- **身份**是 `provider#name`（`PRD` §3.4 所说的「键」），磁盘上存成数组而非对象键：name 有文法约束但 provider id 无，用 `#` 拼接作对象键会引入分隔符注入；数组形态也是 `PROF/@linxin666/dsh-client-ui-skill-explorer/lib/types/provider-toggles.d.ts` 的已验证形状。
+- **身份**是 `provider#name`（`PRD` 的 3.4 节 所说的「键」），磁盘上存成数组而非对象键：name 有文法约束但 provider id 无，用 `#` 拼接作对象键会引入分隔符注入；数组形态也是 `PROF/@linxin666/dsh-client-ui-skill-explorer/lib/types/provider-toggles.d.ts` 的已验证形状。
 - 归一化：`name` 必须过 `isSkillName`；`provider` 限 64 字符的可打印 ASCII；`provider` 缺失归一成 `''`。
 - 降级（`PRD` A5）：文件缺失 / 非法 JSON / 顶层不是对象 / `version !== 1` / `disabled` 不是数组 / 单条不合规格 / 文件 > 64 KiB ⇒ 视为 **`{version:1, disabled:[]}`（全部启用）**，并在 `diagnostics` 里留一条，**绝不让 list 失败**。
-- 写：临时文件 + `fsync` + `rename`；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` §3.4 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
+- 写：临时文件 + `fsync` + `rename`；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
 
 市场面的 9 条 `market/*` 路由、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 条。
 
-## 8.1 响应格式与错误码
+### 8.1 响应格式与错误码
 
 - 信封：`{ code: string, data: T|null, message: string }`。
 - `code`：成功恒 `'OK'`；失败为 `E_*` 常量（下表）。`message` 是**给开发者看的英文短句**（日志/排查用），**界面文案由客户端按 `code` 取 i18n 键**，不直接显示 `message`（避免把英文丢给中文用户）。HTTP status 与 `code` 双写：status 给网关/调试，`code` 给客户端分支。
@@ -221,7 +244,6 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 
 市场路由（§3.7）的错误码见 `docs/contracts/market-routes.md` §8.6：那组的语义是「上游不可用 / 包不合规」，与本节「本地写盘失败」分开，客户端按 `code` 取不同文案与不同的重试动作。#17/#18 复用 `docs/contracts/market-routes.md` §8.6 的 `E_ALREADY_INSTALLED` / `E_SKILL_NAME_INVALID` / `E_PACKAGE_INVALID` / `E_INSTALL_BUSY`。**#17 的 git 形态另加 7 码**（全部一句中英、**不带 `{reason}`**，界面永不出现英文系统信息，因此单列一段而不占上表的行）：`E_GIT_SPEC_INVALID` 400（认不出这个输入——裸 `o/r`、相对路径、无 scheme、`/blob/`、`tree` 以外的第 3 段、超 2048、40 位 sha、`#path:` 与 `tree` 同时给）、`E_GIT_NOT_SUPPORTED` 400（形态对但不在支持面——非 `github.com`、SSH、tarball、URL 带凭据）、`E_GIT_REPO_NOT_FOUND` 404（仓库 / 分支 / 标签不存在，或需要登录）、`E_GIT_UNREACHABLE` 502（连不上 / 代理 / 证书 / 磁盘 / 权限 / 其它一切兜底——**文案必须是宽句**）、`E_GIT_TIMEOUT` 504（克隆 60s 超时）、`E_GIT_MISSING` 500（本机没有 git）、`E_ADD_AMBIGUOUS_SKILL` 422（仓库里有多个 `SKILL.md`：`data.candidates` 是**目录相对路径**数组，去重排序后 ≤10 条，另给 `data.candidateTotal`、**`data.owner` 与 `data.repo`**（客户端靠后两个把输入改写成 `github:<o>/<r>#path:<sub>`））。`LOCAL_STATUS` 因此由 4 键变 **11 键**（`asLocalError` 的三级查表不变，见 `docs/contracts/decisions.md` 附录 S-11） / `E_INSTALL_IO` 五个码（词表只有一份，`statusOfMarketError()` 直接用），**四个新码只登记在本表**——`docs/contracts/market-routes.md` §8.6 的二十个单码行保持不变，市场码表与 `MARKET_STATUS` 逐条对应的判据因此不受影响。
 
-
 ## 验收
 
-K13–K20：`test/write-skill.test.mjs`（原子写与回滚）、`test/provider-toggles.test.mjs`（降级与幂等）、`test/loopback.test.mjs`（围栏）、`test/http.test.mjs`（body 上限）、`test/routes.test.mjs`（身份校验四分支与 §8.1 错误码）。
+K13–K20：`test/write-skill.test.mjs`（原子写与回滚）、`test/provider-toggles.test.mjs`（降级与幂等）、`test/loopback.test.mjs`（围栏）、`test/http.test.mjs`（body 上限）、`test/routes.test.mjs`（身份校验四分支与 §8.1 错误码）。§3.2.6 的判据由 `test/local-rules.test.mjs` 与 `test/local-spec.test.mjs` 守。

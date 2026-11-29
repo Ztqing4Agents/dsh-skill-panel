@@ -1,17 +1,25 @@
-# 视觉实现规格（页面外壳 / 页头 / 分区 / 行 / 骨架）
+# 页面外壳、页头、分区与响应式刻度
 
-> 类型：规范
-> 读者：改 `src/client/styles.js`、`page.jsx`、`row.jsx`、`skeleton.jsx`、`header-scroll.js` 的人
-> 真源：`src/client/styles.js` 的取值是最终真源，本文件与它逐条对应；宿主侧的原始取值见 `../reference/host-plugin-page.md`
-> 更新触发：宿主改版（先重采 reference）或改任何 px / 令牌 / 类名时，同时改 `styles.js` 与本文件
-> 规模上限：400
+> 类型：契约
+> 读者：改 `src/client/styles.js`、`page.jsx`、`skeleton.jsx`、`header-scroll.js` 的人（行的刻度在 `docs/contracts/visual-row.md`）
+> 真源：`src/client/styles.js` 的取值是最终真源，本文件与它逐条对应；宿主侧的原始取值见 `docs/reference/host-plugin-page.md`
+> 更新触发：宿主改版（先重采 reference）或改任何 px / 令牌 / 类名时，同时改 `styles.js` 与本文件；行内元素（图标、标题、开关位、软链标记、骨架条）同步改 `docs/contracts/visual-row.md`
+> 规模上限：300
 
-**编号 A.1–A.9 保持原值**——`test/styles.test.mjs`、`test/view-skeleton.test.mjs` 的头注按 `A.x` 锚定本文件。市场页的刻度不在本文件：`A.10` 空着不用，市场刻度（筛选栏 / 网格 / 卡片 / 详情 / 确认弹窗）统一放在 `docs/contracts/market.md` 附录 F（本文件行数上限所致）。
+**编号 A.1–A.9 保持原值**——`test/styles.test.mjs`、`test/view-skeleton.test.mjs` 的头注按 `A.x` 锚定本文件。2026-11-29 拆分：A.5（行）与 A.6（开关位、软链只读标记、骨架）迁入 `docs/contracts/visual-row.md`，A.10 空着不用；市场刻度（筛选栏 / 网格 / 卡片 / 详情 / 确认弹窗）在 `docs/contracts/market.md` 附录 F。
 
 > **唯一允许的取值来源**：`--dsw-*` 令牌 + 宿主 primitive 组件。本文件里的 px 是**字号/行高/尺寸刻度**（DSH 没有 typography token，见 `HIDDER/docs/reference/settings-ui.md` §6），不是颜色。
 > 所有规则体逐字来自 `[PM-CSS]`（`EX/dsh-client-ui-plugin-manager/lib/client.js` 内 `PluginManagerPage.module.css` 的 `css` 字符串）或 `SHELL/index-B_7bmv2h.css`（0.2.3-alpha.2 起 primitives 的 CSS 已不在 `.css` 文件里：它在 `SHELL/index-B8miqkaN.js` 的 `meta.stylesheets` 表上，由 renderer 在挂载时安装），只把类名前缀换成 `skc_`、把局部变量换成 `--skc-*`。**不允许在别处再声明同名 `--dsw-*` 变量。**
 
-## A.1 页面外壳
+## 范围
+
+页面级刻度：外壳（A.1）、滚动容器与页头条停靠（A.2）、页头（A.3）、分区（A.4）、空态与错误态（A.7）、响应式收拢顺序（A.8）、关键度量速查（A.9）。
+
+不覆盖：行与行内元素（`docs/contracts/visual-row.md` A.5 / A.6）、市场页刻度（`docs/contracts/market.md` 附录 F）。
+
+## 条款
+
+### A.1 页面外壳
 
 ```css
 /* [PM-CSS] .page —— 页面根；--plugin-page-inset/top-inset 换成 --skc-*，其余逐字 */
@@ -28,7 +36,7 @@
 .skc_page > *{ flex: none; width: 100%; max-width: 960px }
 ```
 
-## A.2 滚动容器与页头条（含停靠机制）
+### A.2 滚动容器与页头条（含停靠机制）
 
 ```css
 /* [PM-CSS] .pageBody —— scrollbar-gutter:stable 预留沟槽：否则有无滚动条时整宽元素右边缘差一个滚动条宽（无头 5px / macOS 常显 15px）；右侧恒留空沟槽是代价，不是 bug */
@@ -84,7 +92,7 @@
 }
 ```
 
-## A.3 页头（标题 / 副标题 / ⓘ / 操作组 / 页签）
+### A.3 页头（标题 / 副标题 / ⓘ / 操作组 / 页签）
 
 ```css
 /* [PM-CSS] .pageHead —— macOS 额外让出框架标题栏安全区 */
@@ -136,7 +144,7 @@
 .skc_pageTabs{ flex: 100%; order: 3; display: flex } .skc_pageTabList{ width: fit-content; min-width: 240px }
 ```
 
-## A.4 分区
+### A.4 分区
 
 ```css
 /* [PM-CSS] .installedPanel / .tabPanel / .group / .groupHead / .groupTitle */
@@ -147,169 +155,9 @@
 .skc_groupTitle{ flex: 1; margin: 0; font-size: 14px; font-weight: 500; line-height: 22px }
 ```
 
-> 「更多 ›」(`.groupMore`) **P0 不实现**：三个分区都没有可展开的更多页（`PRD` §3.3.7）。
+> 「更多 ›」(`.groupMore`) **P0 不实现**：三个分区都没有可展开的更多页（`PRD` 的 3.3.7 节）。
 
-## A.5 行
-
-```css
-/* [PM-CSS] .cards / .card / .cardHead / .cardIcon / .cardMain / .titleRow / .cardTitle / .cardDesc / .cardEnd */
-.skc_cards{ flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; display: flex }
-.skc_card{ border-radius: var(--dsw-radius-xl); min-width: 0; margin: 0 -8px; position: relative }
-/* 可点的行才给底色：hover 只在真有悬停的设备上，:active 是触屏唯一的可靠证据 */
-@media (hover: hover){ .skc_card:hover{ background: var(--dsw-alias-interactive-bg-hover) } }
-.skc_card:active{ background: var(--dsw-alias-interactive-bg-active) }
-.skc_cardHead{ align-items: center; gap: 14px; padding: 8px; display: flex }
-/* .cardIcon —— 容器逐字回归 [PM-CSS]（边框、圆角、尺寸、盒模型都是宿主的）；
-   `background` / `background-clip` / `color` / `font-*` 是本插件新增的**内容层**： 底与字色由行内 `--skc-avatar-bg` / `--skc-avatar-ink` 传入（见 A.5 下方注）， 两个 fallback 供骨架态与缺值兜底。`background-clip: padding-box` 不可省： 宿主边框是半透明的（`.5px` `border-l3`），不裁到 padding box 就会被粉彩底盖掉 */
-.skc_cardIcon{
-  border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg);
-  width: 48px; height: 48px; flex: none;
-  background: var(--skc-avatar-bg, transparent); background-clip: padding-box;
-  color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary));
-  font-size: 26px; font-weight: 500; line-height: 1; text-transform: uppercase; user-select: none;
-  justify-content: center; align-items: center; display: inline-flex;
-}
-.skc_cardMain{ flex-direction: column; flex: 1; gap: 4px; min-width: 0; display: flex }
-.skc_titleRow{ flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; display: flex }
-.skc_cardTitle{
-  text-overflow: ellipsis; white-space: nowrap;
-  font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden;
-}
-.skc_cardDesc{
-  color: var(--dsw-alias-label-tertiary); display: -webkit-box;
-  -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
-  font-size: 13px; line-height: 18px;
-}
-.skc_cardEnd{ z-index: 1; flex: none; align-items: center; justify-content: flex-end; gap: 8px;
-min-width: 58px; height: 28px; display: inline-flex; position: relative }
-/* 整行可点 = 标题按钮铺 inset:0 的 ::after + 动作位 z-index:1 浮起；font:inherit 会冲掉字阶，故后三条必需 */
-.skc_cardOpen{ flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 0; border: 0; background: 0 0; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; line-height: 20px }
-.skc_cardOpen::after{ content: ""; border-radius: var(--dsw-radius-xl); position: absolute; inset: 0 }
-.skc_cardOpen:focus-visible{ outline: none }
-.skc_cardOpen:focus-visible::after{
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
-
-/* 详情族（.skc_marketDetail / Crumb / DetailHead / DetailTitle / DetailSection / SectionTitle / Facts / Files）的语义是「详情页骨架，两个页签共用」，**不改名**；
-   已安装详情只补这些。 以下刻度全部对照宿主「插件详情页」真机读数（1440×920、DPR 1，见 `docs/reference/host-plugin-page.md` §7；宿主升级后按该文件 §1 的采集环境整份重采） */
-/* 整页替换时 pageBody 里只有这一个详情容器；空条只承载窗口拖动（页头没了这段不能丢），高度 = 页头预留的同一顶部内边距 + darwin 安全区，进出详情头部不跳；拖动区挂整块会吃掉选择与点击 */
-.skc_detailPage{ display: flex; flex-direction: column; min-width: 0 }
-.skc_detailDrag{ flex: none; height: var(--skc-page-top-inset) }
-[data-platform=darwin] .skc_detailDrag{ height: calc(var(--skc-page-top-inset) + var(--dsh-frame-top-clearance, 0px)) }
-/* 详情头图标 = 48 内容盒（渲染 50 / 49，按基线 DPR，与宿主详情头同）；**列表行同一颗 48 内容盒**（66 = 50 + 8×2 是行高来源，基线 DPR 2 下 65 = 49 + 8×2），只加修饰类 */
-.skc_detailIcon{ width: 48px; height: 48px }
-/* 头行：宿主实测图标贴左沿、动作组贴右沿、两者垂直居中（中心同为 102.5）⇒ space-between + center */
-.skc_detailTop{ display: flex; justify-content: space-between; align-items: center }
-/* 动作组内 gap 16 = 宿主实测；margin-left:auto 在 space-between 下是冗余保险 */
-.skc_detailActions{ margin-left: auto; display: inline-flex; align-items: center; gap: 16px }
-/* 图标行 → 标题组 = 20（宿主 detailMain 的 margin-top）：列 gap 32 减 12，一处来源；组内 gap 8 */
-.skc_detailIntro{ display: flex; flex-direction: column; gap: 8px; margin-top: -12px }
-/* 作者行 = 宿主的包名行：12/18、tertiary、mono（宿主那行用 ui-monospace 一族） */
-/* 标题下那行是调用名（原作者行刻度 12/18 mono），行内 flex 贴名字；按钮压到 22 高，否则 intro 比宿主大 9.5px */
-.skc_detailAuthor{ margin: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code); font-size: 12px; line-height: 18px }
-/* 卸载占位：红字 + inset 1px 红环（不是 border，会让高度多 2px），红用 error 令牌 */
-.skc_detailDanger{ --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent); --dsh-hairline-width: 1px; color: var(--dsw-alias-state-error-primary); height: 28px; padding: 0 10px; border-radius: 8px; gap: 4px; font-size: 12px; line-height: 18px }
-.skc_detailDanger:disabled{ opacity: .4 }
-/* 正文盒只有上下两条 0.5px 发丝线（左右 none、圆角 0），色取标签主色 5% 随主题翻转（l3 约 12% 太重） */
-.skc_detailBodyBox{ max-height: 60vh; padding: 12px 0; overflow-y: auto; border-top: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent); border-bottom: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent) }
-/* 版本区块只在市场装的技能上渲染：标题 14/20/500 + Button sm；卡片 1px 描边 + 16 内边距；✓ 圆底 32 */
-.skc_detailVersionHead{ display: flex; align-items: center; justify-content: space-between; gap: 12px }
-.skc_detailVersionCard{ border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); padding: 16px; display: flex; align-items: flex-start }
-.skc_detailVersionRow{ display: flex; align-items: flex-start; gap: 12px; min-width: 0 }
-.skc_detailVersionMark{ width: 32px; height: 32px; border-radius: 999px; flex: none; align-items: center; justify-content: center; display: inline-flex; color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent) }
-.skc_detailVersionText{ display: flex; flex-direction: column; gap: 2px; min-width: 0 }
-/* 卡内结论 14/22（与描述同阶）；时间那行沿用 .skc_marketScope */
-.skc_detailVersionTitle{ margin: 0; font-size: 14px; line-height: 22px }
-/* 展开列表：行配方取自 .skc_marketFiles li（.5px 分隔、6px 内边距、13/20）；日期仍用 .skc_marketScope（12/18 tertiary），按钮复用 Button size=sm */
-.skc_detailVersionList{ display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; list-style: none }
-.skc_detailVersionItem{ display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: .5px solid var(--dsw-alias-border-l2); padding: 6px 0; font-size: 13px; line-height: 20px }
-/* 「查看仓库」是页内普通链接（不是点击层）：右下角、13/20 tertiary、hover 变主色 */
-.skc_detailRepoLink{ align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; text-decoration: none }
-@media (hover: hover){ .skc_detailRepoLink:hover{ color: var(--dsw-alias-label-primary) } }
-/* 组件式行（宿主「包含的组件」实测 74 / 41 / 13.5·20·500 / 11.5·16）只给插件页用，技能页那节已删： 插件页 = .skc_detailTop/.skc_detailIcon(48 内容盒，渲染 50 / 49) + .skc_detailIntro（标题 20/28/500 + v Tag；副行 14/22 + .skc_pluginDesc 两行裁切）+ .skc_sectionHead */
-.skc_sectionHead{ align-items: baseline; gap: 8px; display: flex }
-.skc_pluginCount{ color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px }
-/* 两行裁切只给插件页副行（技能页描述故意不裁）：1320 宽看似两行是巧合，700 宽会到三行 */
-.skc_pluginDesc{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
-/* 行高不写死：padding 10 0 = 宿主组件行的拆分（41 图标 + 20 名称 + 2 + 32 描述 + 10×2）；这行是只读信息行，
-   没有点击层也没有 hover（硬约束 9：点不了就不给反馈），所以没有 .skc_callRowOpen 那套外扩 */
-.skc_callRow{ display: flex; align-items: center; gap: 12px; padding: 10px 0; position: relative }
-.skc_callRow + .skc_callRow{ border-top: .5px solid var(--dsw-alias-border-l2) }
-.skc_pluginState{
-color: var(--dsw-alias-label-secondary); white-space: nowrap; align-items: center; gap: 6px;
-font-size: 13px; line-height: 20px; display: inline-flex;
-}
-.skc_pluginDot{ width: 6px; height: 6px; border-radius: 999px; display: inline-block; background: var(--dsw-alias-state-success-primary) }
-.skc_pluginDotOff{ background: var(--dsw-alias-label-tertiary) }
-.skc_callIcon{ width: 41px; height: 41px; border-radius: 12px }
-.skc_callBody{ display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 }
-.skc_callName{ margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.skc_callDesc{ margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
-.skc_detailBody{ font-size: 13px; line-height: 20px }
-```
-
-> **行可点**：已安装行点标题即进本地详情页，实现只有上一条 `.skc_cardOpen::after` + `.skc_cardEnd{z-index:1}`（见 `AGENTS.md` 硬约束 9 与 `docs/contracts/installed-detail.md`）；不要 `<a href>`、不要第二个可点区域。行高恒 66px（基线 DPR 1；基线 DPR 2 下是 65 = 49 图标框 + 8×2，两种基线都与宿主同值）——50 图标框 = 48 内容盒 + 两侧 `.5px` 边框；内置插件块共用这一颗框。
-> **行底色的现取值**：宿主用的是两个**令牌**、不是字面量——`@media (hover: hover)` 下 `.cardLink:hover` 取 `--dsw-alias-interactive-bg-hover`（亮 `rgba(38, 49, 72, .06)` = `#2631480f`，暗 `rgba(255, 255, 255, .08)` = `#ffffff14`），`.cardLink:active` 取 `--dsw-alias-interactive-bg-active`（亮 `rgba(38, 49, 72, .1)` = `#2631481a`，暗 `rgba(255, 255, 255, .14)` = `#ffffff24`）。`.skc_card:hover` 用 hover 令牌（与宿主同一个），`.skc_card:active` 用 **active** 令牌（按下比悬停深一档），与宿主两条规则逐条对应；取舍与采集读数见 `docs/contracts/decisions.md` Q-5。
-> 市场卡片**复用** `.skc_cardIcon`（同一条 content-box 48 规则），其声明一字不改——改它会让「已安装」页签 11 行同时回归。来源品牌图标**不是**头像色板的第七组：它是 `src/client/market-marks.jsx` 里两段 `data:image/png;base64` 位图（16×16 显示），只在市场卡片上出现，「已安装」页签不渲染它，也不参与 `avatar.js` 的散列。
-
-头像的两种颜色**不走样式表常量，走行内自定义属性**：`row.jsx` 渲染 `<span class="skc_cardIcon" style="--skc-avatar-bg:…;--skc-avatar-ink:…">首字母</span>`，本规则用 `var()` 取值——同一套规则因此能画六种颜色，且不新增类名、不动容器样式；色板与「技能名 → 色板下标」的 FNV-1a 散列在 `src/client/avatar.js`。
-字母取名字里第一个 `\p{L}` 或 `\p{N}` 并大写（中文取首字），空名回落 `#`；头像纯装饰（`aria-hidden`），读屏只念名字；**色板不随主题变化**，深浅两套主题用的是同六个固定值。
-
-**配色与排印对齐 skillhub.cn**，六组是站点实测值，不是我们选的：底色是该 accent 的 10%（天空那组 12%），字色是该 accent 的实色——
-
-| # | `--skc-avatar-bg` | `--skc-avatar-ink` |
-| --- | --- | --- |
-| 1 | `rgba(255, 45, 85, .1)` | `#FF2D55` |
-| 2 | `rgba(255, 149, 0, .1)` | `#FF9500` |
-| 3 | `rgba(90, 200, 250, .12)` | `#32ADE6` |
-| 4 | `rgba(175, 82, 222, .1)` | `#AF52DE` |
-| 5 | `rgba(52, 199, 89, .1)` | `#34C759` |
-| 6 | `rgba(0, 122, 255, .1)` | `#007AFF` |
-
-字号与字重按站点 14/40 的比例投到 48px 盒：**17px / 700**（舍入自 16.8）；站点瓦片本身是 40×40、圆角 8px，**我们只保留自己的 48×48 与 `radius-lg`（16px）**——用户明确「除了圆角外，其他都对齐」。
-⚠️ **对比度判据已主动放弃**：这六组的字母对底色约 2–3:1，低于原「≥4.5:1」，这是对齐站点换来的（登记在 `docs/contracts/decisions.md` 附录 H），不要再按 4.5:1 去「修」它。
-
-## A.6 开关位、软链只读标记、骨架
-
-```css
-/* [PM-CSS] .bundleToggle / .toggleProgress / .progressAnnouncement —— 开关左侧 22px 预留 */
-.skc_bundleToggle{ align-items: center; gap: var(--skc-toggle-gap); display: inline-flex }
-.skc_toggleProgress{ width: var(--skc-progress-size); height: var(--skc-progress-size); display: inline-flex }
-.skc_toggleProgress > svg{ width: 100%; height: 100% }
-.skc_progressAnnouncement{
-  clip-path: inset(50%); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden;
-}
-
-/* 软链只读标记（队长决策 2）：配方抄宿主 .attemptBadge，位置在 .skc_cardEnd（原开关座位） */
-.skc_roTag{
-  border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-3);
-  color: var(--dsw-alias-label-secondary); height: 18px; padding: 0 6px;
-  display: inline-flex; align-items: center; gap: 4px;
-  font-size: 11px; line-height: 18px; white-space: nowrap;
-}
-.skc_roTag > svg{ width: 12px; height: 12px; flex: none }
-
-/* [PM-CSS] .skeleton* —— 加载骨架 */
-.skc_skeletonFill{
-  background: var(--dsw-alias-bg-skeleton);
-  animation: 2s cubic-bezier(.36, 0, .64, 1) infinite skc-skeleton;
-}
-@keyframes skc-skeleton{ 0%{opacity:1} 40%{opacity:.6} 80%,100%{opacity:1} }
-@media (prefers-reduced-motion: reduce){ .skc_skeletonFill{ animation: none } }
-.skc_skeletonText{ align-items: center; height: 1lh; display: flex }
-.skc_skeletonBar{ border-radius: var(--dsw-radius-xs); width: 100%; height: 12px }
-.skc_skeletonHeading{ width: 48px }
-.skc_skeletonTitle{ width: min(144px, 60%) }
-.skc_skeletonDescription{ width: min(280px, 85%) }
-/* 骨架图标：`border-color: #0000` 是宿主原文（唯一保留的透明字面量）。 `background` / `background-clip` 是本面板补的（[PM-CSS] 里没有）：`.skc_cardIcon` 现在画 `--skc-avatar-bg` 的粉彩色块，骨架态必须保持灰色、且灰底与头像一样裁到 padding box（宿主边框半透明）；这两条排在 `.skc_skeletonFill` 之后，规则顺序被改动 也漏不出彩色块 */
-.skc_skeletonIcon{ border-color: #0000; background: var(--dsw-alias-bg-skeleton); background-clip: padding-box }
-.skc_skeletonActions{ width: calc(36px + var(--skc-toggle-gap) + var(--skc-progress-size)); height: 20px }
-```
-
-**骨架条的宽必须有确定的父宽**：`.skc_skeletonTitle` / `Description` 是百分比宽，父级若收缩包裹（column 里 `align-self: flex-start`，宽度由内容 max-content 决定）百分比没有可参照的量，条宽解析为 0。市场卡因此只把骨架那一行拉回撑满——`.skc_marketTitleRow:has(> .skc_skeletonTitle){ align-self: stretch }`（`src/client/styles.js` 的市场块）：选择器命中骨架行，真卡那行的 `flex-start` 一字不动，取值见 `docs/contracts/market.md` 附录 F。
-
-## A.7 空态 / 错误态 / 行内原因 / 页脚
+### A.7 空态 / 错误态 / 行内原因 / 页脚
 
 ```css
 /* [PM-CSS] .empty / .status / .failure / .failure p / .statusWithDot / .reason / .updatesNote */
@@ -324,7 +172,7 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 .skc_footer{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
 ```
 
-## A.8 响应式与收拢顺序（容器查询，逐字）
+### A.8 响应式与收拢顺序（容器查询，逐字）
 
 ```css
 /* [PM-CSS] 紧凑态（非停靠路径的兜底外观） */
@@ -358,7 +206,7 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 @container skc-page-bar (width < 372px){ .skc_pageTabList{ min-width: 0 } }
 ```
 
-## A.9 关键度量速查（验收：直接量这些）
+### A.9 关键度量速查（验收：直接量这些）
 
 | 元素 | 值 | 来源 |
 | --- | --- | --- |
@@ -391,3 +239,8 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 > 查法（那条规则的判据不是人眼过的）：`grep -nE 'className: *"skc_' src/client/*.jsx` 取「传给 primitive 的 className」集合，再在 `styles.js` 里逐个确认它们以 `.skc_x.skc_x` 形态出现；单类形态出现在该集合里即返工。
 > **尺寸盒按宿主原样，不写 `box-sizing`**（宿主那套 CSS 是逐条声明的，没有全局 reset，`.cardIcon` 就是 content-box）。2026-11-09 量到的「50×50 / 行高 66px」曾被当成「盒子被撑大」，2026-11-28 真机重采（宿主 0.2.3-alpha.2、1440×920，基线 DPR 1 与 2 各跑一次，`getBoundingClientRect` + `getComputedStyle`）确认**那就是宿主原样**：content-box 48 + `.5px` 边框 ⇒ 外框 50、卡片头行高 66（基线 DPR 1，边框取整成 1px），基线 DPR 2 下则是 49 / 65（取整成 0.5px），宿主与我们两档逐像素相同；反倒是我们写了 `box-sizing: border-box`，把外框压回 48、行高压到 64，比宿主小一圈，2026-11-28 起随宿主去掉。
 > 现取值：`.skc_cardIcon` 与宿主 `.cardIcon` 声明逐字一致（无 `box-sizing`），`.skc_detailIcon` 只把宽高给到 48 内容盒（渲染 50 / 49，按基线 DPR，与宿主详情头同尺寸）；改这两条前先对照 `docs/reference/host-plugin-page.md` §4 与 §7.3 的读数，回归见 `test/styles.test.mjs`。
+
+## 验收
+
+- `test/styles.test.mjs` 逐条守本表与 `styles.js` 的取值对应；`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/header-scroll.test.mjs` 守 A.2 / A.4 / A.7 的结构面。
+- A.9 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`，再改本表与 `styles.js`，读数与 DPR 的配对口径见 A.9 表注。
