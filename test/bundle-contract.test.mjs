@@ -117,5 +117,5 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // plumbing and the author row are ~4 KB of real client code, and the artifact reached
   // 191207 B with nothing left to strip. Same purpose as every raise before it - catching a
   // lost `external`, not saving bytes (see appendix T-16).
-  assert.equal(size < 195_000, true, `产物不超过 195 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  assert.equal(size < 200_000, true, `产物不超过 200 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

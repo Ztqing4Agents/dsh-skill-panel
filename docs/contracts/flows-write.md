@@ -117,7 +117,7 @@ sequenceDiagram
     RT->>RT: guard → G0 body/spec 形状 → 分类：path ⇒ 转 S1（`~` 展开后绝对、无 NUL、≤1024）
     RT->>LS: add({spec})
     alt spec 是 GitHub 链接（G1 分类器判出 path 以外的形态）
-        LS->>LS: G1 分类 → G2 仓库级锁 github:<owner>/<repo> → G3 浅克隆（`--no-recurse-submodules`，env 自建 11–12 键不含父环境，60s / SIGKILL）→ G4 定位（多候选 ⇒ 422 + candidates）→ G5 lstat SKILL.md
+        LS->>LS: G1 分类 → G2 仓库级锁 github:<owner>/<repo> → G3 浅克隆（`--no-recurse-submodules`，env 自建、**只白名单透传**，60s / SIGKILL；透传清单见下）→ G4 定位（多候选 ⇒ 422 + candidates）→ G5 lstat SKILL.md
         Note over LS,T: 之后就是下面的 S5–S12（清点对象＝要复制的那个子目录）；finally 删 <skillsRoot>/.skc-clone-* 与 .skc-install-*
     end
     LS->>LS: S2–S4 lstat：存在 / 是目录 / SKILL.md 是普通文件（**仅 path 形态**；git 形态由 G4/G5 顶替）
@@ -172,5 +172,8 @@ sequenceDiagram
 
 ## 验收
 
+- **G3 的 git 环境是白名单，透传两类、拒绝一类**：基础键（`PATH`/`HOME`/`TMPDIR`/`LC_ALL` 与「不问凭据」的 `GIT_TERMINAL_PROMPT=0`、`GIT_ASKPASS=`、`GIT_CONFIG_COUNT=1`+`credential.helper=` 等）；
+  **网络可达性**透传 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`（大小写都认，存在才透传）与 `GIT_SSL_CAINFO`/`SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`（企业自签 CA 同理，否则「终端能连、面板连不上」）；
+  **能改传输方向的**一律不进：`GIT_SSH*`、`GIT_PROXY_COMMAND`、`GIT_ALLOW_PROTOCOL`、`GIT_CONFIG*`、`GIT_EXEC_PATH`——那些会把一次元数据读取变成任意执行。代理与 CA 是网络可达性，与凭据泄露无关；写出清单的常量是 `lib/local/git.js` 的 `PASSTHROUGH_ENV`（导出给测试）。
 - 添加与卸载：`test/local-routes.test.mjs`（K126–K137）、`test/local-git.test.mjs`（K138–K147）、`test/view-skill-dialogs.test.mjs`（两个弹窗）。
 - 安装与更新：`test/market-install.test.mjs`（K34 / K123 / K124）。

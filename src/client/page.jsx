@@ -47,6 +47,7 @@ import {
   rowByKey,
   rowKey,
   switchMode,
+  targetOf,
   toGroups,
   toPluginBlocks,
 } from './model.js';
@@ -96,7 +97,8 @@ function after(ms) {
  * (newest first is the upstream's own order, never ours), and a list without a usable first
  * row is a failure rather than an empty "up to date".
  * @param {object} api - API client.
- * @param {{key: string, source: string, owner: string, slug: string}} target - the identity.
+ * @param {{key: string, source: string, owner: string, publisherId?: string, slug: string}} target
+ *   - the identity, plus the publisher's stable id when this machine recorded one.
  * @returns {Promise<object>} one `checkLanded` entry.
  */
 async function askVersions(api, target) {
@@ -104,6 +106,10 @@ async function askVersions(api, target) {
     const data = await api.marketVersions({
       source: target.source,
       owner: target.owner,
+      // The publisher's stable id, when the record has one: it is what lets the host recognise
+      // a renamed namespace on the first tier instead of waiting for a handle to come back
+      // around (`docs/contracts/market-routes.md` §3.7.2). An empty value is simply not sent.
+      publisherId: target.publisherId,
       slug: target.slug,
     });
     const versions = Array.isArray(data?.versions) ? data.versions : [];
@@ -199,8 +205,50 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }
   }, [api, store]);
 
-  /** One round is enough at a time: two of them would double every request. */
+  /** One **batch** round is enough at a time: two of them would double every request. */
   const checkInFlight = useRef(false);
+  /**
+   * Identities whose `market/versions` request is already running, whoever started it.
+   *
+   * Two paths ask the same question - the first-screen batch and a single row the user opened -
+   * and they must not ask it twice, and must not block each other either. The batch round's own
+   * flag used to do both jobs, so opening a row while the first screen was still checking did
+   * nothing at all (the row kept the previous answer and the detail view sat on "checking").
+   */
+  const askedKeys = useRef(new Set());
+  /** Single-row checks in flight; a batch finishing must not close their status line. */
+  const singleChecks = useRef(0);
+
+  /**
+   * Wait for one answer inside its own slice, then land it (a late one still lands).
+   * @param {{key: string}} target - the identity being asked about.
+   * @param {Promise<object>} pending - the request.
+   * @returns {Promise<void>} resolves once the slice is over.
+   */
+  const landCheck = useCallback(async (target, pending) => {
+    const first = await Promise.race([pending, after(CHECK_TIMEOUT_MS)]);
+    if (first === null) {
+      store.actions.checkLanded([{
+        key: target.key, phase: 'skipped', at: Date.now(), reason: 'E_SOURCE_TIMEOUT',
+      }]);
+      void pending.then((entry) => store.actions.checkLanded([entry]));
+      return;
+    }
+    store.actions.checkLanded([first]);
+  }, [store]);
+
+  /**
+   * Ask about one identity, recording it as in flight for as long as the request lives.
+   * @param {{key: string}} target - the identity to ask about.
+   * @returns {Promise<object>} the `checkLanded` entry.
+   */
+  const askTracked = useCallback((target) => {
+    askedKeys.current.add(target.key);
+    const pending = askVersions(api, target);
+    const release = () => { askedKeys.current.delete(target.key); };
+    pending.then(release, release);
+    return pending;
+  }, [api]);
 
   /**
    * Run one round of update checks, serially, inside the contract's budgets.
@@ -228,28 +276,51 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     const deadline = Date.now() + CHECK_BUDGET_MS;
     try {
       for (const target of wanted) {
+        // A single check already owns this identity: its answer lands in the same cache and
+        // will be read by whoever asks next, so asking again would only cost a request. The
+        // same goes for one that has just answered - the cache says so, and re-asking would
+        // only spend the row's slice on an answer we already hold.
+        if (askedKeys.current.has(target.key)) continue;
+        const answered = store.getSnapshot().checks[target.key];
+        if (answered && answered.busy !== true && !needsCheck(answered, Date.now())) continue;
         if (Date.now() >= deadline) {
           store.actions.checkLanded([{
             key: target.key, phase: 'skipped', at: Date.now(), reason: 'E_BUDGET',
           }]);
           continue;
         }
-        const pending = askVersions(api, target);
-        const first = await Promise.race([pending, after(CHECK_TIMEOUT_MS)]);
-        if (first === null) {
-          store.actions.checkLanded([{
-            key: target.key, phase: 'skipped', at: Date.now(), reason: 'E_SOURCE_TIMEOUT',
-          }]);
-          void pending.then((entry) => store.actions.checkLanded([entry]));
-          continue;
-        }
-        store.actions.checkLanded([first]);
+        await landCheck(target, askTracked(target));
       }
     } finally {
       store.actions.checkFinish();
       checkInFlight.current = false;
     }
-  }, [api, store]);
+  }, [askTracked, landCheck, store]);
+
+  /**
+   * Check one identity on its own, on the user's behalf.
+   *
+   * Separate from `runCheck` on purpose: a single row must be answerable while the first-screen
+   * batch is still running, and it must not spend the batch's 8s budget or produce `E_BUDGET`.
+   * What the two do share is the per-identity in-flight set, so opening the same row twice (or
+   * opening a row the batch is already asking about) never issues a second request.
+   * @param {{key: string, source: string, owner: string, publisherId?: string, slug: string}} target
+   *   - the identity to check.
+   * @returns {Promise<void>} resolves when the answer landed or the slice expired.
+   */
+  const runSingleCheck = useCallback(async (target) => {
+    if (askedKeys.current.has(target.key)) return;
+    singleChecks.current += 1;
+    store.actions.checkStart([target.key]);
+    try {
+      await landCheck(target, askTracked(target));
+    } finally {
+      singleChecks.current -= 1;
+      // The status line belongs to the round that is still running: a single check closing it
+      // would report "done" while the batch is mid-flight.
+      if (!checkInFlight.current && singleChecks.current === 0) store.actions.checkFinish();
+    }
+  }, [askTracked, landCheck, store]);
 
   /**
    * Ask about one row's identity, unless this session already has a fresh answer.
@@ -261,9 +332,13 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (upstream === null || row?.symlink === true) return;
     if (typeof row?.version !== 'string' || row.version === '') return;
     const key = marketKeyOf(upstream);
-    if (!needsCheck(store.getSnapshot().checks[key], Date.now())) return;
-    void runCheck([{ key, source: upstream.sourceId, owner: upstream.owner, slug: upstream.slug }]);
-  }, [runCheck, store]);
+    // The freshness window is what makes a second visit free; a batch that has *claimed* this
+    // row without answering it is not freshness - the answer is still queued behind other rows
+    // (and past the round's budget it never comes), so opening the row asks for it now.
+    const current = store.getSnapshot().checks[key];
+    if (current?.busy !== true && !needsCheck(current, Date.now())) return;
+    void runSingleCheck(targetOf(upstream));
+  }, [runSingleCheck, store]);
 
   /**
    * Open one skill's detail: remember where the list was, then read its text.
@@ -361,7 +436,12 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     void (async () => {
       try {
         const data = await api.marketIcons({
-          items: batch.map((entry) => ({ source: entry.sourceId, owner: entry.owner, slug: entry.slug })),
+          items: batch.map((entry) => ({
+            source: entry.sourceId,
+            owner: entry.owner,
+            publisherId: entry.publisherId,
+            slug: entry.slug,
+          })),
         });
         const icons = {};
         for (const entry of batch) {
@@ -704,13 +784,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     // Same guard as `ensureCheck`: with no version of its own there is nothing to compare,
     // so the block sits on "cannot check" and asking the upstream would answer nothing new.
     if (typeof row?.version !== 'string' || row.version === '') return;
-    void runCheck([{
-      key: marketKeyOf(upstream),
-      source: upstream.sourceId,
-      owner: upstream.owner,
-      slug: upstream.slug,
-    }], { force: true });
-  }, [runCheck]);
+    void runSingleCheck(targetOf(upstream));
+  }, [runSingleCheck]);
 
   // Two moves, both in a paint effect so neither is visible as a jump:
   //   entering the detail -> 0, because the page header is gone and the detail starts at the

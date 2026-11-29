@@ -10,6 +10,7 @@
  * whether a redirect is followed at all - the branch a hostile package would attack.
  */
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import test from 'node:test';
 
 import {
@@ -76,5 +77,37 @@ test('K43 createUpstream 只暴露两个出口：getJson / getBytes（+ dispose 
     assert.equal(upstream.agent.maxSockets, 8, 'maxSockets 是 8');
   } finally {
     upstream.dispose();
+  }
+});
+
+test('K178 TLS 卡死：只 accept 不握手的服务端 ⇒ `E_SOURCE_TIMEOUT`、耗时 < 4s、message 提到 connect', async () => {
+  const sockets = new Set();
+  const server = net.createServer((socket) => {
+    // 只接住、什么都不发：TLS 握手永远完不成 —— 这正是 `secureConnect` 那条预算要管的情形。
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const upstream = createUpstream({ maxSockets: 1 });
+  const started = Date.now();
+  try {
+    await assert.rejects(
+      () => upstream.getJson(`https://127.0.0.1:${port}/anything`, { connectTimeoutMs: 1000, timeoutMs: 8000 }),
+      (error) => {
+        assert.equal(error.code, 'E_SOURCE_TIMEOUT', '错误码是 E_SOURCE_TIMEOUT');
+        assert.match(String(error.message), /connect/i, `message 提到 connect：${error.message}`);
+        return true;
+      },
+    );
+    const elapsed = Date.now() - started;
+    assert.equal(elapsed < 4000, true, `1s 的连接预算该先开枪（实际 ${elapsed} ms，总预算 8s）`);
+    // 若有人把 `secureConnect` 改回 `connect`，TCP 早已连上、连接预算会被提前释放，
+    // 这条就会一直等到 8s 的总预算 —— 耗时断言是专门防这个回退的。
+    assert.equal(elapsed >= 900, true, `也确实等过了那 1s 预算（${elapsed} ms）`);
+  } finally {
+    upstream.dispose();
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
   }
 });

@@ -121,7 +121,7 @@ Host 半部（`lib/market/`，纯 node ESM，无构建）：
 
 | 文件 | 职责 |
 | --- | --- |
-| `lib/market/upstream.js` | 唯一对外出口：`getJson` / `getBytes`（`node:https`）、连接与总超时、响应字节上限、302 白名单跟随、`maxSockets` 与两道并发闸、网络失败映射成 `E_SOURCE_*` |
+| `lib/market/upstream.js` | 唯一对外出口：`getJson` / `getBytes`（`node:https`）、连接（到 `secureConnect` 为止）与总超时两段、响应字节上限、302 白名单跟随、`maxSockets` 与两道并发闸、网络失败映射成 `E_SOURCE_*` |
 | `lib/market/query.js` | 参数白名单（`source/sort/category/keyword/limit/cursor` 与 `owner/slug/version`）、游标 `encodeCursor`/`decodeCursor`、`limit` 夹取、`buildUrl` 的 origin 断言 |
 | `lib/market/normalize.js` | 两源原始条目 → `MarketItem`、`overviewOf`/`declaredNameOf` 派生、`namespaceIdOf` 候选证据、`sortByUpdatedDesc`；「缺 = null」的唯一落点 |
 | `lib/market/identity.js` | **判据纯函数（无 I/O、无时钟）**：`identityKeyOf` / `slugKeyOf` / `sameSkill` / `pickRow`——「是不是同一个技能」只有这一处实现，卡片认领、P5 与读侧兜底各自只喂候选集 |

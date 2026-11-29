@@ -248,6 +248,27 @@ export function identityOf(upstream) {
 }
 
 /**
+ * The check target for one upstream identity: the cache key plus what the request carries.
+ *
+ * One builder for all three askers - the first-screen detector, a row the user opened, and the
+ * detail view's "check again" - so a target cannot carry the publisher's id on one path and
+ * forget it on another (`docs/contracts/client.md`: every target carries `publisherId`, and the
+ * cache key stays `source:owner:slug`).
+ * @param {object} upstream - the row's `upstream` facts.
+ * @returns {{key: string, source: string, owner: string, publisherId: string, slug: string}} the
+ *   target.
+ */
+export function targetOf(upstream) {
+  return {
+    key: identityOf(upstream),
+    source: upstream.sourceId,
+    owner: upstream.owner,
+    publisherId: typeof upstream.publisherId === 'string' ? upstream.publisherId : '',
+    slug: upstream.slug,
+  };
+}
+
+/**
  * The rows an update check is allowed to ask about: market-installed, not a symlink, and
  * carrying a version of its own. Anything else is one request fewer.
  * @param {object[]} rows - the installed partition's rows.
@@ -265,17 +286,9 @@ export function detectionTargets(rows) {
     const key = identityOf(row.upstream);
     if (key === '' || seen.has(key)) continue;
     seen.add(key);
-    targets.push({
-      key,
-      source: row.upstream.sourceId,
-      owner: row.upstream.owner,
-      // The publisher's stable id, when the record has one (a record written before
-      // 2026-11-29 has `null`). It travels to `market/versions` as a hint for the drift
-      // fallback; `key` above is untouched, because that is the `checks` cache key and no key
-      // formula changes in this round.
-      publisherId: typeof row.upstream.publisherId === 'string' ? row.upstream.publisherId : '',
-      slug: row.upstream.slug,
-    });
+    // The publisher's stable id rides along when the record has one (a record written before
+    // 2026-11-29 has `null`); `key` is the `checks` cache key and its formula does not change.
+    targets.push(targetOf(row.upstream));
   }
   return targets;
 }

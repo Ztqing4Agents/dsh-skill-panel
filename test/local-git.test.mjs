@@ -22,7 +22,12 @@ import { join } from 'node:path';
 
 import { readLedger } from '../lib/ledger.js';
 import { asLocalError } from '../lib/local/errors.js';
-import { CLONE_PREFIX, GIT_OUTPUT_LIMIT, GIT_TIMEOUT_MS } from '../lib/local/git.js';
+import {
+  CLONE_PREFIX,
+  GIT_OUTPUT_LIMIT,
+  GIT_TIMEOUT_MS,
+  gitEnvironment,
+} from '../lib/local/git.js';
 import { createLocalSkills } from '../lib/local/index.js';
 import { locateSkillDir } from '../lib/local/rules.js';
 import { makeMarketDeps } from '../lib/market/sources/index.js';
@@ -668,5 +673,49 @@ test('K143/K147 失败信封里必须带 owner/repo：客户端靠它把候选�
     });
   } finally {
     await bench.close();
+  }
+});
+
+test('K178 `gitEnvironment()` 两向表驱动：代理与 CA 透传、`GIT_*` 注入项一个都不带、我们自己的 config 三件套留着', () => {
+  const passthrough = {
+    HTTP_PROXY: 'http://proxy.example:8080',
+    http_proxy: 'http://proxy.example:8080',
+    HTTPS_PROXY: 'http://proxy.example:8443',
+    https_proxy: 'http://proxy.example:8443',
+    NO_PROXY: '127.0.0.1,localhost',
+    no_proxy: '127.0.0.1,localhost',
+    SSL_CERT_FILE: '/etc/ssl/corp.pem',
+    GIT_SSL_CAINFO: '/etc/ssl/corp.pem',
+    NODE_EXTRA_CA_CERTS: '/etc/ssl/corp.pem',
+  };
+  const forbidden = {
+    GIT_SSH_COMMAND: 'sh -c "touch /tmp/pwned"',
+    GIT_PROXY_COMMAND: 'sh -c "touch /tmp/pwned"',
+    GIT_ALLOW_PROTOCOL: 'file:ext',
+    GIT_CONFIG_GLOBAL: '/tmp/evil.gitconfig',
+    GIT_EXEC_PATH: '/tmp/evil',
+  };
+  const before = { ...process.env };
+  try {
+    Object.assign(process.env, passthrough, forbidden);
+    const env = gitEnvironment();
+
+    // ① 透传的一向：代理与 CA 四类都带上了，值逐字相等，大小写各一份。
+    for (const [name, value] of Object.entries(passthrough)) {
+      assert.equal(env[name], value, `${name} 透传给子进程（否则「终端能用、面板不能」）`);
+    }
+    // ② 拦住的一向：能把 git 变成任意执行的那些，一个都不许出现。
+    for (const name of Object.keys(forbidden)) {
+      assert.equal(Object.hasOwn(env, name), false, `${name} 不许透传`);
+    }
+    // ③ 我们自己的「清空 credential.helper」不能被误删。
+    assert.equal(env.GIT_CONFIG_COUNT, '1', '仍是我们写的那一份');
+    assert.equal(env.GIT_CONFIG_KEY_0, 'credential.helper', '键没被换掉');
+    assert.equal(env.GIT_CONFIG_VALUE_0, '', '值是空串（等于「清空」，不是「不设置」）');
+    assert.equal(env.GIT_TERMINAL_PROMPT, '0', '不许弹终端提问');
+    assert.equal(env.GIT_ASKPASS, '', '不许走 askpass');
+  } finally {
+    for (const key of Object.keys(process.env)) if (!Object.hasOwn(before, key)) delete process.env[key];
+    Object.assign(process.env, before);
   }
 });

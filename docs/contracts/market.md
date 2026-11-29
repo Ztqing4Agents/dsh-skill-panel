@@ -63,6 +63,8 @@
 3. **适配器不知道「来源筛选」「跨源合并顺序」「分页大小」。** 它只接受 `ListQuery` 并返回 `{items, next, total}`；`next` 是它自己的不透明游标（`null` = 没有下一页）。
 4. **安装只认清单。** `plan()` 返回的 `files[{path, size, sha256|null}]` 是唯一合法的取文件集合；客户端永远不传文件路径，`install` 的请求体只有 `{source, owner, slug, version}`。
 
+上游超时是**两段式**（`lib/market/upstream.js`）：**连接预算**管「拿到可用通道」为止——https 下以 TLS 握手完成（`secureConnect`）为界，不是 TCP `connect`，否则一个接受连接却卡在握手的服务端会一路拖到总时限才失败；**总时限**管整个响应读完。两者各自映射到 `E_SOURCE_TIMEOUT`，报错文案分别写「connect timed out after N ms」与「no complete response within N ms」。
+
 #### 7.2 三个 scope 的能力对照、游标与 sort 映射
 
 | 能力 | `all`（默认） | `skillhub` | `clawhub` |

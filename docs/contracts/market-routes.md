@@ -44,7 +44,7 @@ install 出参里两个数字的口径**不一样，别混**：`files` 是**落�
 
 五条边界：**只填空值**（已有 id 绝不覆盖，写错方向会把身份往回带）；**不改** `version`/`name`/`installedAt`/`ownerHandle`，不碰包内任何其它文件；**失败不影响响应**（响应先写出去，副作用随后，任何异常只记一行日志）；**软链与只读目录一律跳过**（`lstat` 判软链，与启动迁移同一套跳过码，软链是硬约束 5 的第三层拦截）；**幂等**（第二次调用解析出的 id 相同，字段已非空 ⇒ 不写盘）。**严格路径与漂移兜底都回 `publisherId`**：versions 响应体自己带着命名空间对象（SkillHub 的 `namespace.displayName` 就是稳定 id），所以面板每次例行检查都能拿到，不必等一次改名；ClawHub 取解析出的**原生登录名**（`resolvedOwner`/请求的 `owner`），不用响应里的镜像命名空间（`indiv-guipi` 与稳定 id 是两个名字）。两者的取值都走适配器现有的 `publisherIdOf(ref, fromBody)` 钩子——写侧 `plan()` 取安装时的 id、读侧 `versions()` 取回写用的 id，同一个来源不会说出两个 id。
 
-**回写前先认人**：`source` + `slug` 相同而命名空间不同的技能确实存在（实测 `dev-expert` 同源四条），所以 handle 必须参与匹配，且 handle 取自**磁盘 `_meta.json`**（台账那个字段可能是空的——早期记录的 `ownerHandle` 与 `publisherId` 是同一批缺失的），与请求的 `owner` 或 `resolvedOwner` 任一相等才写。`market/icons` 不做回写：它的解析路径拿不到稳定 id。
+**提示怎么用、以及在飞语义**：`publisherId` 只进 `pickRow` 的第 1 档，答案永远属于 `owner` + `slug`；服务端**不合并**同身份的在飞请求（两个并发 `market/versions` 各按自己的预算跑，各自拿答案），由于回写只填空、幂等、且按目录名加锁，并发请求不会互相踩；去重是客户端的事——浏览器侧同一 identity 在飞时后来的调用直接跳过（见 `docs/contracts/client.md` 的「两类检查各自的在飞标记」）。**回写前先认人**：`source` + `slug` 相同而命名空间不同的技能确实存在（实测 `dev-expert` 同源四条），所以 handle 必须参与匹配，且 handle 取自**磁盘 `_meta.json`**（台账那个字段可能是空的——早期记录的 `ownerHandle` 与 `publisherId` 是同一批缺失的），与请求的 `owner` 或 `resolvedOwner` 任一相等才写。`market/icons` 不做回写：它的解析路径拿不到稳定 id。
 
 #### 3.7.2 `market/list` 的语义细则
 

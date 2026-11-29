@@ -35,6 +35,7 @@ import {
   packageOf,
   toPluginBlocks,
 } from '../src/client/model.js';
+import { iconBatch } from '../src/client/market-model.js';
 import { readDictionary, translator } from './helpers/ssr.mjs';
 
 /** The Chinese translator the panel is rendered with. */
@@ -496,4 +497,39 @@ test('K162 hasUpdateOf 三种「不判」：无 upstream / 软链 / 无版本连
   // 软链行只读：更新路由必然 409 E_SYMLINK_READONLY，所以这里也一开始就不出标。
   assert.equal(hasUpdateOf(tagRow({ symlink: true }), available), false, '软链行 ⇒ false（只读，没有可更新这回事）');
   assert.equal(hasUpdateOf(undefined, available), false, '没有行 ⇒ false（不抛）');
+});
+
+test('K178 `publisherId` 一路不断链：`detectionTargets` 与 `iconBatch` 的条目都带着它，`market/versions` 的 URL 里也有', async () => {
+  const upstream = {
+    sourceId: 'clawhub', publisherId: 'guipi888', ownerHandle: 'guipi888', owner: 'guipi888', slug: 'find-skills',
+  };
+  const row = {
+    name: 'find-skills', provider: 'filesystem', partition: 'local', path: '/skills/find-skills/SKILL.md',
+    writable: true, readonlyReason: null, enabled: true, symlink: false, realPath: null,
+    version: '1.0.0', upstream,
+  };
+
+  // ① 检查目标带着 id（少了它，宿主的 id 档永远不命中，回写也没得填）。
+  const targets = detectionTargets([row]);
+  assert.equal(targets.length, 1, '一条目标');
+  assert.equal(targets[0].publisherId, 'guipi888', '检查目标带 `publisherId`');
+
+  // ② 图标批量也带着（同一个 hint，key 不变）。
+  const payload = { groups: [{ key: 'installed', skills: [row] }], counts: { installed: 1 } };
+  const batch = iconBatch(payload, { icons: {}, names: {}, iconsTried: {} });
+  assert.equal(batch.length, 1, '一条图标请求');
+  assert.equal(batch[0].publisherId, 'guipi888', '图标批次带 `publisherId`');
+  assert.equal(batch[0].key, 'clawhub:guipi888:find-skills', '缓存键公式没变（仍按 handle）');
+
+  // ③ 出网的 URL 里带着这个参数。
+  const { SkillCenterApi } = await import('../src/client/api.js');
+  const urls = [];
+  const api = new SkillCenterApi(async (url) => {
+    urls.push(String(url));
+    return { ok: true, status: 200, json: async () => ({ code: 'OK', data: { versions: [], total: 0 } }) };
+  });
+  await api.marketVersions(targets[0]);
+  assert.equal(urls.length, 1, '发了一次');
+  assert.match(urls[0], /publisherId=guipi888/, `URL 里带 publisherId=${urls[0]}`);
+  assert.match(urls[0], /owner=guipi888/, 'owner 仍是要安装的那个身份');
 });

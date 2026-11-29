@@ -333,7 +333,15 @@ export function iconBatch(payload, market) {
 
   for (const candidate of iconCandidates(market, ICONS_PER_BATCH)) {
     if (!room()) break;
-    take({ key: candidate.id, sourceId: 'clawhub', owner: candidate.owner, slug: candidate.slug });
+    // `publisherId` rides along only as a hint for the host's drift fallback; the entry's `key`
+    // (and therefore the icon cache key, `source:owner:slug`) is untouched.
+    take({
+      key: candidate.id,
+      sourceId: 'clawhub',
+      owner: candidate.owner,
+      publisherId: typeof candidate.publisherId === 'string' ? candidate.publisherId : '',
+      slug: candidate.slug,
+    });
   }
 
   const groups = Array.isArray(payload?.groups) ? payload.groups : [];
@@ -348,7 +356,13 @@ export function iconBatch(payload, market) {
       if (!MARKET_SOURCE_IDS.includes(upstream.sourceId)) continue;
       const key = marketKeyOf(upstream);
       if (tried[key] === true || iconUrlFor(key, market) !== null) continue;
-      take({ key, sourceId: upstream.sourceId, owner: upstream.owner, slug: upstream.slug });
+      take({
+        key,
+        sourceId: upstream.sourceId,
+        owner: upstream.owner,
+        publisherId: typeof upstream.publisherId === 'string' ? upstream.publisherId : '',
+        slug: upstream.slug,
+      });
     }
   }
   return picked;

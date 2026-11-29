@@ -240,6 +240,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 - **首轮**（还没跑完任何一轮）：不渲染——没有结论就什么都不说。
 - **后续轮进行中**（已有上一轮 `done` 的结论）：**沿用上一轮那句文案与 `data-tone`**，一轮结束就地替换成新结论；新结论确实为空（无检测对象）时按「无对象」消失。刷新与「重新检查」都走这条。
+- **两类检查各自的在飞标记，且每个目标都带 `publisherId`**：**首屏批量**（进页签 / 页头刷新）有它自己的在飞标记，同一时刻只跑一轮、走单行 2s + 整轮 8s 预算，超预算的行记 `E_BUDGET`；**用户主动触发的单条检查**（点开某行、详情页「重新检查」）不被批量挡住——批量在飞时点开一行照样发请求、走单条超时、不占批量预算、不产出 `E_BUDGET`。两者共用一份「按 identity 的在飞集合」：同一 key 在飞时后来的调用直接复用/跳过，绝不发第二次；状态位（`checkRun`）由**仍在跑的那一类**负责收尾，单条检查不会把批量的「检查中」提前改成 `done`。目标里的 `publisherId`（`detectionTargets` 从记录取）随 `market/versions` / `market/icons` 发送、空串不发送，只是让 Host 的漂移兜底在第 1 档认出改名后的那一行；`checks` 与图标缓存键仍是 `source:owner:slug`，公式不动。
 - **刷新按钮的 `aria-busy` 仍只跟列表重扫**：状态位「保持上一轮」不延长刷新按钮的忙态——两者恢复点不同步是刻意的，理由是「状态位空一块」会被读成卡住（`docs/contracts/decisions.md` 附录 S-13）。
 - `src/client/model.js` 的 `headerUpdateNote` 只做一件事：按当前 `checks` 与 `checkRun` 算一句话；「保留上一轮」是页面持有的**上一轮结论快照**，属于行为口径，不是那个纯函数的职责。四态表见 `docs/contracts/installed-detail.md` 的「页头四态」。
 

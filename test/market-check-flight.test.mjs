@@ -1,0 +1,188 @@
+/**
+ * `src/client/page.jsx` — the in-flight split between the first-screen batch and a single row.
+ *
+ * Contract: docs/contracts/client.md §3.9 (the update-check state machine) and
+ * docs/contracts/acceptance-cases.md K178; the reviewer's finding was that opening a row while
+ * the batch was still running issued nothing at all ("点了没反应"), because both paths shared
+ * one "a round is running" latch.
+ *
+ * Driven through the real component with the hook harness (`test/helpers/hooks.mjs`): rows come
+ * from the store, so the page renders them without running an effect; every transition here is
+ * behind a click, which is exactly what the harness can fire.
+ */
+import assert from 'node:assert/strict';
+import test, { before } from 'node:test';
+
+import { createStore } from '../src/client/state.js';
+import { loadClientModules, zhTranslator } from './helpers/ssr.mjs';
+import { mountHooks } from './helpers/hooks.mjs';
+
+/** The bundled page module. */
+let page;
+/** The Chinese translator. */
+let t;
+
+before(async () => {
+  const modules = await loadClientModules(['page']);
+  page = modules.page;
+  t = await zhTranslator();
+});
+
+/** Let one handler's promise chain run. */
+const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+/**
+ * Every element in a rendered tree.
+ * @param {unknown} node - tree or child.
+ * @returns {object[]} the elements.
+ */
+function elementsOf(node) {
+  if (node === null || node === undefined || typeof node !== 'object') return [];
+  if (Array.isArray(node)) return node.flatMap(elementsOf);
+  const own = typeof node.type === 'function' || typeof node.type === 'string' ? [node] : [];
+  const children = node.props?.children;
+  return [...own, ...elementsOf(children)];
+}
+
+/**
+ * All text under one node, in render order.
+ * @param {unknown} node - tree or child.
+ * @returns {string} the text.
+ */
+function textOf(node) {
+  if (node === null || node === undefined) return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (typeof node === 'object') return textOf(node.props?.children);
+  return '';
+}
+
+/**
+ * The first element whose text content equals the label and which has a click handler.
+ * @param {unknown} tree - rendered tree.
+ * @param {string} label - visible text.
+ * @returns {object|null} the element.
+ */
+function clickable(tree, label) {
+  return elementsOf(tree).find((element) => typeof element.props?.onClick === 'function'
+    && textOf(element) === label) ?? null;
+}
+
+/**
+ * One installed row with a market identity.
+ * @param {string} slug - the skill's slug.
+ * @param {object} [over] - overrides.
+ * @returns {object} the row.
+ */
+function installedRow(slug, over = {}) {
+  return {
+    name: slug,
+    provider: 'filesystem',
+    partition: 'local',
+    path: `/skills/${slug}/SKILL.md`,
+    writable: true,
+    readonlyReason: null,
+    enabled: true,
+    symlink: false,
+    realPath: null,
+    version: '1.0.0',
+    upstream: {
+      sourceId: 'skillhub',
+      publisherId: `user_${slug}`,
+      ownerHandle: 'ake',
+      owner: 'ake',
+      slug,
+    },
+    ...over,
+  };
+}
+
+/**
+ * A deferred promise.
+ * @returns {{promise: Promise<unknown>, resolve: Function}} the handle.
+ */
+function deferred() {
+  let resolve;
+  const promise = new Promise((settle) => { resolve = settle; });
+  return { promise, resolve };
+}
+
+test('K178 批量在飞时点开另一行：那一行照常发一次；再点「重新检查」0 条新增；每条身份恰好一次；单条不替批量收尾', async () => {
+  const store = createStore();
+  store.actions.ready({
+    groups: [
+      { key: 'installed', skills: [installedRow('alpha'), installedRow('beta')] },
+    ],
+    counts: { installed: 2 },
+  });
+
+  const calls = [];
+  const pendingBySlug = new Map();
+  const payload = {
+    groups: [{ key: 'installed', skills: [installedRow('alpha'), installedRow('beta')] }],
+    counts: { installed: 2 },
+  };
+  const api = {
+    skillList: async () => payload,
+    skillDetail: async () => ({ text: 'detail' }),
+    marketVersions: (ref) => {
+      calls.push(ref.slug);
+      const handle = deferred();
+      pendingBySlug.set(ref.slug, handle);
+      return handle.promise;
+    },
+  };
+
+  const mounted = mountHooks(page.SkillsPage, { store, api, t });
+  let tree = mounted.render();
+
+  // ① 点页头的刷新 = 首屏批量那一轮（同一个 `runCheck`，只是 `force`）。
+  const recheck = clickable(tree, t('page.refresh'));
+  assert.notEqual(recheck, null, `页头有「${t('page.refresh')}」按钮`);
+  recheck.props.onClick();
+  await flush();
+  assert.equal(calls.length, 1, '批量先问第一条（一次只发一条）');
+  assert.equal(calls[0], 'alpha', '按行序：alpha');
+  assert.equal(pendingBySlug.get('alpha') !== undefined, true, 'alpha 还在飞');
+
+  // ② 批量卡在 alpha 时点开 beta：beta 必须自己发一次，而不是被批量挡住。
+  tree = mounted.render();
+  const betaRow = elementsOf(tree).find((element) => typeof element.props?.onOpen === 'function'
+    && element.props?.row?.name === 'beta');
+  assert.notEqual(betaRow, undefined, '找得到 beta 那一行（它的 `onOpen` 就是点行标题那条路）');
+  betaRow.props.onOpen(betaRow.props.row);
+  await flush();
+  await flush();
+  assert.deepEqual(calls, ['alpha', 'beta'], 'beta 自己发了一次（不再「点了没反应」）');
+
+  // ③ beta 在飞时再点「重新检查」：0 条新增（同一轮不重入）。
+  // 打开详情后工具栏不在屏上（详情页替换列表），所以先退回列表 —— 用户也是这么做的。
+  store.actions.closeDetail();
+  tree = mounted.render();
+  const refreshAgain = clickable(tree, t('page.refresh'));
+  assert.notEqual(refreshAgain, null, '退回列表后刷新按钮还在');
+  refreshAgain.props.onClick();
+  await flush();
+  assert.deepEqual(calls, ['alpha', 'beta'], '再点一次批量不新增请求');
+
+  // ④ 单条先回、批量还在飞 ⇒ 状态仍是 running（单条不替批量收尾）。
+  pendingBySlug.get('beta').resolve({
+    versions: [{ version: '2.0.0', publishedAt: 1762396800000 }], latest: '2.0.0', total: 1, resolvedOwner: 'ake',
+  });
+  await flush();
+  await flush();
+  assert.equal(store.getSnapshot().checkRun.status, 'running', 'beta 回来时批量还没结束 ⇒ 仍是 running');
+
+  // 批量继续问 beta —— 但 beta 刚答过，缓存已有新答案，不该再发一次。
+  pendingBySlug.get('alpha').resolve({
+    versions: [{ version: '2.0.0', publishedAt: 1762396800000 }], latest: '2.0.0', total: 1, resolvedOwner: 'ake',
+  });
+  await flush();
+  await flush();
+  await flush();
+  assert.deepEqual(calls, ['alpha', 'beta'], '每条身份最终恰好一次（beta 没被第二问）');
+  assert.equal(store.getSnapshot().checkRun.status, 'done', '批量走完全部 ⇒ done');
+  const checks = store.getSnapshot().checks;
+  assert.equal(checks['skillhub:ake:alpha']?.candidate, '2.0.0', 'alpha 的答案落进缓存');
+  assert.equal(checks['skillhub:ake:beta']?.candidate, '2.0.0', 'beta 的答案落进缓存');
+});
