@@ -90,7 +90,7 @@ body 上限 **64 KiB**（`readBoundedJson(req, 65536)`；超过即 `400`，不 d
 
 不变式：`writable === false ⇔ readonlyReason !== null`；`partition === 'builtin'` ⇒ `readonlyReason ∈ {'provider-store','no-file'}` 且 `symlink === false`；`symlink === true` ⇒ `path === null && realPath !== null && writable === false && readonlyReason === 'symlink'`；`symlink === false` ⇒ `realPath === null`。
 
-`upstream` 是**展示字段**，不是判据：它只用于去市场取图标（`marketKeyOf(upstream)` = `source:owner:slug`，与市场条目 id、台账键逐字相同），**从不进入 `classifySkill`**。三条硬规矩：① 只由 `_meta.json` 的 `source`/`ownerId`/`slug` 三件套（过 `isUpstreamIdentity`）给出，其余一律 `null`；② registry 胜出的行（`partition === 'builtin'`）**恒 `null`**（它没有 `_meta.json`，也无 `path`）；③ 不变式 `upstream !== null ⇒ rule ∈ {'R4','R5','R6'}`（有 `_meta.json.source` 的行只可能落在软链、台账或来源元数据这三条判据上）。`sourceId` 在这里只做**形状**校验，是不是已注册的源由客户端按 `MARKET_SOURCE_IDS` 兜最后一道——本地磁盘面不该依赖市场注册表。
+`upstream` 是**展示字段**，不是判据：它只用于去市场取图标（`marketKeyOf(upstream)` = `source:owner:slug`，与市场条目 id、台账键逐字相同），**从不进入 `classifySkill`**。三条硬规矩：① 只由 `_meta.json` 的 `source`/`publisherId`/`slug` 三件套（过 `isUpstreamIdentity`）给出，其余一律 `null`；② registry 胜出的行（`partition === 'builtin'`）**恒 `null`**（它没有 `_meta.json`，也无 `path`）；③ 不变式 `upstream !== null ⇒ rule ∈ {'R4','R5','R6'}`（有 `_meta.json.source` 的行只可能落在软链、台账或来源元数据这三条判据上）。`sourceId` 在这里只做**形状**校验，是不是已注册的源由客户端按 `MARKET_SOURCE_IDS` 兜最后一道——本地磁盘面不该依赖市场注册表。
 
 > 软链的 **realpath 解析**发生在扫描层（`lib/scan.js` 对每个条目先 `lstat` 判软链，再 `realpathSync(entry)` 得到真实目录，取 `<realDir>/SKILL.md`）。它只用于**显示**（`row.symlinkTitle` 的 `{path}` 占位），不参与任何写入决策 —— 写入路径根本不存在，见 3.3.2 ②。
 

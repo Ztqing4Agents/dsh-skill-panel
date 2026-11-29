@@ -595,7 +595,7 @@ export function claimKeyOf(item) {
 }
 
 /**
- * The key of the host's **cross-source** claim table: `${ownerId}:${slug}`, no source.
+ * The key of the host's **cross-source** claim table: `${publisherId}:${slug}`, no source.
  *
  * Byte-identical to the host's `stableKeyOf`. Deliberately without a source: upstream holds
  * `skill (namespace_id, slug) UNIQUE`, so one publisher's one skill cannot appear in two
@@ -606,10 +606,10 @@ export function claimKeyOf(item) {
  * @returns {string} the key, or `''`.
  */
 export function stableClaimKeyOf(item) {
-  const ownerId = typeof item?.ownerId === 'string' ? item.ownerId : '';
+  const publisherId = typeof item?.publisherId === 'string' ? item.publisherId : '';
   const slug = typeof item?.slug === 'string' ? item.slug : '';
-  if (ownerId === '' || slug === '') return '';
-  return `${ownerId}:${slug}`;
+  if (publisherId === '' || slug === '') return '';
+  return `${publisherId}:${slug}`;
 }
 
 /**
@@ -645,9 +645,9 @@ export function claimRecordOf(market, item) {
   }
   const claimed = market?.claims?.[claimKeyOf(item)] ?? null;
   if (claimed === null) return null;
-  const recordId = typeof claimed.ownerId === 'string' ? claimed.ownerId : '';
+  const recordId = typeof claimed.publisherId === 'string' ? claimed.publisherId : '';
   if (recordId === '') return claimed;
-  const cardId = typeof item?.ownerId === 'string' ? item.ownerId : '';
+  const cardId = typeof item?.publisherId === 'string' ? item.publisherId : '';
   if (cardId !== '' && recordId === cardId) return claimed;
   const recordHandle = typeof claimed.ownerHandle === 'string' ? claimed.ownerHandle : '';
   const cardOwner = typeof item?.owner === 'string' ? item.owner : '';

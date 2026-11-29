@@ -19,6 +19,7 @@ import { ROUTES, makeRoutes } from '../lib/routes.js';
 import { createFavoritesStore, favoritesFile } from '../lib/market/favorites.js';
 import { createInstaller } from '../lib/market/install.js';
 import { createStore, storeFile } from '../lib/market/store.js';
+import { stableClaimKeyOf } from '../src/client/market-model.js';
 import { LOOPBACK_HEADERS, callRoute } from './helpers/http.mjs';
 import { ROOT } from './helpers/ssr.mjs';
 import { ledgerOf, metaOf } from './helpers/meta.mjs';
@@ -150,7 +151,7 @@ function adapter(options) {
         version: options.planVersion ?? '1.0.0',
         // U29：稳定 id 由 `plan()` 给（真实实现从清单响应的 `namespace.displayName` 取）。
         // 不给 ⇒ 空串 = C 态。
-        ownerId: options.ownerId ?? '',
+        publisherId: options.publisherId ?? '',
         files: [{ path: 'SKILL.md', size: body.length }],
         meta: null,
       };
@@ -544,7 +545,7 @@ test('K36 installed：没有台账时 readable=false、items 与 claims 都是�
     assert.equal(response.status, 200, 'installed 200（台账缺失不是错误）');
     // `claims` 恒为对象：浏览器直接索引它，缺一个键就等于「这张卡没被认领」，与 `{}` 同义，
     // 所以缺省必须写成 `{}` 而不是省掉（老 Host 那条路由由浏览器 `?? {}` 兜）。
-    // U29 加了第三张表 `claimsById`（`ownerId:slug`，跨 source 的强认领）：同样恒为对象。
+    // U29 加了第三张表 `claimsById`（`publisherId:slug`，跨 source 的强认领）：同样恒为对象。
     assert.deepEqual(response.json.data, { items: {}, claims: {}, claimsById: {}, readable: false },
       'readable=false + 三张空表');
   } finally {
@@ -1653,7 +1654,7 @@ test('K124 P5 漂移放行：owner 不等 ⇒ 200，_meta.json 与台账都改�
 
     const own = await ledgerOf(join(mounted.skillsRoot, 'dev-god'));
     assert.equal(own.ownerHandle, 'indiv-new', '落盘的 handle 就是新 handle（更新即迁移，不做留痕）');
-    assert.equal(own.ownerId, '', 'ownerId 是 C 态空串（这个假适配器的 plan 不给 id）');
+    assert.equal(own.publisherId, '', 'publisherId 是 C 态空串（这个假适配器的 plan 不给 id）');
     assert.equal(own.source, 'skillhub', 'source 不变');
     assert.equal(own.slug, 'dev-god', 'slug 不变');
 
@@ -1675,7 +1676,7 @@ test('K163 漂移端到端（Host 半部）：versions 给 resolvedOwner → 用
       id: 'skillhub',
       planVersion: '2.0.0',
       // 真实的 `plan()` 从清单响应里取 `namespace.displayName`；假适配器直接给同一个事实。
-      ownerId: 'user_org',
+      publisherId: 'user_org',
       versions: {
         namespace: 'indiv-new',
         owner: 'ake',
@@ -1714,12 +1715,12 @@ test('K163 漂移端到端（Host 半部）：versions 给 resolvedOwner → 用
     // ③ 落盘即迁移：_meta.json 与台账都记新 handle，没有第三个「旧名」字段要维护。
     const own = await ledgerOf(join(mounted.skillsRoot, 'dev-god'));
     assert.equal(own.ownerHandle, 'indiv-new', '_skc.ownerHandle 记新 handle');
-    assert.equal(own.ownerId, 'user_org', 'ownerId 记稳定 id（plan 给的），不再是 handle');
+    assert.equal(own.publisherId, 'user_org', 'publisherId 记稳定 id（plan 给的），不再是 handle');
     assert.equal(own.version, '2.0.0', '版本也换了');
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
     assert.deepEqual(
-      ledger.installs.map((record) => ({ name: record.name, ownerHandle: record.ownerHandle, ownerId: record.ownerId, version: record.version })),
-      [{ name: 'dev-god', ownerHandle: 'indiv-new', ownerId: 'user_org', version: '2.0.0' }],
+      ledger.installs.map((record) => ({ name: record.name, ownerHandle: record.ownerHandle, publisherId: record.publisherId, version: record.version })),
+      [{ name: 'dev-god', ownerHandle: 'indiv-new', publisherId: 'user_org', version: '2.0.0' }],
       '台账一条、记新 handle（否则下一次检查又拿旧名去问）',
     );
 
@@ -1856,7 +1857,7 @@ test('K124 成功：200 + 九个字段，from 是更新前版本，目录已换�
   }
 });
 
-test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 handle、ownerId 记稳定 id、台账同形', async () => {
+test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 handle、publisherId 记稳定 id、台账同形', async () => {
   // 用户样本走完整条链路：记录写着旧自动 id（`user_2dc8a2f8`），上游答案属于原生 handle
   // （`guipi888`）。稳定 id 档把它认出来（K170 的纯函数半边 + K165/K170 的适配器半边），
   // 这里验的是最后一段：拿 `resolvedOwner` 更新之后，盘上两个地方都换名，没有第三个旧名。
@@ -1867,7 +1868,7 @@ test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 han
       declaredName: 'find-skills',
       planVersion: '1.7.0',
       // 真实链路里这个值来自清单响应的 `namespace.displayName`（认领前的自动 id）。
-      ownerId: 'user_2dc8a2f8',
+      publisherId: 'user_2dc8a2f8',
       versions: {
         namespace: 'indiv-guipi',
         owner: 'user_2dc8a2f8',
@@ -1911,7 +1912,7 @@ test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 han
     // ③ 落盘：_meta.json 与台账都记新 handle + 新版本。
     const own = await ledgerOf(join(mounted.skillsRoot, 'find-skills'));
     assert.equal(own.ownerHandle, 'guipi888', '_skc.ownerHandle 是原生 handle');
-    assert.equal(own.ownerId, 'user_2dc8a2f8', '_skc.ownerId 是稳定 id（不再是 handle）');
+    assert.equal(own.publisherId, 'user_2dc8a2f8', '_skc.publisherId 是稳定 id（不再是 handle）');
     assert.equal(own.version, '1.7.0', '_skc.version 是 1.7.0');
     assert.equal(own.source, 'clawhub', 'source 不变（换的只是 handle）');
     assert.equal(own.slug, 'find-skills', 'slug 不变');
@@ -1919,8 +1920,8 @@ test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 han
 
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
     assert.deepEqual(
-      ledger.installs.map((record) => ({ name: record.name, ownerHandle: record.ownerHandle, ownerId: record.ownerId, version: record.version, source: record.source })),
-      [{ name: 'find-skills', ownerHandle: 'guipi888', ownerId: 'user_2dc8a2f8', version: '1.7.0', source: 'clawhub' }],
+      ledger.installs.map((record) => ({ name: record.name, ownerHandle: record.ownerHandle, publisherId: record.publisherId, version: record.version, source: record.source })),
+      [{ name: 'find-skills', ownerHandle: 'guipi888', publisherId: 'user_2dc8a2f8', version: '1.7.0', source: 'clawhub' }],
       '台账一条、记新 handle（否则下一次检查又拿旧名去问）',
     );
 
@@ -1941,9 +1942,9 @@ test('K171 claimsById：同 slug 不同命名空间各有各的键，同源同 s
     const ledger = {
       version: 1,
       installs: [
-        { source: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: '2026-11-29T00:00:00.000Z' },
-        { source: 'clawhub', ownerId: 'user_other', ownerHandle: 'indiv-other', slug: 'find-skills', name: 'find-skills-other', version: '2.0.0', installedAt: '2026-11-29T00:00:00.000Z' },
-        { source: 'skillhub', ownerId: '', ownerHandle: 'indiv-guipi', slug: 'dev-god', name: 'dev-god', version: '1.0.0', installedAt: '2026-11-29T00:00:00.000Z' },
+        { source: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: '2026-11-29T00:00:00.000Z' },
+        { source: 'clawhub', publisherId: 'user_other', ownerHandle: 'indiv-other', slug: 'find-skills', name: 'find-skills-other', version: '2.0.0', installedAt: '2026-11-29T00:00:00.000Z' },
+        { source: 'skillhub', publisherId: '', ownerHandle: 'indiv-guipi', slug: 'dev-god', name: 'dev-god', version: '1.0.0', installedAt: '2026-11-29T00:00:00.000Z' },
       ],
     };
     await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
@@ -1969,6 +1970,38 @@ test('K171 claimsById：同 slug 不同命名空间各有各的键，同源同 s
     assert.equal(Object.hasOwn(claimsById, ':dev-god'), false, 'id 空的记录不进 claimsById');
     assert.equal(Object.hasOwn(claimsById, 'indiv-guipi:dev-god'), false, '也不拿 handle 顶 id');
     assert.equal(claims['skillhub:dev-god'].owner, 'indiv-guipi', '按 source 的 claims 仍然认它');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K173 claimsById 键 = `publisherId:slug`（与浏览器 stableClaimKeyOf 同形），带旧拼法的台账记录仍被认领', async () => {
+  const mounted = await mount();
+  try {
+    // 台账里两条：一条是 R9 的旧拼法（`ownerId`），一条是 R8 的平铺（`ownerId` + `ownerHandle`）。
+    // `normalizeRecord` 把两者都折成 `publisherId`，所以下表键名统一、认领照旧。
+    await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
+    await writeFile(mounted.storeFile, JSON.stringify({
+      version: 1,
+      installs: [
+        { source: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: '2026-11-29T00:00:00.000Z' },
+        { source: 'skillhub', ownerId: 'user_7e37093e', ownerHandle: 'indiv-ztqing', slug: 'dev-docs-standards', name: 'dev-docs-standards', version: '1.3.1', installedAt: '2026-11-20T00:00:00.000Z' },
+      ],
+    }), 'utf8');
+
+    const response = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
+    const { claimsById, items } = response.json.data;
+    assert.deepEqual(Object.keys(claimsById).sort(), ['user_2dc8a2f8:find-skills', 'user_7e37093e:dev-docs-standards'],
+      '旧拼法的记录也出版了 `publisherId:slug` 键');
+    assert.equal(claimsById['user_2dc8a2f8:find-skills'].publisherId, 'user_2dc8a2f8', '值是 `publisherId`（不再是 ownerId）');
+    assert.equal(Object.hasOwn(claimsById['user_2dc8a2f8:find-skills'], 'ownerId'), false, '值对象里没有 ownerId');
+    assert.equal(claimsById['user_2dc8a2f8:find-skills'].owner, 'guipi888', 'handle 仍在（拼精确键用）');
+    // 逐字同形：键就是浏览器按 MarketItem 算出来的那一个。
+    for (const key of Object.keys(claimsById)) {
+      const [publisherId, ...rest] = key.split(':');
+      assert.equal(key, stableClaimKeyOf({ publisherId, slug: rest.join(':') }), `键 ${key} 与 stableClaimKeyOf 同形`);
+    }
+    assert.equal(Object.keys(items).includes('clawhub:guipi888:find-skills'), true, '精确键仍按 handle 拼（键公式没动）');
   } finally {
     await mounted.close();
   }

@@ -89,8 +89,8 @@ function fakeSource(options = {}) {
       const plan = {
         version: options.version ?? '1.0.0',
         // U29：稳定 id 只由 `plan()` 给（写路径不读浏览器送的身份）。缺省 ⇒ 空串 = C 态
-        // （上游没给 `namespace`），落盘时 `ownerId` 写空串、判等靠 handle。
-        ownerId: options.ownerId ?? '',
+        // （上游没给 `namespace`），落盘时 `publisherId` 写空串、判等靠 handle。
+        publisherId: options.publisherId ?? '',
         files: Object.keys(files).map((path) => ({ path, size: Buffer.byteLength(files[path]) })),
         meta,
       };
@@ -217,17 +217,17 @@ test('K34 成功路径：SKILL.md + _meta.json{_skc} + 台账，且台账被 lib
     assert.deepEqual(Object.keys(meta), ['_skc'], '顶层只有 _skc（我们的账不在顶层摊开）');
     const own = await ledgerOf(result.path);
     assert.equal(own.source, SOURCE, '_skc.source 是来源 id（scan 的 R6）');
-    // `ownerHandle` 是装载那一刻的 handle，`ownerId` 是稳定 id（假 plan 没给 ⇒ ''）。
+    // `ownerHandle` 是装载那一刻的 handle，`publisherId` 是稳定 id（假 plan 没给 ⇒ ''）。
     // 两个键恒写：缺 id 是「未知」，不是「没有发布者」。
     assert.equal(own.ownerHandle, 'ake', 'ownerHandle 记当前 handle（scan 的 R7 靠它过闸）');
-    assert.equal(own.ownerId, '', 'ownerId 是空串（C 态：假 plan 没给 namespace）');
-    assert.equal(typeof own.ownerId, 'string', 'ownerId 恒是字符串，不写 undefined');
+    assert.equal(own.publisherId, '', 'publisherId 是空串（C 态：假 plan 没给 namespace）');
+    assert.equal(typeof own.publisherId, 'string', 'publisherId 恒是字符串，不写 undefined');
     assert.equal(own.slug, 'dev-god', 'slug 非空');
     assert.equal(own.version, '1.0.0', 'version 是解析出的版本');
     assert.equal(own.name, 'dev-god', 'name 与目录名一致（回读会断言）');
     assert.equal(own.installedAt, '2026-11-09T06:00:00.000Z', 'installedAt 是注入时钟的 ISO 串');
     assert.deepEqual(Object.keys(own).sort(),
-      ['installedAt', 'name', 'ownerHandle', 'ownerId', 'slug', 'source', 'version'],
+      ['installedAt', 'name', 'ownerHandle', 'publisherId', 'slug', 'source', 'version'],
       '_skc 恰好七个键（不夹带顶层字段）');
 
     const ledger = await card.store.read();
@@ -237,7 +237,7 @@ test('K34 成功路径：SKILL.md + _meta.json{_skc} + 台账，且台账被 lib
       { ...ledger.doc.installs[0], installedAt: undefined },
       {
         source: SOURCE,
-        ownerId: '',
+        publisherId: '',
         ownerHandle: 'ake',
         slug: 'dev-god',
         name: 'dev-god',
@@ -497,7 +497,7 @@ test('K34 包内 _meta.json：顶层原字段一个不改，我们的账只加�
     const own = await ledgerOf(result.path);
     assert.equal(own.source, SOURCE, '_skc.source 是来源 id');
     assert.equal(own.ownerHandle, 'ake', '_skc.ownerHandle 是当前的 handle');
-    assert.equal(own.ownerId, '', '_skc.ownerId 是 C 态空串（假 plan 没给稳定 id）');
+    assert.equal(own.publisherId, '', '_skc.publisherId 是 C 态空串（假 plan 没给稳定 id）');
     assert.equal(own.version, '1.0.0', '_skc.version 是落盘版本');
     // ③ 目录里只有清单文件 + 一份 `_meta.json`：不再生成 `_meta.upstream.json`。
     const onDisk = (await entriesOf(result.path)).sort();
@@ -695,7 +695,7 @@ test('K123 更新成功：全量文件 + _meta.json version=to + 台账一次 + 
     assert.equal(own.version, '2.0.0', '_skc.version 是 to');
     assert.equal(own.source, SOURCE, 'source 不变');
     assert.equal(own.ownerHandle, 'ake', 'ownerHandle 不变');
-    assert.equal(own.ownerId, '', 'ownerId 不变（C 态空串）');
+    assert.equal(own.publisherId, '', 'publisherId 不变（C 态空串）');
     assert.equal(own.slug, 'dev-god', 'slug 不变');
     assert.deepEqual(Object.keys(await metaOf(target)), ['_skc'], '顶层仍只有 _skc（换版本不会把账摊回顶层）');
 
@@ -704,7 +704,7 @@ test('K123 更新成功：全量文件 + _meta.json version=to + 台账一次 + 
     assert.equal(ledger.doc.installs[0].version, '2.0.0', '覆盖后记的是新版本');
     assert.equal(ledger.doc.installs[0].name, 'dev-god', '记的是被更新的名字');
     assert.equal(ledger.doc.installs[0].ownerHandle, 'ake', 'ownerHandle 不变');
-    assert.equal(ledger.doc.installs[0].ownerId, '', 'ownerId 仍是 C 态空串');
+    assert.equal(ledger.doc.installs[0].publisherId, '', 'publisherId 仍是 C 态空串');
     assert.equal(ledger.doc.installs[0].slug, 'dev-god', 'slug 不变');
     assert.deepEqual(await workLeftovers(card.skillsRoot), [], '成功之后既没有 .skc-update-* 也没有 .skc-backup-*');
   } finally {
@@ -956,9 +956,9 @@ test('K124 E_UPDATE_RESTORED / E_UPDATE_LOST 只做代码级断言（rename 失�
 
 /* ------------- K171 · 两字段落盘与「一次更新即自愈」 ------------- */
 
-test('K171 writeMeta 恒写两键：`ownerId` 来自 plan（可为空串），`ownerHandle` 是这一次的 handle', async () => {
+test('K171 writeMeta 恒写两键：`publisherId` 来自 plan（可为空串），`ownerHandle` 是这一次的 handle', async () => {
   // B 态：plan 给了稳定 id。
-  const bSource = fakeSource({ ownerId: 'user_org' });
+  const bSource = fakeSource({ publisherId: 'user_org' });
   const bCard = await rig(bSource);
   try {
     const result = await bCard.install(REF);
@@ -966,7 +966,7 @@ test('K171 writeMeta 恒写两键：`ownerId` 来自 plan（可为空串），`o
     assert.deepEqual(meta, {
       _skc: {
         source: SOURCE,
-        ownerId: 'user_org',
+        publisherId: 'user_org',
         ownerHandle: 'ake',
         slug: 'dev-god',
         version: '1.0.0',
@@ -975,7 +975,7 @@ test('K171 writeMeta 恒写两键：`ownerId` 来自 plan（可为空串），`o
       },
     }, '_meta.json 恰好一个 _skc：它里面恰好七个键（id 来自 plan、handle 是入库那一刻的）');
     const record = (await bCard.store.read()).doc.installs[0];
-    assert.deepEqual({ ownerId: record.ownerId, ownerHandle: record.ownerHandle }, { ownerId: 'user_org', ownerHandle: 'ake' },
+    assert.deepEqual({ publisherId: record.publisherId, ownerHandle: record.ownerHandle }, { publisherId: 'user_org', ownerHandle: 'ake' },
       '台账同名字段一致（回读靠的就是这两个键）');
   } finally {
     await bCard.cleanup();
@@ -987,8 +987,8 @@ test('K171 writeMeta 恒写两键：`ownerId` 来自 plan（可为空串），`o
   try {
     const result = await cCard.install(REF);
     const meta = await metaOf(result.path);
-    assert.equal(Object.hasOwn(meta._skc ?? {}, 'ownerId'), true, '_skc.ownerId 键必须在（哪怕值是空串）');
-    assert.equal(meta._skc.ownerId, '', 'C 态：未知 id 写空串，不写 undefined、不拿 handle 顶');
+    assert.equal(Object.hasOwn(meta._skc ?? {}, 'publisherId'), true, '_skc.publisherId 键必须在（哪怕值是空串）');
+    assert.equal(meta._skc.publisherId, '', 'C 态：未知 id 写空串，不写 undefined、不拿 handle 顶');
     assert.equal(meta._skc.ownerHandle, 'ake', 'handle 照写');
     // 回读闸（verifyStaged）比较的就是这两个字段的精确相等，所以空串必须两边一致：
     // 落盘之后再更新一次照样能过 —— 这里用第二次安装的 409 证明文件可读且身份完整。
@@ -998,7 +998,7 @@ test('K171 writeMeta 恒写两键：`ownerId` 来自 plan（可为空串），`o
   }
 });
 
-test('K171 自愈：A 态记录（`ownerId` 装的是 handle、无 `ownerHandle`）更新成功后变成 B 态', async () => {
+test('K171 自愈：A 态记录（`publisherId` 装的是 handle、无 `ownerHandle`）更新成功后变成 B 态', async () => {
   const v1 = fakeSource({ files: { 'SKILL.md': skillText('dev-god') } });
   const card = await rig(v1);
   try {
@@ -1012,18 +1012,18 @@ test('K171 自愈：A 态记录（`ownerId` 装的是 handle、无 `ownerHandle`
     assert.equal(Object.hasOwn(await metaOf(metaPath), 'ownerHandle'), false, '夹具确实是 A 态（平铺、无 ownerHandle）');
 
     // 更新：plan 这次给出了稳定 id（真实实现从清单响应的 namespace 取）。
-    card.useSource(fakeSource({ version: '2.0.0', ownerId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2 body') } }));
+    card.useSource(fakeSource({ version: '2.0.0', publisherId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2 body') } }));
     const result = await card.update(UPDATE_REF, installed.path);
     assert.equal(result.version, '2.0.0', '更新成功');
 
     const own = await ledgerOf(metaPath);
-    assert.deepEqual({ ownerId: own.ownerId, ownerHandle: own.ownerHandle }, { ownerId: 'user_org', ownerHandle: 'ake' },
+    assert.deepEqual({ publisherId: own.publisherId, ownerHandle: own.ownerHandle }, { publisherId: 'user_org', ownerHandle: 'ake' },
       '一次成功的更新就把账写成 B 态（id 变成真 id、handle 补上）');
-    assert.equal(own.ownerId === 'ake', false, '不再把 handle 放在 id 位');
+    assert.equal(own.publisherId === 'ake', false, '不再把 handle 放在 id 位');
 
     const record = (await card.store.read()).doc.installs[0];
-    assert.deepEqual({ ownerId: record.ownerId, ownerHandle: record.ownerHandle, version: record.version },
-      { ownerId: 'user_org', ownerHandle: 'ake', version: '2.0.0' },
+    assert.deepEqual({ publisherId: record.publisherId, ownerHandle: record.ownerHandle, version: record.version },
+      { publisherId: 'user_org', ownerHandle: 'ake', version: '2.0.0' },
       '台账同名字段一起换成 B 态（否则下一次检查又只剩 alias 档）');
   } finally {
     await card.cleanup();
@@ -1040,7 +1040,7 @@ test('K172 顶层上游键只读：包自带的四个键逐字保留，我们的
       'SKILL.md': skillText('dev-god'),
       '_meta.json': `${JSON.stringify(upstreamMeta, null, 2)}\n`,
     },
-    ownerId: 'user_7e37093e',
+    publisherId: 'user_7e37093e',
   });
   const card = await rig(source);
   try {
@@ -1052,7 +1052,7 @@ test('K172 顶层上游键只读：包自带的四个键逐字保留，我们的
     assert.deepEqual(Object.keys(meta).sort(), ['_skc', 'ownerId', 'publishedAt', 'slug', 'version'],
       '顶层就是包的四个键 + 我们的一个 _skc，没有第三个来源');
     const own = await ledgerOf(result.path);
-    assert.equal(own.ownerId, 'user_7e37093e', '_skc.ownerId 是 plan 给的稳定 id（不是顶层的 820028）');
+    assert.equal(own.publisherId, 'user_7e37093e', '_skc.publisherId 是 plan 给的稳定 id（不是顶层的 820028）');
     assert.equal(meta.ownerId, '820028', '顶层 ownerId 仍是包写的值（两套 id 空间并存，不打架）');
   } finally {
     await card.cleanup();
@@ -1069,7 +1069,7 @@ test('K172 R8 的旧平铺记录被更新后：文件里只剩 `_skc`，七个�
       source: SOURCE, ownerId: 'ake', ownerHandle: 'ake', slug: 'dev-god',
       version: '1.0.0', name: 'dev-god', installedAt: '2026-11-01T00:00:00.000Z',
     }, null, 2)}\n`, 'utf8');
-    card.useSource(fakeSource({ version: '2.0.0', ownerId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2 body') } }));
+    card.useSource(fakeSource({ version: '2.0.0', publisherId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2 body') } }));
     await card.update(UPDATE_REF, installed.path);
 
     const meta = await metaOf(installed.path);
@@ -1079,8 +1079,8 @@ test('K172 R8 的旧平铺记录被更新后：文件里只剩 `_skc`，七个�
     }
     const own = await ledgerOf(installed.path);
     assert.deepEqual(
-      { source: own.source, ownerId: own.ownerId, ownerHandle: own.ownerHandle, slug: own.slug, version: own.version, name: own.name },
-      { source: SOURCE, ownerId: 'user_org', ownerHandle: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god' },
+      { source: own.source, publisherId: own.publisherId, ownerHandle: own.ownerHandle, slug: own.slug, version: own.version, name: own.name },
+      { source: SOURCE, publisherId: 'user_org', ownerHandle: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god' },
       '七个事实一个不少，只是换了层',
     );
   } finally {
@@ -1096,7 +1096,7 @@ test('K172 existingVersion 优先 `_skc.version`：顶层没有 version 也能�
     await writeFile(join(dir, 'SKILL.md'), skillText('dev-god'), 'utf8');
     // 我们自己的目录：版本只在 `_skc` 里，顶层没有（正是 U30 之后每次落盘的形状）。
     await writeFile(join(dir, '_meta.json'), `${JSON.stringify({
-      _skc: { source: SOURCE, ownerId: 'user_org', ownerHandle: 'ake', slug: 'dev-god', version: '1.2.3', name: 'dev-god', installedAt: '2026-11-01T00:00:00.000Z' },
+      _skc: { source: SOURCE, publisherId: 'user_org', ownerHandle: 'ake', slug: 'dev-god', version: '1.2.3', name: 'dev-god', installedAt: '2026-11-01T00:00:00.000Z' },
     }, null, 2)}\n`, 'utf8');
 
     await assert.rejects(() => card.install(REF), (error) => {
@@ -1164,7 +1164,7 @@ test('K172 保留键的回读闸是 writeMeta 的自检：值要逐字相等，�
   };
   const source = fakeSource({
     files: { 'SKILL.md': skillText('dev-god'), '_meta.json': `${JSON.stringify(upstreamMeta)}\n` },
-    ownerId: 'user_org',
+    publisherId: 'user_org',
   });
   const card = await rig(source);
   try {
@@ -1173,7 +1173,7 @@ test('K172 保留键的回读闸是 writeMeta 的自检：值要逐字相等，�
     for (const [key, value] of Object.entries(upstreamMeta)) {
       assert.equal(JSON.stringify(meta[key]), JSON.stringify(value), `保留键 ${key} 逐字相等（JSON 同构）`);
     }
-    assert.deepEqual(Object.keys(meta).sort(), ['_skc', '_'.repeat(0) + 'empty', 'nested', 'ownerId', 'publishedAt', 'ratio'].sort(),
+    assert.deepEqual(Object.keys(meta).sort(), ['_skc', 'empty', 'nested', 'ownerId', 'publishedAt', 'ratio'].sort(),
       '顶层 = 包的五个键 + _skc');
 
     // ② 回读闸的存在与形状：代码级断言（负向分支注入不到，见上）。这跟本文件里
@@ -1182,7 +1182,7 @@ test('K172 保留键的回读闸是 writeMeta 的自检：值要逐字相等，�
     const guard = sourceText.slice(sourceText.indexOf('async function verifyStaged'));
     const body = guard.slice(0, guard.indexOf('async function restoreBackup'));
     assert.equal(body.includes('meta?._skc'), true, '它读的是 `_skc`（不再顶层）');
-    for (const field of ['source', 'ownerId', 'ownerHandle', 'slug', 'version', 'name']) {
+    for (const field of ['source', 'publisherId', 'ownerHandle', 'slug', 'version', 'name']) {
       assert.equal(body.includes(`ledger.${field} ===`), true, `逐字比 ledger.${field}`);
     }
     assert.equal(body.includes('Object.entries(kept)'), true, '逐个遍历声称保留的键');
@@ -1190,6 +1190,55 @@ test('K172 保留键的回读闸是 writeMeta 的自检：值要逐字相等，�
       '按值逐字比（不是「键在就算过」）');
     assert.equal(body.includes('lost the package key'), true, '丢了包键时报错');
     assert.equal((body.match(/E_INSTALL_IO/g) ?? []).length >= 4, true, '这个闸的每条失败都是 E_INSTALL_IO（目录零改动的那一类）');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+/* ------------- K173 · 两种 id 空间不许混：我们的叫 `publisherId`，上游顶层那个 `ownerId` 只读 ------------- */
+
+test('K173 两套 id 空间并存：包顶层 `ownerId: 820028` 原样留着，`_skc.publisherId` 是我们的稳定 id，互不覆盖', async () => {
+  const upstreamMeta = { ownerId: 820028, publishedAt: 1795886930890, slug: 'dev-god', version: '1.3.1' };
+  const source = fakeSource({
+    files: { 'SKILL.md': skillText('dev-god'), '_meta.json': `${JSON.stringify(upstreamMeta, null, 2)}\n` },
+    publisherId: 'user_7e37093e',
+  });
+  const card = await rig(source);
+  try {
+    const result = await card.install(REF);
+    const meta = await metaOf(result.path);
+    assert.equal(meta.ownerId, 820028, '顶层 ownerId 仍是上游那个数值账号 id（一个字节没动）');
+    assert.equal(typeof meta.ownerId, 'number', '连类型都没变成字符串');
+    assert.equal(meta._skc.publisherId, 'user_7e37093e', '我们的稳定 id 在 `_skc.publisherId`');
+    assert.notEqual(meta.ownerId, meta._skc.publisherId, '两个值不相等（`820028` ≠ `user_7e37093e`）');
+    assert.equal(Object.hasOwn(meta._skc, 'ownerId'), false, '`_skc` 里没有 `ownerId`（两套空间不挤一个键）');
+    assert.equal(meta._skc.ownerHandle, 'ake', 'handle 另有一格');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+test('K173 写盘永不产生 `ownerId`：装与更新后 `_skc` 只有 `publisherId`，台账同', async () => {
+  const v1 = fakeSource({ publisherId: 'user_org' });
+  const card = await rig(v1);
+  try {
+    const installed = await card.install(REF);
+    const afterInstall = await ledgerOf(installed.path);
+    assert.equal(Object.hasOwn(afterInstall, 'ownerId'), false, '装完 `_skc` 里没有 ownerId');
+    assert.equal(afterInstall.publisherId, 'user_org', '有 publisherId');
+    assert.equal(Object.hasOwn((await card.store.read()).doc.installs[0], 'ownerId'), false, '台账记录里也没有 ownerId');
+
+    card.useSource(fakeSource({ version: '2.0.0', publisherId: 'user_org', files: { 'SKILL.md': skillText('dev-god', 'v2') } }));
+    await card.update(UPDATE_REF, installed.path);
+    const afterUpdate = await ledgerOf(installed.path);
+    assert.deepEqual(Object.keys(afterUpdate).sort(),
+      ['installedAt', 'name', 'ownerHandle', 'publisherId', 'slug', 'source', 'version'],
+      '更新后 `_skc` 恰好七个键，`publisherId` 在、`ownerId` 不在');
+    const record = (await card.store.read()).doc.installs[0];
+    assert.deepEqual(Object.keys(record).sort(), [
+      'bytes', 'commit', 'dirName', 'files', 'fromPath', 'installedAt', 'name',
+      'ownerHandle', 'publisherId', 'ref', 'repo', 'slug', 'source', 'version',
+    ].sort(), '台账记录同样是 `publisherId` + `ownerHandle`，没有 `ownerId`');
   } finally {
     await card.cleanup();
   }

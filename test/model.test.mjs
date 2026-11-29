@@ -298,22 +298,22 @@ test('K118 detectionTargets 只收「市场装 ∧ 非软链 ∧ 有版本」，
     row({ name: 'hand-made' }),
     row({ name: 'builtin', provider: 'runtime', partition: 'builtin', path: null }),
   ];
-  // U29：目标多带一个 `ownerId`（读侧 hint，喂 `pickRow` 的 id 档）——`key` 仍是
-  // `identityOf(upstream)`，键公式一处未改。老记录（`upstream.ownerId === null`）⇒ 空串。
+  // U29：目标多带一个 `publisherId`（读侧 hint，喂 `pickRow` 的 id 档）——`key` 仍是
+  // `identityOf(upstream)`，键公式一处未改。老记录（`upstream.publisherId === null`）⇒ 空串。
   assert.deepEqual(detectionTargets(rows), [
-    { key: 'skillhub:ake:dev-god', source: 'skillhub', owner: 'ake', ownerId: '', slug: 'dev-god' },
+    { key: 'skillhub:ake:dev-god', source: 'skillhub', owner: 'ake', publisherId: '', slug: 'dev-god' },
   ], '两个目录装同一个技能只查一次；软链 / 手工 / 内置 / 无版本一次都不查');
   // B 态：`_meta.json` 写了 ownerHandle 时 id 可信 ⇒ 原样透传（它就是 `pickRow` 的第一档证据）。
   const withId = detectionTargets([
-    marketRow({ upstream: { sourceId: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', owner: 'guipi888', slug: 'find-skills' } }),
+    marketRow({ upstream: { sourceId: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', owner: 'guipi888', slug: 'find-skills' } }),
   ]);
-  assert.deepEqual(withId, [{ key: 'clawhub:guipi888:find-skills', source: 'clawhub', owner: 'guipi888', ownerId: 'user_2dc8a2f8', slug: 'find-skills' }],
+  assert.deepEqual(withId, [{ key: 'clawhub:guipi888:find-skills', source: 'clawhub', owner: 'guipi888', publisherId: 'user_2dc8a2f8', slug: 'find-skills' }],
     'B 态：id 透传、key 仍按 handle 拼（缓存键不变）');
-  // C 态：id 位是空串 ⇒ 目标里的 ownerId 也是空串（「未知」，不是假的已知）。
+  // C 态：id 位是空串 ⇒ 目标里的 publisherId 也是空串（「未知」，不是假的已知）。
   const cState = detectionTargets([
-    marketRow({ upstream: { sourceId: 'skillhub', ownerId: null, ownerHandle: 'indiv-guipi', owner: 'indiv-guipi', slug: 'find-skills' } }),
+    marketRow({ upstream: { sourceId: 'skillhub', publisherId: null, ownerHandle: 'indiv-guipi', owner: 'indiv-guipi', slug: 'find-skills' } }),
   ]);
-  assert.equal(cState[0].ownerId, '', 'C 态 / 老记录 ⇒ 空串');
+  assert.equal(cState[0].publisherId, '', 'C 态 / 老记录 ⇒ 空串');
   assert.deepEqual(detectionTargets([]), [], '空数组安全');
   assert.deepEqual(detectionTargets(undefined), [], '非数组安全');
   const twoSources = detectionTargets([

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { identityKeyOf, pickRow, sameSkill, slugKeyOf, stableKeyOf } from '../lib/market/identity.js';
-import { marketId, namespaceIdOf, ownerIdOf } from '../lib/market/normalize.js';
+import { marketId, namespaceIdOf, publisherIdOf } from '../lib/market/normalize.js';
 import { claimKeyOf, stableClaimKeyOf } from '../src/client/market-model.js';
 
 /** One upstream list row, SkillHub-shaped. */
@@ -103,7 +103,7 @@ test('K167 pickRow 最强档：同 owner 的那一行，或同 namespaceId 的�
   // 那是调用方拍平的等价写法），记录侧要**两个字段都在**（B 态）才允许走这一档。
   const raw = row('find-skills', { namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' } });
   assert.equal(namespaceIdOf(raw), 'user_2dc8a2f8', 'namespaceIdOf 取 namespace.displayName');
-  const bState = { source: 'skillhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'indiv-guipi', slug: 'find-skills' };
+  const bState = { source: 'skillhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'indiv-guipi', slug: 'find-skills' };
   assert.deepEqual(
     pickRow(bState, [raw, row('find-skills', { namespace: { handle: 'indiv-other', displayName: 'someone' } })], { complete: false }),
     { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
@@ -235,38 +235,38 @@ test('K170 反向：候选行的稳定 id 都不等于记录 owner ⇒ 只剩唯
   assert.equal(pickRow(record, two, { complete: true }), null, '两条候选 ⇒ null');
 });
 
-/* ------------- K171 · `(ownerId, slug)` 身份与三态（A 老 / B 新 / C 半） ------------- */
+/* ------------- K171 · `(publisherId, slug)` 身份与三态（A 老 / B 新 / C 半） ------------- */
 
-test('K171 ownerIdOf：SkillHub 取 displayName，ClawHub 取原生 login（缺才回落 displayName）', () => {
+test('K171 publisherIdOf：SkillHub 取 displayName，ClawHub 取原生 login（缺才回落 displayName）', () => {
   // ① SkillHub 行（社区 / 企业同形）：`displayName` 是命名空间内部 id，改名不变。
   assert.equal(
-    ownerIdOf({ source: 'community', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8', publicSlug: 'find-skills' } }),
+    publisherIdOf({ source: 'community', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8', publicSlug: 'find-skills' } }),
     'user_2dc8a2f8',
     'SkillHub 行 ⇒ namespace.displayName',
   );
   assert.equal(
-    ownerIdOf({ source: 'enterprise', namespace: { handle: 'org-b6kzcl68', displayName: 'org-b6kzcl68' } }),
+    publisherIdOf({ source: 'enterprise', namespace: { handle: 'org-b6kzcl68', displayName: 'org-b6kzcl68' } }),
     'org-b6kzcl68',
     '企业行的组织 id 同样取自 displayName',
   );
   // ② ClawHub 未认领行：`displayName` 逐字等于原生 login，两边同值。
   assert.equal(
-    ownerIdOf({ source: 'clawhub', namespace: { handle: 'clawhub_rumengkai', displayName: 'rumengkai' }, upstream_owner_login: 'rumengkai' }),
+    publisherIdOf({ source: 'clawhub', namespace: { handle: 'clawhub_rumengkai', displayName: 'rumengkai' }, upstream_owner_login: 'rumengkai' }),
     'rumengkai',
     '未认领：原生 login',
   );
   // ③ ClawHub 已认领行：`displayName` 换成平台用户 id，但上游给的原生 login 才是 id 的来源。
   assert.equal(
-    ownerIdOf({ source: 'clawhub', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' }, upstream_owner_login: 'guipi888' }),
+    publisherIdOf({ source: 'clawhub', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' }, upstream_owner_login: 'guipi888' }),
     'guipi888',
     '已认领：仍是原生 login（它才是 ClawHub 的发布者 id）',
   );
   // ④ 兜底：没有 login 时才回落 displayName；什么都没有 ⇒ null（不许拿 handle 冒充）。
-  assert.equal(ownerIdOf({ source: 'clawhub', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' } }), 'user_2dc8a2f8',
+  assert.equal(publisherIdOf({ source: 'clawhub', namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' } }), 'user_2dc8a2f8',
     '缺 upstream_owner_login ⇒ 回落 displayName');
-  assert.equal(ownerIdOf({ source: 'clawhub', namespace: { handle: 'indiv-guipi' } }), null, '两处都没有 ⇒ null（不拿 handle 顶替）');
-  assert.equal(ownerIdOf({}), null, '没有 namespace ⇒ null');
-  assert.equal(ownerIdOf(null), null, 'null ⇒ null（不抛）');
+  assert.equal(publisherIdOf({ source: 'clawhub', namespace: { handle: 'indiv-guipi' } }), null, '两处都没有 ⇒ null（不拿 handle 顶替）');
+  assert.equal(publisherIdOf({}), null, '没有 namespace ⇒ null');
+  assert.equal(publisherIdOf(null), null, 'null ⇒ null（不抛）');
 });
 
 test('K171 pickRow 四档矩阵：id 档 / 别名×displayName / 别名×handle / 唯一档', () => {
@@ -277,25 +277,25 @@ test('K171 pickRow 四档矩阵：id 档 / 别名×displayName / 别名×handle 
 
   // ① B 态 id 档：行的 displayName 对上记录的 id ⇒ 命中，答案为该行的当前 handle。
   assert.deepEqual(
-    pickRow({ source: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'indiv-old', slug: 'find-skills' }, [enterprise, realRow()], { complete: false }),
+    pickRow({ source: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'indiv-old', slug: 'find-skills' }, [enterprise, realRow()], { complete: false }),
     { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
     'B 态：id 档先跑，同 slug 的企业版条目不会抢走',
   );
   // ② ClawHub 认领后 id 会变一次：id 档落空，但原生 login 没变 ⇒ 别名×handle 档命中。
   assert.deepEqual(
-    pickRow({ source: 'clawhub', ownerId: 'rumengkai', ownerHandle: 'rumengkai', slug: 'find-skills' }, [
+    pickRow({ source: 'clawhub', publisherId: 'rumengkai', ownerHandle: 'rumengkai', slug: 'find-skills' }, [
       row('find-skills', { source: 'clawhub', namespace: { handle: 'indiv-guipi', displayName: 'user_abc' }, upstream_owner_login: 'rumengkai' }),
     ], { complete: false }),
     { owner: 'rumengkai', namespaceId: 'user_abc', tier: 'exact' },
     '认领让 id 变了一次 —— 不做否决，靠「handle 没变」认回',
   );
-  // ③ A 态（老记录）：`ownerId` 槽里装的其实是 id 的那一种 ⇒ 别名×displayName 档。
+  // ③ A 态（老记录）：`publisherId` 槽里装的其实是 id 的那一种 ⇒ 别名×displayName 档。
   assert.deepEqual(
     pickRow({ source: 'skillhub', owner: 'user_2dc8a2f8', slug: 'find-skills' }, [realRow()], { complete: false }),
     { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
     'A 态 + 旧值是 id ⇒ 别名×displayName 档',
   );
-  // ④ A 态（老记录）：`ownerId` 槽里装的是 handle 的那一种 ⇒ 别名×handle 档。
+  // ④ A 态（老记录）：`publisherId` 槽里装的是 handle 的那一种 ⇒ 别名×handle 档。
   assert.deepEqual(
     pickRow({ source: 'skillhub', owner: 'indiv-guipi', slug: 'find-skills' }, [realRow()], { complete: false }),
     { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
@@ -303,13 +303,13 @@ test('K171 pickRow 四档矩阵：id 档 / 别名×displayName / 别名×handle 
   );
   // ⑤ 三档全落空 + 没有完整页证据 ⇒ null（fail-closed，不猜）。
   assert.equal(
-    pickRow({ source: 'skillhub', ownerId: 'user_zzz', ownerHandle: 'indiv-zzz', slug: 'find-skills' }, [enterprise, realRow()], { complete: false }),
+    pickRow({ source: 'skillhub', publisherId: 'user_zzz', ownerHandle: 'indiv-zzz', slug: 'find-skills' }, [enterprise, realRow()], { complete: false }),
     null,
     '三档全落空 + 页不完整 ⇒ null',
   );
   // ⑥ 同 slug 多条、其中恰一行对上 ⇒ 只认那一行（不靠数量）。
   assert.deepEqual(
-    pickRow({ source: 'skillhub', ownerId: 'user_721d5c8e', ownerHandle: 'indiv-x', slug: 'dev-expert' }, [
+    pickRow({ source: 'skillhub', publisherId: 'user_721d5c8e', ownerHandle: 'indiv-x', slug: 'dev-expert' }, [
       row('dev-expert', { namespace: { handle: 'indiv-a', displayName: 'user_28275a78' } }),
       row('dev-expert', { namespace: { handle: 'indiv-b', displayName: 'user_721d5c8e' } }),
       row('dev-expert', { namespace: { handle: 'indiv-c', displayName: 'user_741dc82b' } }),
@@ -319,16 +319,16 @@ test('K171 pickRow 四档矩阵：id 档 / 别名×displayName / 别名×handle 
   );
 });
 
-test('K171 stableKeyOf 与浏览器 stableClaimKeyOf 逐字同形：`ownerId:slug`', () => {
+test('K171 stableKeyOf 与浏览器 stableClaimKeyOf 逐字同形：`publisherId:slug`', () => {
   for (const item of [
-    { ownerId: 'user_2dc8a2f8', slug: 'find-skills' },
-    { ownerId: 'rumengkai', slug: 'pdf' },
-    { ownerId: 'org-b6kzcl68', slug: 'dev-god' },
+    { publisherId: 'user_2dc8a2f8', slug: 'find-skills' },
+    { publisherId: 'rumengkai', slug: 'pdf' },
+    { publisherId: 'org-b6kzcl68', slug: 'dev-god' },
   ]) {
     assert.equal(stableKeyOf(item), stableClaimKeyOf(item), `两半部同一串（${JSON.stringify(item)}）`);
-    assert.equal(stableKeyOf(item), `${item.ownerId}:${item.slug}`, '形状就是 id + 冒号 + slug（不含 source）');
+    assert.equal(stableKeyOf(item), `${item.publisherId}:${item.slug}`, '形状就是 id + 冒号 + slug（不含 source）');
   }
-  for (const empty of [{ ownerId: '', slug: 'x' }, { ownerId: 'x', slug: '' }, { slug: 'x' }, {}]) {
+  for (const empty of [{ publisherId: '', slug: 'x' }, { publisherId: 'x', slug: '' }, { slug: 'x' }, {}]) {
     assert.equal(stableKeyOf(empty), '', `缺一半 ⇒ 空串（${JSON.stringify(empty)}）`);
     assert.equal(stableClaimKeyOf(empty), '', '浏览器侧同样给空串');
   }

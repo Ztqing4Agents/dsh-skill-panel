@@ -547,7 +547,7 @@ test('K145 成功：副本没有 .git、台账三字段可读回、克隆与 sta
       {
         source: record.source,
         // U29 起台账的 handle 字段叫 `ownerHandle`（`owner` 只是老记录的读入别名，
-        // `append` 归一化后落盘恒是这个键）。GitHub 记录没有稳定 id ⇒ `ownerId` 是 ''。
+        // `append` 归一化后落盘恒是这个键）。GitHub 记录没有稳定 id ⇒ `publisherId` 是 ''。
         owner: record.ownerHandle,
         slug: record.slug,
         repo: record.repo,
@@ -576,8 +576,8 @@ test('K145 成功：副本没有 .git、台账三字段可读回、克隆与 sta
     assert.deepEqual({ repo: reread.repo, ref: reread.ref, commit: reread.commit },
       { repo: 'github.com/anthropics/skills', ref: 'main', commit: COMMIT },
       '读回台账时三个字段仍在（没被白名单洗掉）');
-    assert.deepEqual({ ownerHandle: reread.ownerHandle, ownerId: reread.ownerId },
-      { ownerHandle: 'anthropics', ownerId: '' },
+    assert.deepEqual({ ownerHandle: reread.ownerHandle, publisherId: reread.publisherId },
+      { ownerHandle: 'anthropics', publisherId: '' },
       '两键都在：handle 有值，id 位是空串（GitHub 记录没有稳定 id，不冒充）');
     const facts = await readLedger(bench.home, bench.skillsRoot);
     assert.equal(facts.entries.has('cloned-skill'), true, 'lib/ledger.js 也认这条记录');

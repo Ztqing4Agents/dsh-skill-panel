@@ -827,7 +827,7 @@ test('K171 claimRecordOf：同 slug 不同命名空间不再互认（claims 的�
     skillFile: '/s/find-skills/SKILL.md',
     exists: true,
     owner: 'guipi888',
-    ownerId: 'user_2dc8a2f8',
+    publisherId: 'user_2dc8a2f8',
     ownerHandle: 'guipi888',
     identity: 'clawhub:guipi888:find-skills',
   };
@@ -837,17 +837,17 @@ test('K171 claimRecordOf：同 slug 不同命名空间不再互认（claims 的�
     claimsById: { 'user_2dc8a2f8:find-skills': record },
   };
   // ① 同一发布者（id 相等）⇒ claimsById 直接命中，跨 source 也认。
-  const same = { sourceId: 'clawhub', owner: 'guipi888', ownerId: 'user_2dc8a2f8', slug: 'find-skills' };
+  const same = { sourceId: 'clawhub', owner: 'guipi888', publisherId: 'user_2dc8a2f8', slug: 'find-skills' };
   assert.equal(claimRecordOf(market, same), record, 'id:slug 命中');
   // ② 同 slug、另一个命名空间：id 与 handle 都对不上 ⇒ null（旧代码会把它也认成「已安装」）。
-  const other = { sourceId: 'clawhub', owner: 'someone-else', ownerId: 'user_other', slug: 'find-skills' };
+  const other = { sourceId: 'clawhub', owner: 'someone-else', publisherId: 'user_other', slug: 'find-skills' };
   assert.equal(claimRecordOf(market, other), null, '别人的同名词条不算已安装');
   // ③ 认领漂移：id 变了、handle 没变 ⇒ 认（就是 ClawHub 认领那一刻的形状）。
-  const renamed = { sourceId: 'clawhub', owner: 'guipi888', ownerId: 'user_new', slug: 'find-skills' };
+  const renamed = { sourceId: 'clawhub', owner: 'guipi888', publisherId: 'user_new', slug: 'find-skills' };
   assert.equal(claimRecordOf({ installed: {}, claims: { 'clawhub:find-skills': record }, claimsById: {} }, renamed), record,
     'id 变了但 handle 一致 ⇒ 认回');
   // ④ 老记录（id 位空）⇒ fail-open：与今天逐字等价，不因为「不知道」就否认。
-  const legacy = { ...record, ownerId: '', ownerHandle: 'guipi888' };
+  const legacy = { ...record, publisherId: '', ownerHandle: 'guipi888' };
   assert.equal(claimRecordOf({ installed: {}, claims: { 'clawhub:find-skills': legacy }, claimsById: {} }, other), legacy,
     '老记录没有 id ⇒ 不拦（fail-open）');
   // ⑤ 精确键永远优先（键公式没变的那一张）。

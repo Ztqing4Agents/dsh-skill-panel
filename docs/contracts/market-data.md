@@ -26,7 +26,7 @@
 // MarketItem —— 市场页唯一的渲染输入，也是去重键的来源
 type MarketItem = {
   sourceId: string; id: string;
-  owner: string | null; ownerId: string | null; slug: string | null;
+  owner: string | null; publisherId: string | null; slug: string | null;
   displayName: string; summary: string;
   iconUrl: string | null; author: string | null;
   version: string | null; downloads: number | null;
@@ -49,7 +49,7 @@ type MarketVersions = {
 };
 ```
 
-`MarketItem` **只加 `ownerId` 一列**（发布者的稳定 id，来自 `ownerIdOf(raw)`；SkillHub 行取 `namespace.displayName`，ClawHub 行取 `upstream_owner_login`，缺则 `null`）。它服务卡片认领：`market/installed` 的 `claimsById` 表按 `${ownerId}:${slug}` 建键，卡片拿自己这一列去查，Host 看不到卡片也能把「改了命名空间的那份安装」认回来（判定与理由见 `docs/contracts/decisions.md` 附录 AD）。`owner` 仍是**当前 handle**，仍是请求参数，**仍是 `id` 与三处缓存键的组成部分**——`id` 公式一个字都没改，所以没有任何键要迁移；`ownerId` 不进任何键。
+`MarketItem` **只加 `publisherId` 一列**（发布者的稳定 id，来自 `publisherIdOf(raw)`；SkillHub 行取 `namespace.displayName`，ClawHub 行取 `upstream_owner_login`，缺则 `null`）。它服务卡片认领：`market/installed` 的 `claimsById` 表按 `${publisherId}:${slug}` 建键，卡片拿自己这一列去查，Host 看不到卡片也能把「改了命名空间的那份安装」认回来（判定与理由见 `docs/contracts/decisions.md` 附录 AD）。`owner` 仍是**当前 handle**，仍是请求参数，**仍是 `id` 与三处缓存键的组成部分**——`id` 公式一个字都没改，所以没有任何键要迁移；`publisherId` 不进任何键。
 
 `SourcePage`（`list` / `search` 的返回）= `{items: MarketItem[], next: string|null, total: number|null}`：`next` 由 `encodeCursor` 产出、客户端原样回传（`null` = 没有下一页），`total` 只有 SkillHub 给。
 
@@ -68,7 +68,7 @@ textOrNull(value): string|null / numberOrNull(value): number|null / finiteOrNull
 clampLine(value, max) / clampBlock(value, max): string / tagListOf(value): string[] / summaryTextOf(raw): string   // 单行折叠 / 保留换行，超长截断 / 标签：≤3 条、取 subCategories[].name、去重、保留大小写 / 描述两槽位取值链（description_zh → summary_zh → description → summary → 空串，永不 null），见 §3.8.1 第 2 条
 marketId(sourceId, owner, slug): string    // `${sourceId}:${owner ?? ''}:${slug ?? ''}`；marketItem(fields): MarketItem 补齐字段（上表）
 namespaceIdOf(raw): string|null             // 读 `namespace.displayName`，非空字符串才收；给 `lib/market/identity.js` 的判定当候选证据
-ownerIdOf(raw): string|null                 // **`ownerId` 的唯一取值点**：`upstream_owner_login` 优先（ClawHub 原生 login，认领前后不变），否则回落 `namespaceIdOf(raw)`；缺则 null
+publisherIdOf(raw): string|null             // **`publisherId` 的唯一取值点**：`upstream_owner_login` 优先（ClawHub 原生 login，认领前后不变），否则回落 `namespaceIdOf(raw)`；缺则 null
 fromSkillhubListItem(raw, packageKind?): MarketItem|null / fromMirrorRow(raw): MarketItem|null   // 后者按 raw.source 折叠身份（两个适配器共用）
 fromSkillhubDetail(raw, packageKind?): MarketItem|null / fromClawhubMirrorItem(raw, packageKind?): MarketItem|null   // 镜像条目：复用 fromSkillhubListItem 的字段读取，owner 取 upstream_owner_login，id 重拼，version 过 versionLike
 fromClawhubMirrorDetail(raw, owner): MarketItem|null        // 镜像详情：字段同 SkillHub，身份用调用方解析出的原生 owner（detail() 用）
@@ -81,12 +81,12 @@ sortByUpdatedDesc(items): MarketItem[]      // 新的降序数组；null 时间�
 identityKeyOf({source|sourceId, owner, slug}): string   // `${source}:${owner}:${slug}`，与 marketId 逐字同源（缓存键与去重键都是它）
 slugKeyOf({source|sourceId, slug}): string               // `${source}:${slug}` —— claims 的键，也是浏览器 claimKeyOf 的产物（两侧逐字相同）
 sameSkill(a, b): 'exact'|'drifted'|'none'                // source+slug 逐字相等即同一技能；owner 相等是 exact，不等是 drifted；其余 none
-pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|null   // record 可带 ownerId / ownerHandle（`owner` 是 ownerHandle 的旧拼法）
+pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|null   // record 可带 publisherId（也认旧拼法 ownerId / namespaceId）与 ownerHandle（`owner` 是 ownerHandle 的旧拼法）
 ```
 `pickRow` 的四档，**只按强弱排序、任一档不命中都往下走（不许否决）**——ClawHub 的发布者 id 在认领那一刻会变一次，任何「两侧都有 id 就必须相等」的写法都会否掉唯一正确的行：
 
-1. **记录侧稳定 id**：仅当记录是**新形态**（`ownerId` 与 `ownerHandle` 都非空，这是它与「`ownerId` 里装的是 handle」的老记录的唯一区别）；命中条件是候选行答得出这个 id 的任一拼法（`namespace.displayName` 或 ClawHub 原生 login）；
-2. **别名 × `namespace.displayName`**：记录的 `ownerHandle` / `ownerId` 逐个去比候选行的 `displayName`。老记录若恰好把真 id 装在 `ownerId` 里，靠这一档认回；
+1. **记录侧稳定 id**：仅当记录是**新形态**（`publisherId` 与 `ownerHandle` 都非空，这是它与「id 槽里装的是 handle」的老记录的唯一区别）；命中条件是候选行答得出这个 id 的任一拼法（`namespace.displayName` 或 ClawHub 原生 login）；
+2. **别名 × `namespace.displayName`**：记录的 `ownerHandle` / `publisherId` 逐个去比候选行的 `displayName`。老记录若恰好把真 id 装在 id 槽里，靠这一档认回；
 3. **别名 × 当前 handle**：同上一档比的是候选行的当前 handle（`upstream_owner_login ?? namespace.handle`）。老记录装的是 handle、以及「认领后 id 变了但 handle 没变」都由它兜住；
 4. **候选集内唯一**，且唯一档要求 `complete === true`（该次 `keyword=` 查询的 `data.total` 被这一页覆盖）。
 

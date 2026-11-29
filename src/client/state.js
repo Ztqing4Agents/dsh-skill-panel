@@ -81,7 +81,7 @@ function initialMarket() {
     // slug and source land here, so an ambiguous slug stays at "install" instead of guessing.
     // Empty object rather than null: every reader indexes it directly.
     claims: {},
-    // The same judgement one field further out: `${ownerId}:${slug}` (`stableClaimKeyOf`),
+    // The same judgement one field further out: `${publisherId}:${slug}` (`stableClaimKeyOf`),
     // with no source, because a claim relabels the catalogue and not the publisher. This is the
     // table that still answers after a rename; `claims` above only survives a handle change
     // within one source. Same "exactly one record per key" rule, same empty-object default.
@@ -1096,7 +1096,7 @@ export function createStore() {
      * @param {string} version - the version now on disk.
      * @param {'installed'|null} [runtime] - the runtime seat to leave behind; `installed` by default.
      * @param {string} [claimKey] - the claimed slug key to consume, `''` when there was none.
-     * @param {string} [stableClaimKey] - the claimed `${ownerId}:${slug}` key to consume, `''`
+     * @param {string} [stableClaimKey] - the claimed `${publisherId}:${slug}` key to consume, `''`
      *   when the record came from the exact map or from `claims`.
      * @returns {void}
      */

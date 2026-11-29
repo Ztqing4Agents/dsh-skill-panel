@@ -47,7 +47,7 @@ import {
 
 /** Every field a MarketItem must carry, from the §7.4 table. */
 const ITEM_FIELDS = [
-  'sourceId', 'id', 'owner', 'ownerId', 'slug', 'displayName', 'iconUrl', 'summary',
+  'sourceId', 'id', 'owner', 'publisherId', 'slug', 'displayName', 'iconUrl', 'summary',
   'author', 'version', 'downloads', 'saves', 'score', 'tags', 'updatedAt', 'category', 'packageKind',
 ];
 
@@ -76,10 +76,10 @@ function assertItemShape(item, hint) {
     assert.notEqual(item[field], undefined, `${hint}: ${field} 不是 undefined（缺就是 null）`);
   }
   assert.equal(item.id, `${item.sourceId}:${item.owner ?? ''}:${item.slug ?? ''}`, `${hint}: id 由本地按三元组拼`);
-  // U29：`ownerId` 是发布者的稳定 id（`namespaceIdOf`），只做离线认领的等值比较，
+  // U29：`publisherId` 是发布者的稳定 id（`namespaceIdOf`），只做离线认领的等值比较，
   // **不进 `id`**（键公式一处未改）；缺失就是 null，不许补空串冒充「已知」。
-  assert.equal(item.ownerId === null || (typeof item.ownerId === 'string' && item.ownerId !== ''), true,
-    `${hint}: ownerId 是 null 或非空字符串（实际 ${JSON.stringify(item.ownerId)}）`);
+  assert.equal(item.publisherId === null || (typeof item.publisherId === 'string' && item.publisherId !== ''), true,
+    `${hint}: publisherId 是 null 或非空字符串（实际 ${JSON.stringify(item.publisherId)}）`);
   assert.equal(typeof item.displayName, 'string', `${hint}: displayName 必是字符串（缺则回落 slug 或空串）`);
 }
 

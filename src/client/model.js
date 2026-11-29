@@ -273,7 +273,7 @@ export function detectionTargets(rows) {
       // 2026-11-29 has `null`). It travels to `market/versions` as a hint for the drift
       // fallback; `key` above is untouched, because that is the `checks` cache key and no key
       // formula changes in this round.
-      ownerId: typeof row.upstream.ownerId === 'string' ? row.upstream.ownerId : '',
+      publisherId: typeof row.upstream.publisherId === 'string' ? row.upstream.publisherId : '',
       slug: row.upstream.slug,
     });
   }

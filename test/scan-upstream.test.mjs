@@ -46,7 +46,7 @@ async function writeSkill(root, dir, spec = {}) {
   }
 }
 
-test('K62 老 `_meta.json`（A 态，无 ownerHandle）：`ownerId` 装的是 handle ⇒ upstream.ownerId 必须是 null', async () => {
+test('K62 老 `_meta.json`（A 态，无 ownerHandle）：`publisherId` 装的是 handle ⇒ upstream.publisherId 必须是 null', async () => {
   const { dir, cleanup } = await tempDir();
   try {
     const root = join(dir, 'skills');
@@ -57,9 +57,9 @@ test('K62 老 `_meta.json`（A 态，无 ownerHandle）：`ownerId` 装的是 ha
     assert.equal(rows.length, 1, '一条候选');
     // A 态判据只有一条：`ownerHandle` 不在 ⇒ `ownerId` 槽里装的是 handle，不许冒充 id。
     assert.deepEqual(rows[0].upstream, {
-      sourceId: 'clawhub', ownerId: null, ownerHandle: 'awspace', owner: 'awspace', slug: 'pdf',
-    }, 'handle 逐字来自老记录的 ownerId 槽；id 位给 null');
-    assert.deepEqual(Object.keys(rows[0].upstream), ['sourceId', 'ownerId', 'ownerHandle', 'owner', 'slug'],
+      sourceId: 'clawhub', publisherId: null, ownerHandle: 'awspace', owner: 'awspace', slug: 'pdf',
+    }, 'handle 逐字来自老记录的 publisherId 槽；id 位给 null');
+    assert.deepEqual(Object.keys(rows[0].upstream), ['sourceId', 'publisherId', 'ownerHandle', 'owner', 'slug'],
       '五个键：`owner` 是浏览器半部沿用的旧名（缓存键由它拼，AC-3 不改）');
     assert.equal(rows[0].metaSource, true, '同一份记录照样点亮 R6 的证据位（判据未变）');
   } finally {
@@ -133,7 +133,7 @@ test('K62 真实形状放行：带下划线/点/横线的 handle 与 slug 仍然
     await writeSkill(root, 'underscore', { meta: { source: 'skillhub', ownerId: 'user_741dc82b', slug: 'ai-agent-security-audit-gen' } });
     const rows = await scanUserSkills(root);
     const byDir = new Map(rows.map((row) => [row.dirName, row]));
-    const shape = (sourceId, handle, slug) => ({ sourceId, ownerId: null, ownerHandle: handle, owner: handle, slug });
+    const shape = (sourceId, handle, slug) => ({ sourceId, publisherId: null, ownerHandle: handle, owner: handle, slug });
     assert.deepEqual(byDir.get('real-handles').upstream, shape('skillhub', 'a.b_c-d', 'dev-god'), '点/下划线/横线都合法');
     assert.deepEqual(byDir.get('underscore').upstream, shape('skillhub', 'user_741dc82b', 'ai-agent-security-audit-gen'), '真实 handle 形状');
     assert.deepEqual(byDir.get('real-clawhub').upstream, shape('clawhub', 'awspace', 'pdf'), 'clawhub 同样');
@@ -142,7 +142,7 @@ test('K62 真实形状放行：带下划线/点/横线的 handle 与 slug 仍然
   }
 });
 
-test('K62 B 态与 C 态：`ownerHandle` 在 ⇒ `ownerId` 可信；id 位空也能成身份', async () => {
+test('K62 B 态与 C 态：`ownerHandle` 在 ⇒ `publisherId` 可信；id 位空也能成身份', async () => {
   const { dir, cleanup } = await tempDir();
   try {
     const root = join(dir, 'skills');
@@ -157,13 +157,13 @@ test('K62 B 态与 C 态：`ownerHandle` 在 ⇒ `ownerId` 可信；id 位空也
     const rows = await scanUserSkills(root);
     const byDir = new Map(rows.map((row) => [row.dirName, row]));
     assert.deepEqual(byDir.get('b-state').upstream, {
-      sourceId: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', owner: 'guipi888', slug: 'find-skills',
+      sourceId: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', owner: 'guipi888', slug: 'find-skills',
     }, 'B 态：id 与 handle 各就各位');
     assert.equal(byDir.get('b-state').version, '1.7.0', '版本照旧透传');
     assert.deepEqual(byDir.get('c-state').upstream, {
-      sourceId: 'skillhub', ownerId: null, ownerHandle: 'indiv-guipi', owner: 'indiv-guipi', slug: 'find-skills',
+      sourceId: 'skillhub', publisherId: null, ownerHandle: 'indiv-guipi', owner: 'indiv-guipi', slug: 'find-skills',
     }, 'C 态：id 位空 ⇒ null（不是空串冒充「已知」）');
-    assert.equal(byDir.get('c-state').metaRelease, false, 'R7 的证据位要求 ownerId 非空 —— C 态不点亮它（来源证据仍是 metaSource）');
+    assert.equal(byDir.get('c-state').metaRelease, false, 'R7 的证据位要求 publisherId 非空 —— C 态不点亮它（来源证据仍是 metaSource）');
     assert.equal(byDir.get('c-state').metaSource, true, '但有 source，R6 的证据位照常');
   } finally {
     await cleanup();
@@ -183,4 +183,43 @@ test('K62 `isUpstreamIdentity` 本体：全过才为真，`..` 即使过字符�
   assert.equal(isUpstreamIdentity(undefined, 'ake', 'y'), false, '缺 source');
   assert.equal(isUpstreamIdentity('clawhub', null, 'y'), false, 'owner 非字符串');
   assert.equal(isUpstreamIdentity('clawhub', 'ake', 42), false, 'slug 非字符串');
+});
+
+test('K173 读侧三种历史拼法：`_skc.publisherId` / `_skc.ownerId`（R9）/ 平铺 `ownerId`（R8）', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const root = join(dir, 'skills');
+    // ① 本轮：`_skc.publisherId` —— 两字段齐全 ⇒ id 可信。
+    await writeSkill(root, 'newest', {
+      meta: { _skc: { source: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', version: '1.7.0', name: 'newest', installedAt: '2026-11-29T00:00:00.000Z' } },
+    });
+    // ② R9：`_skc.ownerId`（我们的旧拼法，仍在 `_skc` 里）⇒ 同样可信。
+    await writeSkill(root, 'skc-old', {
+      meta: { _skc: { source: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', version: '1.7.0', name: 'skc-old', installedAt: '2026-11-20T00:00:00.000Z' } },
+    });
+    // ③ R8：平铺 `ownerId` + `ownerHandle` ⇒ 两个字段都在 ⇒ id 可信。
+    await writeSkill(root, 'flat-with-handle', {
+      meta: { source: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', version: '1.7.0' },
+    });
+    // ④ 平铺但**没有** `ownerHandle`（U29 之前的 A 态）⇒ id 槽里是 handle，`publisherId` 必须是 null。
+    await writeSkill(root, 'flat-bare', {
+      meta: { source: 'clawhub', ownerId: 'guipi888', slug: 'find-skills', version: '1.0.0' },
+    });
+
+    const rows = await scanUserSkills(root);
+    const byDir = new Map(rows.map((row) => [row.dirName, row]));
+    assert.equal(byDir.get('newest').upstream.publisherId, 'user_2dc8a2f8', '① `_skc.publisherId` 读到值');
+    assert.equal(byDir.get('newest').upstream.ownerHandle, 'guipi888', 'handle 一起读到');
+    assert.equal(byDir.get('skc-old').upstream.publisherId, 'user_2dc8a2f8', '② `_skc.ownerId` 也读到值（只当别名）');
+    assert.equal(byDir.get('flat-with-handle').upstream.publisherId, 'user_2dc8a2f8', '③ 平铺 + handle ⇒ 读到值');
+    assert.equal(byDir.get('flat-bare').upstream.publisherId, null, '④ 平铺无 handle ⇒ `publisherId` 是 null');
+    assert.equal(byDir.get('flat-bare').upstream.ownerHandle, 'guipi888', '但它仍然是身份（handle 取旧值）');
+    for (const name of ['newest', 'skc-old', 'flat-with-handle', 'flat-bare']) {
+      assert.deepEqual(Object.keys(byDir.get(name).upstream),
+        ['sourceId', 'publisherId', 'ownerHandle', 'owner', 'slug'], `${name} 的 upstream 是五键，键名统一叫 publisherId`);
+      assert.equal(byDir.get(name).metaSource, true, `${name} 有来源证据`);
+    }
+  } finally {
+    await cleanup();
+  }
 });
