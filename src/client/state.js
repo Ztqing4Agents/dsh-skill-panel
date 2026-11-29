@@ -76,6 +76,11 @@ function initialMarket() {
     stale: null,
     detail: null,
     installed: {},
+    // The host's judgement for cards whose namespace - not whose skill - was renamed upstream,
+    // keyed `${sourceId}:${slug}` (`claimKeyOf`). Only records that appear exactly once per
+    // slug and source land here, so an ambiguous slug stays at "install" instead of guessing.
+    // Empty object rather than null: every reader indexes it directly.
+    claims: {},
     installedReady: false,
     installs: {},
     // Kept for the bookmark entry point (M8): `bootstrap` already returns the list and no
@@ -495,32 +500,40 @@ export function createStore() {
      * An update landed: the row's version becomes the version that was installed, and that
      * identity's verdict becomes "this is the latest" without another round trip.
      *
+     * Two `checks` keys are written when the update came from a card whose namespace had been
+     * renamed (`fromIdentity`): the card reads `identity` (the current handle), the installed
+     * tab's row reads `fromIdentity` (its `upstream.owner` is still the old one). Writing only
+     * one of them makes the two tabs contradict each other immediately - the card says "up to
+     * date" while the row keeps its "update available" badge.
+     *
      * `name` narrows the patch to the directory that was updated: the same identity may be
      * installed twice, and the other copy is still at its own version.
-     * @param {{identity: string, name: string, path?: string, version: string}} applied -
-     *   what the route reported.
+     * @param {{identity: string, name: string, path?: string, version: string,
+     *   fromIdentity?: string}} applied - what the route reported, plus the exact key of the
+     *   record that was claimed (absent when the card matched the ledger exactly).
      * @returns {void}
      */
     updateApplied: (applied) => {
       const identity = typeof applied?.identity === 'string' ? applied.identity : '';
       const name = typeof applied?.name === 'string' ? applied.name : '';
       const version = typeof applied?.version === 'string' && applied.version !== '' ? applied.version : null;
+      const fromIdentity = typeof applied?.fromIdentity === 'string' ? applied.fromIdentity : '';
       if (identity === '' || version === null) return;
       const at = Date.now();
-      const checks = {
-        ...state.checks,
-        [identity]: {
-          key: identity,
-          phase: 'ready',
-          busy: false,
-          candidate: version,
-          latest: version,
-          versions: state.checks[identity]?.versions ?? [],
-          total: state.checks[identity]?.total ?? 0,
-          at,
-          reason: null,
-        },
-      };
+      /** The verdict one identity lands at: this version *is* the latest. */
+      const landed = (key) => ({
+        key,
+        phase: 'ready',
+        busy: false,
+        candidate: version,
+        latest: version,
+        versions: state.checks[key]?.versions ?? [],
+        total: state.checks[key]?.total ?? 0,
+        at,
+        reason: null,
+      });
+      const checks = { ...state.checks, [identity]: landed(identity) };
+      if (fromIdentity !== '' && fromIdentity !== identity) checks[fromIdentity] = landed(fromIdentity);
       // The success notice rides on the same update: one event, one entry in the store. The
       // toast seat is the one `install-ok` already uses, so it is visible after leaving the page.
       seq += 1;
@@ -534,7 +547,12 @@ export function createStore() {
         const groups = (Array.isArray(payload.groups) ? payload.groups : []).map((group) => ({
           ...group,
           skills: (Array.isArray(group.skills) ? group.skills : []).map((row) => {
-            if (identityOf(row?.upstream) !== identity) return row;
+            // Either identity matches: the card's (a renamed namespace) or the claimed record's
+            // (the installed row, whose `upstream.owner` is what `_meta.json` recorded). Without
+            // the second one a drifted row keeps its old version until the background rescan
+            // lands, and its badge stays on a skill that is up to date.
+            const rowIdentity = identityOf(row?.upstream);
+            if (rowIdentity !== identity && rowIdentity !== fromIdentity) return row;
             if (name !== '' && row.name !== name) return row;
             if (row.version === version) return row;
             changed = true;
@@ -893,10 +911,17 @@ export function createStore() {
     /**
      * The install ledger answered: which market items are already on this machine.
      * @param {Record<string, {name: string, version: string|null, path: string, exists: boolean}>} map - installed map.
+     * @param {Record<string, object>} [claims] - the host's per-slug claims table (see
+     *   `ledgerRecordFor`); an absent table reads as "nothing claimed", which is what a host
+     *   from before the field answers.
      * @returns {void}
      */
-    marketInstalledLoaded: (map) => {
-      setMarket({ installed: map !== null && typeof map === 'object' ? map : {}, installedReady: true });
+    marketInstalledLoaded: (map, claims) => {
+      setMarket({
+        installed: map !== null && typeof map === 'object' ? map : {},
+        claims: claims !== null && typeof claims === 'object' ? claims : {},
+        installedReady: true,
+      });
     },
     /**
      * Open the inline detail view. The scroll offset is written by the panel first,
@@ -1053,13 +1078,22 @@ export function createStore() {
      * `installed` (the card must not fall back to "install" while the ledger catches up), while
      * `E_ALREADY_UP_TO_DATE` passes null so the card is decided by the ledger and reads "up to
      * date" - no request was made, so no seat should claim one was.
+     *
+     * `claimKey` is the card's `claimKeyOf` product, passed only when the record came from the
+     * host's `claims` table. The record then *moves* to its exact key and the alias is dropped:
+     * leaving both would let the card read the stale copy next time the tab is entered, and the
+     * version just installed would look like an available update. Default `''` keeps every
+     * existing call site - and the behaviour - exactly as it was.
      * @param {string} id - the item's market key.
      * @param {string} version - the version now on disk.
      * @param {'installed'|null} [runtime] - the runtime seat to leave behind; `installed` by default.
+     * @param {string} [claimKey] - the claimed slug key to consume, `''` when there was none.
      * @returns {void}
      */
-    marketInstalledVersion: (id, version, runtime = 'installed') => {
-      const record = state.market.installed?.[id] ?? null;
+    marketInstalledVersion: (id, version, runtime = 'installed', claimKey = '') => {
+      const claims = state.market.claims ?? {};
+      const claimed = claimKey !== '' ? claims[claimKey] ?? null : null;
+      const record = state.market.installed?.[id] ?? claimed;
       if (record === null) {
         // No ledger entry to correct: drop the seat rather than leave a spinner behind.
         setInstall(id, null);
@@ -1070,7 +1104,15 @@ export function createStore() {
       const installs = { ...state.market.installs };
       if (runtime === null) delete installs[id];
       else installs[id] = { state: 'installed', path: record.path ?? '', version: value };
-      setMarket({ installed, installs, installedDirty: true });
+      const patch = { installed, installs, installedDirty: true };
+      if (claimed !== null) {
+        const keptClaims = {};
+        for (const [key, entry] of Object.entries(claims)) {
+          if (key !== claimKey) keptClaims[key] = entry;
+        }
+        patch.claims = keptClaims;
+      }
+      setMarket(patch);
     },
     /**
      * The update failed: the card keeps its place and explains itself, with a retry.

@@ -134,7 +134,15 @@ test('K65 单条失败只 null（整批不抛），缺字段的条目连请求�
   assert.equal(resolved['skillhub::x'], null, '空 owner 直接 null');
   assert.equal(resolved['skillhub:ake:'], null, '空 slug 直接 null');
   assert.equal(resolved['skillhub:null:y'], null, '非字符串 owner 直接 null');
-  assert.equal(calls.length, 2, '只有两条合法条目发了请求');
+  // Two legal refs ask upstream; the failing one asks a second time (the drift fallback in
+  // `mirror.js` tries one keyword lookup without the owner before giving up). The four refs
+  // with a missing field still never ask at all - that guard is before the cache and before
+  // the fallback.
+  assert.equal(calls.length, 3, '两条合法条目 + 失败那条的一次兜底解析');
+  const asked = calls.map((call) => String(call));
+  assert.equal(asked.filter((url) => url.includes('/api/v1/skills/boom')).length, 1, 'boom 的严格那次');
+  assert.equal(asked.filter((url) => url.includes('keyword=boom')).length, 1, 'boom 的兜底解析（去掉 owner 的那次）');
+  assert.equal(asked.filter((url) => url.includes('/api/v1/skills/ok')).length, 1, 'ok 只问一次');
   assert.deepEqual(Object.keys(names), Object.keys(resolved), '标题与图标同键（失败条目也留键）');
   assert.equal(Object.values(names).every((value) => value === null), true, '没有标题可收时全是 null');
 });

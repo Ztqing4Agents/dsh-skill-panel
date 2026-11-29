@@ -38,6 +38,9 @@
 }
 .skc_cardMain{ flex-direction: column; flex: 1; gap: 4px; min-width: 0; display: flex }
 .skc_titleRow{ flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; display: flex }
+/* 行内「可更新」标：四个值取自宿主状态标（18 / 0 7 / 10px / 1），双类是为了按特异性取胜、
+   不靠加载顺序（硬约束 4）；flex:none 是唯一新增值，也是行高恒 66 / 65 的唯一保证 */
+.skc_statusTag.skc_statusTag{ flex: none; height: 18px; padding: 0 7px; font-size: 10px; line-height: 1 }
 .skc_cardTitle{
   text-overflow: ellipsis; white-space: nowrap;
   font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden;
@@ -116,6 +119,7 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 .skc_detailBody{ font-size: 13px; line-height: 20px }
 ```
 
+> **行内「可更新」标（U27）**：标是 `.skc_titleRow` 的**直接子元素**、与宿主 `CardHead` 同构（`<div class=titleRow><button/>{tags}</div>`）；**不套外层 `<span>`**——标题行是 `align-items:center` 的 flex 容器，标作为 flex 子元素才能与标题对齐，套一层包裹会把它降级成行内内容、按基线对齐，垂直方向就不居中（宿主 `Tag` 不吃 props，所以也挂不上 tooltip；版本信息在详情页）。落在 `.skc_titleRow` 内、标题按钮**之后**，不在 `.skc_cardEnd`（那是 `z-index:1` 的动作浮层，放一枚不可点的标就是「看着能点、点了没反应」的死区）。标不设 `z-index` / `position` / `pointer-events`，也没有 `onClick` / `tabIndex` / hover，于是 `.skc_cardOpen::after` 仍画在它上面——点标的那几个像素照样进详情。`flex:none` 是本插件必须显式写的值：`.skc_titleRow` 是 `flex-wrap`，标默认可被压缩、窄屏还会换行，行高就从 66 / 65 变成 84 / 83；锁住标宽、让标题让宽（`.skc_cardOpen` 已是 `nowrap + ellipsis + min-width:0`）之后标题行仍是 20 高（标 18 < 20）。不预留标位、不加过渡。
 > **行可点**：已安装行点标题即进本地详情页，实现只有上一条 `.skc_cardOpen::after` + `.skc_cardEnd{z-index:1}`（见 `AGENTS.md` 硬约束 9 与 `docs/contracts/installed-detail.md`）；不要 `<a href>`、不要第二个可点区域。行高恒 66px（基线 DPR 1；基线 DPR 2 下是 65 = 49 图标框 + 8×2，两种基线都与宿主同值）——50 图标框 = 48 内容盒 + 两侧 `.5px` 边框；内置插件块共用这一颗框。
 > **行底色的现取值**：宿主用的是两个**令牌**、不是字面量——`@media (hover: hover)` 下 `.cardLink:hover` 取 `--dsw-alias-interactive-bg-hover`（亮 `rgba(38, 49, 72, .06)` = `#2631480f`，暗 `rgba(255, 255, 255, .08)` = `#ffffff14`），`.cardLink:active` 取 `--dsw-alias-interactive-bg-active`（亮 `rgba(38, 49, 72, .1)` = `#2631481a`，暗 `rgba(255, 255, 255, .14)` = `#ffffff24`）。`.skc_card:hover` 用 hover 令牌（与宿主同一个），`.skc_card:active` 用 **active** 令牌（按下比悬停深一档），与宿主两条规则逐条对应；取舍与采集读数见 `docs/contracts/decisions.md` Q-5。
 > 市场卡片**复用** `.skc_cardIcon`（同一条 content-box 48 规则），其声明一字不改——改它会让「已安装」页签 11 行同时回归。来源品牌图标**不是**头像色板的第七组：它是 `src/client/market-marks.jsx` 里两段 `data:image/png;base64` 位图（16×16 显示），只在市场卡片上出现，「已安装」页签不渲染它，也不参与 `avatar.js` 的散列。

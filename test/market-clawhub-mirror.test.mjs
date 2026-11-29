@@ -169,6 +169,10 @@ test('K88 身份与 namespace 解耦：认领过的 namespace（无 clawhub_ 前
 });
 
 test('K88 零命中 ⇒ E_SOURCE_BAD_RESPONSE：宁可不给详情，也不猜 namespace', async () => {
+  // The namespace cache is per adapter instance and outlives one test: `plan` reuses what a
+  // previous read already resolved, which is the whole point of it. These cases each start
+  // from a cold adapter so "zero hits" really is zero hits.
+  resetIconCache();
   const run = fakeIo({ lookupMiss: true });
   await assert.rejects(
     () => clawhubSource.detail(REF, run.io),
@@ -176,10 +180,14 @@ test('K88 零命中 ⇒ E_SOURCE_BAD_RESPONSE：宁可不给详情，也不猜 n
     '镜像不再列这条技能 ⇒ 502',
   );
   assert.deepEqual(run.calls, ['/api/skills'], '解析失败就停手：没有再发详情或清单请求');
+  // `plan` is the write path: it has no drift fallback, and with a cold cache it must fail
+  // the same way. (A warm cache is a *resolution*, not a guess - it can only be warm for a
+  // namespace this process already resolved.)
   await assert.rejects(
     () => clawhubSource.plan(REF, run.io),
     (error) => error.code === 'E_SOURCE_BAD_RESPONSE',
   );
+  assert.deepEqual(run.calls, ['/api/skills', '/api/skills'], 'plan 也只问一次解析，不动详情 / 清单');
 });
 
 test('K90 空清单 / 无 SKILL.md ⇒ E_PACKAGE_INVALID，且磁盘上一片纸都不留', async () => {

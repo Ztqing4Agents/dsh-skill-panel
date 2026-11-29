@@ -317,6 +317,42 @@ export function verdictOf(verdict, version) {
 }
 
 /**
+ * Whether one list row has something to install - the badge's only judgement.
+ *
+ * This is the **only** place the list decides that a row has something to install, and it
+ * reads exactly what the detail page's version block reads: the same `checks` entry (keyed by
+ * `identityOf(row.upstream)`), the same `verdictOf`, and the same `row.version`. With two
+ * copies of that comparison the row and the page could disagree about one skill, and the badge
+ * would be a claim the page contradicts.
+ *
+ * The answer is a boolean, not the candidate version: the badge says "update available" and
+ * nothing more, and the host's own plugin list draws it the same way. Wrapping the badge to
+ * carry a tooltip would demote it out of the title row's flex layout (see `row.jsx`), so the
+ * target version lives on the detail page, where there is room to state it.
+ *
+ * Only the `available` verdict produces a badge. `upToDate`, `checking`, `offline` and
+ * `failed` (including a round that ran out of budget and skipped the row) draw nothing: the
+ * list promises "this row has something to install" and never "no badge means up to date" -
+ * that second sentence belongs to the page header and the detail page. A row without an
+ * upstream identity, without a version, or on a symlinked skill stops before it even looks at
+ * `checks`.
+ * @param {object} row - one payload row.
+ * @param {Record<string, object>|undefined} checks - the session's verdict cache.
+ * @returns {boolean} true when this row should show the badge.
+ */
+export function hasUpdateOf(row, checks) {
+  const key = identityOf(row?.upstream);
+  if (key === '') return false;
+  // A symlinked skill is read-only through three layers, and this is the first one: the write
+  // route answers 409 E_SYMLINK_READONLY for it, so a badge here would promise an action that
+  // cannot land. `detectionTargets()` skips these rows for the same reason.
+  if (row?.symlink === true) return false;
+  const version = typeof row?.version === 'string' && row.version !== '' ? row.version : null;
+  if (version === null) return false;
+  return verdictOf(checks?.[key] ?? null, version) === 'available';
+}
+
+/**
  * The window of the version list the expanded block prints.
  *
  * `count` is how many versions sit above the installed one - the promise "there is

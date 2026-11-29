@@ -123,7 +123,8 @@ Host 半部（`lib/market/`，纯 node ESM，无构建）：
 | --- | --- |
 | `lib/market/upstream.js` | 唯一对外出口：`getJson` / `getBytes`（`node:https`）、连接与总超时、响应字节上限、302 白名单跟随、`maxSockets` 与两道并发闸、网络失败映射成 `E_SOURCE_*` |
 | `lib/market/query.js` | 参数白名单（`source/sort/category/keyword/limit/cursor` 与 `owner/slug/version`）、游标 `encodeCursor`/`decodeCursor`、`limit` 夹取、`buildUrl` 的 origin 断言 |
-| `lib/market/normalize.js` | 两源原始条目 → `MarketItem`、`overviewOf`/`declaredNameOf` 派生、`sortByUpdatedDesc`；「缺 = null」的唯一落点 |
+| `lib/market/normalize.js` | 两源原始条目 → `MarketItem`、`overviewOf`/`declaredNameOf` 派生、`namespaceIdOf` 候选证据、`sortByUpdatedDesc`；「缺 = null」的唯一落点 |
+| `lib/market/identity.js` | **判据纯函数（无 I/O、无时钟）**：`identityKeyOf` / `slugKeyOf` / `sameSkill` / `pickRow`——「是不是同一个技能」只有这一处实现，卡片认领、P5 与读侧兜底各自只喂候选集 |
 | `lib/market/errors.js` | `MarketError{code,message,detail}`、`code → HTTP status` 表、`asMarketError` 兜底 |
 | `lib/market/sources/index.js` | 源注册表（`SOURCES` / `getSource` / `descriptors` / `descriptorsOf`）与 `makeMarketDeps`（装配 io / store / installer，供 `index.js` 注入路由） |
 | `lib/market/sources/skillhub.js` | SkillHub 的**配置**：身份（owner 即 namespace）、SkillHub 行归一化、图标事实（一次 detail）、`caps`、`counts: true`；另有 `resetSkillhubIconCache` / `resetCategoryCache` / `resetCountCache` 三个转发 |

@@ -66,7 +66,7 @@ market = {
   listStatus: 'idle'|'loading'|'ready'|'error',   // 整页态
   snapshots / stale,                              // 按查询键（`marketQueryKeyOf`＝`source|category|sort|keyword`）存的上次结果（LRU ≤8、跨 scope 保留）与陈旧标记 `{code,message}`
   detail: null | {id, item, status, data, code},  // 内嵌详情三态
-  installed / installedReady,                     // 安装台账 × item.id；只读一次
+  installed / claims / installedReady,            // 安装台账 × item.id，外加 Host 判好的认领表 × `${source}:${slug}`（`claimKeyOf`）；只读一次
   installs: {[id]: {state, mode?, reason?, path?, version?, seq?}},   // 确认（`mode` 说画安装还是更新弹窗）/安装中/更新中/已安装/失败
   icons / iconsTried,                             // 图标缓存 {[key]: url} 与「本会话已问过」{[key]: true}；两个消费者共用（市场条目 + 已装行的 upstream）
   names,                                          // 上游标题缓存 {[key]: title}；与 icons 同键空间、同生命周期
@@ -105,7 +105,7 @@ market = {
 
 两条闸：`installs[id].state === 'installing'`/`'updating'` 时按钮 `disabled`，且两个 start 共用同一道闸（座位在途 ⇒ 直接返回，不换座位），因此连点只发一次请求、两个动作不会互相改写座位。
 
-**卡面七态（`installViewOf`，纯函数）**：台账命中需三条同时成立——`installed[id]` 存在（`id = source:owner:slug`）、`exists !== false`、`skillFile` 非空；缺一即「安装」。命中后按「哪一侧知道版本」分三支：**卡上无版本号 ⇒ `installed`**（disabled + `market.installedTitle` 给台账目录，**不发请求**——`parseUpdateBody` 的 version 白名单不收空串，一条注定 `400 E_BAD_QUERY` 的请求不该接在按钮上，也不猜一个版本顶上去）；两侧皆非空且**逐字相等** ⇒ `latest`（「已是最新版本」disabled，零请求零弹窗）；其余（卡上有版本而台账没有，或两侧皆有且不等）⇒ `update`，台账缺版本时弹窗的 `{from}` 写 `market.factUnknown`。在途两态（`installing`/`updating`）与失败态由运行时座位覆盖。版本只比相等不排序，降级不拦——方向由弹窗的 `{from} → {to}` 呈现，权威仍在服务端 P1/P6。
+**卡面七态（`installViewOf`，纯函数）**：台账命中需三条同时成立——`installed[id]` 存在（`id = source:owner:slug`）或 `claims[claimKeyOf(item)]` 命中（上游改过命名空间时 Host 认领的那条）、`exists !== false`、`skillFile` 非空；缺一即「安装」。命中后按「哪一侧知道版本」分三支：**卡上无版本号 ⇒ `installed`**（disabled + `market.installedTitle` 给台账目录，**不发请求**——`parseUpdateBody` 的 version 白名单不收空串，一条注定 `400 E_BAD_QUERY` 的请求不该接在按钮上，也不猜一个版本顶上去）；两侧皆非空且**逐字相等** ⇒ `latest`（「已是最新版本」disabled，零请求零弹窗）；其余（卡上有版本而台账没有，或两侧皆有且不等）⇒ `update`，台账缺版本时弹窗的 `{from}` 写 `market.factUnknown`。在途两态（`installing`/`updating`）与失败态由运行时座位覆盖。版本只比相等不排序，降级不拦——方向由弹窗的 `{from} → {to}` 呈现，权威仍在服务端 P1/P6。
 
 **落地归属按「发请求那一刻的查询」定，不按落地那一刻的当前查询**：三条落地 action（`marketListFailed`/`marketPageAppended`/`marketPageFailed`）收到的 `key` 是面板发请求时捕获的 `marketQueryKeyOf`，快照就写在它下面；`key` 与当前查询不等 ⇒ **整条丢弃**（不换 `items`、不写快照、不写游标、**不动 `stale`**），因为那是读者已经离开的那份列表。第一页另有一道令牌（`firstToken`，写法同 `boot` 的 `bootToken`）：同键的旧答案迟到时直接丢弃，不覆盖新答案。没有这条，「搜 a → 请求在飞 → 改成 b → a 的答案落地」会把 a 的结果写进 b 的快照，b 随后失败时就变成「打着陈旧标记、显示的却是 a 的结果」。
 
@@ -155,11 +155,11 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | `marketListLoading()` / `marketListFailed({key,code,message})` | —— / 错误 + 发请求时的查询键 | 整页态：前者进 `loading`（`stale !== null` 时把 `pages` 归 0——重取的是第一页，尾部不许当追加）；后者**本查询有快照 ⇒ 回填 `items`/`pages`/`cursors`/`exhausted` + `stale` + `listStatus:'ready'`**，无快照才清空进 `error`；`key` 与当前查询不等 ⇒ 丢弃（读者已离开那次查询，新列表没有理由背它的错） |
 | `marketInstallStart(id)` / `marketUpdateStart(id)` | id | 座位进 `installing` / `updating`；**两侧同一个闸**：座位已在途（`installing` 或 `updating`）⇒ 直接返回，不 `seq += 1`、不换座位——连点只发一次，且「安装」点不到「正在更新」的座位上（两张卡共用一个动作位，「一次只做一件事」在两侧同语义）。`marketInstallConfirm` 读同一道闸，在途时不开弹窗 |
 | `marketUpdateFail(id,reason)` | 本地化原因 | `failed` + `mode:'update'`（重试回到更新弹窗，不再走「安装」） |
-| `marketInstalledVersion(id,version,runtime='installed')` | 新版本 + 座位 | 静默把台账 `installed[id].version` 写成新版本并置 `installedDirty`；`runtime='installed'` 时卡面落「已安装」，传 `null` 则不留座位（`E_ALREADY_UP_TO_DATE` 用，卡面由台账判成「已是最新版本」） |
+| `marketInstalledVersion(id,version,runtime='installed',claimKey='')` | 新版本 + 座位 + 认领键 | 静默把台账 `installed[id].version` 写成新版本并置 `installedDirty`；`runtime='installed'` 时卡面落「已安装」，传 `null` 则不留座位（`E_ALREADY_UP_TO_DATE` 用）；`claimKey` 是记录来自 `claims` 时的键——记录搬到精确键、别名删掉，否则卡片下次还读旧版本 |
 | `marketPageStart()` | —— | `page.status='loading'`（追加用，不清 items） |
 | `marketPageAppended({pages,merged,key})` | `pages:[{sourceId,page,items}]`、合并结果、发请求时的查询键 | 写该源 cursor/exhausted、`items=merged`、`pages+1`、尾部进 `more` 或 `done`、按 **`key`** 写快照并清 `stale`；`key` 与当前查询不等 ⇒ 整条丢弃（见 §3.9.1 的落地归属） |
 | `marketPageFailed({code,message,key})` | 错误 + 发请求时的查询键 | `page.status='error'`，items 不动；`key` 与当前查询不等 ⇒ 丢弃（不给新查询画尾行） |
-| `marketInstalledLoaded(map)` | `{[id]:{name,version,path,skillFile,exists}}` | 填 `installed` + `installedReady=true`（`skillFile` 是 #16 要的那个 `SKILL.md`，见 `market-routes.md` §3.7.1 #8） |
+| `marketInstalledLoaded(map,claims)` | `{[id]:{…}}` 与 `{[slugKey]:{…,owner,identity}}` | 填 `installed` + `claims` + `installedReady=true`（`skillFile` 是 #16 要的那个 `SKILL.md`，见 `market-routes.md` §3.7.1 #8；`claims` 缺省读作空表） |
 | `marketDetailOpen(item)` | MarketItem | `detail={id,item,status:'loading'}` |
 | `marketDetailReady(data)` / `marketDetailFailed({code,message})` / `marketDetailClose()` | MarketDetail / 错误 / —— | 详情三态与关闭 |
 | `marketInstallConfirm(id,mode)` / `marketInstallCancel(id)` | id + `'install'\|'update'` | 确认弹窗开关（**不发请求**）；`mode` 只说画哪个弹窗（安装确认 / 更新确认），两个在途状态都挡住重复点击 |
@@ -190,7 +190,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | `marketInstall({source,owner,slug,version})` | `POST market/install` | body 只有身份，**没有 path/files** |
 | `marketIcons({items})` | `POST market/icons` | `items` 是 **`{source,owner,slug}`** 数组（每源 ≤12、合计 **≤24**，一批可混两源）；出参 `{icons:{[key]: url|null}}`；失败静默 |
 | `addSkill({spec})` / `removeSkill({name,path})` | `POST add` / `POST remove` | 前者 body **只有 `spec`**（一个字段吃两种形态：本机目录路径或 GitHub 链接，分类在 Host 侧），出参 `{name,path,files,bytes,source,repo,ref,commit}`（非 git 形态后三个是 `null`）；后者 body 是 `{name, path}`（`path` = 这一行的 `SKILL.md`，硬约束 6），出参 `{name,dir,ledger}`。失败按 `E_ADD_*` / `E_DELETE_IO` / 复用的 §8.6 码取文案（`reasonKeyOf`） |
-| `marketVersions({source,owner,slug})` / `marketUpdate({source,owner,slug,version,name,path})` | `GET market/versions` / `POST market/update` | 前者出参 `{namespace, latest, versions, total}`（新的在前、≤50 条）；后者 body 带 `path`（硬约束 6 的「先认路径再写」），出参 `from` 是更新前版本。**市场页这一路**：`version` 取**卡上**的、`name` 与 `path` 取台账（`path` 就是 #8 的 `skillFile`）；**成功与「已是最新」两种结局都落 `checks`**（后者走 `checkLanded`，不弹 toast）；失败按 `E_UPDATE_RESTORED`/`E_UPDATE_LOST`/`E_UPDATE_UNCONFIRMED` 三句结论 + `E_ALREADY_UP_TO_DATE`（非错误，转「已是最新版本」）落点，其余一律走 `reasonKeyOf`（字典里有 `error.E_*` 就说那句、没有就落 `error.E_UNKNOWN`）——所以 `E_NOT_MARKET_INSTALLED` 与 `E_BAD_QUERY` 各有自己的句子，而 `E_BAD_REQUEST`/`E_INTERNAL` 只有兜底的 `{reason}`（理由见 `market-routes.md` §8.6 的前端表现栏）；已安装详情页那一路的分档见 `docs/contracts/installed-detail.md` |
+| `marketVersions({source,owner,slug})` / `marketUpdate({source,owner,slug,version,name,path})` | `GET market/versions` / `POST market/update` | 前者出参 `{namespace, resolvedOwner, latest, versions, total}`（新的在前、≤50 条；`resolvedOwner` 是这次答案真正属于的 handle，更新时回送它）；后者 body 带 `path`（硬约束 6 的「先认路径再写」），出参 `from` 是更新前版本。**市场页这一路**：`version` 取**卡上**的、`name` 与 `path` 取台账（`path` 就是 #8 的 `skillFile`）；**成功与「已是最新」两种结局都落 `checks`**（后者走 `checkLanded`，不弹 toast）；失败按 `E_UPDATE_RESTORED`/`E_UPDATE_LOST`/`E_UPDATE_UNCONFIRMED` 三句结论 + `E_ALREADY_UP_TO_DATE`（非错误，转「已是最新版本」）落点，其余一律走 `reasonKeyOf`（字典里有 `error.E_*` 就说那句、没有就落 `error.E_UNKNOWN`）——所以 `E_NOT_MARKET_INSTALLED` 与 `E_BAD_QUERY` 各有自己的句子，而 `E_BAD_REQUEST`/`E_INTERNAL` 只有兜底的 `{reason}`（理由见 `market-routes.md` §8.6 的前端表现栏）；已安装详情页那一路的分档见 `docs/contracts/installed-detail.md` |
 
 全部走既有 `request()`：文档相对 URL + 信封解包 + `ApiError{code, message, data}`（`data` 是信封里的 `data`，安装失败时用来取冲突路径与声明名）。安装永不自动重试。
 
@@ -217,7 +217,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | 身份 | `Row.upstream = {sourceId, owner, slug} \| null`（Host 从 `_meta.json` 带出）；`null` ⇒ 该行永远是字母瓦片，不按名字猜 |
 | 视觉单元 | `icon-tile.jsx`：`tileElement()`（无 hook，返回瓦片元素）+ `useIconState()`（按 URL 记 loaded/failed，未 loaded 时返回探测图 URL）；`IconTile` 是组件形态，`MarketIcon` 解析 URL 后调同一对函数。`.skc_cardIcon` 与 `.skc_marketIconImg` 声明零改动 |
 | 失败 | 单条 → `null`；整批失败 → `marketIconsAttempted` 记 tried，不重试、不弹 toast、不写行内原因 |
-| 标题优先级 | `rowTitleOf(row, market)`：`names[marketKeyOf(row.upstream)]` → `row.displayName`（本地 `metadata.displayName`）→ `row.name`。**kebab 名退到 tooltip**（`title` 属性仍是 `row.name`），因为它是模型调用技能时用的那个字符串，换了可见标题后仍要随手可查 |
+| 标题优先级 | `rowTitleOf(row, market)`：`names[marketKeyOf(row.upstream)]` → `row.displayName`（本地 `metadata.displayName`）→ `row.name`。**行内不给任何悬浮提示**（与宿主同）：行内没有 `title` 属性，标题按钮只带 `aria-describedby` 指向描述；kebab 名只在详情页的调用名一处可见 |
 | 失效 | 切页签不动 · 已安装页签刷新不动 · 切来源 / 搜索 / 筛选（`marketSetFilter` / `marketCommitKeyword`）清空（`icons`/`iconsTried`/`names` 一起，一次性、下一批自愈）· 安装成功后不动（新技能与市场条目同键）· 新会话清空（不落盘） |
 
 收藏的持久化在 `docs/contracts/market.md` §7.7；本页只负责「画对不对」：卡片上的「收藏 N」是上游 `saves`，与本地书签不同源、不互相修正（卡片上没有书签控件，集合与写路由仍在）。
@@ -290,6 +290,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 rowViewState(row: Row, rows: Map<string,RowRuntime>): 'idle'|'pending'|'failed'
 groupEmptyKey(key: 'builtin'|'local'|'installed'): string             // 'group.builtinEmpty' 等
 interpolateParts(parts: PartGeometry[], offset: number): Frame[]      // 纯几何插值，无 DOM
+hasUpdateOf(row: Row, checks): boolean                                 // 行内「可更新」标的唯一判据：同一个 checks 条目、同一个 verdictOf、同一条 row.version；软链行恒 false
 ```
 
 ## 验收

@@ -24,6 +24,7 @@ import {
   identityOf,
   needsCheck,
   newerVersions,
+  hasUpdateOf,
   verdictOf,
   isPending,
   reasonText,
@@ -420,4 +421,66 @@ test('K137 headerUpdateNote 只答「已结束的一轮」：running / 无对象
     null,
     '全 skipped ⇒ null',
   );
+});
+
+/* -------------------- K162 · 行内「可更新」标的判据（U27，L1 半部） -------------------- */
+
+/** The identity every K162 case uses. */
+const TAG_KEY = 'skillhub:ake:dev-god';
+
+/**
+ * One installed market row, the shape the payload gives `SkillRow`.
+ * @param {object} [overrides] - fields to replace.
+ * @returns {object} the row.
+ */
+function tagRow(overrides = {}) {
+  return {
+    name: 'dev-god',
+    version: '1.0.0',
+    symlink: false,
+    upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'dev-god' },
+    ...overrides,
+  };
+}
+
+/**
+ * One verdict, as the session cache holds it.
+ * @param {object} fields - verdict fields.
+ * @returns {object} the verdict.
+ */
+const verdictWith = (fields) => ({ key: TAG_KEY, busy: false, at: 1000, ...fields });
+
+test('K162 hasUpdateOf 五态：只有 available 出 true，四态（含 skipped 折算的 failed）一律 false', () => {
+  const available = { [TAG_KEY]: verdictWith({ phase: 'ready', candidate: '2.0.0' }) };
+  assert.equal(hasUpdateOf(tagRow(), available), true, 'available ⇒ true（列表只说「有东西可装」，版本由详情页说）');
+
+  const table = [
+    ['upToDate', verdictWith({ phase: 'ready', candidate: '1.0.0' })],
+    ['checking（还没问过）', undefined],
+    ['checking（在飞）', verdictWith({ phase: 'running' })],
+    ['offline', verdictWith({ phase: 'offline' })],
+    ['failed', verdictWith({ phase: 'failed' })],
+    ['failed（预算耗尽的 skipped）', verdictWith({ phase: 'skipped' })],
+    ['failed（ready 但 candidate 为空）', verdictWith({ phase: 'ready', candidate: '' })],
+  ];
+  for (const [label, verdict] of table) {
+    assert.equal(hasUpdateOf(tagRow(), { [TAG_KEY]: verdict }), false, `${label} ⇒ false（列表只承诺「有东西可装」）`);
+  }
+  assert.equal(hasUpdateOf(tagRow(), {}), false, '缓存里没有这条 ⇒ false');
+  assert.equal(hasUpdateOf(tagRow(), undefined), false, '整个缓存缺省 ⇒ false');
+});
+
+test('K162 hasUpdateOf 三种「不判」：无 upstream / 软链 / 无版本连 checks 都不看', () => {
+  const available = { [TAG_KEY]: verdictWith({ phase: 'ready', candidate: '2.0.0' }) };
+  assert.equal(hasUpdateOf(tagRow({ upstream: null }), available), false, '没有 upstream 身份 ⇒ false');
+  assert.equal(
+    hasUpdateOf(tagRow({ upstream: { sourceId: '', owner: 'ake', slug: 'dev-god' } }), available),
+    false,
+    '身份不完整 ⇒ false（identityOf 给空串）',
+  );
+  assert.equal(hasUpdateOf(tagRow({ version: null }), available), false, '行上没有版本 ⇒ false');
+  assert.equal(hasUpdateOf(tagRow({ version: '' }), available), false, '版本是空串 ⇒ false');
+  // 软链行只读：更新路由必然 409 E_SYMLINK_READONLY，所以这里也一开始就不出标。
+  assert.equal(hasUpdateOf(tagRow({ symlink: true }), available), false, '软链行 ⇒ false（只读，没有可更新这回事）');
+  assert.equal(hasUpdateOf(undefined, available), false, '没有行 ⇒ false（不抛）');
 });

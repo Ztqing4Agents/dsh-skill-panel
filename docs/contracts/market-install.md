@@ -25,11 +25,11 @@
 | I2 解析 | `plan()`：拿版本 + 包形态 + 文件清单；包里自带 `_meta.json` 的版本与请求版本不符即拒 | `502/503/504` 透传 / `422 E_PACKAGE_INVALID` |
 | I3 清单 | 两源同一套：`GET …/files` 取清单（只有 `files` 一种包形态，没有 zip 读取链路） | `502 E_DOWNLOAD_FAILED` / `422 E_PACKAGE_INVALID`（空清单） |
 | I4 取 `SKILL.md` | 只下这一个文件，按清单比 `size` 与 `sha256`（镜像的 `sha256` 为 `null` 时只比 `size`） | `502 E_DOWNLOAD_FAILED`（网络）/ `422 E_PACKAGE_INVALID`（校验不符、清单没列 `SKILL.md`） |
-| I5 名字 | `parseFrontmatter(text).name` → `trim()` → `isSkillName()` | `422 E_SKILL_NAME_INVALID`（`data.declaredName` 带原文；**不改名、不用 slug 顶替**。判名文法就是宿主加载器的 `SKILL_NAME`，不合规的目录宿主也不会加载，理由见 `docs/contracts/market.md` §7.2） |
+| I5 名字 | `parseFrontmatter(text).name` → `trim()` → `isSkillName()` | `422 E_SKILL_NAME_INVALID`（`data.declaredName` 带原文；**不改名、不用 slug 顶替**。判名文法就是宿主加载器的 `SKILL_NAME`，不合规的目录宿主也不会加载，理由见 `docs/contracts/market.md` §7.2）。**更新路径上这一支只判文法**：名字合文法但不等于本机目录名 ⇒ `422 E_SKILL_NAME_MISMATCH`（见 §7.11 U2），两句话不互相顶替——前者说包坏了，后者说这个地址现在指向别的技能 |
 | I6 冲突 | `lstat(skillsRoot/<name>)`：**存在即拒绝**（目录/文件/软链一视同仁）；台账有记录但目录不存在 → 允许 | `409 E_ALREADY_INSTALLED`（`data.path` + `data.existing{name,version}`；version 取自目标目录的 `_meta.json`，读不到为 `null`） |
 | I7 临时目录 | `mkdir(skillsRoot/.skc-install-<pid>-<rand6>, 0o755)`（点开头 → `scan.js` 跳过） | `500 E_INSTALL_IO` |
 | I8 写其余文件 | 4 路并发，逐文件：`isSafeRelativePath` → 父目录 `mkdir -p` → `open(path,'wx')` → 写 → `fsync` → 逐文件比 `sha256`/CRC 与 `size` | `422 E_PACKAGE_INVALID`（不符/重名条目）/ `500 E_INSTALL_IO` |
-| I9 来源元数据 | 写 `_meta.json`：`{source, ownerId, slug, version, name, installedAt}`；包里自带 `_meta.json` 时保留其字段并补 `source`，原文另存 `_meta.upstream.json` | `500 E_INSTALL_IO` |
+| I9 来源元数据 | 写 `_meta.json`：`{source, ownerId, slug, version, name, installedAt}`；包里自带 `_meta.json` 时保留其字段并补 `source`，原文另存 `_meta.upstream.json`。`ownerId` 是**安装那一刻**的 handle，不是上游当前的 handle：两者不等叫漂移，是设计接受的状态，不是数据损坏 | `500 E_INSTALL_IO` |
 | I10 fsync | 目录 fsync（best-effort，同 `lib/write-skill.js` 的做法） | —— |
 | I11 原子落位 | `mkdir(skillsRoot/<name>)` **占位 claim**（`EEXIST` → 409）→ `rename(tmp, target)` → `fsync(skillsRoot)` | `409 E_ALREADY_INSTALLED` / `500 E_INSTALL_IO`（rename 失败会删掉 claim 空目录） |
 | I12 回读 | 读 `<name>/SKILL.md` 重新 `parseFrontmatter` 断言 `name` 一致；读 `_meta.json` 断言 `source` 存在且等于来源 id | `500 E_INSTALL_IO`（此时把刚落位的目录删掉，保证「要么全有、要么全无」） |
@@ -69,7 +69,7 @@ fail(k) ⇔ ∄ skillsRoot/<name>
 | 阶段 | 动作 | 失败 → 码 |
 | --- | --- | --- |
 | U1 计划 | `source.plan({owner, slug, version})`：定版本 + 清单；空清单 / 无 `SKILL.md` 拒；包里自带 `_meta.json` 的版本与请求不符即拒（同安装 I2） | `502/503/504` 透传 / `422 E_PACKAGE_INVALID` |
-| U2 预取 + 声明名 | 只下 `SKILL.md`，比 `size`/`sha256`；`parseFrontmatter.name` **必须 `isSkillName` 且逐字等于现有目录名 `name`** | `502 E_DOWNLOAD_FAILED` / `422 E_PACKAGE_INVALID` / `422 E_SKILL_NAME_INVALID`（`data.declaredName`） |
+| U2 预取 + 声明名 | 只下 `SKILL.md`，比 `size`/`sha256`；`parseFrontmatter.name` **必须 `isSkillName` 且逐字等于现有目录名 `name`** | `502 E_DOWNLOAD_FAILED` / `422 E_PACKAGE_INVALID` / `422 E_SKILL_NAME_INVALID`（名字不合文法）/ `422 E_SKILL_NAME_MISMATCH`（合规但不是本机这份；`data.declaredName` + `data.name`） |
 | U3 暂存 | `mkdir(.skc-update-<pid>-<rand6>)`（**点开头** ⇒ `scan.js` 跳过），逐文件 `writePackageFile`（4 并发，拒绝重复路径与逃逸） | `422 E_PACKAGE_INVALID` / `500 E_INSTALL_IO` |
 | U4 元数据 | `writeMeta`：`{source, ownerId, slug, version: to, name, installedAt}`；包自带 `_meta.json` 的原文留 `_meta.upstream.json` | `500 E_INSTALL_IO` |
 | U5 启用状态搬运 | 读旧 `<target>/SKILL.md` 字节 → `parseFrontmatter().disableModelInvocation`（缺 = `false` = 启用）→ 对**新包 `SKILL.md` 字节**调 `setDisableModelInvocation(bytes, disabled)`、取其 `.next` 写回暂存目录（`changed === false` 时不写） | `500 E_INSTALL_IO`（读旧文件失败也算，此时目标未动） |
@@ -78,6 +78,8 @@ fail(k) ⇔ ∄ skillsRoot/<name>
 | U8 落位回读 | `verifyLanded(target, name, sourceId)`：`SKILL.md` 声明的 name、`_meta.json` 的 `source` | 回滚成功 `500 E_UPDATE_RESTORED` / 失败 `500 E_UPDATE_LOST` |
 | U9 台账 | `store.append({source, owner, slug, name, version: to, files, bytes})`（同名覆盖，**不回滚目录**） | `500 E_UPDATE_UNCONFIRMED` |
 | U10 收尾 | `rm(backup, {recursive: true, force: true})`；失败只记日志，不影响成功 | —— |
+
+**owner 漂移不改变任何阶段**：这次更新写的 `_meta.json` 与台账都取请求里的 `owner`，而请求里的 `owner` 已经是当前 handle（客户端从卡片或 `market/versions` 的 `resolvedOwner` 取），所以「更新即迁移」不需要额外阶段、不需要留痕；阶段顺序、五个结局码、四条回滚路径一位不动，`owner` 不参与 U2 的判据。
 
 **U5 为什么必须走 `lib/frontmatter.js`**：启用状态是**旧文件的一行**，要落到**新文件的字节**上。`setDisableModelInvocation` 是新文件唯一合法的改写口（`AGENTS.md` 硬约束 7）；它保真的是**新文件自己的** CRLF/BOM 与行尾注释，旧文件的行尾不会被搬过来（那个形状属于上游）。读旧值用只读的 `parseFrontmatter`（含块标量），写新值用字节手术——两套规则各管一侧（`docs/contracts/data-model.md` §3.2.4）。
 

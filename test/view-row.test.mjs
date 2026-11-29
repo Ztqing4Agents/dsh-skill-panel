@@ -57,6 +57,20 @@ function render(target, rows = new Map(), onToggle = () => {}) {
   return renderToStaticMarkup(createElement(modules.row.SkillRow, { row: target, t, rows, onToggle }));
 }
 
+/**
+ * The id the title button points at with `aria-describedby`, and the id the description
+ * span carries. The host's `CardHead` describes its title with the description line instead
+ * of a native tooltip; the value comes from `useId()` and is therefore asserted by
+ * **equality between the two places**, never as a literal string.
+ * @param {string} html - markup.
+ * @returns {string} the shared id.
+ */
+function describedByOf(html) {
+  const hit = /class="skc_cardTitle skc_cardOpen" aria-describedby="([^"]+)">/.exec(html);
+  assert.notEqual(hit, null, '标题按钮带 aria-describedby');
+  return hit[1];
+}
+
 test('K22 行的四个部件齐备：图标、名称、描述、右侧控件', () => {
   const html = render(row());
   assert.ok(html.includes('class="skc_cardIcon"'), '有图标位');
@@ -64,9 +78,15 @@ test('K22 行的四个部件齐备：图标、名称、描述、右侧控件', (
   // 不该多一个只在详情头成立的类名；行高 66 由图标外框 50 + padding 8×2 决定）。
   assert.equal(html.includes('skc_detailIcon'), false, '列表行的图标不带 .skc_detailIcon');
   assert.ok(html.includes('class="skc_cardMain"'), '有中间列');
-  assert.ok(html.includes('class="skc_cardTitle skc_cardOpen">ui-design<'), '有技能名（标题同时是整行可点层的按钮）');
+  assert.ok(html.includes('>ui-design<'), '有技能名');
+  assert.ok(html.includes('class="skc_cardTitle skc_cardOpen"'), '标题同时是整行可点层的按钮');
   assert.ok(html.includes('Comprehensive UI design skill.'), '有描述');
   assert.ok(html.includes('class="skc_cardEnd"'), '有右侧控件位');
+  // 与宿主同构：标题按钮用 `aria-describedby` 指向描述节点（宿主 `CardHead` 的写法），
+  // 不是原生 tooltip；两处 id 必须相等。
+  const describedBy = describedByOf(html);
+  assert.ok(html.includes(`class="skc_cardDesc" id="${describedBy}">Comprehensive UI design skill.</span>`), '描述节点带着同一个 id');
+  assert.equal(html.includes('title="'), false, '这一行没有任何 title 属性（宿主没有原生 tooltip）');
 });
 
 test('K22 图标位是首字母头像：一个字母 + 两个色板变量 + aria-hidden', () => {
@@ -97,23 +117,29 @@ test('K22 displayName 不参与头像：字母与颜色仍由机器名决定', (
   assert.deepEqual([shown[1], shown[2]], [bare[1], bare[2]], 'displayName 只进 title，不进头像');
 });
 
-test('displayName 只作为 title 出现，不替换显示名', () => {
+test('displayName 不上屏也不进 tooltip：可见文字就是机器名', () => {
+  // 本轮之前的形状是「可见 kebab 名 + tooltip 放 displayName」，那是我们自己加的悬浮提示，
+  // 宿主没有。现在 displayName 连 DOM 都不进：可见文字、无障碍名都只有 kebab 名。
   const html = render(row({ displayName: 'UI 设计规范' }));
-  assert.ok(html.includes('class="skc_cardTitle skc_cardOpen" title="UI 设计规范">ui-design<'), 'displayName 进 title，显示名仍是机器名');
+  assert.ok(html.includes('>ui-design<'), '可见文字是机器名');
+  assert.equal(html.includes('UI 设计规范'), false, 'displayName 不上屏');
+  assert.equal(html.includes('title="'), false, '也不进 title');
 });
 
-test('可写行的开关：role=switch、aria-checked、aria-label 与 title 成对', () => {
+test('可写行的开关：role=switch、aria-checked、aria-label 就是无障碍名，不带 title', () => {
   const html = render(row());
   assert.ok(html.includes('role="switch"'), '有开关');
   assert.ok(html.includes('aria-checked="true"'), '开关反映 enabled');
   assert.ok(html.includes('aria-label="启用 ui-design"'), '无障碍名是「启用 ui-design」');
-  assert.ok(html.includes('title="停用 ui-design"'), '启用态下 title 提示「停用」');
+  // 宿主只在只读座位上给开关 title（用来说明为什么点不动），可写座位只靠 label。
+  assert.equal(/title="(停用|启用)/.test(html), false, '开关上没有原生 tooltip');
 });
 
-test('停用行的开关是关闭态，title 提示「启用」', () => {
+test('停用行的开关是关闭态，无障碍名仍是「启用」那串', () => {
   const html = render(row({ enabled: false }));
   assert.ok(html.includes('aria-checked="false"'), '开关反映停用');
-  assert.ok(html.includes('title="启用 ui-design"'), '停用态下 title 提示「启用」');
+  assert.ok(html.includes('aria-label="启用 ui-design"'), '无障碍名不随开关状态改名');
+  assert.equal(/title="(停用|启用)/.test(html), false, '停用态同样没有 tooltip');
 });
 
 test('软链行：没有开关，只有只读标记与指向目标的 title', () => {
@@ -174,9 +200,13 @@ function renderTitled(target, title) {
   return renderToStaticMarkup(createElement(modules.row.SkillRow, props));
 }
 
-test('K74 传 title：可见文字是上游标题，tooltip 是 kebab 名', () => {
+test('K74 传 title：可见文字是上游标题，标题按钮不带 tooltip', () => {
   const html = renderTitled(row({ name: 'dev-expert-pro' }), '编程专家Pro.Skill');
-  assert.ok(html.includes('class="skc_cardTitle skc_cardOpen" title="dev-expert-pro">编程专家Pro.Skill<'), '文字换成上游标题，tooltip 保留 kebab 名');
+  const describedBy = describedByOf(html);
+  assert.ok(html.includes(`>编程专家Pro.Skill<`), '文字换成上游标题');
+  assert.ok(html.includes(`class="skc_cardDesc" id="${describedBy}">`), '描述节点仍被标题按钮描述');
+  assert.equal(html.includes('title="dev-expert-pro"'), false, 'kebab 名不再进 tooltip');
+  assert.equal(html.includes('title="'), false, '整行一个 title 都没有');
   assert.equal(html.includes('>dev-expert-pro<'), false, 'kebab 名不再是可见文字');
   assert.ok(html.includes('Comprehensive UI design skill.'), '描述不受影响');
   // 标题只是文字：不新增可点区域、不换容器
@@ -185,17 +215,14 @@ test('K74 传 title：可见文字是上游标题，tooltip 是 kebab 名', () =
   assert.equal((html.match(/role="switch"/g) ?? []).length, 1, '仍然只有一个开关');
 });
 
-test('K74 不传 title：输出与改动前逐字节相同（tooltip 仍是本地 displayName）', () => {
-  // 改动前的形状：可见文字 = row.name，tooltip = row.displayName ?? 无
+test('K74 不传 title：可见文字是 kebab 名，displayName 不进 DOM', () => {
+  // 不传 title 与传「就是 kebab 名」必须逐字节相同：可见文字只有一种来源，tooltip 不再存在。
   assert.equal(renderTitled(row({ displayName: null }), undefined), render(row({ displayName: null })), '无 displayName 时逐字节相同');
-  assert.equal(
-    renderTitled(row({ displayName: '本地名' }), undefined),
-    render(row({ displayName: '本地名' })),
-    '有 displayName 时也逐字节相同（tooltip 是本地名，可见文字仍是 kebab）',
-  );
   const withLocal = renderTitled(row({ displayName: '本地名' }), undefined);
-  assert.ok(withLocal.includes('class="skc_cardTitle skc_cardOpen" title="本地名">ui-design<'), 'tooltip 是本地 displayName、文字是 kebab 名');
-  assert.equal(withLocal.includes('title="ui-design"'), false, '不传 title 时不会把 kebab 名塞进 tooltip');
+  assert.ok(withLocal.includes('>ui-design<'), '可见文字仍是 kebab 名');
+  assert.equal(withLocal.includes('本地名'), false, '本地 displayName 连 DOM 都不进（既不上屏也不进 tooltip）');
+  assert.equal(withLocal.includes('title="'), false, '没有 title 属性');
+  assert.equal(renderTitled(row({ displayName: '本地名' }), undefined), render(row({ displayName: '本地名' })), '有 displayName 时输出也只由 row.name 决定');
 });
 
 test('K74 长标题仍单行省略：条目标题只占一行，容器样式没被改', async () => {
@@ -249,10 +276,12 @@ function interactivesOf(html) {
 test('K110 可写行：标题是整行点击层的按钮，<li> 上没有 onClick / role / tabIndex', async () => {
   const html = renderTitled(row(), 'ui-design');
   // 唯一的手段（AGENTS.md 硬约束 9）：标题按钮的 ::after 铺满整行，开关位靠 z-index 浮起。
+  const describedBy = describedByOf(html);
   assert.ok(
-    html.includes('<button type="button" class="skc_cardTitle skc_cardOpen" title="ui-design">ui-design</button>'),
-    '标题是 button + cardTitle + cardOpen，tooltip 是 kebab 调用名',
+    html.includes(`<button type="button" class="skc_cardTitle skc_cardOpen" aria-describedby="${describedBy}">ui-design</button>`),
+    '标题是 button + cardTitle + cardOpen，并用 aria-describedby 指向描述节点（不是 tooltip）',
   );
+  assert.ok(html.includes(`class="skc_cardDesc" id="${describedBy}">`), '被指向的就是这一行的描述节点');
   const listItem = /<li [^>]*>/.exec(html);
   assert.equal(
     listItem[0],
@@ -278,9 +307,10 @@ test('K110 软链行：标题同样是按钮，roTag 是 span 而不是控件', 
     row({ symlink: true, path: null, realPath: '/Users/me/Skills/ui-design/SKILL.md', writable: false, readonlyReason: 'symlink' }),
     'ui-design',
   );
+  const describedBy = describedByOf(html);
   assert.ok(
-    html.includes('<button type="button" class="skc_cardTitle skc_cardOpen" title="ui-design">ui-design</button>'),
-    '软链行的标题也是同一个按钮（行照样可点）',
+    html.includes(`<button type="button" class="skc_cardTitle skc_cardOpen" aria-describedby="${describedBy}">ui-design</button>`),
+    '软链行的标题也是同一个按钮（行照样可点），tooltip 同样不挂',
   );
   assert.ok(html.includes('<span class="skc_roTag"'), '只读标记是 span');
   assert.equal(/<button[^>]*class="skc_roTag"/.test(html), false, 'roTag 不是按钮');
@@ -411,7 +441,11 @@ test('插件块：有包图标 ⇒ 交给瓦片的是那张图的 URL 与 Plugin
 });
 
 test('逆行保护：技能行不是插件位 —— 不传 artwork、不带 36 覆盖类、仍画首字母', () => {
-  const props = tilePropsOf(modules.row.SkillRow({ row: row(), t, rows: new Map(), onToggle: () => {} }));
+  // `SkillRow` 现在带 `useId`（`aria-describedby` 的来源），所以不能当普通函数直接调：
+  // 走 hook 调度器渲染一次，拿它交给瓦片的元素树。
+  const props = tilePropsOf(mountHooks(modules.row.SkillRow, {
+    row: row(), t, rows: new Map(), onToggle: () => {},
+  }).render());
   assert.equal(props.iconUrl, null, '技能行把（可能为空的）iconUrl 交给瓦片');
   assert.equal(props.artwork ?? null, null, '技能行不传 artwork（省略或 null 都算没传）');
   assert.equal(props.className, undefined, '技能行不带行内刻度的覆盖类（框仍是 48 / radius-lg）');
@@ -425,11 +459,70 @@ test('逆行保护：技能行不是插件位 —— 不传 artwork、不带 36 
   assert.equal(html.includes('skc_pluginBlockIcon'), false, '技能位不带插件块的行内刻度类');
 
   // 有图标、且图片加载成功时：仍然只有基类（100% 填满），没有 36 覆盖类。
-  const mounted = mountHooks(modules.iconTile.IconTile, tilePropsOf(modules.row.SkillRow({
+  const mounted = mountHooks(modules.iconTile.IconTile, tilePropsOf(mountHooks(modules.row.SkillRow, {
     row: row(), t, rows: new Map(), onToggle: () => {}, iconUrl: 'api/x?name=zap',
-  })));
+  }).render()));
   const [probe] = kidsOf(mounted.render());
   probe.props.onLoad();
   const [visible] = kidsOf(mounted.render());
   assert.equal(visible.props.className, 'skc_marketIconImg', '技能行的图片只有基类');
+});
+
+/* ---------------------- K162 · 行内「可更新」标的渲染（U27，L3 半部） ---------------------- */
+
+/** The one badge markup: host `Tag` → `span[data-tone]`, our own class, readable text. */
+const BADGE = '<span class="skc_statusTag" data-tone="info">可更新</span>';
+
+/**
+ * Render one row, with or without the badge.
+ * @param {boolean} hasUpdate - `hasUpdateOf`'s answer.
+ * @returns {string} markup.
+ */
+function renderTagged(hasUpdate) {
+  return renderToStaticMarkup(createElement(modules.row.SkillRow, {
+    row: row({ version: '1.0.0', upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'ui-design' } }),
+    t,
+    rows: new Map(),
+    onToggle: () => {},
+    hasUpdate,
+  }));
+}
+
+/**
+ * The title row of one rendered row: from its opening tag to its own closing `</div>`.
+ * @param {string} html - markup.
+ * @returns {string} the fragment.
+ */
+function titleRowOf(html) {
+  const start = html.indexOf('<div class="skc_titleRow">');
+  const end = html.indexOf('</div>', start);
+  assert.notEqual(start, -1, '有标题行');
+  assert.notEqual(end, -1, '标题行闭合');
+  return html.slice(start, end);
+}
+
+test('K162 标是标题行的直接子元素：紧跟标题按钮、无包裹层、无 title、tone=info', () => {
+  const html = renderTagged(true);
+  // 与宿主同构：标就是宿主 `Tag` 本身（宿主组件不转发 props，套一层 span 会把标从 flex 子
+  // 元素降级成行内内容、按基线对齐 —— 用户当场看到的就是「不居中」，所以放弃 tooltip）。
+  assert.ok(html.includes(BADGE), '标 = span.skc_statusTag[data-tone=info]「可更新」，没有任何额外属性');
+  const titleRow = titleRowOf(html);
+  assert.ok(
+    titleRow.includes(`</button>${BADGE}`),
+    '标紧跟在标题按钮之后（中间没有包裹节点 ⇒ 它是 .skc_titleRow 的直接子元素，参与 flex 居中）',
+  );
+  assert.equal((titleRow.match(/<span/g) ?? []).length, 1, '标题行里只有一个 span：就是标自己（没有外层包裹）');
+  // 硬约束 9：标不是第二个可点区，也不能自己造层。
+  assert.equal(/skc_statusTag[^>]*(onclick|onClick|tabindex|tabIndex|style=)/.test(html), false, '标上没有点击键、没有 tabIndex、没有内联样式');
+  assert.equal(/<span class="skc_statusTag"[^>]*title=/.test(html), false, '标不带 title（tooltip 已按用户裁决放弃）');
+  assert.equal(html.includes('可更新到'), false, '行内不再出现「可更新到 {version}」这种文案');
+});
+
+test('K162 没有标时标题行逐字如旧：多一个空节点都算回归', () => {
+  const bare = renderTagged(false);
+  assert.equal(bare.includes('skc_statusTag'), false, 'false ⇒ 不渲染标');
+  assert.equal(bare.includes('可更新'), false, '屏上不出现「可更新」三个字');
+  const tagged = renderTagged(true);
+  // 同一个行、同一种渲染，只差标：其余字节必须完全一致（行高与点击层都不受影响）。
+  assert.equal(tagged.replace(BADGE, ''), bare, '摘掉标之后与「没有标」逐字相同');
 });

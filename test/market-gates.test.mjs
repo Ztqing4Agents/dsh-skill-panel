@@ -853,9 +853,10 @@ test('K115 visual-row.md A.5 有整行可点的三条刻度与行底色的现取
   }
 });
 
-test('K115 体积门禁抬到 190000，locale 恰好 198 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 195000，locale 恰好 200 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 190_000/, '产物上限是 190000 B');
+  assert.match(bundleTest, /size < 195_000/, '产物上限是 195000 B');
+  assert.equal(/size < 190_000/.test(bundleTest), false, '旧上限 190000 已经不在（不能两个都在）');
   assert.equal(/size < 180_000/.test(bundleTest), false, '旧上限 180000 已经不在（不能两个都在）');
   assert.equal(/size < 175_000/.test(bundleTest), false, '旧上限 175000 已经不在（不能两个都在）');
   assert.equal(/size < 165_000/.test(bundleTest), false, '旧上限 165000 已经不在（不能两个都在）');
@@ -868,14 +869,14 @@ test('K115 体积门禁抬到 190000，locale 恰好 198 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 198, `locale 恰好 198 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 200, `locale 恰好 200 键（实际 ${summary[1]}）`);
 
-  // 口径自查：196 个扁平键 + meta 的两项 = 198（嵌套字典会让界面显示原始键名）。
+  // 口径自查：198 个扁平键 + meta 的两项 = 200（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 198, 'zh：196 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 200, 'zh：198 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
@@ -970,7 +971,7 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
 
 /* ---------------------- K125 · 门禁同步（D15：16 条 / 198 键 / 20 码 / 190000） ---------------------- */
 
-test('K125 门禁同步：16 条路由、198 键、§8.6 二十个码、产物 ≤ 190000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：16 条路由、200 键、§8.6 二十一个码、产物 ≤ 195000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../lib/routes.js');
@@ -985,22 +986,22 @@ test('K125 门禁同步：16 条路由、198 键、§8.6 二十个码、产物 �
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 198, `locale 恰好 198 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 200, `locale 恰好 200 键（实际 ${keys[1]}）`);
 
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   const table = marketText.slice(marketText.indexOf('## 8.6'));
   const codes = [...table.matchAll(/^\| `(E_[A-Z_]+)` \| (\d{3}) \|/gm)].map((match) => match[1]);
-  assert.equal(codes.length, 20, `§8.6 有二十个单码行（实际 ${codes.length}）`);
-  for (const code of ['E_NOT_MARKET_INSTALLED', 'E_ALREADY_UP_TO_DATE', 'E_UPDATE_RESTORED', 'E_UPDATE_LOST', 'E_UPDATE_UNCONFIRMED']) {
+  assert.equal(codes.length, 21, `§8.6 有二十一个单码行（实际 ${codes.length}）`);
+  for (const code of ['E_NOT_MARKET_INSTALLED', 'E_ALREADY_UP_TO_DATE', 'E_UPDATE_RESTORED', 'E_UPDATE_LOST', 'E_UPDATE_UNCONFIRMED', 'E_SKILL_NAME_MISMATCH']) {
     assert.equal(codes.includes(code), true, `§8.6 有 ${code}`);
   }
   assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 190_000/, '体积门禁是 190000');
+  assert.match(bundleTest, /size < 195_000/, '体积门禁是 195000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 190_000, true, `产物 ${size} B 在 190000 以内`);
+  assert.equal(size < 195_000, true, `产物 ${size} B 在 195000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs.mjs');

@@ -34,6 +34,7 @@ const EXPECTED = {
   E_DOWNLOAD_FAILED: 502,
   E_PACKAGE_INVALID: 422,
   E_SKILL_NAME_INVALID: 422,
+  E_SKILL_NAME_MISMATCH: 422,
   E_ALREADY_INSTALLED: 409,
   E_INSTALL_BUSY: 429,
   E_INSTALL_IO: 500,
@@ -48,7 +49,7 @@ const EXPECTED = {
 };
 
 test('K30 code → HTTP 状态表与 §8.6 逐条一致，没有多余也没有遗漏', () => {
-  assert.deepEqual(MARKET_STATUS, EXPECTED, '二十种市场失败码与状态一字不差');
+  assert.deepEqual(MARKET_STATUS, EXPECTED, '二十一种市场失败码与状态一字不差');
   for (const [code, status] of Object.entries(EXPECTED)) {
     assert.equal(statusOfMarketError(marketError(code, 'x')), status, `${code} ⇒ ${status}`);
   }

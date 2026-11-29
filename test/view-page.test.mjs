@@ -175,11 +175,15 @@ test('K22 行结构：图标 + 名称 + 描述 + 右侧控件', () => {
   assert.equal(letter, 'U', '图标里是名字的大写首字母');
   assert.equal([...letter].length, 1, '图标里只有一个字符');
   assert.equal(rowHtml.includes('data-icon='), false, '不再渲染宿主通用技能字形');
-  // R9：页面总传 `title`（rowTitleOf 的结果），tooltip 因此是 kebab 名 —— 这一行没有上游标题，
-  // 所以可见文字仍是 kebab 名，只是多了一个 title 属性（模型调用用的就是这串）。
+  // R9：页面总传 `title`（rowTitleOf 的结果）——这一行没有上游标题，所以可见文字仍是 kebab 名。
+  // 标题按钮不再带原生 tooltip：与宿主同构，用 `aria-describedby` 指向描述节点（本轮用户裁决），
+  // 两处 id 必须相等，且行内没有任何 `title=`。
   // U1：标题同时是「整行可点」的那一层（cardOpen 的 ::after 铺满整行），所以它有两个类。
-  assert.ok(rowHtml.includes('class="skc_cardTitle skc_cardOpen" title="ui-design">ui-design<'), '行有名称，tooltip 是 kebab 名，且名称就是整行可点层的按钮');
-  assert.ok(rowHtml.includes('class="skc_cardDesc" title="A local skill."'), '行有描述，且 title 也是描述');
+  const describedBy = /class="skc_cardTitle skc_cardOpen" aria-describedby="([^"]+)">/.exec(rowHtml);
+  assert.notEqual(describedBy, null, '标题按钮用 aria-describedby 描述自己');
+  assert.ok(rowHtml.includes(`>ui-design<`), '行有名称，且名称就是整行可点层的按钮');
+  assert.ok(rowHtml.includes(`class="skc_cardDesc" id="${describedBy[1]}">A local skill.`), '行有描述，且 id 与标题按钮指向的是同一个');
+  assert.equal(rowHtml.includes('title="'), false, '行内一个 title 属性都没有（宿主没有原生 tooltip）');
   assert.ok(rowHtml.includes('class="skc_cardEnd"'), '行有右侧控件位');
   assert.ok(rowHtml.includes('class="skc_cardMain"'), '名称与描述在中间列');
 });

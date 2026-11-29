@@ -176,14 +176,18 @@ test('K57 缓存：正向 10 分钟、负向 60 秒；reset 之后重新问', as
   assert.equal(run.calls.length, 3, 'reset 之后立刻重新问');
 
   // A miss (no icon, no title) is remembered for 60 seconds only, so a fixed upstream shows up.
+  // Each miss costs **two** lookups the first time - the strict one (slug + native handle) and
+  // the drift fallback's owner-less one - and both outcomes are cached together, so the second
+  // pass inside the window is free and the pass after it pays the pair again.
   resetIconCache();
   const missRun = fakeIo({ failSlugs: ['gone'] });
   const gone = [{ owner: 'ivangdavila', slug: 'gone' }];
   await clawhubSource.icons(gone, missRun.io, { now: () => 0 });
+  assert.equal(missRun.calls.length, 2, '第一次：严格一次 + 兜底一次');
   await clawhubSource.icons(gone, missRun.io, { now: () => 59 * 1000 });
-  assert.equal(missRun.calls.length, 1, '60 秒内负向缓存命中');
+  assert.equal(missRun.calls.length, 2, '60 秒内负向缓存命中（一次都不再问）');
   await clawhubSource.icons(gone, missRun.io, { now: () => 61 * 1000 });
-  assert.equal(missRun.calls.length, 2, '60 秒后重试');
+  assert.equal(missRun.calls.length, 4, '60 秒后重试，又是一对');
 });
 
 test('K57 缓存分档：只有「整条空答案」才走 60 秒负向 TTL（有标题无图标算正向）', async () => {

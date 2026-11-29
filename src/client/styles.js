@@ -162,6 +162,20 @@ justify-content: center; align-items: center; display: inline-flex;
 }
 .skc_cardMain{ flex-direction: column; flex: 1; gap: 4px; min-width: 0; display: flex }
 .skc_titleRow{ flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; display: flex }
+/* The list row's "update available" badge. The four readings are the host status tag's own
+   (18 / 0 7 / 10px / 1; the host plugin page reference records them) and they are
+   restated here, not overridden in place; the rule is doubled so it wins on specificity
+   instead of on stylesheet order (hard constraint 4). flex:none is the one value this panel
+   adds, and it is the only thing keeping the row height at 66 / 65: .skc_titleRow is
+   flex-wrap, so a badge with the default flex:0 1 auto would be squeezed with the title and
+   could wrap onto a second line in a narrow panel, which pushes the row to 84 / 83. Locking
+   the badge and letting the title give width (.skc_cardOpen is nowrap + ellipsis +
+   min-width:0) keeps the title row at 20 high, because the badge is 18. No reserved slot,
+   no transition. The badge is a direct child of .skc_titleRow, the same shape the host
+   uses; do not wrap it in a span to carry a title - that turns a flex child into inline
+   content, which aligns on the baseline instead of the centre and costs the vertical
+   centring this rule exists to keep. */
+.skc_statusTag.skc_statusTag{ flex: none; height: 18px; padding: 0 7px; font-size: 10px; line-height: 1 }
 .skc_cardTitle{
 text-overflow: ellipsis; white-space: nowrap;
 font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden;

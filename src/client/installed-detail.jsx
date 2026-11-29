@@ -129,6 +129,9 @@ export function InstalledDetail({
   const verdict = identity !== '' && check !== null && check.key === identity ? check : null;
   const busy = verdict?.busy === true;
   const face = version === null ? 'failed' : verdictOf(verdict, version);
+  // The candidate is always the first row of the version list; when the namespace was renamed
+  // upstream that list is the read-side fallback's answer, so the version table, the "update
+  // to" buttons and the dialog's author row are all describing the same real package.
   const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
   const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
   const checkedAt = clockText(Number.isFinite(verdict?.at) ? verdict.at : null);
@@ -349,6 +352,8 @@ export function InstalledDetail({
           from={version ?? ''}
           to={updateTarget}
           target={dir ?? ''}
+          fromOwner={typeof upstream?.owner === 'string' ? upstream.owner : ''}
+          toOwner={typeof verdict?.resolvedOwner === 'string' ? verdict.resolvedOwner : ''}
           t={t}
           onCancel={() => onUpdatePrompt?.(null)}
           onConfirm={() => {

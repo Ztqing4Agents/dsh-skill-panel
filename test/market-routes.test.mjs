@@ -529,12 +529,14 @@ test('K36 detail：声明名不合规时 installTo 退回 skillsRoot，nameValid
   }
 });
 
-test('K36 installed：没有台账时 readable=false 且 items 为空对象', async () => {
+test('K36 installed：没有台账时 readable=false、items 与 claims 都是空对象', async () => {
   const mounted = await mount();
   try {
     const response = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
     assert.equal(response.status, 200, 'installed 200（台账缺失不是错误）');
-    assert.deepEqual(response.json.data, { items: {}, readable: false }, 'readable=false + 空 items');
+    // `claims` 恒为对象：浏览器直接索引它，缺一个键就等于「这张卡没被认领」，与 `{}` 同义，
+    // 所以缺省必须写成 `{}` 而不是省掉（老 Host 那条路由由浏览器 `?? {}` 兜）。
+    assert.deepEqual(response.json.data, { items: {}, claims: {}, readable: false }, 'readable=false + 两张空表');
   } finally {
     await mounted.close();
   }
@@ -1389,7 +1391,7 @@ test('K94 bootstrap 的范围轴：缺省回显 all，三档把各自的 sourceP
 
 /* ---------------------------------- K117 · market/versions（#15） ---------------------------------- */
 
-test('K117 market/versions：正常 200，出参恰好七个键（白名单），source 是身份', async () => {
+test('K117 market/versions：正常 200，出参恰好八个键（白名单），source 是身份', async () => {
   const mounted = await mount();
   try {
     const response = await callRoute(mounted.byPath[ROUTES.marketVersions], {
@@ -1400,10 +1402,12 @@ test('K117 market/versions：正常 200，出参恰好七个键（白名单）�
     assert.equal(response.json.code, 'OK', '信封的 code');
     const data = response.json.data;
     assert.deepEqual(Object.keys(data).sort(), [
-      'latest', 'namespace', 'owner', 'slug', 'source', 'total', 'versions',
-    ], '出参就是 MarketVersions 的七个字段（上游多给的一律不进信封）');
+      'latest', 'namespace', 'owner', 'resolvedOwner', 'slug', 'source', 'total', 'versions',
+    ], '出参就是 MarketVersions 的八个字段（上游多给的一律不进信封）');
     assert.equal(data.source, 'skillhub', 'source 回显请求里的身份');
     assert.equal(data.namespace, 'ake', 'namespace 是解析结果');
+    // 严格解析成功时两个 handle 相等：漂移才不等，反向断言在 K165。
+    assert.equal(data.resolvedOwner, 'ake', 'resolvedOwner 缺省回显请求里的 owner（适配器没给时由路由补）');
     assert.deepEqual(data.versions, [{ version: '2.0.0', publishedAt: 1762396800000 }], '版本行只有 version + publishedAt');
     assert.equal(data.total, 1, 'total 是上游条数');
     assert.deepEqual(mounted.sources[0].calls, ['versions:ake/dev-god'], '只调一次适配器（没有额外 detail/plan）');
@@ -1595,14 +1599,14 @@ test('K124 P2：软链行 409 E_SYMLINK_READONLY（三层拦截的第二层在�
   }
 });
 
-test('K124 P5/P6：身份三件套任一不符 409 E_NOT_MARKET_INSTALLED，同版本 409 E_ALREADY_UP_TO_DATE', async () => {
+test('K124 P5：source / slug 任一不符仍是 409 E_NOT_MARKET_INSTALLED，字节零改动', async () => {
   const mounted = await mount();
   try {
     const skillPath = await writeInstalledSkill(mounted);
     const before = await readFile(skillPath, 'utf8');
+    // `owner` 有意不在这条里：上游改名后 handle 会变，判据只看 source + slug（见下一条）。
     for (const mismatch of [
       { source: 'clawhub' },
-      { owner: 'someone-else' },
       { slug: 'other-skill' },
     ]) {
       const response = await updateRoute(mounted, {
@@ -1610,7 +1614,9 @@ test('K124 P5/P6：身份三件套任一不符 409 E_NOT_MARKET_INSTALLED，同�
         ...mismatch,
       });
       assert.equal(response.status, 409, `身份不符（${JSON.stringify(mismatch)}）⇒ 409`);
-      assert.equal(response.json.code, 'E_NOT_MARKET_INSTALLED', 'P5 逐字相等，不做任何宽容');
+      assert.equal(response.json.code, 'E_NOT_MARKET_INSTALLED', 'P5 只比 source + slug，逐字相等才放行');
+      assert.equal(await readFile(skillPath, 'utf8'), before, `${JSON.stringify(mismatch)} 是字节零改动`);
+      assert.equal(response.json.data, null, '这一支不带 data（§8.1 的信封例外只给已装与坏名）');
     }
 
     const same = await updateRoute(mounted, {
@@ -1618,7 +1624,171 @@ test('K124 P5/P6：身份三件套任一不符 409 E_NOT_MARKET_INSTALLED，同�
     });
     assert.equal(same.status, 409, '同版本没有可做的事');
     assert.equal(same.json.code, 'E_ALREADY_UP_TO_DATE', 'P6 只比相等、不排序');
-    assert.equal(await readFile(skillPath, 'utf8'), before, '四种拒绝都是字节零改动');
+    assert.equal(await readFile(skillPath, 'utf8'), before, '三种拒绝都是字节零改动');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K124 P5 漂移放行：owner 不等 ⇒ 200，_meta.json 与台账都改写为新 handle', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted); // 台账与 _meta 里都是 ake
+    const response = await updateRoute(mounted, {
+      // 请求带的是上游当前 handle —— 卡片上的那个 / 详情页 `resolvedOwner` 的那个。
+      source: 'skillhub', owner: 'indiv-new', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+    });
+    assert.equal(response.status, 200, 'owner 漂移不是拒绝理由（本机这份仍是这个技能）');
+    assert.equal(response.json.data.owner, 'indiv-new', '回包记的是请求里的新 handle');
+
+    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'));
+    assert.equal(meta.ownerId, 'indiv-new', '落盘就是新 handle（更新即迁移，不做留痕）');
+    assert.equal(meta.source, 'skillhub', 'source 不变');
+    assert.equal(meta.slug, 'dev-god', 'slug 不变');
+
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs.length, 1, '台账仍是一条');
+    assert.equal(ledger.installs[0].owner, 'indiv-new', '台账里的 owner 跟着换（否则下一条请求又拿旧 handle）');
+    assert.equal(ledger.installs[0].version, '2.0.0', '版本记新值');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K163 漂移端到端（Host 半部）：versions 给 resolvedOwner → 用新 handle 更新 → _meta 与台账都换名 → claims 能认领', async () => {
+  // The resolution itself (strict 404 → fallback) is K165's job; this is the chain a reader
+  // walks once it has that answer: the version check hands the browser a *new* handle, the
+  // update is addressed to it, and the box ends up recording the new name.
+  const mounted = await mount({
+    skillhub: adapter({
+      id: 'skillhub',
+      planVersion: '2.0.0',
+      versions: {
+        namespace: 'indiv-new',
+        owner: 'ake',
+        resolvedOwner: 'indiv-new',
+        latest: '2.0.0',
+        versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+        total: 1,
+      },
+    }),
+  });
+  try {
+    const skillPath = await writeInstalledSkill(mounted); // _meta 与请求里都还是旧 handle 'ake'
+
+    // ① 检查更新：owner 仍是请求回显，resolvedOwner 是答案真正属于的 handle。
+    const check = await callRoute(mounted.byPath[ROUTES.marketVersions], {
+      headers: LOOPBACK_HEADERS,
+      url: `${ROUTES.marketVersions}?source=skillhub&owner=ake&slug=dev-god`,
+    });
+    assert.equal(check.status, 200, '检查更新 200');
+    assert.equal(check.json.data.owner, 'ake', 'owner 是请求回显');
+    assert.equal(check.json.data.resolvedOwner, 'indiv-new', 'resolvedOwner 是当前的 handle');
+    assert.notEqual(check.json.data.owner, check.json.data.resolvedOwner, '两者不等 = 漂移');
+
+    // ② 更新请求带的是 resolvedOwner：P5 放行（source+slug 相等），plan 严格要求的那一步
+    //    因此也拿到了能解析的 handle —— 写路径不长出第二次解析。
+    const updated = await updateRoute(mounted, {
+      source: 'skillhub',
+      owner: check.json.data.resolvedOwner,
+      slug: 'dev-god',
+      version: '2.0.0',
+      name: 'dev-god',
+      path: skillPath,
+    });
+    assert.equal(updated.status, 200, '漂移不挡更新');
+
+    // ③ 落盘即迁移：_meta.json 与台账都记新 handle，没有第三个「旧名」字段要维护。
+    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'));
+    assert.equal(meta.ownerId, 'indiv-new', '_meta.json 记新 handle');
+    assert.equal(meta.version, '2.0.0', '版本也换了');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.deepEqual(
+      ledger.installs.map((record) => ({ name: record.name, owner: record.owner, version: record.version })),
+      [{ name: 'dev-god', owner: 'indiv-new', version: '2.0.0' }],
+      '台账一条、记新 handle（否则下一次检查又拿旧名去问）',
+    );
+
+    // ④ 已装面：精确键与新 `claims` 键都有这一条，卡片下次进页签只查表、零请求。
+    const installed = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
+    assert.equal(installed.status, 200, 'installed 200');
+    assert.deepEqual(Object.keys(installed.json.data.items), ['skillhub:indiv-new:dev-god'], '精确键跟着换名');
+    assert.deepEqual(
+      Object.keys(installed.json.data.claims),
+      ['skillhub:dev-god'],
+      'claims 的键是 source+slug（改名后卡片唯一还能自己拼出来的那串）',
+    );
+    assert.equal(installed.json.data.claims['skillhub:dev-god'].owner, 'indiv-new', 'claims 值带 owner（弹窗「作者 A → B」用它）');
+    assert.equal(installed.json.data.claims['skillhub:dev-god'].identity, 'skillhub:indiv-new:dev-god', 'claims 值带精确 identity（updateApplied 用它写第二个 checks 键）');
+    assert.equal(installed.json.data.claims['skillhub:dev-god'].skillFile, join(mounted.skillsRoot, 'dev-god', 'SKILL.md'), 'skillFile 仍由 Host 拼');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K163 claims 的保守档：同一 source 下同 slug 有两条记录 ⇒ 该键不出现（卡片留在「安装」）', async () => {
+  // 「恰好一条」是这张表唯一的强度证据。两条同 slug 时挑一条就是猜，猜错会让卡片把别人的
+  // 记录当成自己的（点更新会去替换另一个目录）。所以宁可不认领，行为与这轮之前逐字相同。
+  const mounted = await mount();
+  try {
+    const { createStore: makeStore } = await import('../lib/market/store.js');
+    const store = makeStore({ dshHome: mounted.dshHome, skillsRoot: mounted.skillsRoot, now: NOW });
+    await store.append({ source: 'skillhub', owner: 'indiv-a', slug: 'dev-god', name: 'dev-god', version: '1.0.0' });
+    await store.append({ source: 'skillhub', owner: 'indiv-b', slug: 'dev-god', name: 'dev-god-copy', version: '1.2.0' });
+    // 另一条不同 slug 的记录照常认领，证明「不收」是按 slug 判的，不是整张表失效。
+    await store.append({ source: 'skillhub', owner: 'indiv-c', slug: 'solo', name: 'solo', version: '3.0.0' });
+
+    const response = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
+    assert.equal(response.status, 200, 'installed 200');
+    const claims = response.json.data.claims;
+    assert.equal(Object.hasOwn(claims, 'skillhub:dev-god'), false, '两条同 slug ⇒ 不认领');
+    assert.deepEqual(Object.keys(claims), ['skillhub:solo'], '唯一的那条照常认领');
+    assert.equal(Object.keys(response.json.data.items).length, 3, 'items 仍是三条精确键（这张表不受影响）');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K164 判据反向：slug / source 不等时磁盘一格都不动（含台账与临时目录）', async () => {
+  // 与 K124 P5 的分工：那条钉的是状态与错误码，这条钉的是「拒绝之后什么也没发生」——
+  // 目录字节、`_meta.json`、台账文件，以及一个 .skc-* 工作目录都没留下。
+  const mounted = await mount();
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const { createStore: makeStore } = await import('../lib/market/store.js');
+    const store = makeStore({ dshHome: mounted.dshHome, skillsRoot: mounted.skillsRoot, now: NOW });
+    await store.append({ source: 'skillhub', owner: 'ake', slug: 'dev-god', name: 'dev-god', version: '1.0.0' });
+
+    const readdir = (await import('node:fs/promises')).readdir;
+    const snapshot = async () => ({
+      skill: await readFile(skillPath, 'utf8'),
+      meta: await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'),
+      ledger: await readFile(mounted.storeFile, 'utf8'),
+      entries: (await readdir(mounted.skillsRoot)).sort(),
+    });
+    const before = await snapshot();
+
+    for (const [label, body] of [
+      ['同一个 slug、别的 source（ClawHub 也有这个 slug）', { source: 'clawhub' }],
+      ['同一个 source、别的 slug（同作者的另一件作品）', { slug: 'other-skill' }],
+      ['两者都换', { source: 'clawhub', slug: 'other-skill' }],
+    ]) {
+      const response = await updateRoute(mounted, {
+        source: 'skillhub', owner: 'indiv-new', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+        ...body,
+      });
+      assert.equal(response.status, 409, `${label} ⇒ 409`);
+      assert.equal(response.json.code, 'E_NOT_MARKET_INSTALLED', `${label} 是「不是这个技能」，不是名字问题`);
+      const now = await snapshot();
+      assert.deepEqual(now, before, `${label}：拒绝之后目录、_meta.json、台账、目录项全部逐字相同`);
+    }
+
+    // 反向断言：这条路径上一个工作目录都没开（不是「开了又删得干净」）。
+    assert.deepEqual(
+      before.entries.filter((entry) => entry.startsWith('.skc-')),
+      [],
+      '拒绝发生在暂存之前：没有 .skc-update-* / .skc-backup-* / .skc-install-* 出现过',
+    );
   } finally {
     await mounted.close();
   }

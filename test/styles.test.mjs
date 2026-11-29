@@ -574,7 +574,7 @@ test('K136 类名总数与既有挂点的规则条数（U20 起；U22 添加菜�
     assert.equal(counts(selector), want, `.${selector} 的出现次数是 ${want}（实际 ${counts(selector)}）`);
   }
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 138, `skc_ 类名总数是 138（实际 ${classes.length}）：U22 的添加菜单加了 .skc_addMenu / .skc_addMenuItem / .skc_addMenuDescription，插件位再加一个 .skc_pluginIconImg（两处插件位共用的 36 内容）`);
+  assert.equal(classes.length, 139, `skc_ 类名总数是 139（实际 ${classes.length}）：U22 的添加菜单加了 .skc_addMenu / .skc_addMenuItem / .skc_addMenuDescription，插件位再加一个 .skc_pluginIconImg（两处插件位共用的 36 内容），U27 再加一个 .skc_statusTag（行内「可更新」标）`);
   // 弹窗与确认框用的是市场面那套（skc_marketDialog / skc_marketConfirmBody / skc_detailActions）：
   // 它们已经在表里，U20 只是复用。
   for (const reused of ['.skc_marketDialog', '.skc_marketConfirmBody', '.skc_detailActions']) {
@@ -654,4 +654,28 @@ test('K154 传给 primitive 的 skc_ 类：碰上宿主的属性就必须双类�
     `单类规则碰了宿主也会声明的属性（改成 .skc_x.skc_x，取值不变）：\n${violations
       .map((one) => `  ${one.className} ← \`${one.selector}\` 设了 ${one.touched.join(' / ')}`)
       .join('\n')}`);
+});
+
+/* ------------------- K162 · 行内「可更新」标的样式（U27；硬约束 4 与 9） ------------------- */
+
+test('K162 .skc_statusTag：四个读数逐字取宿主 statusTag，flex:none 是行高不变的唯一保证', () => {
+  const css = capturedCss();
+  // 双类写法：宿主 primitive 的读数在这里被重述，特异性必须提到 (0,2,0)，不许靠加载顺序取胜。
+  const body = ruleBody(css, '.skc_statusTag.skc_statusTag');
+  for (const declaration of ['flex: none', 'height: 18px', 'padding: 0 7px', 'font-size: 10px', 'line-height: 1']) {
+    assert.ok(body.includes(declaration), `.skc_statusTag 写了 ${declaration}`);
+  }
+  // flex:none 是「行高恒 66 / 65」的唯一保证：.skc_titleRow 是 flex-wrap，默认 flex:0 1 auto
+  // 会让标被标题挤窄、窄屏换行，行高从 66 / 65 变成 84 / 83。
+  assert.match(body, /(?:^|;)\s*flex\s*:\s*none(?![a-z])/, 'flex: none 写成简写（不是 flex-shrink:0 之类的替身）');
+  // 硬约束 9：标不是第二个可点区，也不许自己造层。
+  assert.equal(/z-index/.test(body), false, '标不带 z-index');
+  assert.equal(/position\s*:/.test(body), false, '标不带 position');
+  assert.equal(/pointer-events/.test(body), false, '标不带 pointer-events');
+  assert.equal(/cursor\s*:/.test(body), false, '标不画手型');
+  // 反向：除那一条双类规则之外，这个类名不出现第二种选择器形态（否则「特异性不变、只靠
+  // 顺序取胜」的口子又开了；注释里提到类名不算）。
+  const withoutDoubled = css.replace(/\.skc_statusTag\.skc_statusTag\{/g, '');
+  assert.equal(/\.skc_statusTag[^\s,{]/.test(withoutDoubled), false, '没有第二种选择器形态');
+  assert.equal((css.match(/\.skc_statusTag\.skc_statusTag\{/g) ?? []).length, 1, '双类规则恰好一条');
 });

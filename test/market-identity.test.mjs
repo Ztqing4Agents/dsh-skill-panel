@@ -1,0 +1,170 @@
+/**
+ * `lib/market/identity.js` — the one definition of "the same skill".
+ *
+ * Contract: docs/contracts/market-routes.md §3.7.1 #8 and #15 (the two new out-params),
+ * §3.7.7 P5 (the write fence) and docs/contracts/market-data.md §3.8.2 (the pure-function
+ * table); case id K167.
+ *
+ * Three callers feed this module three different candidate sets - the ledger (card claim),
+ * `_meta.json` (the update fence), one upstream page (the read-side fallback) - and the whole
+ * point of the module is that they cannot answer differently about one pair of rows. So the
+ * relation is tested here directly, and the callers' use of it is tested where they live.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { identityKeyOf, pickRow, sameSkill, slugKeyOf } from '../lib/market/identity.js';
+import { marketId, namespaceIdOf } from '../lib/market/normalize.js';
+import { claimKeyOf } from '../src/client/market-model.js';
+
+/** One upstream list row, SkillHub-shaped. */
+const row = (slug, extra = {}) => ({ slug, source: 'community', ...extra });
+
+test('K167 identityKeyOf / slugKeyOf：形状就是两个已知公式，source 或 sourceId 都收', () => {
+  assert.equal(identityKeyOf({ source: 'skillhub', owner: 'ake', slug: 'dev-god' }), 'skillhub:ake:dev-god', '三段冒号相连');
+  assert.equal(
+    identityKeyOf({ source: 'skillhub', owner: 'ake', slug: 'dev-god' }),
+    marketId('skillhub', 'ake', 'dev-god'),
+    '与 normalize.js 的 marketId 逐字同源（同一个 identity 只能有一种拼法）',
+  );
+  // 扫描行与路由用 `sourceId`，台账用 `source`：两种拼法都收，产出的键相同。
+  assert.equal(identityKeyOf({ sourceId: 'clawhub', owner: 'ake', slug: 'x' }), 'clawhub:ake:x', 'sourceId 也收');
+  assert.equal(identityKeyOf({ source: 'skillhub', owner: null, slug: 'x' }), 'skillhub::x', 'null owner 落空段');
+  assert.equal(identityKeyOf({ source: 'skillhub', owner: 42, slug: 'x' }), 'skillhub::x', '非字符串不是身份（不许偷偷变成 42）');
+  assert.equal(identityKeyOf({}), '::', '什么都没有也不抛，只是一串空段');
+
+  assert.equal(slugKeyOf({ source: 'skillhub', slug: 'dev-god' }), 'skillhub:dev-god', 'claims 的键：source + slug');
+  assert.equal(slugKeyOf({ sourceId: 'clawhub', slug: 'dev-god' }), 'clawhub:dev-god', 'sourceId 也收');
+  assert.equal(
+    slugKeyOf({ source: 'skillhub', owner: 'somebody', slug: 'dev-god' }),
+    slugKeyOf({ source: 'skillhub', owner: 'nobody', slug: 'dev-god' }),
+    'owner 不参与（这正是认领能活过改名原因）',
+  );
+});
+
+test('K167 跨半部一致：浏览器的 claimKeyOf 与 Host 的 slugKeyOf 是同一串', () => {
+  // esbuild 把两半打成两个产物，这条字符串只能靠用例钉住（设计 §2.4）。顺序、分隔符、
+  // 不编码、不加前缀都在这里。
+  for (const item of [
+    { sourceId: 'skillhub', slug: 'dev-god' },
+    { sourceId: 'clawhub', slug: 'find skills' },
+    { sourceId: 'skillhub', slug: 'a:b' },
+  ]) {
+    assert.equal(claimKeyOf(item), slugKeyOf(item), `${item.sourceId}/${item.slug} 两侧逐字相同`);
+  }
+});
+
+test('K167 sameSkill 三档：source+slug 逐字相等才算同一技能，owner 不等是 drifted', () => {
+  const base = { source: 'skillhub', owner: 'user_old', slug: 'find-skills' };
+  assert.equal(sameSkill(base, { ...base }), 'exact', '三件套全等 ⇒ exact');
+  assert.equal(sameSkill(base, { ...base, owner: 'indiv-new' }), 'drifted', '只是 owner 变了 ⇒ drifted');
+  assert.equal(sameSkill(base, { ...base, source: 'clawhub' }), 'none', 'source 不同 ⇒ none（同名也不算）');
+  assert.equal(sameSkill(base, { ...base, slug: 'other' }), 'none', 'slug 不同 ⇒ none');
+  assert.equal(sameSkill(base, { ...base, owner: '' }), 'drifted', '空 owner 也是「不等」（缺字段不许当成相等）');
+  // 行形状（sourceId）与请求形状（source）混用时同样成立。
+  assert.equal(
+    sameSkill({ sourceId: 'skillhub', owner: 'ake', slug: 'x' }, { source: 'skillhub', owner: 'ake', slug: 'x' }),
+    'exact',
+    'source 与 sourceId 是同一个字段',
+  );
+  assert.equal(sameSkill(null, base), 'none', '缺一侧 ⇒ none');
+  assert.equal(sameSkill({ source: 'skillhub', slug: '' }, base), 'none', 'slug 为空 ⇒ none（空串不是技能）');
+  assert.equal(sameSkill({ source: '', owner: 'a', slug: 'x' }, { source: '', owner: 'a', slug: 'x' }), 'none', 'source 为空 ⇒ none');
+});
+
+test('K167 namespaceIdOf 的四种空值与一次修白：只收非空字符串，其余一律 null', () => {
+  assert.equal(namespaceIdOf({ namespace: { displayName: '  user_2dc8a2f8  ' } }), 'user_2dc8a2f8', '两端空白被修掉');
+  assert.equal(namespaceIdOf({ namespace: {} }), null, '没有 displayName ⇒ null');
+  assert.equal(namespaceIdOf({}), null, '没有 namespace ⇒ null');
+  assert.equal(namespaceIdOf({ namespace: { displayName: 42 } }), null, '非字符串不是 id');
+  assert.equal(namespaceIdOf({ namespace: { displayName: '   ' } }), null, '只有空白 ⇒ null');
+  assert.equal(namespaceIdOf(null), null, 'null ⇒ null（不抛）');
+});
+
+test('K167 pickRow 最强档：同 owner 的那一行，或同 namespaceId 的那一行', () => {
+  const rows = [
+    row('dev-god', { namespace: { handle: 'ake' } }),
+    row('dev-god', { namespace: { handle: 'someone-else' } }),
+  ];
+  assert.deepEqual(
+    pickRow({ source: 'skillhub', owner: 'ake', slug: 'dev-god' }, rows),
+    { owner: 'ake', namespaceId: null, tier: 'exact' },
+    'owner 对得上 ⇒ exact（两条同 slug 也不碍事，证据是 handle 而不是数量）',
+  );
+  // ClawHub 行：原生 handle 优先于镜像 namespace（图标缓存与 _meta 用的都是它）。
+  assert.deepEqual(
+    pickRow({ source: 'clawhub', owner: 'guipi888', slug: 'find-skills' }, [
+      row('find-skills', { source: 'clawhub', upstream_owner_login: 'guipi888', namespace: { handle: 'indiv-guipi' } }),
+    ]),
+    { owner: 'guipi888', namespaceId: null, tier: 'exact' },
+    'upstream_owner_login 是原生 handle',
+  );
+  // 预留档：行上带**扁平的** `namespaceId` 时，命中即 exact，即使 owner 已经变了。
+  // 契约读的是 `rows[].namespaceId`（上游行没有这个字段），把它拍平是调用方的事：
+  // `normalize.namespaceIdOf(raw)` 就是那一行 `namespace.displayName`，写盘那天只需喂值。
+  const raw = row('find-skills', { namespace: { handle: 'indiv-guipi', displayName: 'user_2dc8a2f8' } });
+  assert.equal(namespaceIdOf(raw), 'user_2dc8a2f8', 'namespaceIdOf 取 namespace.displayName');
+  assert.deepEqual(
+    pickRow({ source: 'skillhub', owner: 'user_old', slug: 'find-skills', namespaceId: 'user_2dc8a2f8' }, [
+      { ...raw, namespaceId: namespaceIdOf(raw) },
+      row('find-skills', { namespace: { handle: 'indiv-other', displayName: 'someone' } }),
+    ]),
+    { owner: 'indiv-guipi', namespaceId: 'user_2dc8a2f8', tier: 'exact' },
+    'namespaceId 命中 ⇒ 取那一行的当前 handle（写盘那天不用改判据）',
+  );
+  // 反向：行上没有扁平 `namespaceId` 时这一档不生效（今天的上游行就是这种形状），于是落到
+  // 唯一档 —— 它不会因为 `namespace.displayName` 长得像 id 就自作聪明。
+  assert.equal(
+    pickRow({ source: 'skillhub', owner: 'user_old', slug: 'find-skills', namespaceId: 'user_2dc8a2f8' }, [raw], { complete: false }),
+    null,
+    '行上没有 namespaceId ⇒ 这一档不生效',
+  );
+});
+
+test('K167 pickRow 唯一档：只有「恰好一条 + 完整证据」才认，缺一样就 null', () => {
+  const renamed = [row('find-skills', { namespace: { handle: 'indiv-guipi' } })];
+  const record = { source: 'skillhub', owner: 'user_old', slug: 'find-skills' };
+  assert.deepEqual(
+    pickRow(record, renamed, { complete: true }),
+    { owner: 'indiv-guipi', namespaceId: null, tier: 'unique' },
+    '同 slug 恰好一条且这一页就是全部 ⇒ 认（漂移的唯一可依赖证据）',
+  );
+  assert.equal(pickRow(record, renamed), null, '不传 complete ⇒ 拒绝（第一页只有一行不是证据）');
+  assert.equal(pickRow(record, renamed, { complete: false }), null, 'complete:false ⇒ 拒绝');
+  // 反例：同一个 slug 两条候选 ⇒ 宁可 null，也不按顺序/名字挑一条。
+  assert.equal(
+    pickRow(record, [...renamed, row('find-skills', { namespace: { handle: 'indiv-second' } })], { complete: true }),
+    null,
+    '两条同 slug ⇒ null（不猜）',
+  );
+  // 反例：重复的 exact 命中也不算（两条都叫这名字，仍然不知道是哪一条）。
+  assert.equal(
+    pickRow({ source: 'skillhub', owner: 'ake', slug: 'x' }, [row('x', { namespace: { handle: 'ake' } }), row('x', { namespace: { handle: 'ake' } })]),
+    null,
+    'exact 档命中两条 ⇒ 落到下档，最终 null',
+  );
+  // 命中行没有可用的 handle ⇒ null（空串不是身份）。
+  assert.equal(pickRow(record, [row('find-skills', { namespace: {} })], { complete: true }), null, '行上没有 handle ⇒ null');
+  assert.equal(pickRow(record, [], { complete: true }), null, '没有候选 ⇒ null');
+  assert.equal(pickRow(record, null, { complete: true }), null, 'rows 不是数组 ⇒ null（不抛）');
+  assert.equal(pickRow({ source: 'skillhub', owner: 'ake', slug: '' }, renamed, { complete: true }), null, 'record 没有 slug ⇒ null');
+});
+
+test('K167 pickRow 只看行、不看来源：不同 source 的行由调用方先滤掉', () => {
+  // 这是模块的分工边界，写成用例而不是注释：同一份 keyword 应答里 ClawHub 行与 SkillHub 行
+  // 会混在一起，滤不滤属于各源自己的事（`skillhub.js` 的 `resolveDrifted` 就是这么做的）。
+  const rows = [
+    row('dev-god', { source: 'clawhub', upstream_owner_login: 'claw-guy', namespace: { handle: 'clawhub_claw-guy' } }),
+    row('dev-god', { source: 'community', namespace: { handle: 'indiv-new' } }),
+  ];
+  assert.equal(
+    pickRow({ source: 'skillhub', owner: 'user_old', slug: 'dev-god' }, rows, { complete: true }),
+    null,
+    '两条同 slug（跨源）⇒ 拒绝：调用方必须先滤掉别人的行',
+  );
+  assert.deepEqual(
+    pickRow({ source: 'skillhub', owner: 'user_old', slug: 'dev-god' }, [rows[1]], { complete: true }),
+    { owner: 'indiv-new', namespaceId: null, tier: 'unique' },
+    '滤过之后只剩一条 ⇒ 认',
+  );
+});

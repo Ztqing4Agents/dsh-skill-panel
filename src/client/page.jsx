@@ -39,6 +39,7 @@ import {
   detailStateOf,
   detectionTargets,
   groupEmptyKey,
+  hasUpdateOf,
   headerUpdateNote,
   identityOf,
   needsCheck,
@@ -116,6 +117,12 @@ async function askVersions(api, target) {
       total: Number.isInteger(data?.total) ? data.total : versions.length,
       at: Date.now(),
       reason: candidate === '' ? 'E_NO_VERSIONS' : null,
+      // The handle this answer actually belongs to. It equals the one asked about unless the
+      // namespace was renamed upstream, and the update dialog and the update request both read
+      // it from here - the recorded handle would address a skill that no longer answers.
+      resolvedOwner: typeof data?.resolvedOwner === 'string' && data.resolvedOwner !== ''
+        ? data.resolvedOwner
+        : target.owner,
     };
   } catch (error) {
     const code = typeof error?.code === 'string' ? error.code : '';
@@ -443,12 +450,21 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (typeof to !== 'string' || to === '') return;
     const identity = marketKeyOf(upstream);
     const key = rowKey(row);
+    // The owner the request must carry is the handle the upstream currently uses, not the one
+    // `_meta.json` recorded: it is what the installer derives the package namespace and its lock
+    // key from, and the old handle answers 404. The version check just told us which one that is
+    // (`resolvedOwner`); without an answer there is no update button on screen, and the recorded
+    // handle is then the only thing to fall back to.
+    const answered = store.getSnapshot().checks?.[identity] ?? null;
+    const owner = typeof answered?.resolvedOwner === 'string' && answered.resolvedOwner !== ''
+      ? answered.resolvedOwner
+      : upstream.owner;
     setUpdatingKey(identity);
     store.actions.pending(key);
     try {
       const result = await api.marketUpdate({
         source: upstream.sourceId,
-        owner: upstream.owner,
+        owner,
         slug: upstream.slug,
         version: to,
         name: row.name,
@@ -835,6 +851,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                   onOpen={openRow}
                   iconUrl={rowIconUrl(row)}
                   title={rowTitleOf(row, state.market)}
+                  hasUpdate={hasUpdateOf(row, state.checks)}
                 />
               ))}
           </ul>

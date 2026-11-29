@@ -762,6 +762,50 @@ test('K123 CRLF 夹具：状态搬运只做字节手术，新包自己的行尾�
   }
 });
 
+test('K166 护栏：新包声明名合规但不属于本机 ⇒ 422 E_SKILL_NAME_MISMATCH，磁盘与台账零改动', async () => {
+  // 漂移场景里最常见的形状：市场地址换了持有者，新包本身完全合规，只是不是这一份。
+  // 用 `E_SKILL_NAME_INVALID` 说它会让人去查一个没坏的包，所以这一支有自己的码。
+  const v1 = fakeSource({ files: { 'SKILL.md': skillText('dev-god') } });
+  const v2 = fakeSource({ version: '2.0.0', files: { 'SKILL.md': skillText('other-skill', 'v2 body') } });
+  const card = await rig(v1);
+  try {
+    const target = await installThenStage(card, v2);
+    const before = await readFile(join(target, 'SKILL.md'), 'utf8');
+    const metaBefore = await readFile(join(target, '_meta.json'), 'utf8');
+    const ledgerBefore = JSON.stringify((await card.store.read()).doc);
+
+    await assert.rejects(
+      () => card.update(UPDATE_REF, target),
+      (error) => {
+        assert.equal(error.code, 'E_SKILL_NAME_MISMATCH', '合规但不属于本机 ⇒ 新码 422');
+        assert.deepEqual(
+          error.detail,
+          { declaredName: 'other-skill', name: 'dev-god' },
+          'detail 两边都给：包声明了什么、本机目录叫什么（界面要能说出这两件事）',
+        );
+        return true;
+      },
+      '更新被拒',
+    );
+
+    assert.equal(await readFile(join(target, 'SKILL.md'), 'utf8'), before, 'SKILL.md 逐字节不变（不是「先写后报错」）');
+    assert.equal(await readFile(join(target, '_meta.json'), 'utf8'), metaBefore, '_meta.json 逐字节不变（版本仍是 1.0.0）');
+    assert.equal(JSON.stringify((await card.store.read()).doc), ledgerBefore, '台账一个字段都没动');
+    assert.deepEqual(await workLeftovers(card.skillsRoot), [], '暂存与备份目录都清掉了');
+
+    // 反向：名字**不合文法**仍是 E_SKILL_NAME_INVALID —— 两句话各管一件事，不许互相顶替。
+    card.useSource(fakeSource({ version: '2.0.0', files: { 'SKILL.md': skillText('Bad Name', 'v2') } }));
+    await assert.rejects(
+      () => card.update(UPDATE_REF, target),
+      (error) => error.code === 'E_SKILL_NAME_INVALID',
+      '不合文法的名字仍报「包坏了」',
+    );
+    assert.equal(await readFile(join(target, 'SKILL.md'), 'utf8'), before, '第二种拒绝同样是字节零改动');
+  } finally {
+    await card.cleanup();
+  }
+});
+
 test('K124 预取阶段失败：旧版本逐字节不变、无残留、台账不变', async () => {
   const v1 = fakeSource({ files: { 'SKILL.md': skillText('dev-god'), 'scripts/keep.md': 'keep\n' } });
   const v2 = fakeSource({

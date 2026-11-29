@@ -20,17 +20,29 @@ import { FactsTable } from './market-detail.jsx';
  * is the sentence for a first install; by the time a skill is being updated the reader has
  * already accepted that package, and what is new is the swap - which the body spells out
  * (local edits are lost, the enabled state survives).
+ *
+ * The author row is the one optional fact: when the namespace this skill lives in was renamed
+ * upstream, the reader is told `A → B` before a whole directory is replaced. It renders only
+ * when both sides are known and different - no placeholder row, no "unknown → unknown". Two
+ * call sites feed it (the market card from the claimed record, the installed detail page from
+ * the version answer) so the two tabs cannot describe the same update differently.
  * @param {{name: string, sourceId: string, from: string, to: string, target: string,
- *   t: Function, onCancel: Function, onConfirm: Function}} props - the skill, its source and
- *   versions, the directory being replaced, translate, and the two handlers.
+ *   fromOwner?: string, toOwner?: string, t: Function, onCancel: Function,
+ *   onConfirm: Function}} props - the skill, its source and versions, the directory being
+ * replaced, the two handles when they differ, translate, and the two handlers.
  * @returns {import('react').ReactElement} the dialog.
  */
-export function UpdateConfirm({ name, sourceId, from, to, target, t, onCancel, onConfirm }) {
+export function UpdateConfirm({
+  name, sourceId, from, to, target, fromOwner = '', toOwner = '', t, onCancel, onConfirm,
+}) {
   const unknown = t('market.factUnknown');
   const facts = [
     { label: t('market.factSource'), value: t(`market.source.${sourceId}`), code: false },
-    { label: t('market.factVersion'), value: `${from === '' ? unknown : from} → ${to}`, code: false },
   ];
+  if (fromOwner !== '' && toOwner !== '' && fromOwner !== toOwner) {
+    facts.push({ label: t('market.factAuthor'), value: `${fromOwner} → ${toOwner}`, code: false });
+  }
+  facts.push({ label: t('market.factVersion'), value: `${from === '' ? unknown : from} → ${to}`, code: false });
   if (target !== '') facts.push({ label: t('market.factInstallTo'), value: target, code: true });
   return (
     <Modal

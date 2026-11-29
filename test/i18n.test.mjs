@@ -28,6 +28,8 @@ const ROUTE_CODES = [
   'E_PACKAGE_INVALID', 'E_DOWNLOAD_FAILED', 'E_INSTALL_IO', 'E_INSTALL_BUSY',
   // M2 收口：这一码用户真会遇到（装了别处的同名目录），有自己的句子与下一步，不再落兜底句。
   'E_NOT_MARKET_INSTALLED',
+  // U28：包名合规但不是本机这份时它自己有句子（更新路径才会遇到），同样不许落兜底句。
+  'E_SKILL_NAME_MISMATCH',
 ];
 
 /** CJK blocks the gate rejects inside source files. */
@@ -159,7 +161,8 @@ test('文案键一个不少：按名字断言，不按数量（键源是 locale/
     'error.E_SOURCE_TIMEOUT', 'error.E_SOURCE_BAD_RESPONSE', 'error.E_SKILL_NAME_INVALID',
     'error.E_ALREADY_INSTALLED', 'error.E_PACKAGE_INVALID', 'error.E_DOWNLOAD_FAILED',
     'error.E_INSTALL_IO', 'error.E_INSTALL_BUSY',
-    // 本地面四个新码（routes.md §8.1 只登记在本表，market-routes.md §8.6 仍是二十行）。
+    'error.E_NOT_MARKET_INSTALLED', 'error.E_SKILL_NAME_MISMATCH',
+    // 本地面四个新码（routes.md §8.1 只登记在本表，market-routes.md §8.6 仍是二十一个单码行）。
     'error.E_ADD_NOT_FOUND', 'error.E_ADD_NOT_SKILL_DIR', 'error.E_ADD_SHADOWED', 'error.E_DELETE_IO',
   ];
   for (const language of ['zh', 'en']) {

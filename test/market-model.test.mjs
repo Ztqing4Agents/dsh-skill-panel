@@ -384,7 +384,8 @@ test('K161 卡面七态：台账三条判据 + 版本只比相等，失败码分
   for (const code of ['E_BAD_REQUEST', 'E_INTERNAL']) {
     assert.equal(updateFailKeyOf(code), 'error.E_UNKNOWN', `${code} 只给兜底文案`);
   }
-  for (const code of ['E_STALE_PATH', 'E_NOT_FOUND', 'E_SYMLINK_READONLY', 'E_NOT_WRITABLE', 'E_INSTALL_BUSY']) {
+  // `E_SKILL_NAME_MISMATCH` 在表里：包名合规却不是本机这一份时，读者要知道该重装而不是去查包。
+  for (const code of ['E_STALE_PATH', 'E_NOT_FOUND', 'E_SYMLINK_READONLY', 'E_NOT_WRITABLE', 'E_INSTALL_BUSY', 'E_SKILL_NAME_MISMATCH']) {
     assert.equal(updateFailKeyOf(code), `error.${code}`, `${code} 有自己的句子`);
   }
 

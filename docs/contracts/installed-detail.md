@@ -91,7 +91,7 @@
 ```text
 store.detail = null | {key, status: 'loading'|'ready'|'error', data, code}
 store.detailScrollTop = number      // 打开详情前记下的 .skc_pageBody 偏移
-store.checks  = { [identity]: {key, phase, busy, candidate, latest, versions, total, at, reason}}
+store.checks  = { [identity]: {key, phase, busy, candidate, latest, versions, total, at, reason, resolvedOwner}}
                                      // identity = `${sourceId}:${owner}:${slug}`（marketKeyOf(upstream)）；会话缓存，跨页签/跨详情存活
 store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动检测的令牌与进度
 ```
@@ -110,7 +110,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 | `checkStart(identities)` | 每个 identity 的条目置 `busy: true`（缺条目则建 `phase:'running'`），`checkRun = {id: ++n, status:'running'}` |
 | `checkLanded(entries)` | 按 identity 合并 `{phase, candidate, latest, versions, total, at, reason}` 并置 `busy:false`；**不校验当前详情是谁**——晚到的答案属于它的 identity |
 | `checkFinish()` | `checkRun.status = 'done'`（幂等；只改 status，不改 id） |
-| `updateApplied({identity, name, path, version})` | 把 `rows`/`payload` 里该 identity 的行的 `version` 换成 `{to}`，该 identity 的 verdict 置 `{phase:'ready', candidate: version, at: now, busy:false}`；**不置 `installedDirty`**——后台重扫由页面在成功后**显式触发一次**（`load('refresh')`），避免「dirty effect + 显式重扫」各扫一遍 |
+| `updateApplied({identity, name, path, version, fromIdentity})` | 把 `rows`/`payload` 里该 identity（或 `fromIdentity`，即被认领记录的精确键）的行的 `version` 换成 `{to}`，这两条 identity 的 verdict 各置 `{phase:'ready', candidate: version, at: now, busy:false}`；只写一个键时卡片与已装行会立刻自相矛盾；**不置 `installedDirty`**——后台重扫由页面在成功后**显式触发一次**（`load('refresh')`），避免「dirty effect + 显式重扫」各扫一遍 |
 
 - **打开时把滚动归零**：`detailKey !== null` 的 paint effect 写 `scrollTop = 0`——页头一撤，沿用列表那个偏移会让详情从中间开始。
 - 返回：`closeDetail()` + 同一个 paint effect 把 `detailScrollTop` 写回 `.skc_pageBody`，**不重拉 `list`**。
@@ -162,14 +162,14 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 | 形状不符 / 无本地版本 / 预算截断（`failed`/`skipped`） | `detail.checkFailed` | 无 | 无 |
 | 有上次答案且 `busy`（重查中 / 更新中） | **保留上次主文案**（不闪空） | 保留上次 `at` | 按钮转 `detail.checking` / `detail.updating`，禁用 |
 
-**候选判据**：`candidate = versions[0].version`；`candidate === row.version ⇒ 一致`，否则「可更新到 {candidate}」。**只比相等，不排序、不过滤预发布**（预发布、日期式版本号都会骗人）；代价登记在 `docs/contracts/decisions.md` 附录 R-2。
+**候选判据**：`candidate = versions[0].version`；`candidate === row.version ⇒ 一致`，否则「可更新到 {candidate}」。命名空间被上游改名时这份答案来自读侧兜底（`market/versions` 的 `resolvedOwner`），`candidate` 仍是 `versions[0]`、五态表不变——行内标与这一块因此不会对同一行给出两个结论。**只比相等，不排序、不过滤预发布**（预发布、日期式版本号都会骗人）；代价登记在 `docs/contracts/decisions.md` 附录 R-2。
 
 **展开列表**（只在「不一致」态出现，`.skc_detailVersionList` + `.skc_detailVersionItem`）：展开器收起态 `detail.newVersionCount`（`{count} 个新版本`）、展开态 `detail.collapse`；每行 `v{version}` + `detail.publishedAt`（`publishedAt` 格式化成 `YYYY-MM-DD`），当前版本那一行右侧挂 `market.installed` Tag；**只有第一条（候选）有 `detail.updateTo` 按钮**，其余行纯文本（中间版本能不能装判不了，给按钮就是替上游承诺）。`count` = `versions` 里排在当前 `row.version` 之前的条数，当前版本不在列表里时 `count = total`。最多列 **5 行**，超出显示尾行 `detail.moreNewVersions`。**不显示 changelog**（实测全是 `New version` 这类占位）。
 
 ### 更新动作、确认弹窗与五个结局
 
 - **按钮**：`.skc_detailActions` 里顺序固定「更新 → 卸载 → 开关」；更新按钮**只在「不一致」态渲染**（其它态不出现，不是 disabled），`variant="outline" size="sm"` + `IconRefreshOutlineRegular size={13}`；进行中文案 `detail.updating` + `StateDot`，与开关同时禁用。
-- **确认弹窗**：复用 `market-confirm.jsx` 的座位（`Modal`，`role="dialog"` + `aria-modal`）：标题 `detail.updateTitle`（`更新 {name}`）、正文 `detail.updateBody`、事实区三行（`market.factSource` / `market.factVersion` = `{from} → {to}` / `market.factInstallTo`）、按钮 `market.confirmCancel` + `detail.update`（`autoFocus`）。**没有第三方信任提示、没有勾选框**；取消零请求，弹窗开合是组件局部 `useState`（**不新增 store 字段**：确认只是「不一致」态上的一个可见子态）。
+- **确认弹窗**：复用 `market-confirm.jsx` 的座位（`Modal`，`role="dialog"` + `aria-modal`）：标题 `detail.updateTitle`（`更新 {name}`）、正文 `detail.updateBody`、事实区三行（`market.factSource` / `market.factVersion` = `{from} → {to}` / `market.factInstallTo`），**外加可选第四行**「作者 A → B」（`market.factAuthor`，复用既有键）：两侧 handle 都已知且不相等时才出现，相等或缺值时不占位、不写「未知 → 未知」——上游改过命名空间的更新，这是读者唯一能看见的那一眼、按钮 `market.confirmCancel` + `detail.update`（`autoFocus`）。**没有第三方信任提示、没有勾选框**；取消零请求，弹窗开合是组件局部 `useState`（**不新增 store 字段**：确认只是「不一致」态上的一个可见子态）。
 - **请求**：`api.marketUpdate({source, owner, slug, version, name, path})`——`path` 就是这一行的 `row.path`（硬约束 6 的「先认路径再写」）。
 
 | 结局 | 服务端 | 落点 |
@@ -196,7 +196,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 ### 文案（`locale/*.json`，单层扁平点号键，本页 35 个）
 
-本页另有 4 个 `delete.{title,body,confirm,factDir}`（卸载确认弹窗用的键族，不计入上面那 35 个 `detail.*`）。**用户可见词汇统一是「卸载」**（宿主详情头那枚按钮就是 `uninstall`，用户真机对照后要求同词；键名不改——`delete.*` 是内部标识）：`delete.title`「卸载「{name}」？」/ `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」/ `delete.confirm`「卸载」/ `delete.factDir`「目录」。`delete.factDir` 只给那一行路径事实当标签，**不复用** `market.factInstallTo`——本页要显示的是**将被删掉的那个目录**，「安装到」在卸载语境里是错的。`detail.{back,loading,error,retry,noBody,truncated,filesTruncated,uninstall}`（`detail.uninstallSoon` 已退役：卸载可用，按钮不再需要 title 说明；`detail.uninstall` 的值改成「卸载」/`Uninstall`，**键不动**）、版本与底部键组 `detail.{sectionVersion,checkAgain,checking,upToDate,checkedAt,newerVersion,checkOffline,checkFailed,factCodeSource,factVersion,viewRepo}`、`detail.{sectionSource,sourceBuiltin}`（`detail.back` = 「技能」/`Skills`，头部的面包屑根）、更新（9 个）`detail.{update,updating,updateTitle,updateBody,updateOk,updateFailed,updateRolledBack,updateLost,updateUnknown}`、版本列表（6 个）`detail.{newVersionCount,collapse,moreNewVersions,updateTo,publishedAt}`。**退役 2 个**：`detail.checkIdle`（自动检测后「尚未检查」不再是可见态）与 `detail.checkUnavailable`（语义被 `detail.checkFailed` 吸收，`upstream` 有而 `version` 空的行现在也落它）。**改文案不改键 2 个**：`detail.newerVersion` → 「可更新到 {version}」、`detail.checkFailed` → 「无法检查更新」。
+本页另有 4 个 `delete.{title,body,confirm,factDir}`（卸载确认弹窗用的键族，不计入上面那 35 个 `detail.*`）。**用户可见词汇统一是「卸载」**（宿主详情头那枚按钮就是 `uninstall`，用户真机对照后要求同词；键名不改——`delete.*` 是内部标识）：`delete.title`「卸载「{name}」？」/ `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」/ `delete.confirm`「卸载」/ `delete.factDir`「目录」。`delete.factDir` 只给那一行路径事实当标签，**不复用** `market.factInstallTo`——本页要显示的是**将被删掉的那个目录**，「安装到」在卸载语境里是错的。`detail.{back,loading,error,retry,noBody,truncated,filesTruncated,uninstall}`（`detail.uninstallSoon` 已退役：卸载可用，按钮不再需要 title 说明；`detail.uninstall` 的值改成「卸载」/`Uninstall`，**键不动**）、版本与底部键组 `detail.{sectionVersion,checkAgain,checking,upToDate,checkedAt,newerVersion,checkOffline,checkFailed,factCodeSource,factVersion,viewRepo}`、`detail.{sectionSource,sourceBuiltin}`（`detail.back` = 「技能」/`Skills`，头部的面包屑根）、更新（9 个）`detail.{update,updating,updateTitle,updateBody,updateOk,updateFailed,updateRolledBack,updateLost,updateUnknown}`、版本列表（6 个）`detail.{newVersionCount,collapse,moreNewVersions,updateTo,publishedAt}`。**退役 2 个**：`detail.checkIdle`（自动检测后「尚未检查」不再是可见态）与 `detail.checkUnavailable`（语义被 `detail.checkFailed` 吸收，`upstream` 有而 `version` 空的行现在也落它）。**改文案不改键 2 个**：`detail.newerVersion` → 「可更新到 {version}」、`detail.checkFailed` → 「无法检查更新」。**漂移不新增本页文案**：弹窗那行作者变化复用 `market.factAuthor`，行内标那枚「可更新」属列表（`row.updateAvailable`），本页仍是 35 个 `detail.*`。
 
 复用而不造同义词：`row.{enable,disable,applying,symlinkReadonly,symlinkTitle}`、`market.{detailOverview,detailFiles,factSource}` + `market.source.*`、`error.E_NOT_FOUND`。另加 6 个 `markdown.*`（`codeCopy`/`codeCopied`/`codePlain`/`codeWrap`/`codeUnwrap`/`footnotes`）：它们不是本页文案，而是宿主 `MarkdownText` 的**代码围栏与脚注 chrome**，`labels` 缺了它宿主读 `labels.code.copyLabel` 直接抛错、整篇正文回落成纯文本，所以两个详情页共用这一段。全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项；形状与键族约定见 `docs/contracts/client.md` §8.3）。本页与页头相关的退役键：`detail.checkUnavailable`、`detail.checkIdle`、`status.count`、`status.offSuffix`——都不会再回来。`detail.filesTruncated` 与 `market.detailFiles` 不再上屏（文件清单已删），键留着。版本 Tag 不新增键：复用 `market.metaVersion`（`v{version}`）；作者行已不显示，`market.metaAuthor` 不再被本页读取。
 

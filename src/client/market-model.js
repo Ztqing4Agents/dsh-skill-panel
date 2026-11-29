@@ -82,11 +82,15 @@ const MARKET_ERROR_CODES = new Set([
   'E_NOT_FOUND',
   'E_SYMLINK_READONLY',
   'E_NOT_WRITABLE',
-  // The one refusal a reader can act on: the copy on disk was not installed from the market (or
-  // its source metadata changed), so "uninstall it on the installed tab and install it again" is
-  // the next step. It is also the only one of the four defensive refusals that earns its own key
-  // (see `updateFailKeyOf`).
+  // The one refusal a reader can act on: the copy on disk was not installed from the market, or
+  // the market address now points at a different skill, so "uninstall it on the installed tab and
+  // install it again" is the next step. It is also the only one of the four defensive refusals
+  // that earns its own key (see `updateFailKeyOf`).
   'E_NOT_MARKET_INSTALLED',
+  // The package is well formed but declares a name that is not this directory's skill - the shape
+  // an upstream rename takes when somebody else took the old address. It has its own sentence,
+  // because "this package declares an invalid name" would blame a package that is fine.
+  'E_SKILL_NAME_MISMATCH',
 ]);
 
 /**
@@ -577,6 +581,40 @@ export function countText(value, locale = '') {
 }
 
 /**
+ * The key one card uses to look itself up in the host's `claims` table.
+ *
+ * `${sourceId}:${slug}` - no owner, no escaping, no prefix. It must stay byte-identical to the
+ * host's `slugKeyOf` (`lib/market/identity.js`); the two are one string read from two halves of
+ * the bundle, and a divergence would silently stop every claim from matching. This is the only
+ * identity the browser builds itself - every other one comes from the host already assembled.
+ * @param {object} item - the market item.
+ * @returns {string} e.g. `skillhub:dev-god`.
+ */
+export function claimKeyOf(item) {
+  return `${item?.sourceId ?? ''}:${item?.slug ?? ''}`;
+}
+
+/**
+ * The ledger record behind one card, or null when this card is not installed.
+ *
+ * Exact identity first (that is what the ledger has always been keyed by), then the host's
+ * `claims` table, which holds the records whose namespace - not whose skill - was renamed
+ * upstream. The order is the host's own: an exact hit is the more specific answer, and the
+ * browser never judges uniqueness itself, because it cannot see how many records a slug has.
+ * @param {object} market - the market sub-state.
+ * @param {object} item - the market item.
+ * @returns {object|null} `{name, version, path, skillFile, exists}` plus `owner`/`identity`
+ *   when it came from `claims`.
+ */
+export function ledgerRecordFor(market, item) {
+  const exact = market?.installed?.[marketKeyOf(item)] ?? null;
+  if (exact !== null) return exact;
+  // `?? {}` only guards against a host from before `claims` existed: an absent table must read
+  // as "nothing claimed", not as an error.
+  return market?.claims?.[claimKeyOf(item)] ?? null;
+}
+
+/**
  * Which action a card offers right now, and why the last attempt failed.
  *
  * Seven states, decided in a fixed order by two sources. The runtime seat (`installs`) wins
@@ -611,7 +649,13 @@ export function installViewOf(market, id, item) {
       return view;
     }
   }
-  const record = market?.installed?.[id];
+  // Exact identity first (by the key the caller already resolved), then the host's `claims`
+  // table: a ledger record whose namespace was renamed upstream still belongs to the card in
+  // front of the reader (see `ledgerRecordFor`). `id` stays the first lookup because callers
+  // hold it as the authoritative card key, and a call without `item` must behave as before.
+  const record = market?.installed?.[id] ?? (item === undefined || item === null
+    ? null
+    : market?.claims?.[claimKeyOf(item)] ?? null);
   if (record === undefined || record === null) return { state: 'ready' };
   if (record.exists === false) return { state: 'ready' };
   const skillFile = typeof record.skillFile === 'string' ? record.skillFile : '';

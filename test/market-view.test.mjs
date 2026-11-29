@@ -2076,7 +2076,7 @@ test('K161 更新失败分档：三个结论句各取自己的 detail.*，防御
     // meets each get their own sentence, the two that only appear when the panel and the Host
     // disagree keep the fallback template (`error.E_UNKNOWN` = `操作失败：{reason}`) - its English
     // `{reason}` is the bug report, and neither deserves a key of its own.
-    { code: 'E_NOT_MARKET_INSTALLED', text: '本机这份技能不是从技能市场装的，或它的来源信息已被改动，因此不能在市场里更新', reload: false },
+    { code: 'E_NOT_MARKET_INSTALLED', text: '本机这份技能不是市场装的，或市场里这个地址已指向别的技能，因此不能在这里更新', reload: false },
     { code: 'E_BAD_QUERY', text: '请求参数不合规', reload: false },
     { code: 'E_BAD_REQUEST', text: '操作失败：route said no', reload: false },
     { code: 'E_INTERNAL', text: '操作失败：route said no', reload: false },
@@ -2525,4 +2525,186 @@ test('K161 四个防御码：安装与更新两条路给同一句；两个各有
   assert.equal('mode' in installSeat, false, '安装失败的座位没有 mode（重试仍走安装）');
   const updateSeat = (await failedReasonOf('update', 'E_BAD_QUERY')).seat;
   assert.equal(updateSeat.mode, 'update', '更新失败的座位带 mode（重试回到更新弹窗）');
+});
+
+/* ------------------ K163 · 漂移端到端（浏览器半部：认领 → 弹窗 → 更新 → 转最新） ------------------ */
+
+/** The card of a renamed skill: the handle on the card is the current one. */
+const DRIFT_ID = 'skillhub:indiv-new:dev-god';
+/** The identity the ledger recorded at install time (the old handle). */
+const DRIFT_LEDGER_ID = 'skillhub:user-old:dev-god';
+
+/**
+ * The `claims` table the Host answers for a renamed skill: keyed `source:slug`, carrying the
+ * record's own (old) owner and its exact identity.
+ * @returns {object} the table.
+ */
+function driftClaims() {
+  return {
+    'skillhub:dev-god': {
+      ...ledgerRow(),
+      owner: 'user-old',
+      identity: DRIFT_LEDGER_ID,
+    },
+  };
+}
+
+/**
+ * A market-tab store holding the drifted card, the claim, and one installed payload row whose
+ * `upstream.owner` is still the old handle (that is what a rescan reports).
+ * @param {{checks?: boolean}} [options] - seed the "update available" verdict too.
+ * @returns {object} the store.
+ */
+function driftStore(options = {}) {
+  const cardItem = { ...item({ id: DRIFT_ID, version: '2.0.0' }), owner: 'indiv-new' };
+  const installedRow = {
+    name: 'dev-god',
+    description: 'Installed fixture.',
+    displayName: null,
+    provider: 'filesystem',
+    partition: 'installed',
+    rule: 'R7',
+    confidence: 'high',
+    symlink: false,
+    path: '/skills/dev-god/SKILL.md',
+    realPath: null,
+    enabled: true,
+    version: '1.0.0',
+    upstream: { sourceId: 'skillhub', owner: 'user-old', slug: 'dev-god' },
+    writable: true,
+    readonlyReason: null,
+  };
+  const store = createStore();
+  store.actions.ready({
+    ...LIST_PAYLOAD,
+    groups: [
+      { key: 'builtin', skills: [] },
+      { key: 'local', skills: [] },
+      { key: 'installed', skills: [installedRow] },
+    ],
+  });
+  store.actions.setTab('market');
+  store.actions.marketInstalledLoaded({}, driftClaims());
+  store.actions.marketPageAppended({
+    pages: [{ sourceId: 'skillhub', page: { items: [cardItem], next: null } }],
+    merged: [cardItem],
+  });
+  if (options.checks !== false) {
+    store.actions.checkLanded([{
+      key: DRIFT_ID,
+      phase: 'ready',
+      candidate: '2.0.0',
+      latest: '2.0.0',
+      versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+      total: 1,
+      at: 1000,
+      reason: null,
+    }]);
+  }
+  return { store, cardItem };
+}
+
+test('K163 漂移端到端：认领让卡片显「更新」→ 弹窗给「作者 A → B」→ 请求送新 handle → 台账与新座位同时落地', async () => {
+  const { api, calls } = fakeApi();
+  const { store, cardItem } = driftStore();
+  const mounted = mountHooks(panel.MarketPanel, { store, api, t });
+
+  // ① 卡面：没有精确键，但有一条认领记录 ⇒ 走更新入口而不是「安装」。
+  const cardElement = findCard(mounted.render(), DRIFT_ID);
+  assert.notEqual(cardElement, null, '漂移卡在屏上');
+  assert.equal(typeof cardElement.props.onUpdate, 'function', '卡片拿到的是更新入口（认领生效）');
+  assert.equal(typeof cardElement.props.onInstall, 'function', '安装入口仍在（同一张卡的两个座位）');
+  cardElement.props.onUpdate(cardItem);
+
+  // ② 弹窗：事实表里多出「作者 旧 → 新」这一行，值就是两个 handle。
+  const dialog = findByType(mounted.render(), confirm.UpdateConfirm);
+  assert.notEqual(dialog, null, '点更新只开更新弹窗');
+  assert.equal(dialog.props.fromOwner, 'user-old', 'fromOwner 取认领记录里的 owner（台账旧 handle）');
+  assert.equal(dialog.props.toOwner, 'indiv-new', 'toOwner 取卡片上的 owner（上游当前 handle）');
+  assert.equal(dialog.props.from, '1.0.0', '版本仍取认领记录');
+  assert.equal(dialog.props.to, '2.0.0', '目标版本取卡片');
+  assert.equal(dialog.props.target, UPDATE_DIR, '目录取认领记录（Host 拼的那个）');
+  const dialogHtml = renderToStaticMarkup(createElement(confirm.UpdateConfirm, dialog.props));
+  assert.ok(dialogHtml.includes('作者'), '弹窗里有「作者」这一格');
+  assert.ok(dialogHtml.includes('user-old → indiv-new'), '值是「A → B」');
+
+  // ③ 确认：请求带的是**卡片上的** handle，目录三项来自认领记录。
+  dialog.props.onConfirm();
+  await flush();
+  const updates = calls.filter(([name]) => name === 'update');
+  assert.equal(updates.length, 1, '恰好一次 market/update');
+  assert.deepEqual(updates[0][1], {
+    source: 'skillhub',
+    owner: 'indiv-new',
+    slug: 'dev-god',
+    version: '2.0.0',
+    name: 'dev-god',
+    path: `${UPDATE_DIR}/SKILL.md`,
+  }, 'owner 是当前 handle（旧 handle 会被上游 404 挡下，永远到不了磁盘）');
+
+  // ④ 落地：精确键写上新版本、认领别名被消费掉、两张 checks 键都记成最新。
+  const market = store.getSnapshot().market;
+  assert.equal(market.installed[DRIFT_ID]?.version, '2.0.0', '台账按精确键写回新版本');
+  assert.equal(market.claims['skillhub:dev-god'], undefined, '认领别名被消费（留着会让下次进页签又读回旧版本）');
+  assert.equal(market.installs[DRIFT_ID].state, 'installed', '卡面落「已安装」座位（继续显示新版本，不再提供更新）');
+  assert.equal(store.getSnapshot().checks[DRIFT_ID]?.latest, '2.0.0', '新 identity 的结论写成最新');
+  assert.equal(
+    store.getSnapshot().checks[DRIFT_LEDGER_ID]?.latest,
+    '2.0.0',
+    '旧 identity 的结论也写成最新（否则已安装行还挂着「可更新」）',
+  );
+
+  // ⑤ 已安装行：payload 里的版本被改写，于是行内标消失（U27 与 U28 在这里握手）。
+  const installedHtml = renderToStaticMarkup(createElement(page.SkillsPage, {
+    store: (() => { store.actions.setTab('installed'); return store; })(),
+    api: API_STUB,
+    t,
+  }));
+  assert.equal(installedHtml.includes('skc_statusTag'), false, '更新之后那一行不再挂「可更新」标');
+  assert.equal(installedHtml.includes('>可更新<'), false, '屏上不出现「可更新」三个字');
+
+  // ⑥ 下一次会话（没有运行时座位）：台账已是新版本 ⇒ 卡面直接是「已是最新版本」。
+  const fresh = createStore();
+  fresh.actions.ready(LIST_PAYLOAD);
+  fresh.actions.setTab('market');
+  fresh.actions.marketInstalledLoaded({
+    [DRIFT_ID]: { ...ledgerRow(), version: '2.0.0' },
+  }, {});
+  fresh.actions.marketPageAppended({
+    pages: [{ sourceId: 'skillhub', page: { items: [cardItem], next: null } }],
+    merged: [cardItem],
+  });
+  const freshHtml = renderStore(fresh);
+  assert.ok(freshHtml.includes('>已是最新版本<'), '重进页签：卡面转「已是最新版本」');
+  assert.equal(freshHtml.includes('>更新<'), false, '不再提供更新按钮');
+});
+
+test('K163 作者行只在两侧 owner 不同且都知道时出现（未漂移逐字如旧）', () => {
+  const equal = renderToStaticMarkup(createElement(confirm.UpdateConfirm, {
+    name: 'dev-god',
+    sourceId: 'skillhub',
+    from: '1.0.0',
+    to: '2.0.0',
+    target: UPDATE_DIR,
+    fromOwner: 'ake',
+    toOwner: 'ake',
+    t,
+    onCancel: () => {},
+    onConfirm: () => {},
+  }));
+  assert.equal(equal.includes('作者'), false, '两侧相等 ⇒ 不出现作者行（弹窗与今天逐字相同）');
+
+  const missing = renderToStaticMarkup(createElement(confirm.UpdateConfirm, {
+    name: 'dev-god',
+    sourceId: 'skillhub',
+    from: '1.0.0',
+    to: '2.0.0',
+    target: UPDATE_DIR,
+    fromOwner: '',
+    toOwner: 'indiv-new',
+    t,
+    onCancel: () => {},
+    onConfirm: () => {},
+  }));
+  assert.equal(missing.includes('作者'), false, '一侧未知 ⇒ 不写「未知 → 未知」，整行不出现');
 });

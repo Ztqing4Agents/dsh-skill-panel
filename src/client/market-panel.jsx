@@ -19,7 +19,9 @@ import { cn } from './styles.js';
 import {
   MARKET_FALLBACK_SOURCES,
   MARKET_PAGE_SIZE,
+  claimKeyOf,
   emptyKindOf,
+  ledgerRecordFor,
   mergeBatches,
   visibleCategories,
   marketKeyOf,
@@ -109,13 +111,20 @@ export function MarketPanel({ store, api, t }) {
     }
   }, [api, store]);
 
-  /** Read which market items are already installed here. @returns {Promise<void>} */
+  /**
+   * Read which market items are already installed here.
+   *
+   * Both tables travel together: `items` is the exact identity map, `claims` the host's
+   * answer for cards whose namespace was renamed upstream. A failure clears both - a stale
+   * claim would offer an update whose record no longer matches anything.
+   * @returns {Promise<void>}
+   */
   const loadInstalled = useCallback(async () => {
     try {
       const data = await api.marketInstalled();
-      store.actions.marketInstalledLoaded(data?.items ?? {});
+      store.actions.marketInstalledLoaded(data?.items ?? {}, data?.claims ?? {});
     } catch {
-      store.actions.marketInstalledLoaded({});
+      store.actions.marketInstalledLoaded({}, {});
     }
   }, [api, store]);
 
@@ -349,7 +358,14 @@ export function MarketPanel({ store, api, t }) {
     // The seat is written before the request, so a second click arriving in the same frame (the
     // dialog is still on screen) sees `updating` and sends nothing: one confirmation, one write.
     if (store.getSnapshot().market.installs[id]?.state === 'updating') return;
-    const record = store.getSnapshot().market.installed?.[id] ?? null;
+    // The record may come from the host's claims table, i.e. the namespace was renamed: its
+    // `name`/`path`/`skillFile` (all host-built) are still the right ones, and its `identity` is
+    // the key the installed tab's row answers to. The `owner` sent below is the **card's**, which
+    // is the current handle - the installer derives its namespace and its lock key from it, and an
+    // update addressed to the old handle would resolve to a 404.
+    const record = ledgerRecordFor(store.getSnapshot().market, item);
+    const claimKey = typeof record?.identity === 'string' && record.identity !== '' ? claimKeyOf(item) : '';
+    const fromIdentity = claimKey === '' ? '' : record.identity;
     const name = typeof record?.name === 'string' ? record.name : '';
     const dir = typeof record?.path === 'string' ? record.path : '';
     const skillFile = typeof record?.skillFile === 'string' ? record.skillFile : '';
@@ -365,8 +381,10 @@ export function MarketPanel({ store, api, t }) {
         path: skillFile,
       });
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : target;
-      store.actions.marketInstalledVersion(id, applied);
-      store.actions.updateApplied({ identity: id, name, path: dir, version: applied });
+      // Order matters: the ledger write must land before `updateApplied`, which matches payload
+      // rows against the ledger's own record.
+      store.actions.marketInstalledVersion(id, applied, 'installed', claimKey);
+      store.actions.updateApplied({ identity: id, name, path: dir, version: applied, fromIdentity });
     } catch (error) {
       const code = typeof error?.code === 'string' ? error.code : 'E_UNKNOWN';
       if (code === 'E_ALREADY_UP_TO_DATE') {
@@ -376,7 +394,10 @@ export function MarketPanel({ store, api, t }) {
         // verdict - no toast, nothing touched on disk - because leaving it unrecorded would keep
         // the installed tab offering a version the disk already holds.
         const known = store.getSnapshot().checks?.[id] ?? null;
-        store.actions.marketInstalledVersion(id, target, null);
+        // `claimKey` rides along even here: the route refused to write because the disk already
+        // holds that version, and a claim left in place would keep the card reading an alias that
+        // is now redundant with the exact key.
+        store.actions.marketInstalledVersion(id, target, null, claimKey);
         store.actions.checkLanded([{
           key: id,
           phase: 'ready',
@@ -414,7 +435,9 @@ export function MarketPanel({ store, api, t }) {
   // Which dialog the seat asked for; the ledger row supplies the versions and the directory the
   // update would replace, so the dialog states both sides instead of only the incoming one.
   const confirmUpdateSeat = confirmId !== null && market.installs[confirmId]?.mode === 'update';
-  const confirmRecord = confirmId === null ? null : (market.installed?.[confirmId] ?? null);
+  // The same lookup the request will do, so the dialog states the versions and the directory of
+  // the record that will actually be replaced (a claim, when the namespace was renamed).
+  const confirmRecord = confirmItem === null ? null : ledgerRecordFor(market, confirmItem);
   // What "this result set" means for the reader: the four query inputs, nothing else. Changing
   // one of them is a different list and starts at the first card; paging, loading and detail
   // round-trips leave `scrollTop` alone. The same key names the stale-result snapshots, so the
@@ -583,6 +606,8 @@ export function MarketPanel({ store, api, t }) {
           from={typeof confirmRecord?.version === 'string' ? confirmRecord.version : ''}
           to={typeof confirmItem.version === 'string' ? confirmItem.version : ''}
           target={typeof confirmRecord?.path === 'string' ? confirmRecord.path : ''}
+          fromOwner={typeof confirmRecord?.owner === 'string' ? confirmRecord.owner : ''}
+          toOwner={typeof confirmItem.owner === 'string' ? confirmItem.owner : ''}
           t={t}
           onCancel={() => store.actions.marketInstallCancel(confirmId)}
           onConfirm={() => void confirmUpdate(confirmItem)}

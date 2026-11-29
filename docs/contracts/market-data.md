@@ -44,9 +44,12 @@ type MarketDetail = {
 // MarketVersions —— market/versions 的 data（新的在前，不排序、不过滤，保留前 50 条）
 type MarketVersions = {
   source: string; owner: string; slug: string; namespace: string | null;
+  resolvedOwner: string;   // 这次答案实际属于哪个 handle；owner 仍是请求回显，两者可不等
   latest: string | null; versions: { version: string; publishedAt: number | null }[]; total: number;
 };
 ```
+
+`MarketItem` **本轮不加字段**：卡片认领在 Host 侧离线完成（`market/installed` 的 `claims` 表），Host 看不到卡片，给卡片加身份字段对认领零作用；读侧兜底要的那一列 `namespace.displayName` 由 `namespaceIdOf(raw)` 就地读上游行，判定与理由见 `docs/contracts/decisions.md` 附录 AC。
 
 `SourcePage`（`list` / `search` 的返回）= `{items: MarketItem[], next: string|null, total: number|null}`：`next` 由 `encodeCursor` 产出、客户端原样回传（`null` = 没有下一页），`total` 只有 SkillHub 给。
 
@@ -64,12 +67,22 @@ type MarketVersions = {
 textOrNull(value): string|null / numberOrNull(value): number|null / finiteOrNull(value): number|null / timestampOrNull(value): number|null / mirrorOwnerOf(raw): string|null   // 空串与不可解析 → null；numberOrNull 取整、finiteOrNull 不截断（score 是连续分）；mirrorOwnerOf 取原生 ClawHub owner（upstream_owner_login → 剥 clawhub_ → null）
 clampLine(value, max) / clampBlock(value, max): string / tagListOf(value): string[] / summaryTextOf(raw): string   // 单行折叠 / 保留换行，超长截断 / 标签：≤3 条、取 subCategories[].name、去重、保留大小写 / 描述两槽位取值链（description_zh → summary_zh → description → summary → 空串，永不 null），见 §3.8.1 第 2 条
 marketId(sourceId, owner, slug): string    // `${sourceId}:${owner ?? ''}:${slug ?? ''}`；marketItem(fields): MarketItem 补齐字段（上表）
+namespaceIdOf(raw): string|null             // 读 `namespace.displayName`，非空字符串才收；**不进 MarketItem**，只给 `lib/market/identity.js` 的判定当候选证据
 fromSkillhubListItem(raw, packageKind?): MarketItem|null / fromMirrorRow(raw): MarketItem|null   // 后者按 raw.source 折叠身份（两个适配器共用）
 fromSkillhubDetail(raw, packageKind?): MarketItem|null / fromClawhubMirrorItem(raw, packageKind?): MarketItem|null   // 镜像条目：复用 fromSkillhubListItem 的字段读取，owner 取 upstream_owner_login，id 重拼，version 过 versionLike
 fromClawhubMirrorDetail(raw, owner): MarketItem|null        // 镜像详情：字段同 SkillHub，身份用调用方解析出的原生 owner（detail() 用）
 overviewOf(sourceText, fallback?): string   // stripFrontmatter → 正文；空则回落 fallback；declaredNameOf(sourceText): string / nameIsValid(name): boolean   // 声明名，及其是否合文法
 sortByUpdatedDesc(items): MarketItem[]      // 新的降序数组；null 时间排最后，相等时保持原序
 ```
+
+```js
+// lib/market/identity.js —— 「是不是同一个技能」的唯一实现点，无 I/O、无时钟
+identityKeyOf({source|sourceId, owner, slug}): string   // `${source}:${owner}:${slug}`，与 marketId 逐字同源（缓存键与去重键都是它）
+slugKeyOf({source|sourceId, slug}): string               // `${source}:${slug}` —— claims 的键，也是浏览器 claimKeyOf 的产物（两侧逐字相同）
+sameSkill(a, b): 'exact'|'drifted'|'none'                // source+slug 逐字相等即同一技能；owner 相等是 exact，不等是 drifted；其余 none
+pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|null
+```
+`pickRow` 的三档：同 `namespaceId`（预留，上游行今天没有该字段）→ 同 `owner` → **候选集内唯一**，且唯一档要求 `complete === true`（该次 `keyword=` 查询的 `data.total` 被这一页覆盖）。`slug` 在一个 source 内**不全局唯一**（实测 `dev-expert` 有 4 条），所以唯一性永远是「候选集内的性质」，不是 URL 的性质；不使用名字、顺序或相似度去挑。
 
 契约要点：
 
@@ -79,6 +92,8 @@ sortByUpdatedDesc(items): MarketItem[]      // 新的降序数组；null 时间�
 ```js
 // src/client/market-model.js —— 合并只在这里发生，纯函数、node 可直测
 marketKeyOf(item): string   // item.id，缺则 `${sourceId}:${owner}:${slug}`
+claimKeyOf(item): string    // `${sourceId}:${slug}`，与 Host 的 slugKeyOf 逐字相同；只用来查 claims 表，不含任何判定
+ledgerRecordFor(market, item): object|null   // `installed[marketKeyOf(item)]` 优先，其次 `claims[claimKeyOf(item)]`；顺序与 Host 同序
 metaSegments(item) / authorTextOf(item) / statSegments(item, locale?) / ratingOf(item) / ratingTextOf(rating) / countText(value, locale?)   // 作者行的段（@owner/slug + 版本）／handle 三级回落／三格数字槽（**顺序 评分·下载·收藏**，两格计数按 locale 缩写）／score 折 4.0–5.0／一位小数字符串（不走 Intl）／紧凑计数（locale 空则退回运行时默认）
 mergeBatches(pages: {sourceId: string, items: MarketItem[]}[], options?: {existing?: MarketItem[]}): MarketItem[]
 ```
