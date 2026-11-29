@@ -1,4 +1,4 @@
-# 各轮用例编号（K28–K170）
+# 各轮用例编号（K28–K171）
 
 > 类型：契约
 > 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
@@ -6,15 +6,13 @@
 > 更新触发：新增用例、退役编号或改某轮覆盖范围时同步改本文件；编号只增不复用
 > 规模上限：300
 
-2026-11-29 从 `docs/contracts/acceptance.md` 迁出 D.5–D.17，编号保持原值。**K33 / K58 / K60 / K80 已退役，号不复用**；真机项（K50 / K51 / K109）不进 `npm test`。
-
 ## 范围
 
-逐轮用例族：市场轮（D.5）、已安装行图标与标题（D.6）、更新检测与覆盖安装（D.7）、添加与卸载（D.8）、GitHub 添加（D.9）、添加菜单（D.10）、卡片描述与署名取值链（D.11 / D.12）、中文译本通道（D.13）、宿主代际兼容（D.14）、英文界面（D.15）、已装⇒更新入口（D.16）。不覆盖：分层、夹具与编号规则（`docs/contracts/acceptance.md`）。
+**K33 / K58 / K60 / K80 已退役，号不复用**；真机项（K50 / K51 / K109）不进 `npm test`。逐轮用例族：市场轮（D.5）、已安装行图标与标题（D.6）、更新检测与覆盖安装（D.7）、添加与卸载（D.8）、GitHub 添加（D.9）、添加菜单（D.10）、卡片描述与署名取值链（D.11 / D.12）、中文译本通道（D.13）、宿主代际兼容（D.14）、英文界面（D.15）、已装⇒更新入口（D.16）。不覆盖：分层、夹具与编号规则（`docs/contracts/acceptance.md`）。
 
 ## 条款
 
-### 附录 D 用例族（K28–K170）
+### 附录 D 用例族（K28–K171）
 
 #### D.5 市场轮用例编号（K28–K61）
 
@@ -277,7 +275,7 @@
 
 **红绿口径**：①–③、⑧ 在 L1/L3 可判（假 store + 字符串渲染），④–⑦ 用假 `api` 驱动面板的确认链路；不新增真机项——动作位、弹窗与卡片全部复用既有视觉单元，类名只多出 U27 的行内标（`skc_` 138 → 139），点击边界不动（`marketCardEnd{z-index:1}` 仍是唯一动作位）。
 
-#### D.17 行内更新提示与上游身份漂移（K162–K168、K170）
+#### D.17 行内更新提示与上游身份漂移（K162–K168、K170–K171）
 
 判据来自 U27 + U28 的两份 PRD、同轮设计，以及 R5 的详情页对齐（K168）：`source` + `slug` 逐字相等即同一技能（`owner` 不参与），唯一性是**候选集内**的性质；行内标只由 `hasUpdateOf` 决定。编号接 K161 往后、全仓库唯一。
 
@@ -291,8 +289,9 @@
 | **K167** | 判据纯函数：`identityKeyOf` / `slugKeyOf` / `sameSkill` / `pickRow` | ① `identityKeyOf` 与 `normalize.js` 的 `marketId` 逐字同源，`source` 与 `sourceId` 两种拼法都收，非字符串字段落空段而非变成 `42`；② 浏览器的 `claimKeyOf` 与 Host 的 `slugKeyOf` 对同一组输入产出同一串（跨半部唯一自拼的字符串）；③ `sameSkill` 三档：`exact` / `drifted`（仅 owner 不等）/ `none`（source 或 slug 不等、任一侧缺字段）；④ `pickRow` 三档：同 owner 或同 `namespaceId` ⇒ `exact`，多条命中即落档；`unique` 只在「同 slug 恰好一条 **且** `complete: true`」时成立，缺证据或两条同 slug 一律 `null`；`rows[].namespaceId` 是拍平后的值（`namespaceIdOf` 拍），跨源行由调用方先滤掉 | L1 · `test/market-identity.test.mjs` |
 | **K168** | 详情页标题行状态标与头行更新按钮形态（R5 对齐宿主） | ① `face === 'available'` ⇒ 标题行里 `data-tone="info"` 的「可更新」标**紧跟版本 Tag**（同一个 `.skc_marketTitleRow`，整页仅此一枚 info 标），且标题行不写「更新到 x」；`upToDate` ⇒ 无标、无更新按钮（整枚不渲染，不是 disabled）；软链行（face 仍 `available`）⇒ **有标、无更新按钮**，版本区块仍整块不渲染（硬约束 5 的第三层不动）；② 头行按钮 `variant="primary"` + `size="sm"`、可见文案 = `aria-label` = `t('detail.updateTo', { version: candidate })`，`updating` 时二者同切 `detail.updating` 并禁用；③ 顺带钉住未改动：版本区块五态 `data-skc-version-face` 与头行共用同一个 `face`、展开列表那枚「更新到 {version}」仍是候选行专属（同串两处）、动作组顺序更新 → 卸载 → 开关 | L3 · `test/view-installed-detail.test.mjs` |
 | **K170** | 稳定 id 档：用发布者 id（`namespace.displayName`）认出改名后的同一技能 | ① `pickRow` 纯函数：两条同 slug（企业版 `displayName: org-b6kzcl68` + 真身 `displayName: user_2dc8a2f8`）、记录 `owner: user_2dc8a2f8` ⇒ 命中真身、`tier: 'exact'`、`namespaceId` 回记录里的 id；**不需要 `complete`**（`complete: false` 与不传 options 都命中），且与行序无关；② 跨 `source` 是有意的：记录写 `clawhub`、真身在 `community` 行 ⇒ 答案逐字相同（认领会重贴标签）；但两条候选都没有可用稳定 id 时，跨 source 本身不是证据（仍 `null`）；③ 反向：候选行的 `displayName` 都不等于记录 `owner` ⇒ 只剩唯一档——`complete: false` 或缺省一律拒绝、`complete: true` 且单候选才命中（旧路径仍在），两条无 id 候选即使 `complete: true` 也 `null`；④ 适配器真实形状（clawhub）：`namespace.handle` 已改成 `indiv-guipi`、`displayName` 仍是 `user_2dc8a2f8`、`upstream_owner_login: guipi888`，关键词页 `total: 232`（唯一档永不可达）⇒ `resolvedOwner` 是原生 handle、`namespace` 是镜像 handle、`latest` 是最新版；调用序「严格双匹配 miss → 兜底一次 → 按镜像 namespace 读版本」；⑤ 端到端（假适配器）：`versions` 给出 `resolvedOwner` ⇒ 用它 `market/update` 200，`_meta.json` 的 `ownerId` / `version` 与台账的 `owner` / `version` 都换成新值，`source` / `slug` / 目录名不变，`claims` 仍能按 `source`+`slug` 认领 | L1 + L2 · `test/market-identity.test.mjs` + `test/market-drift.test.mjs` + `test/market-routes.test.mjs` |
+| **K171** | `(ownerId, slug)` 身份与三态（A 老 / B 新 / C 半） | ① `ownerIdOf` 是 `ownerId` 的唯一取值点：SkillHub 行取 `namespace.displayName`（社区与企业同形）；ClawHub 行取 `upstream_owner_login`（未认领时与 `displayName` 同值；认领后 `displayName` 换成平台用户 id，而原生 login 不变），缺 login 才回落 `displayName`，两处都无 ⇒ `null`（不拿 handle 顶）；② `pickRow` 四档矩阵：B 态 id 档命中（同 slug 的企业版条目不抢）、ClawHub 认领后 id 变一次但 handle 命中、A 态别名 × `displayName`、A 态别名 × handle、三档全落空 + `complete:false` ⇒ `null`、同 slug 多条时只认恰好一条；任一档不命中都只是往下走，不做否决；③ `stableKeyOf` 与浏览器 `stableClaimKeyOf` 逐字同形 `ownerId:slug`（不含 source），缺一半 ⇒ 空串；④ `claimsById`：同 slug 不同命名空间各有一个键、同一 source 下同 slug 两条仍不发布、`ownerId` 为空的记录不进表（否则会造出 `:slug` 这种任何卡片都能认领的键）；浏览器 `claimRecordOf` 的护栏：id 或 handle 任一对得上才认，都对不上 ⇒ `null`（同 slug 的别人不再算已安装），老记录（id 位空）fail-open；⑤ `writeMeta` 恒写两键（`ownerId` 允许空串，但**必须是键**——缺键会被读成老记录），台账同名字段一致；⑥ 自愈：A 态记录（`ownerId` 装的就是 handle、无 `ownerHandle`）一次成功更新后，`_meta.json` 变成 `{ownerId: 稳定 id, ownerHandle: 新 handle}`、台账同形；`scan.upstream` 在 A 态给 `ownerId: null`，B/C 态按字段给（K62 的三态用例） | L1 + L2 + L3 · `test/market-identity.test.mjs` + `test/market-routes.test.mjs` + `test/market-install.test.mjs` + `test/market-model.test.mjs` |
 
-**红绿口径**：K162–K168、K170 全部进 `npm test`（假 `io` / 假适配器 / 假 store 驱动，不联网）。真机项不新增：行高两 DPR（66 / 65）与「点标仍进详情」沿用既有 L4 清单，K168 的①③同批复核（详情页标与按钮形态、进详情零写请求），`E_NOT_MARKET_INSTALLED` 改值后的卡高仍待重测。
+**红绿口径**：K162–K168、K170–K171 全部进 `npm test`（假 `io` / 假适配器 / 假 store 驱动，不联网）。真机项不新增：行高两 DPR（66 / 65）与「点标仍进详情」沿用既有 L4 清单，K168 的①③同批复核（详情页标与按钮形态、进详情零写请求），`E_NOT_MARKET_INSTALLED` 改值后的卡高仍待重测。
 
 ## 验收
 

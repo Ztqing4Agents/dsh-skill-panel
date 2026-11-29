@@ -20,6 +20,7 @@ import {
   MARKET_FALLBACK_SOURCES,
   MARKET_PAGE_SIZE,
   claimKeyOf,
+  stableClaimKeyOf,
   emptyKindOf,
   ledgerRecordFor,
   mergeBatches,
@@ -114,17 +115,18 @@ export function MarketPanel({ store, api, t }) {
   /**
    * Read which market items are already installed here.
    *
-   * Both tables travel together: `items` is the exact identity map, `claims` the host's
-   * answer for cards whose namespace was renamed upstream. A failure clears both - a stale
-   * claim would offer an update whose record no longer matches anything.
+   * All three tables travel together: `items` is the exact identity map, `claims` the host's
+   * answer for cards whose namespace was renamed upstream, `claimsById` the same answer keyed
+   * by the publisher's stable id (which survives the rename, and crosses sources). A failure
+   * clears all three - a stale claim would offer an update whose record no longer matches.
    * @returns {Promise<void>}
    */
   const loadInstalled = useCallback(async () => {
     try {
       const data = await api.marketInstalled();
-      store.actions.marketInstalledLoaded(data?.items ?? {}, data?.claims ?? {});
+      store.actions.marketInstalledLoaded(data?.items ?? {}, data?.claims ?? {}, data?.claimsById ?? {});
     } catch {
-      store.actions.marketInstalledLoaded({}, {});
+      store.actions.marketInstalledLoaded({}, {}, {});
     }
   }, [api, store]);
 
@@ -364,7 +366,12 @@ export function MarketPanel({ store, api, t }) {
     // is the current handle - the installer derives its namespace and its lock key from it, and an
     // update addressed to the old handle would resolve to a 404.
     const record = ledgerRecordFor(store.getSnapshot().market, item);
-    const claimKey = typeof record?.identity === 'string' && record.identity !== '' ? claimKeyOf(item) : '';
+    // A claimed record carries an `identity` (an exact one does not), and it may have come from
+    // either claim table. Both keys are handed over; the reducer consumes the one that is
+    // actually present, which keeps a claim from outliving its record in either table.
+    const isClaimed = typeof record?.identity === 'string' && record.identity !== '';
+    const claimKey = isClaimed ? claimKeyOf(item) : '';
+    const stableClaimKey = isClaimed ? stableClaimKeyOf(item) : '';
     const fromIdentity = claimKey === '' ? '' : record.identity;
     const name = typeof record?.name === 'string' ? record.name : '';
     const dir = typeof record?.path === 'string' ? record.path : '';
@@ -383,7 +390,7 @@ export function MarketPanel({ store, api, t }) {
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : target;
       // Order matters: the ledger write must land before `updateApplied`, which matches payload
       // rows against the ledger's own record.
-      store.actions.marketInstalledVersion(id, applied, 'installed', claimKey);
+      store.actions.marketInstalledVersion(id, applied, 'installed', claimKey, stableClaimKey);
       store.actions.updateApplied({ identity: id, name, path: dir, version: applied, fromIdentity });
     } catch (error) {
       const code = typeof error?.code === 'string' ? error.code : 'E_UNKNOWN';
@@ -397,7 +404,7 @@ export function MarketPanel({ store, api, t }) {
         // `claimKey` rides along even here: the route refused to write because the disk already
         // holds that version, and a claim left in place would keep the card reading an alias that
         // is now redundant with the exact key.
-        store.actions.marketInstalledVersion(id, target, null, claimKey);
+        store.actions.marketInstalledVersion(id, target, null, claimKey, stableClaimKey);
         store.actions.checkLanded([{
           key: id,
           phase: 'ready',

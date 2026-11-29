@@ -595,23 +595,77 @@ export function claimKeyOf(item) {
 }
 
 /**
+ * The key of the host's **cross-source** claim table: `${ownerId}:${slug}`, no source.
+ *
+ * Byte-identical to the host's `stableKeyOf`. Deliberately without a source: upstream holds
+ * `skill (namespace_id, slug) UNIQUE`, so one publisher's one skill cannot appear in two
+ * catalogues, and `source` is only the shelf it happened to sit on when the reader installed
+ * it - a claim relabels that shelf without changing publisher or slug. Empty string when the
+ * card carries no publisher id, which is the host's own rule for "no key, do not look".
+ * @param {object} item - the market item.
+ * @returns {string} the key, or `''`.
+ */
+export function stableClaimKeyOf(item) {
+  const ownerId = typeof item?.ownerId === 'string' ? item.ownerId : '';
+  const slug = typeof item?.slug === 'string' ? item.slug : '';
+  if (ownerId === '' || slug === '') return '';
+  return `${ownerId}:${slug}`;
+}
+
+/**
  * The ledger record behind one card, or null when this card is not installed.
  *
- * Exact identity first (that is what the ledger has always been keyed by), then the host's
- * `claims` table, which holds the records whose namespace - not whose skill - was renamed
- * upstream. The order is the host's own: an exact hit is the more specific answer, and the
- * browser never judges uniqueness itself, because it cannot see how many records a slug has.
+ * Exact identity first (that is what the ledger has always been keyed by), then the two
+ * claim tables, strongest evidence first:
+ *
+ * 1. `items[marketKeyOf(item)]` - the exact `source:owner:slug`;
+ * 2. `claimsById[stableClaimKeyOf(item)]` - the publisher's stable id plus slug, across
+ *    sources. This is the table that still answers after upstream renamed the namespace;
+ * 3. `claims[claimKeyOf(item)]` - the per-source slug key, but only when the record it holds
+ *    is plausibly this card: an old record with no id (fail-open, exactly today's behaviour),
+ *    or a record whose id or handle agrees with the card's. A record that disagrees on both
+ *    is a *different* skill that happens to share the slug - refused here, because the card
+ *    would otherwise offer to overwrite someone else's directory.
+ *
+ * The browser never judges uniqueness itself (it cannot see how many records a slug has);
+ * the host already published only keys with exactly one record.
+ * @param {object} market - the market sub-state.
+ * @param {object} item - the market item.
+ * @returns {object|null} the ledger record, or null when this card is not installed.
+ */
+export function claimRecordOf(market, item) {
+  const exact = market?.installed?.[marketKeyOf(item)] ?? null;
+  if (exact !== null) return exact;
+  // `?? {}` only guards against a host from before these tables existed: an absent table must
+  // read as "nothing claimed", not as an error.
+  const byIdKey = stableClaimKeyOf(item);
+  if (byIdKey !== '') {
+    const byId = market?.claimsById?.[byIdKey] ?? null;
+    if (byId !== null) return byId;
+  }
+  const claimed = market?.claims?.[claimKeyOf(item)] ?? null;
+  if (claimed === null) return null;
+  const recordId = typeof claimed.ownerId === 'string' ? claimed.ownerId : '';
+  if (recordId === '') return claimed;
+  const cardId = typeof item?.ownerId === 'string' ? item.ownerId : '';
+  if (cardId !== '' && recordId === cardId) return claimed;
+  const recordHandle = typeof claimed.ownerHandle === 'string' ? claimed.ownerHandle : '';
+  const cardOwner = typeof item?.owner === 'string' ? item.owner : '';
+  // The ClawHub claim case: the id was rewritten, the handle was not. Same evidence as the
+  // host's third `pickRow` tier, not a second judgement invented here.
+  return recordHandle !== '' && recordHandle === cardOwner ? claimed : null;
+}
+
+/**
+ * The ledger record behind one card (`claimRecordOf`'s answer), under the name the callers
+ * that predate the id table use.
  * @param {object} market - the market sub-state.
  * @param {object} item - the market item.
  * @returns {object|null} `{name, version, path, skillFile, exists}` plus `owner`/`identity`
- *   when it came from `claims`.
+ *   when it came from a claim table.
  */
 export function ledgerRecordFor(market, item) {
-  const exact = market?.installed?.[marketKeyOf(item)] ?? null;
-  if (exact !== null) return exact;
-  // `?? {}` only guards against a host from before `claims` existed: an absent table must read
-  // as "nothing claimed", not as an error.
-  return market?.claims?.[claimKeyOf(item)] ?? null;
+  return claimRecordOf(market, item);
 }
 
 /**
@@ -649,13 +703,13 @@ export function installViewOf(market, id, item) {
       return view;
     }
   }
-  // Exact identity first (by the key the caller already resolved), then the host's `claims`
-  // table: a ledger record whose namespace was renamed upstream still belongs to the card in
-  // front of the reader (see `ledgerRecordFor`). `id` stays the first lookup because callers
-  // hold it as the authoritative card key, and a call without `item` must behave as before.
+  // Exact identity first (by the key the caller already resolved), then the claim tables: a
+  // ledger record whose namespace was renamed upstream still belongs to the card in front of
+  // the reader (see `claimRecordOf`). `id` stays the first lookup because callers hold it as
+  // the authoritative card key, and a call without `item` must behave as before.
   const record = market?.installed?.[id] ?? (item === undefined || item === null
     ? null
-    : market?.claims?.[claimKeyOf(item)] ?? null);
+    : claimRecordOf(market, item));
   if (record === undefined || record === null) return { state: 'ready' };
   if (record.exists === false) return { state: 'ready' };
   const skillFile = typeof record.skillFile === 'string' ? record.skillFile : '';

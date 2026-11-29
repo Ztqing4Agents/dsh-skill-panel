@@ -122,7 +122,8 @@ sort 映射（`sort` 四个值，路由层已白名单化；**默认仍是 `reco
 | --- | --- | --- |
 | `sourceId` | 本地算（**按行折叠**） | `community`/`enterprise` → `skillhub`，`clawhub` → `clawhub`，缺/不认识 ⇒ **丢条目**（`fromMirrorRow`）；它是 `marketKeyOf`、图标缓存、收藏与已安装 `_meta.source` 的键，**跨 scope 必须逐字相同**（§7.9） |
 | `id` | 本地算 | `${sourceId}:${owner}:${slug}`，去重键与 React key（上游 id 两源不通用） |
-| `owner` | 上游 | SkillHub `namespace.handle`（实测含下划线）／ClawHub **镜像行的 `upstream_owner_login`**（原生 handle；缺则剥 `clawhub_` 前缀，剥不出来整条丢弃，见 §7.8） |
+| `owner` | 上游 | SkillHub `namespace.handle`（实测含下划线）／ClawHub **镜像行的 `upstream_owner_login`**（原生 handle；缺则剥 `clawhub_` 前缀，剥不出来整条丢弃，见 §7.8）。这是**当前 handle**，是请求参数、`id` 与三处缓存键的组成部分 |
+| `ownerId` | 上游 | 发布者的**稳定 id**，由 `ownerIdOf(raw)` 一处取值：SkillHub 行取 `namespace.displayName`（`user_…` / `org-…`）；ClawHub 行取 `upstream_owner_login`（原生 login，认领前后都不变），缺才回落 `displayName`；两处都没有 ⇒ `null`。**不进任何键**，只给卡片认领（`claimsById`）与写路径落盘用 |
 | `slug` | 上游 | 两源的 `slug`；ClawHub 为空即**丢弃该条**（拼不出身份就装不上） |
 | `displayName` | 上游 | `name`／`displayName`；缺则回落 `slug`，再缺为空串 |
 | `iconUrl` | 上游 / 本地算 | 绝对 `https:` 或 `null`；形态判定（不做 host/path 白名单、`http:` 与相对路径归 `null`）与降级（缺值 / 加载失败都回落首字母，破图由 `onError` 兜住）见 `docs/contracts/market-data.md` §3.8.1 第 4 条 |

@@ -81,6 +81,11 @@ function initialMarket() {
     // slug and source land here, so an ambiguous slug stays at "install" instead of guessing.
     // Empty object rather than null: every reader indexes it directly.
     claims: {},
+    // The same judgement one field further out: `${ownerId}:${slug}` (`stableClaimKeyOf`),
+    // with no source, because a claim relabels the catalogue and not the publisher. This is the
+    // table that still answers after a rename; `claims` above only survives a handle change
+    // within one source. Same "exactly one record per key" rule, same empty-object default.
+    claimsById: {},
     installedReady: false,
     installs: {},
     // Kept for the bookmark entry point (M8): `bootstrap` already returns the list and no
@@ -912,14 +917,17 @@ export function createStore() {
      * The install ledger answered: which market items are already on this machine.
      * @param {Record<string, {name: string, version: string|null, path: string, exists: boolean}>} map - installed map.
      * @param {Record<string, object>} [claims] - the host's per-slug claims table (see
-     *   `ledgerRecordFor`); an absent table reads as "nothing claimed", which is what a host
+     *   `claimRecordOf`); an absent table reads as "nothing claimed", which is what a host
      *   from before the field answers.
+     * @param {Record<string, object>} [claimsById] - the host's cross-source id table; same
+     *   rule for an absent one.
      * @returns {void}
      */
-    marketInstalledLoaded: (map, claims) => {
+    marketInstalledLoaded: (map, claims, claimsById) => {
       setMarket({
         installed: map !== null && typeof map === 'object' ? map : {},
         claims: claims !== null && typeof claims === 'object' ? claims : {},
+        claimsById: claimsById !== null && typeof claimsById === 'object' ? claimsById : {},
         installedReady: true,
       });
     },
@@ -1088,12 +1096,16 @@ export function createStore() {
      * @param {string} version - the version now on disk.
      * @param {'installed'|null} [runtime] - the runtime seat to leave behind; `installed` by default.
      * @param {string} [claimKey] - the claimed slug key to consume, `''` when there was none.
+     * @param {string} [stableClaimKey] - the claimed `${ownerId}:${slug}` key to consume, `''`
+     *   when the record came from the exact map or from `claims`.
      * @returns {void}
      */
-    marketInstalledVersion: (id, version, runtime = 'installed', claimKey = '') => {
+    marketInstalledVersion: (id, version, runtime = 'installed', claimKey = '', stableClaimKey = '') => {
       const claims = state.market.claims ?? {};
       const claimed = claimKey !== '' ? claims[claimKey] ?? null : null;
-      const record = state.market.installed?.[id] ?? claimed;
+      const claimsById = state.market.claimsById ?? {};
+      const claimedById = stableClaimKey !== '' ? claimsById[stableClaimKey] ?? null : null;
+      const record = state.market.installed?.[id] ?? claimedById ?? claimed;
       if (record === null) {
         // No ledger entry to correct: drop the seat rather than leave a spinner behind.
         setInstall(id, null);
@@ -1111,6 +1123,15 @@ export function createStore() {
           if (key !== claimKey) keptClaims[key] = entry;
         }
         patch.claims = keptClaims;
+      }
+      // The same one-shot consumption for the cross-source table: a claim that outlived its
+      // own record would let the card read the old copy after the next tab entry.
+      if (claimedById !== null) {
+        const keptById = {};
+        for (const [key, entry] of Object.entries(claimsById)) {
+          if (key !== stableClaimKey) keptById[key] = entry;
+        }
+        patch.claimsById = keptById;
       }
       setMarket(patch);
     },

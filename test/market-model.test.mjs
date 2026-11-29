@@ -22,6 +22,7 @@ import {
   MARKET_DEFAULT_SOURCE,
   authorTextOf,
   categoryLabelOf,
+  claimRecordOf,
   chipList,
   countText,
   detailFacts,
@@ -814,4 +815,42 @@ test('K98 all 档的空态语义与换 scope 的过渡：空列表不当「来�
   store.actions.marketBootReady({ source: 'clawhub', sources: [], categories: [], categoriesOk: true, total: 63381, countsOk: true });
   assert.equal(store.getSnapshot().market.bootScope, 'clawhub', '正确那一档到了就对齐');
   assert.equal(store.getSnapshot().market.categoriesLoading, false, '骨架收起');
+});
+
+/* ------------- K171 · 卡片的离线认领：id 表优先，护栏挡掉同 slug 的别人 ------------- */
+
+test('K171 claimRecordOf：同 slug 不同命名空间不再互认（claims 的护栏，与 Host 第三档同构）', () => {
+  const record = {
+    name: 'find-skills',
+    version: '1.7.0',
+    path: '/s/find-skills',
+    skillFile: '/s/find-skills/SKILL.md',
+    exists: true,
+    owner: 'guipi888',
+    ownerId: 'user_2dc8a2f8',
+    ownerHandle: 'guipi888',
+    identity: 'clawhub:guipi888:find-skills',
+  };
+  const market = {
+    installed: {},
+    claims: { 'clawhub:find-skills': record },
+    claimsById: { 'user_2dc8a2f8:find-skills': record },
+  };
+  // ① 同一发布者（id 相等）⇒ claimsById 直接命中，跨 source 也认。
+  const same = { sourceId: 'clawhub', owner: 'guipi888', ownerId: 'user_2dc8a2f8', slug: 'find-skills' };
+  assert.equal(claimRecordOf(market, same), record, 'id:slug 命中');
+  // ② 同 slug、另一个命名空间：id 与 handle 都对不上 ⇒ null（旧代码会把它也认成「已安装」）。
+  const other = { sourceId: 'clawhub', owner: 'someone-else', ownerId: 'user_other', slug: 'find-skills' };
+  assert.equal(claimRecordOf(market, other), null, '别人的同名词条不算已安装');
+  // ③ 认领漂移：id 变了、handle 没变 ⇒ 认（就是 ClawHub 认领那一刻的形状）。
+  const renamed = { sourceId: 'clawhub', owner: 'guipi888', ownerId: 'user_new', slug: 'find-skills' };
+  assert.equal(claimRecordOf({ installed: {}, claims: { 'clawhub:find-skills': record }, claimsById: {} }, renamed), record,
+    'id 变了但 handle 一致 ⇒ 认回');
+  // ④ 老记录（id 位空）⇒ fail-open：与今天逐字等价，不因为「不知道」就否认。
+  const legacy = { ...record, ownerId: '', ownerHandle: 'guipi888' };
+  assert.equal(claimRecordOf({ installed: {}, claims: { 'clawhub:find-skills': legacy }, claimsById: {} }, other), legacy,
+    '老记录没有 id ⇒ 不拦（fail-open）');
+  // ⑤ 精确键永远优先（键公式没变的那一张）。
+  const exactOnly = { installed: { 'clawhub:someone-else:find-skills': record }, claims: {}, claimsById: {} };
+  assert.equal(claimRecordOf(exactOnly, other), record, '精确键命中时不再看两张表');
 });

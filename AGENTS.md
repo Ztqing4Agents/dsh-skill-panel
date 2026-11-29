@@ -68,6 +68,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 16. **契约文档 300 行满档**：`check-docs` 的 R11 比 `wc -l` 多 1，要 0 warn 就 ≤299；超线先按容器拆文件（每份一个读者任务），别删边缘条件。引用「尚未创建」的仓库路径不能加反引号（R8 会校验存在）；文档里不许引 `.agents/work/` 下的瞬态产物（R13；不入库，必然腐化）——工作现场入口 `BOARD.md` 与 `BOARD-archive.md` 除外。不写装饰性 `---` 分隔线，块起始行（`#` 标题、`|` 表格）前留空行（`check-docs` 不校验空行，紧贴会渲染坏而门禁全绿）；拆或搬契约小节要同轮改测试头注与 `sectionOf` 的切片源，否则 R7 成批红。
 17. **npm 包名（scoped `@ztqing4agents/dsh-skill-panel`）≠ 插件内部 id（短名 `dsh-skill-panel`）**：cordis `name`、16 条 `/api/dsh-skill-panel/*`、`NS`/`PANEL_ID`/`STYLE_ID`、`$DSH_HOME/dsh-skill-panel/`、patch 的 `insert[].id` 一律不动，只有 `client.js` 的装载 id 跟包名（宿主强制，`check-client` 守 `id == pkg.name`）——别「顺手统一」成一处。
 18. **宿主区间只有一个写法：`>=0.2.3-0 <0.3.0-0`**，`engines.dsh` 与七条 `@deepseek-ai/dsh-*` peer 同串，`-0` 不许省（省了预发布判 false）；改区间只改 `scripts/hosts.mjs` 一处（`check:hosts` 守声明一致）。**宿主与 npm 是两套规则**：宿主走 `includePrerelease`、npm/pnpm 的 peer 解析不纳入预发布，同一条区间两侧可给相反结论，别拿一侧推另一侧；宿主包不进 `devDependencies`，本地验版本靠锁文件钉住、`npm ci` 冷装。逐条实测与换代纪律见 `docs/contracts/decisions.md` 附录 Z（Z-9–Z-16）。
+19. **身份两个字段不许混写**：`_meta.json` / 自有台账 / `scan.upstream` / `MarketItem` 里，`ownerId` 装发布者的**稳定 id**（`ownerIdOf`：SkillHub 取 `namespace.displayName`，ClawHub 取 `upstream_owner_login`），`ownerHandle`（浏览器侧仍叫 `owner`）装**装载那一刻的 handle**；**`ownerHandle` 缺失 ⇔ 本轮之前写的记录**，那种记录的 `ownerId` 里装的是 handle，`scan.upstream.ownerId` 必须给 `null`、不许冒充 id。`ownerId` 只由 `plan()` 从清单响应里取，浏览器不许送（硬约束 6），`id` / `identityOf` / 图标与名称缓存键 / 收藏键 / `withLock` 键的公式一律不动。口径与三态见 `docs/contracts/decisions.md` 附录 AD。
 
 ## 四处容易踩的真机坑
 

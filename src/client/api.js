@@ -170,7 +170,11 @@ export class SkillCenterApi {
    *
    * `source` travels per item: one batch may mix the two sources, and the route groups
    * them itself (at most 12 per source, 24 in total).
-   * @param {{items: {source: string, owner: string, slug: string}[]}} query - the batch.
+   * `ownerId` rides along when the page has it: it is the publisher's stable id, and the
+   * host uses it only to recognise a row whose namespace was renamed - never to pick a
+   * different skill (see `market/versions`).
+   * @param {{items: {source: string, owner: string, ownerId?: string, slug: string}[]}} query -
+   *   the batch.
    * @returns {Promise<{icons: Record<string, string|null>, names: Record<string, string|null>}>}
    *   icon URL and upstream title (each maybe null), both keyed by `source:owner:slug` with
    *   one entry per requested identity.
@@ -184,6 +188,7 @@ export class SkillCenterApi {
         items: items.map((item) => ({
           source: item?.source ?? '',
           owner: item?.owner ?? '',
+          ownerId: item?.ownerId ?? '',
           slug: item?.slug ?? '',
         })),
       }),
@@ -203,13 +208,17 @@ export class SkillCenterApi {
    *
    * `source` is the identity here (`skillhub` / `clawhub`), not the list's scope: the
    * versions belong to one source's package.
-   * @param {{source: string, owner: string, slug: string}} ref - the item.
+   * `ownerId` is the optional stable-id hint: it is what lets the host's drift fallback
+   * recognise a renamed namespace without waiting for the handle to come back. It is a hint,
+   * not a target - the answer is still about `owner` + `slug`.
+   * @param {{source: string, owner: string, ownerId?: string, slug: string}} ref - the item.
    * @returns {Promise<object>} `{source, owner, slug, namespace, latest, versions, total}`.
    */
   async marketVersions(ref) {
     return this.request(`market/versions${queryString({
       source: ref?.source,
       owner: ref?.owner,
+      ownerId: ref?.ownerId,
       slug: ref?.slug,
     })}`);
   }

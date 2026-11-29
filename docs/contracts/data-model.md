@@ -177,11 +177,11 @@ isSafeRelativePath(value: string): boolean
 // 真: 'SKILL.md' | 'references/a.md' | '.gitignore'    假: '' | '/abs' | '../x' | 'a/../b' | 'a\\b' | 'C:x' | 'a//b' | 段长 >100 | 整体 >240
 // 用途：安装清单的唯一路径闸（市场侧，见 §3.8）
 
-isUpstreamIdentity(sourceId: string, owner: string, slug: string): boolean
+isUpstreamIdentity(sourceId: string, handle: string, slug: string): boolean   // 判形状，不判语义；调用方喂的是 `ownerHandle ?? ownerId`
 // 三段同时过 UPSTREAM_SOURCE_ID / UPSTREAM_OWNER / UPSTREAM_SLUG，且都不含 '..'；`market/query.js` 的上游白名单就是这三个常量的别名（一处定义两处消费，别抄第二份）
 // 真: ('skillhub','ake','dev-god')    假: ('nope!','a','b') | ('clawhub','../x','y') | (undefined,…)
 // Row 的三个**展示**字段（都不进 classifySkill），全由同一个「包根」推导：`originPath` = 宿主 `SkillSummary.resourceBase.path`；`pluginPackage` = 该包 `package.json` 的 `name`（内置块的分组键与标题，`link:` 安装靠它——包不在 node_modules 下时向上最多 6 层找最近的 manifest）；`pluginVersion` = 该包 `package.json.version`、`pluginDescription` = 它的 `description`（截断到 200 字符），两者非空字符串才算数值；`pluginIcon` = 该包 `package.json.icon`（或没有它时的 `exports["./icon"]` 指向的图片文件）读成的 base64 data URL（`lib/plugin-icon.js`，≤256 KiB / svg·png·jpg·jpeg·webp / 不跟随软链 / 不出包根 / 绝不加载模块式导出）。三者失败都是 null。
-// `ScanCandidate.upstream` 只由 `_meta.json` 的 source/ownerId/slug 过本判据后给出：`ownerId` 语义因写者而异（我们写 handle，ClawHub CLI 写内部 Convex id，后者当 owner 查 404）⇒ 身份只认我们写的记录，**不从目录名反推**、不按名字 join，也不进任何分区判据（不变式见 routes.md §3.3.1）
+// `ScanCandidate.upstream` = `{sourceId, ownerId, ownerHandle, owner, slug}`，由 `_meta.json` 的 source + handle + slug 过本判据后给出（handle = `ownerHandle ?? ownerId`，`owner` 是 ownerHandle 的浏览器拼法，供 `source:owner:slug` 缓存键原样使用）。**两条语义规则**：① `ownerId` 只在 `ownerHandle` 也在场时才可信——本轮之前写的记录把 handle 装在 `ownerId` 里，那种记录必须给 `ownerId: null`（不许冒充 id），handle 取旧 `ownerId`；② `ownerId` 的语义因写者而异（ClawHub CLI 曾往 `ownerId` 写内部 Convex id，当 owner 查 404）⇒ 身份只认我们写的记录，**不从目录名反推**、不按名字 join，也不进任何分区判据（不变式见 routes.md §3.3.1）
 ```
 
 #### 3.2.2 `lib/classify.js`
