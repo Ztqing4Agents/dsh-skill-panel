@@ -33,12 +33,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { createInstaller } from '../lib/market/install.js';
 import { createStore } from '../lib/market/store.js';
 import { skillhubSource } from '../lib/market/sources/skillhub.js';
+import { metaOf } from './helpers/meta.mjs';
 import { tempDir } from './helpers/tree.mjs';
 
 /** The author's own `SKILL.md` - frontmatter first, English body (the real head, trimmed). */
@@ -396,13 +398,18 @@ test('K151 安装整条链路（咬住版）：上游对任何 lang 取件抛错
       .filter((entry) => entry.isFile())
       .map((entry) => relative(join(skillsRoot, 'fpt-cli'), join(entry.parentPath ?? entry.path, entry.name)))
       .sort();
+    // U30：只有一份 `_meta.json`（顶层是包的、我们的账在 `_skc` 里），不再另存
+    // `_meta.upstream.json`——所以「清单里的文件 + 一份元数据」正好五条。
     assert.deepEqual(landing, [
       'SKILL.md',
       '_meta.json',
-      '_meta.upstream.json',
       'references/install-and-auth.md',
       'references/query-patterns.md',
-    ], '盘上只有清单里的文件 + 两份元数据，没有任何译文文件（skill_zh.md）');
+    ], '盘上只有清单里的文件 + 一份元数据，没有任何译文文件（skill_zh.md）');
+    const meta = await metaOf(join(skillsRoot, 'fpt-cli'));
+    assert.equal(typeof meta._skc, 'object', '我们的账在 `_skc` 里');
+    assert.equal(typeof meta.version, 'string', '包的顶层键还在（这份包自带 _meta.json）');
+    assert.equal(existsSync(join(skillsRoot, 'fpt-cli', '_meta.upstream.json')), false, '没有 _meta.upstream.json');
     assert.equal(result.files, landing.length, '上报的文件数与盘上实际一致');
     const references = await readFile(join(skillsRoot, 'fpt-cli', 'references', 'query-patterns.md'), 'utf8');
     assert.match(references, /# Query patterns/, 'references 也按原文落盘');

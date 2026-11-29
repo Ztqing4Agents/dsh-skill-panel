@@ -1,4 +1,4 @@
-# 各轮用例编号（K28–K171）
+# 各轮用例编号（K28–K172）
 
 > 类型：契约
 > 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
@@ -12,7 +12,7 @@
 
 ## 条款
 
-### 附录 D 用例族（K28–K171）
+### 附录 D 用例族（K28–K172）
 
 #### D.5 市场轮用例编号（K28–K61）
 
@@ -26,7 +26,7 @@
 | **K31** | 归一化与「缺 = null」 | 两源六种上游形状（列表 / 详情 / 搜索）+ 四类 `iconUrl` 样例 | 十三个字段恒存在且无 `undefined`、`id` 三元组、`downloads` 缺不补 0、`version` 缺不补 latest、ClawHub 也从镜像拿版本与分类（缺值才是 `null`，不再「恒无版本 / 恒 null」）、`iconUrl` 只要求「绝对 `https` 且可解析」（两个图床都收，没有 host / path 白名单；非 https / 相对 / 空串 / 非字符串 ⇒ null，坏地址交给 `onError`）、`overview` 由 `SKILL.md` 派生且不含 frontmatter、`sortByUpdatedDesc` 稳定 | L1 · `test/market-normalize.test.mjs` |
 | **K32** | 包内路径闸 | 真 / 假路径样例 | `isSafeRelativePath` 接受 `SKILL.md` / `a/b/c.md` / `.gitignore`，拒绝 `/x`、`C:`、`\`、`..`、`.`、`//`、控制字符、单段 >100、整体 >240 | L1 · `test/names.test.mjs` |
 | **K33**（**已退役 2026-11-09**） | ZIP 读取器 | —— | ClawHub 的包形态从 `zip` 改成 `files`（全部走镜像）后，原来的 zip 读取模块无消费者，整模块与其夹具辅助模块一并删除；**编号不复用** | 退役 · 无落点 |
-| **K34** | 安装链路十四阶段 | 临时 `dshHome` / `skillsRoot` + 假适配器 + 假 io | 成功（`SKILL.md` + `_meta.json{source,ownerId,slug,version}` + 台账被 `lib/ledger.js` 读成 `own-record`）；同名 409 带 `data.path` / `existing`；坏声明名 422 且只取 1 个文件、目录集合不变；上游失败 502/503/504 且无 `.skc-install-*`、无台账；并发同名 429；包内 `_meta.json` 原文另存 `_meta.upstream.json` | L2 · `test/market-install.test.mjs` |
+| **K34** | 安装链路十四阶段 | 临时 `dshHome` / `skillsRoot` + 假适配器 + 假 io | 成功（`SKILL.md` + `_meta.json` 的 `_skc` 子对象 `{source,ownerId,ownerHandle,slug,version,name,installedAt}` + 台账被 `lib/ledger.js` 读成 `own-record`）；同名 409 带 `data.path` / `existing`；坏声明名 422 且只取 1 个文件、目录集合不变；上游失败 502/503/504 且无 `.skc-install-*`、无台账；并发同名 429；包内 `_meta.json` 的顶层键逐字保留、我们只补一个 `_skc`，**不再另存** `_meta.upstream.json`（目录里只有清单文件 + 一份 `_meta.json`） | L2 · `test/market-install.test.mjs` |
 | **K35** | 五条路由的围栏 | 两个假适配器 + 临时 DSH home | 每条只认一个方法（错方法 405 `E_METHOD`）、非 loopback 403 `E_FORBIDDEN` 且零上游调用、`bootstrap` 恰好六键（`sources`/`categories`/`categoriesOk`/`categoriesStale`/`total`/`countsOk`）、`categories[].count` 逐项透传、分类失败不报错（`categoriesOk:false`） | L2 · `test/market-routes.test.mjs` |
 | **K36** | 四条数据路由的参数围栏与信封 | 同上 | `list` 七键、未知 `source` / `all` / 缺参 / 坏游标 / 非数字 `limit` 均 400 `E_BAD_QUERY`、上游失败用 502/503/504 且 `data:null`、`detail` 八键且顶层 `iconUrl` 与 `item.iconUrl` 恒等、`detail` 补 `installTo`、`installed` 无台账 `readable:false`、install body >64 KiB 400、body 里的 `path/files/name` 不生效、失败信封的 `data` 例外只属于市场 | L2 · `test/market-routes.test.mjs` |
 | **K37** | 市场纯函数 | 手造 `MarketItem` 与 market 子状态 | `mergeBatches` **按来源顺序分块拼接**（第 1 轮 `[a1 a2 a3｜b1 b2 b3]`、第 2 轮尾部接 `[a4 a5｜b4]`），`existing` 恒在前、按 id 去重保留首次出现、**客户端不跨源重排**（传不传 `sort` 输出逐字相同）、短页照收；**短页 + `next !== null` 不算耗尽**；`installViewOf` 四态且运行时优先于台账；`emptyKindOf` 三分类；`metaSegments` 缺项少段；`visibleCategories` 选 ClawHub 整行隐藏；`chipList` / `detailFacts` | L1 · `test/market-model.test.mjs` |
@@ -113,7 +113,7 @@
 
 **红绿口径**：K28–K115 全部绿（**K33 / K58 / K60 / K80 已退役、号不复用**；K94–K109 的落点见上表末十六行）。编号是**增量**：新用例接在前一个之后，从不重排、不复用。**改值不改号**：既有用例只就地改写原有的那条断言，编号不动，**现行判据只以测试文件为准**（本表不复述断言细节，写在这里就会与代码打架）。**不进 `npm test` 的三条**是 K50 / K51 / K109（像素命中、真实上游、滚动容器与几何），由 agent 驱动无头浏览器在隔离 `DSH_HOME` 上验。用例总数与通过率**不写在这里**（每加一条就漂）；产物体积上限也不是 K 号，它是门禁（`test/bundle-contract.test.mjs`）。
 
-#### D.7 更新检测与覆盖安装用例编号（K116–K125）
+#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172）
 
 「已安装」页签的自动更新检测与详情页的「更新」动作（覆盖安装 + 失败回滚）。设计取舍见 `docs/contracts/decisions.md` 附录 R，规范见 `docs/contracts/market-routes.md` §3.7.7 §8.6、`docs/contracts/market.md` §7.10 §7.11 与 `docs/contracts/installed-detail.md`。K116 接 K115 往后排、全仓库唯一；**K33 / K58 / K60 / K80 已退役、号不复用**。
 
@@ -129,6 +129,7 @@
 | **K123** | 更新成功与启用状态往返（D8/D13） | 成功后版本 Tag = `{to}`、卡面「已是最新版本」、展开器收起、正文重拉一次、列表后台重扫一次（两件事失败不报错）；停用 → 更新 → 新版 `SKILL.md` 仍停用、开关仍关；启用同理；CRLF/BOM 样本按 `lib/frontmatter.js` 保真 | L1/L2 · `test/market-install.test.mjs` + `test/model.test.mjs` |
 | **K124** | 回滚四路与不变式（D9–D12/D14） | 暂存失败 ⇒ `SKILL.md`/`_meta.json`/台账逐字节等于更新前、无 `.skc-update-*`；交换失败回滚成功 ⇒ `E_UPDATE_RESTORED` 且旧版本完整；回滚也失败 ⇒ `E_UPDATE_LOST` 且目录不在、`.skc-backup-*` 保留；台账失败 ⇒ `E_UPDATE_UNCONFIRMED` 且目录是**新版本**；软链 409 `E_SYMLINK_READONLY`、身份不符 409 `E_NOT_MARKET_INSTALLED`、同版本 409 `E_ALREADY_UP_TO_DATE`、坏 path 409 `E_STALE_PATH`，四种都字节零改动 | L2 · `test/market-install.test.mjs` + `test/market-routes.test.mjs` |
 | **K125** | 门禁同步（D15） | `Object.keys(ROUTES).length === 16`；§3.3 说十六条、§3.7.1 九条、§8.6 是二十一个单码行（四个新码在 §8.1）；`check:i18n` 报 **200** 且 zh/en 键集相等；`check:client` 逐字节；产物 ≤ **190000** B（**当前实测以 `npm run check:client` 输出为准**）；`check:docs`/`check:board` 0 warn | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` |
+| **K172** | `_meta.json` 的「只补不改」：顶层是包的，`_skc` 是我们的 | ① 顶层上游键只读：包自带 `_meta.json`（ClawHub 形状 `{ownerId:"820028", publishedAt:1795886930890, slug, version}`）装完后四个键逐字原值仍在，`Object.keys` = 包的键 + 一个 `_skc`，`_skc.ownerId` 是 `plan()` 给的稳定 id 而不是顶层那个数值 id；② U30 之前的平铺七键（`source`/`ownerId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`）被更新后**全部搬进 `_skc`**，顶层 `Object.keys` 只剩 `['_skc']`，七个事实一个不少；③ `existingVersion` 优先 `_skc.version`：顶层没有 `version` 时同名冲突仍报出已装版本（不会回落成 `null`、也不回显请求版本），两处都没有才 `null`；④ 装与更新都**不再生成** `_meta.upstream.json`（目录里只有清单文件 + 一份 `_meta.json`），旧版本残留的那份随整目录替换消失、不另存副本；⑤ 「保留键逐个原值仍在」的回读闸按 `JSON.stringify` 逐值比、失败即 `E_INSTALL_IO` —— 两份事实出自同一次 `writeMeta`，负向分支从包数据注入不到，故只做代码级断言（与 K124 的 `E_UPDATE_RESTORED` 同体例），不写成假绿 | L1 · `test/market-install.test.mjs` |
 
 **D16（真机）不新增 K 号**：端到端（装旧版 → 页头出「N 个技能可更新」→ 更新 → Tag/卡面/停用状态都对 → 断网时区块说「无法连接安装源」而已安装列表照常）按 K50 / K51 / K109 的先例留在真机抽查、不进 `npm test`。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP）**：装 `dev-god@1.2.4` → 停用 → 把 `skills/dev-god/_meta.json` 与自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的 version 同改成 1.2.3（检测读 `row.version`，台账同改只为保持一致）→ 页头刷新后「1 个技能可更新」（`data-tone=info`）、详情「可更新到 1.2.4 / 1 个新版本」，「重新检查」后读数不变 → 更新弹窗 `aria-modal=true`、正文「将从 1.2.3 更新到 1.2.4」→ 约 10.4s 后 Tag `v1.2.4`、卡面「已是最新版本」、`_meta.json` 与台账都回填 1.2.4（73 文件 / 385900 B）、`SKILL.md` 仍带 `disable-model-invocation: true` 且开关仍关，回列表页头「所有技能均为最新版本」；断网一侧的「无法连接安装源」见 K51 行。
 

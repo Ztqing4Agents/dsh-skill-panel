@@ -21,6 +21,7 @@ import { createInstaller } from '../lib/market/install.js';
 import { createStore, storeFile } from '../lib/market/store.js';
 import { LOOPBACK_HEADERS, callRoute } from './helpers/http.mjs';
 import { ROOT } from './helpers/ssr.mjs';
+import { ledgerOf, metaOf } from './helpers/meta.mjs';
 import { tempDir } from './helpers/tree.mjs';
 
 /** The clock every route call is pinned to. */
@@ -1650,11 +1651,11 @@ test('K124 P5 漂移放行：owner 不等 ⇒ 200，_meta.json 与台账都改�
     assert.equal(response.status, 200, 'owner 漂移不是拒绝理由（本机这份仍是这个技能）');
     assert.equal(response.json.data.owner, 'indiv-new', '回包记的是请求里的新 handle');
 
-    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'));
-    assert.equal(meta.ownerHandle, 'indiv-new', '落盘的 handle 就是新 handle（更新即迁移，不做留痕）');
-    assert.equal(meta.ownerId, '', 'ownerId 是 C 态空串（这个假适配器的 plan 不给 id）');
-    assert.equal(meta.source, 'skillhub', 'source 不变');
-    assert.equal(meta.slug, 'dev-god', 'slug 不变');
+    const own = await ledgerOf(join(mounted.skillsRoot, 'dev-god'));
+    assert.equal(own.ownerHandle, 'indiv-new', '落盘的 handle 就是新 handle（更新即迁移，不做留痕）');
+    assert.equal(own.ownerId, '', 'ownerId 是 C 态空串（这个假适配器的 plan 不给 id）');
+    assert.equal(own.source, 'skillhub', 'source 不变');
+    assert.equal(own.slug, 'dev-god', 'slug 不变');
 
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
     assert.equal(ledger.installs.length, 1, '台账仍是一条');
@@ -1711,10 +1712,10 @@ test('K163 漂移端到端（Host 半部）：versions 给 resolvedOwner → 用
     assert.equal(updated.status, 200, '漂移不挡更新');
 
     // ③ 落盘即迁移：_meta.json 与台账都记新 handle，没有第三个「旧名」字段要维护。
-    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'));
-    assert.equal(meta.ownerHandle, 'indiv-new', '_meta.json 的 ownerHandle 记新 handle');
-    assert.equal(meta.ownerId, 'user_org', 'ownerId 记稳定 id（plan 给的），不再是 handle');
-    assert.equal(meta.version, '2.0.0', '版本也换了');
+    const own = await ledgerOf(join(mounted.skillsRoot, 'dev-god'));
+    assert.equal(own.ownerHandle, 'indiv-new', '_skc.ownerHandle 记新 handle');
+    assert.equal(own.ownerId, 'user_org', 'ownerId 记稳定 id（plan 给的），不再是 handle');
+    assert.equal(own.version, '2.0.0', '版本也换了');
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
     assert.deepEqual(
       ledger.installs.map((record) => ({ name: record.name, ownerHandle: record.ownerHandle, ownerId: record.ownerId, version: record.version })),
@@ -1849,8 +1850,7 @@ test('K124 成功：200 + 九个字段，from 是更新前版本，目录已换�
     ], '出参是九个字段');
     assert.equal(data.from, '1.0.0', 'from 是更新前的版本（读旧 _meta.json）');
     assert.equal(data.version, '2.0.0', 'version 是装上的版本');
-    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8'));
-    assert.equal(meta.version, '2.0.0', '落盘后的 _meta.json 已是新版本');
+    assert.equal((await ledgerOf(join(mounted.skillsRoot, 'dev-god'))).version, '2.0.0', '落盘后的 _meta.json 里已是新版本');
   } finally {
     await mounted.close();
   }
@@ -1909,13 +1909,13 @@ test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 han
     assert.equal(updated.status, 200, '漂移不挡更新');
 
     // ③ 落盘：_meta.json 与台账都记新 handle + 新版本。
-    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'find-skills', '_meta.json'), 'utf8'));
-    assert.equal(meta.ownerHandle, 'guipi888', '_meta.json.ownerHandle 是原生 handle');
-    assert.equal(meta.ownerId, 'user_2dc8a2f8', '_meta.json.ownerId 是稳定 id（不再是 handle）');
-    assert.equal(meta.version, '1.7.0', '_meta.json.version 是 1.7.0');
-    assert.equal(meta.source, 'clawhub', 'source 不变（换的只是 handle）');
-    assert.equal(meta.slug, 'find-skills', 'slug 不变');
-    assert.equal(meta.name, 'find-skills', '目录名不变');
+    const own = await ledgerOf(join(mounted.skillsRoot, 'find-skills'));
+    assert.equal(own.ownerHandle, 'guipi888', '_skc.ownerHandle 是原生 handle');
+    assert.equal(own.ownerId, 'user_2dc8a2f8', '_skc.ownerId 是稳定 id（不再是 handle）');
+    assert.equal(own.version, '1.7.0', '_skc.version 是 1.7.0');
+    assert.equal(own.source, 'clawhub', 'source 不变（换的只是 handle）');
+    assert.equal(own.slug, 'find-skills', 'slug 不变');
+    assert.equal(own.name, 'find-skills', '目录名不变');
 
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
     assert.deepEqual(
