@@ -90,6 +90,12 @@ export function apply(ctx, config) {
   // installations in the current shape. Failures are counted and logged inside the migration;
   // the extra `catch` is only for the impossible case (a bug in the migration itself), because
   // an unhandled rejection here would surface as a plugin error.
-  void migrateInstalledMeta({ skillsRoot, store: market.store, logger })
+  void migrateInstalledMeta({
+    skillsRoot,
+    store: market.store,
+    logger,
+    // One slot per directory, shared with updates, uninstalls and identity backfills.
+    withLock: (key, run) => market.installer.withWriteLock(key, run),
+  })
     .catch((error) => logger.warn({ route: 'migrate', code: 'E_MIGRATE', error }));
 }

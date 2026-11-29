@@ -1,4 +1,4 @@
-# 各轮用例编号（K28–K176）
+# 各轮用例编号（K28–K177）
 
 > 类型：契约
 > 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
@@ -11,7 +11,7 @@
 **K33 / K58 / K60 / K80 已退役，号不复用**；真机项（K50 / K51 / K109）不进 `npm test`。
 ## 条款
 
-### 附录 D 用例族（K28–K176）
+### 附录 D 用例族（K28–K177）
 
 #### D.5 市场轮用例编号（K28–K61）
 
@@ -112,7 +112,7 @@
 
 **红绿口径**：K28–K115 全部绿（**K33 / K58 / K60 / K80 已退役、号不复用**；K94–K109 的落点见上表末十六行）。编号是**增量**：新用例接在前一个之后，从不重排、不复用。**改值不改号**：既有用例只就地改写原有的那条断言，编号不动，**现行判据只以测试文件为准**（本表不复述断言细节，写在这里就会与代码打架）。**不进 `npm test` 的三条**是 K50 / K51 / K109（像素命中、真实上游、滚动容器与几何），由 agent 驱动无头浏览器在隔离 `DSH_HOME` 上验。用例总数与通过率**不写在这里**（每加一条就漂）；产物体积上限也不是 K 号，它是门禁（`test/bundle-contract.test.mjs`）。
 
-#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172、K174–K176）
+#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172、K174–K177）
 
 「已安装」页签的自动更新检测与详情页的「更新」动作（覆盖安装 + 失败回滚）。设计取舍见 `docs/contracts/decisions.md` 附录 R，规范见 `docs/contracts/market-routes.md` §3.7.7 §8.6、`docs/contracts/market.md` §7.10 §7.11 与 `docs/contracts/installed-detail.md`。K116 接 K115 往后排、全仓库唯一；**K33 / K58 / K60 / K80 已退役、号不复用**。 **D16（真机）不新增 K 号**：端到端（装旧版 → 页头出「N 个技能可更新」→ 更新 → Tag/卡面/停用状态都对 → 断网时区块说「无法连接安装源」而已安装列表照常）按 K50 / K51 / K109 的先例留在真机抽查、不进 `npm test`。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP）**：装 `dev-god@1.2.4` → 停用 → 把 `skills/dev-god/_meta.json` 与自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的 version 同改成 1.2.3（检测读 `row.version`，台账同改只为保持一致）→ 页头刷新后「1 个技能可更新」（`data-tone=info`）、详情「可更新到 1.2.4 / 1 个新版本」，「重新检查」后读数不变 → 更新弹窗 `aria-modal=true`、正文「将从 1.2.3 更新到 1.2.4」→ 约 10.4s 后 Tag `v1.2.4`、卡面「已是最新版本」、`_meta.json` 与台账都回填 1.2.4（73 文件 / 385900 B）、`SKILL.md` 仍带 `disable-model-invocation: true` 且开关仍关，回列表页头「所有技能均为最新版本」；断网一侧的「无法连接安装源」见 K51 行。
 
@@ -132,6 +132,7 @@
 | **K174** | `installedAt` 的形状：写侧只出一种（epoch 毫秒），读侧三态容忍 | ① 写侧：`_meta.json` 顶层的 `installedAt` 与台账 `installs[].installedAt` 都是**数字**且等于注入时钟（与上游 `publishedAt` 同形，读侧不再拼 ISO 串）；② 读侧三态（`deserializeStore` 的注入时钟）：数字原样（含 `0` —— 合法时刻，不当成「没有」）、旧 ISO 字符串解析成毫秒、缺失 / 空串 / 解析不出的串一律落 `now()`（不当成 1970）；三种读出来都是数字；③ `isLegacyOwnDocument` 对「旧平铺七键 + **数字** `installedAt`」与「旧平铺 + ISO」同样判为我们自己的文档 ⇒ 更新后顶层仍是我们八个键（旧值换新，不多出一层）；④ 上游顶层四键（`ownerId: 820028` / `publishedAt` / `slug` / `version`）逐字原样，`installedAt` 改类型不牵连它们；`installedAt` 与上游 `publishedAt` 是两个不同的数字（安装 ≠ 发布） | L1 · `test/market-install.test.mjs` |
 | **K175** | 平铺回退的两个真空：`_skc` 迁移与无 meta 包的键继承 | ① R9 的嵌套文档（顶层上游 `ownerId`/`publishedAt` + `_skc` 里我们的键、版本还是旧值）被更新一次 ⇒ **`_skc` 消失**、上游两个键与值原样仍在、`version` 变成本次实际装的、`installedAt` 是数字，顶层键 = 上游键 ∪ 我们八个键；② 包**不自带** `_meta.json` 时更新：目标目录里已有的上游键（`ownerId`/`publishedAt`）会被继承、更新后仍在（整目录替换若不吃掉它们就是回归；实现取自目标目录的 `_meta.json` 作为 `metaBytes`） | L1 · `test/market-install.test.mjs` |
 | **K176** | 启动静默迁移 + 检查更新时顺手补空身份 | ① 迁移（`lib/market/migrate.js` + `meta-schema.js`，纯函数与目录级各验一遍）：R8 A 态（`ownerId` 装 handle、无 `ownerHandle`）⇒ handle 落到 `ownerHandle`、`publisherId` 空串、`ownerId` 消失、`schemaVersion: 2`、ISO 转毫秒；R8 B 态（`ownerHandle` 在场、`ownerId` 是稳定 id）⇒ 搬进 `publisherId`；R9 嵌套 ⇒ 拍平、`_skc` 消失、上游数值 `ownerId` 原值仍在；**纯上游文档一个字节都不动**（`changed === false`，目录级 `written === 0` 且文件逐字不变）；**红线**：`version`/`slug`/`name`/`ownerHandle` 一律不改写（迁移不是更新）；**幂等**：连跑两次，第二次 `written === 0` 且两份文件逐字不变；只读目录 ⇒ 计一次跳过、其余照常、日志只跳过码不带路径；台账有记录而目录不存在 ⇒ 静默跳过且**不改台账**（只抬 `version: 2`）；② 回写（`lib/market/backfill.js`，挂在 `market/versions` 上）：空 `publisherId` 且解析到真值 ⇒ `_meta.json` 与台账同值补上、`version`/`installedAt` 不动、顺带带到当前 schema，**回写前后两次响应逐字相同**；**台账 `ownerHandle` 空、handle 只在磁盘上时也要命中**（判据从文件的 `ownerHandle` 取，这正是真实旧记录的形状），反过来**磁盘 handle 与请求的 `owner`/`resolvedOwner` 都不等 ⇒ 一个字节都不写**（同源同 slug 的别人不许被认领）；回写在 `writeJson` 之后仍 **`await`**（响应先落盘、写盘在 handler 返回前完成，所以「一次调用返回即写完」可判；该顺序由一条源码级断言钉住，改回 fire-and-forget 即红）；启动迁移另会**只填空地**把文件里的 handle/`source` 同步进台账（台账记录两个字段都空时）；已有 `publisherId` ⇒ 不覆盖；解析不到 ⇒ 一个字节都不写；`market/icons` 不回写；③ 迁移与更新解耦：迁移后 `version` 与迁移前逐字相等 | L1 + L2 · `test/market-migrate.test.mjs` + `test/market-routes.test.mjs` |
+| **K177** | 写入路径的并发与围栏（评审修复的验收） | ① 台账并发：6 路不同技能的 `store.patch` 同时发起 ⇒ 六条记录全在（无丢更新）、`installed.json` 可解析、无 `EEXIST`、六路都是 `changed: true`；并发 patch 与 append 混跑 ⇒ 五条都在且各自的 id 不互相覆盖；同目录同前缀 **40 路** `writeAtomic` ⇒ 全部成功、落盘是某一路的完整内容、目录里没有残留临时文件；② 软链第三层（硬约束 5）：`skills/<name>` 是指向外部目录的软链 ⇒ 回写 `written: 0`、**外部 `_meta.json` 逐字节不变**、台账不写、日志只有一条 `E_BACKFILL_SKIP`（`reason: symlink`，不带路径）；③ `publisherId` 提示：128 字符原样通过、129 字符**退化成「无提示」而不报错**、含空白/控制字符同样退化，而 `owner` 的 `OWNER` 白名单**没有跟着放宽**（含空白或 `../` 仍 400 `E_BAD_QUERY`）；④ `scan` 不把上游数值 `ownerId` 当身份：v2 文档 + 数值 id + 空 `publisherId` + 有 handle ⇒ `upstream.publisherId` 为 `null`（v2 文档一律只看 `publisherId`；老形状的纯数字 `ownerId` 同样不算），有真 id 时照读 | L1 + L2 · `test/market-concurrency.test.mjs` + `test/market-routes.test.mjs` + `test/scan-upstream.test.mjs` |
 
 
 #### D.6 已安装行图标与标题用例编号（K62–K74）
@@ -203,8 +204,7 @@
 | --- | --- | --- | --- |
 | **K148** | chevron 菜单：两项、`MenuItemButton`、Creator 入口与降级 | ① **结构**：`Menu` 走 children 模式（收到 `listClassName`、子节点是 primitives 的 `MenuItemButton`，**不是 `Button`**），`align="end"`；chevron 是 anchor，图标 **size 12**，`aria-haspopup="menu"`、`aria-expanded` 随开合、`ArrowDown` 能打开；② **两项且顺序固定**：①「安装第三方技能」+ 副行「支持本机目录和 GitHub 仓库」，②「让 Agent 创建技能」+ 副行「进入创造模式，用 Agent 制作」，每项一枚 size 14 图标；③ **点第一项** ⇒ 菜单关闭 + `AddSkillDialog` 打开（`role="dialog"` 出现、`input` 恰好 1 个）；④ **点第二项** ⇒ 菜单关闭 + `uiWorkspace.startSession` **恰好调用一次**，参数逐字为 `(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })`，且**不发任何 `add` 请求**；⑤ **降级（两层，菜单打开前判一次）**：`ready = typeof uiWorkspace?.startSession === 'function'`；读 `ctx.uiWorkspace` 抛错或服务缺失 ⇒ `ready=false` ⇒ 第二项 `disabled` + **副行切成 `add.createWithAgentOff`「当前部署没有创造模式」**；点击时 `startSession` 抛错 ⇒ **吞掉返回 false**、不冒泡、**整页不转错误态**（列表照常渲染、第一项仍可用）；⑥ **样式**：`styles.js` 里有 `.skc_addMenu` / `.skc_addMenu [role='menuitem']` / `.skc_addMenuItem` / `.skc_addMenuDescription` 四条规则与 A.9 的数值（320 / `calc(100vw - 48px)` / 72 / gap 10 / `6px 12px` / gap 2 / 12·18 / `-webkit-line-clamp:2`），`skc_` 类名总数 **134 → 137**；⑦ **字典** 200 键（`add.fromPath` 改值 + 4 个新键：`add.fromPathHint` / `add.createWithAgent` / `add.createWithAgentHint` / `add.createWithAgentOff`；M2 收口再加 `error.E_NOT_MARKET_INSTALLED` 1 键） | L3 · `test/view-skill-dialogs.test.mjs` + `test/styles.test.mjs` |
 
-**红绿口径**：K148 进 `npm test`（L3 字符串渲染 + `styles.js` 规则断言）；第二项真正开草稿是**宿主侧行为**，真机只确认「**会话区切到创造模式草稿**（preset 名不上屏，故只验创造模式标记与输入区出现——`data-agent-preset` / `data-preset` 在真机上是空的，屏幕文字里也没有 `cordis`）」，不进自动化。
-**真机结果：通过（2026-11-13，真机 14/14）**：菜单两项、DOM 三层与四项刻度与宿主**逐项差 0**；**`ArrowDown` 开菜单**已验——`preventDefault` 生效（`defaultPrevented === true`）、**菜单已开时不重复 toggle**、其它键零行为；点法与键盘法各测一次：开菜单前 `scrollTop 300`、菜单开着仍 **300**、`Escape` 关掉 **700 ms 后仍是 300**（滚动补偿的坑未复现）；第二项切到创造模式草稿（preset 名不上屏，只验创造模式标记与输入区出现，见上句）。
+**红绿口径**：K148 进 `npm test`（L3 字符串渲染 + `styles.js` 规则断言）；第二项真正开草稿是**宿主侧行为**，真机只确认「**会话区切到创造模式草稿**（preset 名不上屏，故只验创造模式标记与输入区出现——`data-agent-preset` / `data-preset` 在真机上是空的，屏幕文字里也没有 `cordis`）」，不进自动化。 **真机结果：通过（2026-11-13，真机 14/14）**：菜单两项、DOM 三层与四项刻度与宿主**逐项差 0**；**`ArrowDown` 开菜单**已验——`preventDefault` 生效（`defaultPrevented === true`）、**菜单已开时不重复 toggle**、其它键零行为；点法与键盘法各测一次：开菜单前 `scrollTop 300`、菜单开着仍 **300**、`Escape` 关掉 **700 ms 后仍是 300**（滚动补偿的坑未复现）；第二项切到创造模式草稿（preset 名不上屏，只验创造模式标记与输入区出现，见上句）。
 
 #### D.11 市场卡片描述取值链（K149）
 

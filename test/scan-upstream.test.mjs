@@ -223,3 +223,52 @@ test('K173 读侧三种历史拼法：`_skc.publisherId` / `_skc.ownerId`（R9�
     await cleanup();
   }
 });
+
+test('K177 `scan` 不把上游数值 `ownerId` 当身份：v2 文档 + 数值 id + 空 `publisherId` + 有 handle ⇒ `publisherId: null`', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const root = join(dir, 'skills');
+    // ① 本轮写盘形状（v2）+ 包自带数值账号 id + 我们还没拿到稳定 id：id 必须是 null。
+    await writeSkill(root, 'pkg-numeric', {
+      meta: {
+        schemaVersion: 2, source: 'clawhub', publisherId: '', ownerHandle: 'guipi888',
+        slug: 'find-skills', version: '1.7.0', name: 'pkg-numeric', installedAt: 1796000000000,
+        ownerId: 820028,
+      },
+    });
+    // ② v2 但 `ownerId` 里塞的是 handle：仍然不算身份（v2 文档一律只看 `publisherId`）。
+    await writeSkill(root, 'v2-legacy-key', {
+      meta: {
+        schemaVersion: 2, source: 'skillhub', publisherId: '', ownerHandle: 'indiv-ztqing',
+        slug: 'dev-docs-standards', version: '1.3.1', name: 'v2-legacy-key', installedAt: 1796000000000,
+        ownerId: 'indiv-ztqing',
+      },
+    });
+    // ③ 老平铺形状 + 纯数字 `ownerId`：数值 id 也不是我们的人（那条护栏与 v2 无关）。
+    await writeSkill(root, 'flat-numeric', {
+      meta: {
+        source: 'clawhub', ownerId: 820028, ownerHandle: 'guipi888',
+        slug: 'find-skills', version: '1.7.0', name: 'flat-numeric', installedAt: 1796000000000,
+      },
+    });
+    // ④ 对照：v2 + 真正的稳定 id ⇒ 照常读到值（别把护栏当断路器）。
+    await writeSkill(root, 'v2-with-id', {
+      meta: {
+        schemaVersion: 2, source: 'skillhub', publisherId: 'user_7e37093e', ownerHandle: 'indiv-ztqing',
+        slug: 'dev-docs-standards', version: '1.3.1', name: 'v2-with-id', installedAt: 1796000000000,
+      },
+    });
+
+    const rows = await scanUserSkills(root);
+    const byDir = new Map(rows.map((row) => [row.dirName, row]));
+    assert.equal(byDir.get('pkg-numeric').upstream.publisherId, null, '① 数值 `ownerId` 不许冒充身份');
+    assert.equal(byDir.get('pkg-numeric').upstream.ownerHandle, 'guipi888', 'handle 仍在（读侧靠它拼精确键）');
+    assert.equal(byDir.get('v2-legacy-key').upstream.publisherId, null, '② v2 文档的 `ownerId` 一律不算身份');
+    assert.equal(byDir.get('v2-legacy-key').upstream.ownerHandle, 'indiv-ztqing', 'handle 仍在');
+    assert.equal(byDir.get('flat-numeric').upstream.publisherId, null, '③ 老形状的纯数字 `ownerId` 也不算');
+    assert.equal(byDir.get('flat-numeric').upstream.ownerHandle, 'guipi888', 'handle 仍在');
+    assert.equal(byDir.get('v2-with-id').upstream.publisherId, 'user_7e37093e', '④ 有真 id 就照读');
+  } finally {
+    await cleanup();
+  }
+});

@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { ROUTES, makeRoutes } from '../lib/routes.js';
 import { createFavoritesStore, favoritesFile } from '../lib/market/favorites.js';
 import { createInstaller } from '../lib/market/install.js';
+import { backfillPublisherId } from '../lib/market/backfill.js';
 import { createStore, storeFile } from '../lib/market/store.js';
 import { stableClaimKeyOf } from '../src/client/market-model.js';
 import { LOOPBACK_HEADERS, callRoute } from './helpers/http.mjs';
@@ -2280,4 +2281,105 @@ test('K176 回写是「响应先落盘、写盘再完成」：`market/versions` 
   assert.equal(body.includes('void backfillPublisherId('), false, '没有 fire-and-forget 的残留');
   assert.equal(body.includes('}).catch((error) => logger.warn({ route: \'market/versions\''), false,
     '没有把 promise 丢给 catch 的老写法');
+});
+
+/* ------------- K177 · 回写的软链第三层与 `publisherId` 提示的边界 ------------- */
+
+test('K177 软链技能目录：回写跳过、外部 `_meta.json` 逐字节不变、台账不写、日志只有跳过码', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const skillsRoot = join(dir, 'skills');
+    const outside = join(dir, 'outside', 'find-skills');
+    await mkdir(skillsRoot, { recursive: true });
+    await mkdir(outside, { recursive: true });
+    // 技能实体在 skills 之外，目录里是一个指过去的软链（硬约束 5：只读，三层同时拦）。
+    const metaText = `${JSON.stringify({
+      schemaVersion: 2, source: 'clawhub', publisherId: '', ownerHandle: 'guipi888',
+      slug: 'find-skills', version: '1.0.0', name: 'find-skills', installedAt: NOW(),
+    }, null, 2)}\n`;
+    await writeFile(join(outside, '_meta.json'), metaText, 'utf8');
+    await symlink(outside, join(skillsRoot, 'find-skills'), 'dir');
+
+    const storeDir = join(dir, 'dsh-skill-panel');
+    await mkdir(storeDir, { recursive: true });
+    const ledgerPath = join(storeDir, 'installed.json');
+    await writeFile(ledgerPath, JSON.stringify({
+      version: 2,
+      installs: [{
+        source: 'clawhub', publisherId: '', ownerHandle: 'guipi888', slug: 'find-skills',
+        name: 'find-skills', version: '1.0.0', installedAt: NOW(),
+      }],
+    }, null, 2), 'utf8');
+    const store = createStore({ dshHome: dir, skillsRoot, now: () => NOW });
+    const warnings = [];
+    const written = await backfillPublisherId({
+      sourceId: 'clawhub', owner: 'guipi888', resolvedOwner: 'guipi888', slug: 'find-skills',
+      publisherId: 'guipi888', skillsRoot, store, logger: { warn: (entry) => warnings.push(entry) },
+    });
+
+    assert.equal(written, 0, '一条都没写');
+    assert.equal(await readFile(join(outside, '_meta.json'), 'utf8'), metaText, '外部 `_meta.json` 逐字节不变');
+    const ledger = JSON.parse(await readFile(ledgerPath, 'utf8'));
+    assert.equal(ledger.installs[0].publisherId, '', '台账也没写');
+    assert.deepEqual(warnings.map((entry) => entry.code), ['E_BACKFILL_SKIP'], '只记一条跳过');
+    assert.equal(warnings[0].reason, 'symlink', '原因是软链');
+    assert.equal(JSON.stringify(warnings[0]).includes(dir), false, '日志里不带路径');
+    assert.equal(JSON.stringify(warnings[0]).includes('outside'), false, '连外部目录名都不带');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('K177 `publisherId` 提示的边界：128 通过、129 退化、含空白退化，而 `owner` 的白名单没放宽', async () => {
+  const seen = [];
+  const mounted = await mount({
+    skillhub: adapter({
+      id: 'skillhub',
+      versions: {
+        namespace: 'ake',
+        latest: '2.0.0',
+        versions: [{ version: '2.0.0', publishedAt: 1762396800000 }],
+        total: 1,
+      },
+    }),
+  });
+  try {
+    const source = mounted.sources[0];
+    const original = source.versions;
+    source.versions = async (ref, io) => {
+      seen.push(ref.publisherId);
+      return original(ref, io);
+    };
+
+    const ask = async (query) => callRoute(mounted.byPath[ROUTES.marketVersions], {
+      headers: LOOPBACK_HEADERS,
+      url: `${ROUTES.marketVersions}?source=skillhub&slug=dev-god&${query}`,
+    });
+
+    const long128 = 'a'.repeat(128);
+    const ok128 = await ask(`owner=ake&publisherId=${long128}`);
+    assert.equal(ok128.status, 200, '128 字符：通过');
+    assert.equal(seen.at(-1), long128, '128 字符原样交给适配器');
+
+    const ok129 = await ask(`owner=ake&publisherId=${'a'.repeat(129)}`);
+    assert.equal(ok129.status, 200, '129 字符：不报错（退化成「无提示」）');
+    assert.equal(seen.at(-1), '', '129 字符被丢掉，适配器收到空串');
+
+    const spaced = await ask('owner=ake&publisherId=user%207e37093e');
+    assert.equal(spaced.status, 200, '含空白：不报错');
+    assert.equal(seen.at(-1), '', '含空白同样退化成空串');
+
+    const control = await ask('owner=ake&publisherId=user%01id');
+    assert.equal(control.status, 200, '含控制字符：不报错');
+    assert.equal(seen.at(-1), '', '含控制字符也退化成空串');
+
+    // `owner` 那边没有被一起放宽：它要进 URL 路径，仍走 `OWNER` 白名单。
+    const badOwner = await ask('owner=ake%20bad&publisherId=user_ok');
+    assert.equal(badOwner.status, 400, '`owner` 含空白 ⇒ 400');
+    assert.equal(badOwner.json.code, 'E_BAD_QUERY', '错误码仍是 E_BAD_QUERY');
+    const traversal = await ask('owner=..%2Fetc&publisherId=user_ok');
+    assert.equal(traversal.status, 400, '`owner` 路径穿越 ⇒ 400（白名单没有跟着放宽）');
+  } finally {
+    await mounted.close();
+  }
 });

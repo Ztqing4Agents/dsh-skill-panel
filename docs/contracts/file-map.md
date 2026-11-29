@@ -134,6 +134,7 @@ Host 半部（`lib/market/`，纯 node ESM，无构建）：
 | `lib/market/meta-schema.js` | `_meta.json` 的形状真源：`META_SCHEMA_VERSION`（=2）、`OUR_META_KEYS`（八个自有键）、`flattenMeta`（拍平 R9 的 `_skc`）、`carriesOurKeys`、`dropStaleOwnOwnerId`、`instantOf`、`migrateMetaDocument`（三形态 → 当前形状，只改形态不补身份）、`composeMeta` |
 | `lib/market/migrate.js` | 启动时的静默迁移 `migrateInstalledMeta({skillsRoot, store, logger})`：待迁移集合 = 台账记录 ∪ skills 根下目录；纯本地、幂等、原子、单条失败只记日志（只读/软链按跳过计，缺失目录静默跳过），顺便把台账 `version` 抬到 2 |
 | `lib/market/backfill.js` | `market/versions` 解析后的身份回写：`backfillPublisherId`（按 `source`+`slug`+handle+空 `publisherId` 找记录，在写锁里跑）与 `carryPublisherId`（补 `_meta.json` 与台账，只填空值，失败不影响响应） |
+| `lib/market/skill-dir.js` | 每个技能目录的写前门禁与锁键：`refusalOf`（`lstat` 判软链 / 只读 / 缺失，启动迁移与身份回写共用同一套跳过码）与 `writeLockKeyOf`（`local:<name>`，让回写 / 更新 / 卸载 / 迁移对同一目录互斥） |
 | `lib/market/store.js` | 自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的读/写（临时文件 + fsync + rename；损坏降级为空；形状与 `lib/ledger.js` 的 `own-record` 兼容）；`writeAtomic(file, text, tempPrefix)` 供收藏复用 |
 | `lib/market/favorites.js` | 自有收藏集合 `$DSH_HOME/dsh-skill-panel/favorites.json` 的读/写（复用 `store.js` 的 `writeAtomic`；进程内串行化；损坏降级为空；上限 500；幂等不写盘） |
 
