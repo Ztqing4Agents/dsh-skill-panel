@@ -28,13 +28,13 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 | 前端（组件、状态机、命名、i18n、纯逻辑、已安装详情页） | `docs/contracts/client.md`、`docs/contracts/installed-detail.md` | §3.2.5 §3.5 §3.6 §3.9 §3.10 §8.2–§8.5 |
 | 调用流程（读侧 / 写侧）与未定事项 | `docs/contracts/flows.md`、`docs/contracts/flows-write.md` | §4 §5 / §4.6–§4.9 |
 | 视觉刻度（页面级 / 行级） | `docs/contracts/visual.md`、`docs/contracts/visual-row.md` | A.1–A.4 A.7–A.9 / A.5 A.6 |
-| 验收（分层与编号规则 / 各轮用例族 K1–K161） | `docs/contracts/acceptance.md`、`docs/contracts/acceptance-cases.md` | D.1–D.4 与真机项 / D.5–D.16 |
+| 验收（分层与编号规则 / 各轮用例族，K1 起只增不复用） | `docs/contracts/acceptance.md`、`docs/contracts/acceptance-cases.md` | D.1–D.4 与真机项 / D.5–D.16 |
 | 决策登记（偏离 / 更正 / 假设） | `docs/contracts/decisions.md` | 附录 B–AA |
 | 宿主「插件」页长什么样（外部形状、稳定钩子、几何） | `docs/reference/host-plugin-page.md` | 带采集日期；宿主升级后整份重采（例外：能用字节级 diff 证明某节形状未变时只重采指针，须在正文 1.2 写明依据），不在旧值上打补丁 |
 | 使用者能感知什么、升级要注意什么 | `README.md`、`README.en.md`、`CHANGELOG.md`、`docs/releases/` | 只写使用者视角；README 由用户本人维护、改写先问；体例分别见 `docs/standards/readme-standard.md`、`docs/standards/changelog-standard.md`、`docs/standards/release-doc-standard.md`（tag ↔ 文档硬闸登记在 `docs/contracts/decisions.md` 附录 W-4） |
 | 过去是什么、为什么这么定；现在卡在哪 | `git log`（`git log -S`）；`.agents/work/BOARD.md` | 仓库里没有 `archive/`，历史交 git；看板列约定在文件头，过程产物在 wip/ 与 scratch/，不入库 |
 
-编号分区：**契约文档**里 `§x.y` 与 `附录 X.n` 在全仓库唯一，正文里看到编号就按上表定位；三份写作体例另用 `§9–§11` 的独立编号。编号同时是 `test/*.test.mjs` 头注的锚点（K1–K161），**不许重排或复用**（K33 / K58 / K60 / K80 已退役，号不复用）。
+编号分区：**契约文档**里 `§x.y` 与 `附录 X.n` 在全仓库唯一，正文里看到编号就按上表定位；三份写作体例另用 `§9–§11` 的独立编号。编号同时是 `test/*.test.mjs` 头注的锚点（K 号只增不复用），**不许重排或复用**（K33 / K58 / K60 / K80 已退役，号不复用）。
 
 **新知识写哪**：可 grep 的断言 → 契约；不能做错的事 → 本文件「硬约束」；用户可感知的变化 → `CHANGELOG`；还没做的事 → 看板；**没定型的探索结论**才进项目记忆。文档里不放过程（PRD、测试报告、设计图）——已移出，见 commit `a8141eb`。
 

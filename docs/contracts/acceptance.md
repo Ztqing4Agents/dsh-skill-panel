@@ -6,13 +6,13 @@
 > 更新触发：新增门禁、改分层或改验收口径时同步改本文件；新增用例编号落在 `docs/contracts/acceptance-cases.md`
 > 规模上限：300
 
-编号 附录 D.1–D.4 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。2026-11-29 拆分：D.5–D.16（K28–K161）迁入 `docs/contracts/acceptance-cases.md`，编号不变、不许重排。
+编号 附录 D.1–D.4 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。2026-11-29 拆分：D.5–D.16 迁入 `docs/contracts/acceptance-cases.md`，编号不变、不许重排（此后继续按族追加）。
 
 ## 范围
 
 验收的规则面：三层分类（D.1）、夹具树（D.2）、编号规则（D.3）、A 组通过标准（D.4），以及只能真机验证的项与采集手法。
 
-不覆盖：逐轮用例族（D.5–D.16，K28–K161）在 `docs/contracts/acceptance-cases.md`。
+不覆盖：逐轮用例族（D.5–D.16）在 `docs/contracts/acceptance-cases.md`。
 
 ## 条款
 
