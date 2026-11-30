@@ -928,8 +928,8 @@ test('K115 文档里写的 detail 键数与字典一致（19 → 21 这种漂移
   const zh = JSON.parse(await readFile(join(ROOT, 'locale', 'zh.json'), 'utf8'));
   const actual = Object.keys(zh).filter((key) => key.startsWith('detail.')).length;
 
-  // 每一处「这一页有几个键」的说法都点出来逐个核：本页键数是 23（21 + 两个复制键之后又删掉复制），
-  // 键数每轮都在动，凡是写死数字的头注都必须跟着改。
+  // 每一处「这一页有几个键」的说法都点出来逐个核：这条注释当年写死的 23（21 + 两个复制键之后又删掉复制）
+  // 早已不是现值，键数每轮都在动，凡是写死数字的头注都必须跟着改。
   const claims = [
     ['installed-detail.md 读者行', installedDetail, /它那 (\d+) 个文案键/],
     ['installed-detail.md 更新触发行', installedDetail, /这 (\d+) 个键时/],
@@ -969,7 +969,7 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：16 条 / 198 键 / 20 码 / 190000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：16 条 / 200 键 / 21 码 / 200000） ---------------------- */
 
 test('K125 门禁同步：16 条路由、200 键、§8.6 二十一个码、产物 ≤ 200000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
