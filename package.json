@@ -32,7 +32,6 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
-    "NOTICE",
     "index.js",
     "client.js",
     "lib",
