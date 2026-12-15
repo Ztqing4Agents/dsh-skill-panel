@@ -31,6 +31,7 @@ import {
   reasonKeyOf,
   sourceLabelOf,
   updateFailKeyOf,
+  updateFailText,
 } from './market-model.js';
 import { MarketCard } from './market-card.jsx';
 import { MarketConfirm, UpdateConfirm } from './market-confirm.jsx';
@@ -420,7 +421,7 @@ export function MarketPanel({ store, api, t }) {
       const from = typeof error?.data?.from === 'string'
         ? error.data.from
         : (typeof record?.version === 'string' ? record.version : '');
-      store.actions.marketUpdateFail(id, t(updateFailKeyOf(code) ?? 'error.E_UNKNOWN', {
+      store.actions.marketUpdateFail(id, updateFailText(code, t, {
         version: from,
         from,
         to: target,
@@ -433,8 +434,14 @@ export function MarketPanel({ store, api, t }) {
     }
   }, [api, loadInstalled, store, t]);
 
+  // A dialog also stands while its update is running: the host keeps the dialog open and
+  // unclosable until the write settles.
   const confirmId = Object.keys(market.installs)
-    .find((id) => market.installs[id]?.state === 'confirm') ?? null;
+    .find((id) => {
+      const seat = market.installs[id];
+      if (seat?.state === 'confirm') return true;
+      return seat?.state === 'updating' && seat?.mode === 'update';
+    }) ?? null;
   const confirmItem = confirmId === null
     ? null
     : market.items.find((entry) => marketKeyOf(entry) === confirmId)
@@ -625,6 +632,7 @@ export function MarketPanel({ store, api, t }) {
           fromOwner={typeof confirmRecord?.owner === 'string' ? confirmRecord.owner : ''}
           toOwner={typeof confirmItem.owner === 'string' ? confirmItem.owner : ''}
           t={t}
+          busy={market.installs[confirmId]?.state === 'updating'}
           onCancel={() => store.actions.marketInstallCancel(confirmId)}
           onConfirm={() => void confirmUpdate(confirmItem)}
         />

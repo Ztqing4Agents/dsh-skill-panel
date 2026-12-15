@@ -1,16 +1,16 @@
 # 已安装详情页（内嵌：本地事实 + 当场读盘的正文）
 
 > 类型：契约
-> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`）、它的第 12 条路由、更新检测 / 覆盖安装的前端口径或它那 35 个文案键的人
+> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`）、它的第 12 条路由、更新检测 / 覆盖安装的前端口径或它那 37 个文案键的人
 > 真源：`src/client/installed-detail.jsx`、`src/client/state.js` 的 `detail`、`lib/routes.js` 的 detail 路由与 `lib/scan.js` 的 `readSkillContent`
-> 更新触发：区块顺序、检测状态机、返回口径、更新动作或这 35 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
+> 更新触发：区块顺序、检测状态机、返回口径、更新动作或这 37 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 
 `docs/contracts/client.md` §3.9.2 只留指针。点击边界见 `AGENTS.md` 硬约束 9，刻度见 `docs/contracts/visual-row.md` A.5。
 
 ## 范围
 
-已安装详情页的整页契约：定位（与市场详情不是同一种东西）、数据来源、页面结构、插件详情分支、状态与返回、更新检测与页头、版本区块五态、更新动作与五个结局、状态机、35 个文案键、点击边界、卸载入口与「不做」清单。
+已安装详情页的整页契约：定位（与市场详情不是同一种东西）、数据来源、页面结构、插件详情分支、状态与返回、更新检测与页头、版本区块五态、更新动作与五个结局、状态机、37 个文案键、点击边界、卸载入口与「不做」清单。
 
 不覆盖：市场面的详情（`docs/contracts/market.md`）、覆盖安装的算法（`docs/contracts/market-install.md` §7.11）。
 
@@ -169,13 +169,14 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 ### 更新动作、确认弹窗与五个结局
 
 - **按钮**：`.skc_detailActions` 里顺序固定「更新 → 卸载 → 开关」；更新按钮**只在「不一致」态渲染**（其它态不出现，不是 disabled），`variant="outline" size="sm"` + `IconRefreshOutlineRegular size={13}`；进行中文案 `detail.updating` + `StateDot`，与开关同时禁用。
-- **确认弹窗**：复用 `market-confirm.jsx` 的座位（`Modal`，`role="dialog"` + `aria-modal`）：标题 `detail.updateTitle`（`更新 {name}`）、正文 `detail.updateBody`、事实区三行（`market.factSource` / `market.factVersion` = `{from} → {to}` / `market.factInstallTo`），**外加可选第四行**「作者 A → B」（`market.factAuthor`，复用既有键）：两侧 handle 都已知且不相等时才出现，相等或缺值时不占位、不写「未知 → 未知」——上游改过命名空间的更新，这是读者唯一能看见的那一眼、按钮 `market.confirmCancel` + `detail.update`（`autoFocus`）。**没有第三方信任提示、没有勾选框**；取消零请求，弹窗开合是组件局部 `useState`（**不新增 store 字段**：确认只是「不一致」态上的一个可见子态）。
+- **确认弹窗**：复用 `market-confirm.jsx` 的座位（`Modal`，`role="dialog"` + `aria-modal`）：标题 `detail.updateTitle`（`更新 {name}`）、正文 `detail.updateBody`、事实区三行（`market.factSource` / `market.factVersion` = `{from} → {to}` / `market.factInstallTo`），**外加可选第四行**「作者 A → B」（`market.factAuthor`，复用既有键）：两侧 handle 都已知且不相等时才出现，相等或缺值时不占位、不写「未知 → 未知」——上游改过命名空间的更新，这是读者唯一能看见的那一眼、按钮 `market.confirmCancel` + `detail.update`（**不默认聚焦**：焦点交给 `Modal` 的默认规则，回车不会直接替换目录）。**没有第三方信任提示、没有勾选框**；取消零请求，弹窗开合是组件局部 `useState`（**不新增 store 字段**：确认只是「不一致」态上的一个可见子态）。**写盘期间弹窗不关**（宿主 `closeDialog` 守卫）：`onConfirm` 先 await 更新请求，`updating` 时 `Modal` 的 `onClose` 被吞掉、footer 只剩一枚禁用的 `detail.updating`。
 - **请求**：`api.marketUpdate({source, owner, slug, version, name, path})`——`path` 就是这一行的 `row.path`（硬约束 6 的「先认路径再写」）。
 
 | 结局 | 服务端 | 落点 |
 | --- | --- | --- |
 | 成功 | `200` | 版本 Tag → `{to}`、卡面 →「已是最新版本」、展开器收起、`notice` toast（`detail.updateOk`）、正文重拉一次、列表后台重扫一次（两件事失败不报错） |
-| 无法更新到 | `422` / `502` / `503` / `504` / `500 E_INSTALL_IO` | 卡面回「不一致」+ `.skc_reason` 行（`detail.updateFailed` + `reasonKeyOf(code)`） |
+| 无法更新到 | `422` / `502` / `503` / `504` | 卡面回「不一致」+ `.skc_reason` 行（`detail.updateFailed` + `reasonKeyOf(code)`） |
+| 无法移除旧版 | `500 E_INSTALL_IO` | 卡面回「不一致」+ `.skc_reason` 行（宿主的 `updateRemoveFailed` + `updateKeptDetail`：`无法移除 {from}` + `{from} 未被移除，仍在使用。`）；旧版仍在盘上，可再点更新 |
 | 已恢复到 | `500 E_UPDATE_RESTORED` | 卡面回「不一致」+ `.skc_reason` 行（`detail.updateRolledBack`，带 `from`）；可再点更新（幂等） |
 | 技能未安装 | `500 E_UPDATE_LOST` | `detailFailed(key, {code:'E_NOT_FOUND'})`（现有 action）+ `detail.updateLost` 行 + 触发重扫 |
 | 无法确认 | `500 E_UPDATE_UNCONFIRMED` | 该 identity 的 verdict → `phase:'failed'`（卡面「无法检查更新」）+ `detail.updateUnknown` 行 + 触发重扫 |
@@ -194,9 +195,9 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 弹窗**不是**状态：它只是「不一致」上的可见子态，取消即回「不一致」——store 里不许出现两个能互相覆盖的结论字段。
 
-### 文案（`locale/*.json`，单层扁平点号键，本页 35 个）
+### 文案（`locale/*.json`，单层扁平点号键，本页 37 个）
 
-本页另有 4 个 `delete.{title,body,confirm,factDir}`（卸载确认弹窗用的键族，不计入上面那 35 个 `detail.*`）。**用户可见词汇统一是「卸载」**（宿主详情头那枚按钮就是 `uninstall`，用户真机对照后要求同词；键名不改——`delete.*` 是内部标识）：`delete.title`「卸载「{name}」？」/ `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」/ `delete.confirm`「卸载」/ `delete.factDir`「目录」。`delete.factDir` 只给那一行路径事实当标签，**不复用** `market.factInstallTo`——本页要显示的是**将被删掉的那个目录**，「安装到」在卸载语境里是错的。`detail.{back,loading,error,retry,noBody,truncated,filesTruncated,uninstall}`（`detail.uninstallSoon` 已退役：卸载可用，按钮不再需要 title 说明；`detail.uninstall` 的值改成「卸载」/`Uninstall`，**键不动**）、版本与底部键组 `detail.{sectionVersion,checkAgain,checking,upToDate,checkedAt,newerVersion,checkOffline,checkFailed,factCodeSource,factVersion,viewRepo}`、`detail.{sectionSource,sourceBuiltin}`（`detail.back` = 「技能」/`Skills`，头部的面包屑根）、更新（9 个）`detail.{update,updating,updateTitle,updateBody,updateOk,updateFailed,updateRolledBack,updateLost,updateUnknown}`、版本列表（6 个）`detail.{newVersionCount,collapse,moreNewVersions,updateTo,publishedAt}`。**退役 2 个**：`detail.checkIdle`（自动检测后「尚未检查」不再是可见态）与 `detail.checkUnavailable`（语义被 `detail.checkFailed` 吸收，`upstream` 有而 `version` 空的行现在也落它）。**改文案不改键 2 个**：`detail.newerVersion` → 「可更新到 {version}」、`detail.checkFailed` → 「无法检查更新」。**漂移不新增本页文案**：弹窗那行作者变化复用 `market.factAuthor`，行内标那枚「可更新」属列表（`row.updateAvailable`），本页仍是 35 个 `detail.*`。
+本页另有 4 个 `delete.{title,body,confirm,factDir}`（卸载确认弹窗用的键族，不计入上面那 35 个 `detail.*`）。**用户可见词汇统一是「卸载」**（宿主详情头那枚按钮就是 `uninstall`，用户真机对照后要求同词；键名不改——`delete.*` 是内部标识）：`delete.title`「卸载「{name}」？」/ `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」/ `delete.confirm`「卸载」/ `delete.factDir`「目录」。`delete.factDir` 只给那一行路径事实当标签，**不复用** `market.factInstallTo`——本页要显示的是**将被删掉的那个目录**，「安装到」在卸载语境里是错的。`detail.{back,loading,error,retry,noBody,truncated,filesTruncated,uninstall}`（`detail.uninstallSoon` 已退役：卸载可用，按钮不再需要 title 说明；`detail.uninstall` 的值改成「卸载」/`Uninstall`，**键不动**）、版本与底部键组 `detail.{sectionVersion,checkAgain,checking,upToDate,checkedAt,newerVersion,checkOffline,checkFailed,factCodeSource,factVersion,viewRepo}`、`detail.{sectionSource,sourceBuiltin}`（`detail.back` = 「技能」/`Skills`，头部的面包屑根）、更新（11 个）`detail.{update,updating,updateTitle,updateBody,updateOk,updateFailed,updateRolledBack,updateLost,updateUnknown,updateRemoveFailed,updateKeptDetail}`（后两个 2026-12-15 按宿主 `updateRemoveFailed` / `updateKeptDetail` 抄入：旧目录搬不走时说「无法移除 {version}」+「{from} 未被移除，仍在使用。」）、版本列表（6 个）`detail.{newVersionCount,collapse,moreNewVersions,updateTo,publishedAt}`。**退役 2 个**：`detail.checkIdle`（自动检测后「尚未检查」不再是可见态）与 `detail.checkUnavailable`（语义被 `detail.checkFailed` 吸收，`upstream` 有而 `version` 空的行现在也落它）。**改文案不改键 2 个**：`detail.newerVersion` → 「可更新到 {version}」、`detail.checkFailed` → 「无法检查更新」。**漂移不新增本页文案**：弹窗那行作者变化复用 `market.factAuthor`，行内标那枚「可更新」属列表（`row.updateAvailable`），本页仍是 37 个 `detail.*`。
 
 复用而不造同义词：`row.{enable,disable,applying,symlinkReadonly,symlinkTitle}`、`market.{detailOverview,detailFiles,factSource}` + `market.source.*`、`error.E_NOT_FOUND`。另加 6 个 `markdown.*`（`codeCopy`/`codeCopied`/`codePlain`/`codeWrap`/`codeUnwrap`/`footnotes`）：它们不是本页文案，而是宿主 `MarkdownText` 的**代码围栏与脚注 chrome**，`labels` 缺了它宿主读 `labels.code.copyLabel` 直接抛错、整篇正文回落成纯文本，所以两个详情页共用这一段。全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项；形状与键族约定见 `docs/contracts/client.md` §8.3）。本页与页头相关的退役键：`detail.checkUnavailable`、`detail.checkIdle`、`status.count`、`status.offSuffix`——都不会再回来。`detail.filesTruncated` 与 `market.detailFiles` 不再上屏（文件清单已删），键留着。版本 Tag 不新增键：复用 `market.metaVersion`（`v{version}`）；作者行已不显示，`market.metaAuthor` 不再被本页读取。
 
@@ -225,6 +226,6 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 ## 验收
 
-- `npm run check:client` 逐字节通过；`npm run check:i18n` 的键集一致（键数以它自报为准）、`lib/**` 与 `src/client/**` 无 CJK；产物 ≤ **200000** B（上限由用户预授权：2026-11-27 的 D21 从 180000 抬到 190000，2026-11-29 抬到 195000，2026-11-30 抬到 200000；当前值只在 `test/bundle-contract.test.mjs` 写一次，K115 行与本文件同值）。
+- `npm run check:client` 逐字节通过；`npm run check:i18n` 的键集一致（键数以它自报为准）、`lib/**` 与 `src/client/**` 无 CJK；产物 ≤ **210000** B（上限由用户预授权：2026-11-27 的 D21 从 180000 抬到 190000，2026-11-29 抬到 195000，2026-11-30 抬到 200000，2026-12-15 抬到 210000；当前值只在 `test/bundle-contract.test.mjs` 写一次，K115 行与本文件同值）。
 - K110–K115（`docs/contracts/acceptance-cases.md` 附录 D.5）、K116–K125（附录 D.7）与 K126–K136（附录 D.8）逐条绿。
 - 真机三项：面包屑返回落点与打开前一致、40 KB 正文可滚且 Markdown 正常、触屏 `:active` 有底色。

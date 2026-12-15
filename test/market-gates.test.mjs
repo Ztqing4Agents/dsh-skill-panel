@@ -853,9 +853,10 @@ test('K115 visual-row.md A.5 有整行可点的三条刻度与行底色的现取
   }
 });
 
-test('K115 体积门禁抬到 200000，locale 恰好 203 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 210000，locale 恰好 205 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 200_000/, '产物上限是 200000 B');
+  assert.match(bundleTest, /size < 210_000/, '产物上限是 210000 B');
+  assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
   assert.equal(/size < 190_000/.test(bundleTest), false, '旧上限 190000 已经不在（不能两个都在）');
   assert.equal(/size < 180_000/.test(bundleTest), false, '旧上限 180000 已经不在（不能两个都在）');
   assert.equal(/size < 175_000/.test(bundleTest), false, '旧上限 175000 已经不在（不能两个都在）');
@@ -869,14 +870,14 @@ test('K115 体积门禁抬到 200000，locale 恰好 203 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 203, `locale 恰好 203 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 205, `locale 恰好 205 键（实际 ${summary[1]}）`);
 
-  // 口径自查：201 个扁平键 + meta 的两项 = 203（嵌套字典会让界面显示原始键名）。
+  // 口径自查：203 个扁平键 + meta 的两项 = 205（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 203, 'zh：201 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 205, 'zh：203 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
@@ -885,10 +886,10 @@ test('K115 体积门禁抬到 200000，locale 恰好 203 键（含 6 个 markdow
       'detail.collapse', 'detail.error', 'detail.factCodeSource', 'detail.factVersion', 'detail.filesTruncated', 'detail.loading',
       'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry',
       'detail.sectionSource', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.truncated', 'detail.uninstall',
-      'detail.upToDate', 'detail.update', 'detail.updateBody', 'detail.updateFailed', 'detail.updateLost', 'detail.updateOk',
-      'detail.updateRolledBack', 'detail.updateTitle', 'detail.updateTo', 'detail.updateUnknown', 'detail.updating', 'detail.viewRepo',
+      'detail.upToDate', 'detail.update', 'detail.updateBody', 'detail.updateFailed', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateOk',
+      'detail.updateRemoveFailed', 'detail.updateRolledBack', 'detail.updateTitle', 'detail.updateTo', 'detail.updateUnknown', 'detail.updating', 'detail.viewRepo',
     ],
-    'detail.* 恰好 35 个键（U20 退役 uninstallSoon：占位变成真删除按钮，键值改文案不改键名）',
+    'detail.* 恰好 37 个键（U20 退役 uninstallSoon；2026-12-15 按宿主抄入 updateRemoveFailed / updateKeptDetail）',
   );
 
   // 内置区折块 + 插件页：五个键（列表块副行、区块标题、计数行、行内状态两态；复制命令已删）。
@@ -969,9 +970,9 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：16 条 / 200 键 / 21 码 / 200000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：16 条 / 200 键 / 21 码 / 210000） ---------------------- */
 
-test('K125 门禁同步：16 条路由、203 键、§8.6 二十一个码、产物 ≤ 200000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：16 条路由、205 键、§8.6 二十一个码、产物 ≤ 210000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../lib/routes.js');
@@ -986,7 +987,7 @@ test('K125 门禁同步：16 条路由、203 键、§8.6 二十一个码、产�
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 203, `locale 恰好 203 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 205, `locale 恰好 205 键（实际 ${keys[1]}）`);
 
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   const table = marketText.slice(marketText.indexOf('## 8.6'));
@@ -998,10 +999,10 @@ test('K125 门禁同步：16 条路由、203 键、§8.6 二十一个码、产�
   assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 200_000/, '体积门禁是 200000');
+  assert.match(bundleTest, /size < 210_000/, '体积门禁是 210000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 200_000, true, `产物 ${size} B 在 200000 以内`);
+  assert.equal(size < 210_000, true, `产物 ${size} B 在 210000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs.mjs');

@@ -366,11 +366,17 @@ export function InstalledDetail({
           fromOwner={typeof upstream?.owner === 'string' ? upstream.owner : ''}
           toOwner={typeof verdict?.resolvedOwner === 'string' ? verdict.resolvedOwner : ''}
           t={t}
+          busy={updating}
+          /* The dialog closes only after the write settles — the host keeps its update dialog
+             open and unclosable while the update runs. */
           onCancel={() => onUpdatePrompt?.(null)}
-          onConfirm={() => {
+          onConfirm={async () => {
             const to = updateTarget;
-            onUpdatePrompt?.(null);
-            onUpdate?.(row, to);
+            try {
+              await onUpdate?.(row, to);
+            } finally {
+              onUpdatePrompt?.(null);
+            }
           }}
         />
       )}

@@ -50,7 +50,7 @@ import {
   toGroups,
   toPluginBlocks,
 } from './model.js';
-import { reasonKeyOf } from './market-model.js';
+import { reasonKeyOf, updateFailText } from './market-model.js';
 
 /** How long the refresh indicator stays up, so a fast reload does not flicker. */
 const MIN_INDICATOR_MS = 400;
@@ -532,6 +532,10 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
         void load('initial');
       } else if (code === 'E_UPDATE_RESTORED') {
         store.actions.fail(key, t('detail.updateRolledBack', { version: from }));
+      } else if (code === 'E_INSTALL_IO') {
+        // The old directory could not be moved aside: the update never started, so the sentence
+        // is the host's "could not remove / still in use" pair rather than a write failure.
+        store.actions.fail(key, updateFailText(code, t, { version: from, from, to, reason }));
       } else if (code === 'E_ALREADY_UP_TO_DATE') {
         store.actions.fail(key, '');
         store.actions.checkLanded([{ key: identity, phase: 'ready', candidate: to, latest: to, at: Date.now() }]);

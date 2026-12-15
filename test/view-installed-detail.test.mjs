@@ -1297,20 +1297,46 @@ test('K122 取消 = 零请求：只回调 onUpdatePrompt(null)，onUpdate 一次
   assert.deepEqual(calls, ['prompt:null'], '取消只关弹窗');
 });
 
-test('K122 确认：先收起弹窗，再带着目标版本调 onUpdate', () => {
+test('K122 确认：写盘期间弹窗不关，结束后才收起（宿主 closeDialog 守卫）', async () => {
   const calls = [];
   const setup = {
     row: marketRow(),
     updateTarget: '2.0.0',
     check: readyVerdict({ candidate: '2.0.0' }),
     onUpdatePrompt: (value) => calls.push(`prompt:${String(value)}`),
-    onUpdate: (row, version) => calls.push(`update:${row.name}@${version}`),
+    onUpdate: async (row, version) => {
+      calls.push(`update:${row.name}@${version}`);
+      await Promise.resolve();
+      calls.push('settled');
+    },
   };
   const confirm = dialogButtonsOf(setup).find((element) => element.props.children === t('detail.update'));
   assert.ok(confirm !== undefined, '弹窗里有「更新」');
-  assert.equal(confirm.props.autoFocus, true, '确认键拿到焦点（宿主的 Modal 契约）');
-  confirm.props.onClick();
-  assert.deepEqual(calls, ['prompt:null', 'update:dev-god@2.0.0'], '先收起，再更新到目标版本');
+  // 宿主不给确认键 autoFocus：Modal 的默认焦点规则决定首焦点，回车不会直接替换目录。
+  assert.notEqual(confirm.props.autoFocus, true, '确认键不再默认聚焦');
+  await confirm.props.onClick();
+  assert.deepEqual(calls, ['update:dev-god@2.0.0', 'settled', 'prompt:null'],
+    '先等写盘结束，再收起弹窗');
+});
+
+test('K122 写盘期间：弹窗只剩一枚禁用的「更新中」，取消与确认都不在', () => {
+  const setup = {
+    row: marketRow(),
+    updateTarget: '2.0.0',
+    check: readyVerdict({ candidate: '2.0.0' }),
+    updating: true,
+    onUpdatePrompt: () => {},
+    onUpdate: () => {},
+  };
+  const dialog = confirmOf(setup);
+  assert.ok(dialog !== null, '写盘期间弹窗仍在（宿主同）');
+  const modal = dialog.type(dialog.props);
+  assert.equal(modal.props.onClose(), undefined, '关闭请求被吞掉（Esc / 关闭按钮都无效）');
+  const buttons = dialogButtonsOf(setup).filter((element) => element.props.variant !== undefined);
+  assert.deepEqual(buttons.map((element) => element.props.children), [t('detail.updating')],
+    'footer 只剩「更新中」一枚');
+  assert.equal(buttons[0].props.disabled, true, '而且不可点');
+  assert.equal(buttons.some((element) => element.props.children === t('market.confirmCancel')), false, '没有取消键');
 });
 
 test('K122 展开列表里那一枚「更新到 v」也走同一个弹窗入口', () => {

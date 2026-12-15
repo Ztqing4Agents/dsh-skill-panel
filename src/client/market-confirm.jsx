@@ -12,6 +12,9 @@ import { cn } from './styles.js';
 import { MarketIcon } from './market-card.jsx';
 import { FactsTable } from './market-detail.jsx';
 
+/** A close request that must do nothing: the running write owns the dialog. */
+const noop = () => {};
+
 /**
  * The update confirmation: the same seat as the install dialog, with the facts that matter
  * before a whole directory is replaced.
@@ -33,7 +36,7 @@ import { FactsTable } from './market-detail.jsx';
  * @returns {import('react').ReactElement} the dialog.
  */
 export function UpdateConfirm({
-  name, sourceId, from, to, target, fromOwner = '', toOwner = '', t, onCancel, onConfirm,
+  name, sourceId, from, to, target, fromOwner = '', toOwner = '', t, onCancel, onConfirm, busy = false,
 }) {
   const unknown = t('market.factUnknown');
   const facts = [
@@ -47,16 +50,22 @@ export function UpdateConfirm({
   return (
     <Modal
       open
-      onClose={onCancel}
+      /* The host's guard: a running update cannot be closed, so Esc and the close button are
+         swallowed for as long as the write is out. */
+      onClose={busy ? noop : onCancel}
       title={t('detail.updateTitle', { name })}
       closeLabel={t('market.confirmCancel')}
       className={cn('marketDialog')}
-      footer={(
-        <>
-          <Button variant="outline" onClick={onCancel}>{t('market.confirmCancel')}</Button>
-          <Button variant="primary" autoFocus onClick={onConfirm}>{t('detail.update')}</Button>
-        </>
-      )}
+      footer={busy
+        ? <Button variant="outline" disabled>{t('detail.updating')}</Button>
+        : (
+          <>
+            <Button variant="outline" onClick={onCancel}>{t('market.confirmCancel')}</Button>
+            {/* No `autoFocus`: the host leaves the initial focus to Modal's own rule, so Enter
+                cannot confirm a directory replacement. */}
+            <Button variant="primary" onClick={onConfirm}>{t('detail.update')}</Button>
+          </>
+        )}
     >
       <div className={cn('marketConfirmBody')}>
         <p className={cn('marketNotice')} role="note">
@@ -104,7 +113,7 @@ export function MarketConfirm({ item, detail, market, t, onCancel, onConfirm }) 
       footer={(
         <>
           <Button variant="outline" onClick={onCancel}>{t('market.confirmCancel')}</Button>
-          <Button variant="primary" autoFocus onClick={() => onConfirm(item)}>
+          <Button variant="primary" onClick={() => onConfirm(item)}>
             {t('market.confirmInstall')}
           </Button>
         </>

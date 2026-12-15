@@ -816,6 +816,24 @@ export function reasonKeyOf(code) {
  * @param {string} code - the route's `E_*` code.
  * @returns {string|null} a locale key, or null when nothing belongs on the card.
  */
+/**
+ * The whole sentence for a failed update, composed the way the host composes it.
+ *
+ * `E_INSTALL_IO` during an update means the old directory could not be moved aside - the host
+ * splits that outcome into a title ("could not remove {version}") and a sentence saying the old
+ * version is still in use (`updateKeptDetail`). Every other code keeps its single key.
+ * @param {string} code - the failure code.
+ * @param {Function} t - translate function.
+ * @param {object} params - placeholders (`from`, `to`, `version`, `reason`, ...).
+ * @returns {string} the sentence to show.
+ */
+export function updateFailText(code, t, params) {
+  if (code === 'E_INSTALL_IO') {
+    return `${t('detail.updateRemoveFailed', params)} ${t('detail.updateKeptDetail', params)}`;
+  }
+  return t(updateFailKeyOf(code) ?? 'error.E_UNKNOWN', params);
+}
+
 export function updateFailKeyOf(code) {
   if (code === 'E_ALREADY_UP_TO_DATE') return null;
   if (code === 'E_UPDATE_RESTORED') return 'detail.updateRolledBack';
