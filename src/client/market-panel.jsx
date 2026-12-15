@@ -13,7 +13,7 @@
  * it is an empty state.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, StateDot, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import { cn } from './styles.js';
 import {
@@ -526,14 +526,23 @@ export function MarketPanel({ store, api, t }) {
               deliberately not the tail's "load failed, tap to retry" row - that one means an
               append failed, which would be false here. */}
           {market.stale !== null ? (
-            <div className={cn('marketFailure')} data-skc-market-stale="">
-              <StateDot state="error" />
-              <div className={cn('marketMain')}>
-                <p className={cn('marketError')} role="status">{t('page.refreshError')}</p>
+            <div className={cn('failure')} data-skc-market-stale="">
+              <IconWarningOutlineRegular className={cn('failureIcon')} />
+              <div className={cn('failureBody')}>
+                <div className={cn('failureHead')}>
+                  {/* `status`, not `alert`: the grid below still holds the last answer, so
+                      nothing is missing - this is "that answer is one query old". */}
+                  <p className={cn('failureText')} role="status">{t('page.refreshError')}</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={cn('failureRetry')}
+                    onClick={() => void loadFirst()}
+                  >
+                    {t('market.retry')}
+                  </Button>
+                </div>
               </div>
-              <Button variant="outline" size="sm" onClick={() => void loadFirst()}>
-                {t('market.retry')}
-              </Button>
             </div>
           ) : null}
           {market.listStatus === 'error' ? (

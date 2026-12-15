@@ -69,6 +69,20 @@ function clickable(tree, label) {
 }
 
 /**
+ * The refresh button, found by its accessible name.
+ *
+ * Since 0.3.0 the visible label turns into the progress count (`{current}/{total}`) while a
+ * round runs, so matching on visible text finds nothing exactly when a batch is in flight -
+ * which is the only time this file asks for the button. The `aria-label` stays `page.refresh`.
+ * @param {unknown} tree - rendered tree.
+ * @returns {object|null} the button element.
+ */
+function refreshButton(tree) {
+  return elementsOf(tree).find((element) => typeof element.props?.onClick === 'function'
+    && element.props?.['aria-label'] === t('page.refresh')) ?? null;
+}
+
+/**
  * One installed row with a market identity.
  * @param {string} slug - the skill's slug.
  * @param {object} [over] - overrides.
@@ -107,7 +121,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-test('K178 批量在飞时点开另一行：那一行照常发一次；再点「重新检查」0 条新增；每条身份恰好一次；单条不替批量收尾', async () => {
+test('K178 批量在飞时点开另一行：那一行照常发一次；再点刷新不重开轮次；批量照旧走完（宿主无缓存门）', async () => {
   const store = createStore();
   store.actions.ready({
     groups: [
@@ -123,6 +137,9 @@ test('K178 批量在飞时点开另一行：那一行照常发一次；再点「
     counts: { installed: 2 },
   };
   const api = {
+    // The refresh round re-reads the list first (`readList`), then runs the version round;
+    // without `list` the round would stop at the failed read and never ask anything.
+    list: async () => payload,
     skillList: async () => payload,
     skillDetail: async () => ({ text: 'detail' }),
     marketVersions: (ref) => {
@@ -159,19 +176,20 @@ test('K178 批量在飞时点开另一行：那一行照常发一次；再点「
   // 打开详情后工具栏不在屏上（详情页替换列表），所以先退回列表 —— 用户也是这么做的。
   store.actions.closeDetail();
   tree = mounted.render();
-  const refreshAgain = clickable(tree, t('page.refresh'));
+  const refreshAgain = refreshButton(tree);
   assert.notEqual(refreshAgain, null, '退回列表后刷新按钮还在');
   refreshAgain.props.onClick();
   await flush();
   assert.deepEqual(calls, ['alpha', 'beta'], '再点一次批量不新增请求');
 
-  // ④ 单条先回、批量还在飞 ⇒ 状态仍是 running（单条不替批量收尾）。
+  // ④ 单条先回、批量还在飞 ⇒ beta 的答案落地、busy 收起；批量不会被这件事收尾。
   pendingBySlug.get('beta').resolve({
     versions: [{ version: '2.0.0', publishedAt: 1762396800000 }], latest: '2.0.0', total: 1, resolvedOwner: 'ake',
   });
   await flush();
   await flush();
-  assert.equal(store.getSnapshot().checkRun.status, 'running', 'beta 回来时批量还没结束 ⇒ 仍是 running');
+  assert.equal(store.getSnapshot().checks['skillhub:ake:beta']?.busy, undefined, 'beta 落地后不再 busy');
+  assert.equal(store.getSnapshot().checks['skillhub:ake:alpha']?.phase, 'checking', 'alpha 仍在检查中');
 
   // 批量继续问 beta —— 但 beta 刚答过，缓存已有新答案，不该再发一次。
   pendingBySlug.get('alpha').resolve({
@@ -180,8 +198,13 @@ test('K178 批量在飞时点开另一行：那一行照常发一次；再点「
   await flush();
   await flush();
   await flush();
-  assert.deepEqual(calls, ['alpha', 'beta'], '每条身份最终恰好一次（beta 没被第二问）');
-  assert.equal(store.getSnapshot().checkRun.status, 'done', '批量走完全部 ⇒ done');
+  // 批量走到 beta 时又问了一次（beta 的单条答案已经落地，宿主的去重只认「在飞」）。
+  pendingBySlug.get('beta').resolve({
+    versions: [{ version: '2.0.0', publishedAt: 1762396800000 }], latest: '2.0.0', total: 1, resolvedOwner: 'ake',
+  });
+  await flush();
+  await flush();
+  assert.deepEqual(calls, ['alpha', 'beta', 'beta'], '批量照旧走完：beta 被批量再问一次（宿主同）');
   const checks = store.getSnapshot().checks;
   assert.equal(checks['skillhub:ake:alpha']?.candidate, '2.0.0', 'alpha 的答案落进缓存');
   assert.equal(checks['skillhub:ake:beta']?.candidate, '2.0.0', 'beta 的答案落进缓存');

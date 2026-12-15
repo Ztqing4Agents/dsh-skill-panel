@@ -124,19 +124,19 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 **检测对象**（`detectionTargets(rows)`，纯函数，按 identity 去重）：`installed` 分区里同时满足三条的行——`upstream !== null`、`symlink !== true`、`version` 非空。手工装 / 软链 / 内置行**一次请求都不发**；`upstream` 有而 `version` 空的行**整块不发请求**、直接落「无法检查更新」。
 
-| 触发 | 查哪些 | 忽略 10 分钟缓存 |
+| 触发 | 查哪些 | 查询门 |
 | --- | --- | --- |
-| 进「已安装」页签且 `payload !== null` | 所有「需要查」的 identity（缺条目 ∨ `phase === 'skipped'` ∨ `now - at >= 600000`） | 否 |
-| 打开详情 | 那一行的 identity（没查过才查） | 否 |
-| 页头「刷新」（`load('refresh')`） | 全部目标 | **是** |
-| 「重新检查」（版本区块按钮） | 那一行的 identity | **是** |
+| 打开详情（版本区挂载） | 那一行的 identity | **`checks[key] === undefined` 才查**（宿主 `ensureVersions`） |
+| 页头「刷新」 | `installed` 分区**全部** identity，串行走完 | 无视门（强制重查） |
+| 「重新检查」（版本区块按钮） | 那一行的 identity | 无视门（强制重查） |
 
-- **串行**：整轮并发恒 1，按 `installed` 分区行序；同一 identity 只发一次请求，多个目录装同一技能共用一份答案（**比对在渲染层按各自的 `row.version` 算**）。
-- **预算**：单行 **2s**、整轮 **8s**。单行超时 ⇒ 该行记 `skipped`、队列继续（请求不取消）；整轮超 8s ⇒ 剩下的行直接记 `skipped`、不再发请求。`skipped` 的迟到答案仍会落地（`checks` 是缓存，不是状态锁）。
+- **进入页签不查**：宿主 `checkAllVersions` 的唯一调用点是手动刷新，我们同（2026-12-14 起）。切走再切回**也不会**重跑一轮。
+- **串行**：整轮并发恒 1，按 `installed` 分区行序；`report(index + 1, total)` 在每次 await **之前**上报（**1-based**）。同一 identity 只发一次请求（`versionChecks` 的 Promise Map），多个目录装同一技能共用一份答案（**比对在渲染层按各自的 `row.version` 算**）。
+- **没有预算、没有 TTL、没有 `skipped`**：宿主两者皆无；失败也是答案，不自动重试，只有「身份变了（`dropStaleVersions`）」或用户再次要求才重查。
+- **更新在飞跳过**：该身份的 `update` 正在跑时不查（答案会描述被替换的版本）。
 - **失败隔离**：一行失败只影响自己（`offline` / `failed`），其余行照常落答案，整轮不中止。
-- **令牌**：`checkRun.id` 每轮自增；晚到的旧轮答案只写自己的 identity，不改 `checkRun`。
 
-**页头状态位（四态 + 「检查中」的两段式）**：`.skc_status` 里**只有一个 `<span>`**（宿主 `.updatesNote` 同位只有这一句，**页头不渲染任何计数**；`data-tone` 只在 info/error 时出现）。
+**页头状态位（宿主的 `updatesNote` 四态 + 刷新轮两档）**：`.skc_status` 里**只有一个 `<span>`**（宿主 `.updatesNote` 同位只有这一句，**页头不渲染任何计数**；`data-tone` 只在 info/error 时出现）。
 
 | 态 | 条件 | 文案键 | tone |
 | --- | --- | --- | --- |
@@ -147,7 +147,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 | 检查中（**后续轮**：已有上一轮 `done` 的结论） | 本轮未 `done` ∧ 上一轮有结论 | **沿用上一轮那句文案**（不回退成空白，一轮结束就地替换） | 沿用上一轮 |
 | 无对象 | 没有任何检测对象（本轮与上一轮都没有结论） | **不渲染** | —— |
 
-优先级 **可更新 > 部分失败 > 全部最新**；`skipped` 两边都不算（既不算失败也不计入页头，由那一行的区块自己说「无法检查更新」）。
+优先级 **可更新 > 部分失败 > 全部最新**；任一身份还没有答案时整句不渲染（宿主 `updatesNote` 的门），由那一行的区块自己说「检查中 / 无法检查更新」。
 
 ### 版本区块五态与展开列表
 
@@ -159,7 +159,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 | 一致（候选 === `row.version`） | `detail.upToDate` | `detail.checkedAt`（`at` 格式化 `HH:MM`） | `.skc_detailVersionMark` ✓ 圆底 |
 | 不一致 | `detail.newerVersion`（`可更新到 {candidate}`） | 同上 | 展开器 + 列表 |
 | 上游不可达（`offline`） | `detail.checkOffline` | 无 | 无 |
-| 形状不符 / 无本地版本 / 预算截断（`failed`/`skipped`） | `detail.checkFailed` | 无 | 无 |
+| 形状不符 / 无本地版本 / 上游失败（`failed`） | `detail.checkFailed` | 无 | 无 |
 | 有上次答案且 `busy`（重查中 / 更新中） | **保留上次主文案**（不闪空） | 保留上次 `at` | 按钮转 `detail.checking` / `detail.updating`，禁用 |
 
 **候选判据**：`candidate = versions[0].version`；`candidate === row.version ⇒ 一致`，否则「可更新到 {candidate}」。命名空间被上游改名时这份答案来自读侧兜底（`market/versions` 的 `resolvedOwner`），`candidate` 仍是 `versions[0]`、五态表不变——行内标与这一块因此不会对同一行给出两个结论。**只比相等，不排序、不过滤预发布**（预发布、日期式版本号都会骗人）；代价登记在 `docs/contracts/decisions.md` 附录 R-2。
@@ -187,9 +187,9 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 | 态 | 进入 | 出去 |
 | --- | --- | --- |
 | 无条目（= 未查过） | 目标行还没被查过 | 一轮检测 / 详情 `ensure` ⇒ `running` |
-| `running` | 请求在飞 | 成功 ⇒ 一致 / 不一致；`E_SOURCE_*` ⇒ `offline`；形状不符或上游无版本 ⇒ `failed`；超预算 ⇒ `skipped` |
+| `checking` | 请求在飞 | 成功 ⇒ 一致 / 不一致；`E_SOURCE_*` ⇒ `offline`；形状不符或上游无版本 ⇒ `failed` |
 | 一致 / 不一致 | 拿到 `candidate` | 「重新检查」/ 刷新 ⇒ `running`（保留上次答案）；「不一致」可开弹窗 |
-| `offline` / `failed` / `skipped` | 见上 | 「重新检查」/ 刷新 ⇒ `running`（`skipped` 下次进页签就自动重试） |
+| `offline` / `failed` | 见上 | 「重新检查」/ 刷新 ⇒ `checking`（失败也是答案，不会自动重试；身份变了才由 `dropStaleVersions` 丢掉） |
 | 更新中 | 弹窗确认 | 五个结局（上表）；成功后再查仍可能回到「不一致」（上游又发了新版） |
 
 弹窗**不是**状态：它只是「不一致」上的可见子态，取消即回「不一致」——store 里不许出现两个能互相覆盖的结论字段。

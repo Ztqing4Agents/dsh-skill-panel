@@ -8,9 +8,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  CHECK_BUDGET_MS,
-  CHECK_TIMEOUT_MS,
-  CHECK_TTL_MS,
   TAB_INSTALLED,
   TAB_MARKET,
   VERSION_ROWS,
@@ -22,7 +19,7 @@ import {
   groupEmptyKey,
   headerUpdateNote,
   identityOf,
-  needsCheck,
+  needsVersions,
   newerVersions,
   hasUpdateOf,
   verdictOf,
@@ -324,24 +321,13 @@ test('K118 detectionTargets 只收「市场装 ∧ 非软链 ∧ 有版本」，
   assert.equal(twoSources.length, 2, '同 owner/slug 的两个源是两个 identity（两份包）');
 });
 
-test('K118 needsCheck：TTL 10 分钟，skipped 必重试，busy 不重入', () => {
-  assert.equal(CHECK_TTL_MS, 600000, 'TTL 是 10 分钟');
-  const now = 1_000_000_000_000;
-  assert.equal(needsCheck(null, now), true, '没有条目 ⇒ 要查');
-  assert.equal(needsCheck(undefined, now), true, 'undefined 也一样');
-  assert.equal(needsCheck({ phase: 'ready', at: now - 1, busy: false }, now), false, '刚查过 ⇒ 不查');
-  assert.equal(needsCheck({ phase: 'ready', at: now - 599_999, busy: false }, now), false, 'TTL 内 ⇒ 不查');
-  assert.equal(needsCheck({ phase: 'ready', at: now - 600_000, busy: false }, now), true, '满 10 分钟 ⇒ 重查');
-  assert.equal(needsCheck({ phase: 'offline', at: now - 1, busy: false }, now), false, '失败答案同样缓存一个 TTL');
-  assert.equal(needsCheck({ phase: 'skipped', at: now - 1, busy: false }, now), true, '预算截断的没有答案 ⇒ 下次必重试');
-  assert.equal(needsCheck({ phase: 'running', at: null, busy: false }, now), true, 'running 但没人持有 ⇒ 可以开始');
-  assert.equal(needsCheck({ phase: 'ready', at: now - 600_000, busy: true }, now), false, '有请求在飞时不重入');
-  assert.equal(needsCheck({ phase: 'ready', at: null, busy: false }, now), true, '没有 at 就当没有答案');
-});
-
-test('K118 预算常量与契约一致：单行 2s、整轮 8s', () => {
-  assert.equal(CHECK_TIMEOUT_MS, 2000, '单行 2s');
-  assert.equal(CHECK_BUDGET_MS, 8000, '整轮 8s');
+test('K118 needsVersions：只有「没有答案」才查（宿主的 ensureVersions 门）', () => {
+  assert.equal(needsVersions(undefined), true, '没有条目 ⇒ 要查');
+  assert.equal(needsVersions({ phase: 'ready', candidate: '2.0.0', installed: '1.0.0' }), false, '有答案 ⇒ 不查');
+  assert.equal(needsVersions({ phase: 'offline' }), false, '失败也是答案：不自动重试');
+  // 没有 TTL、没有预算：答案只由「身份变了」或用户再次要求作废（宿主同）。
+  const old = { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1 };
+  assert.equal(needsVersions(old), false, '再老的答案也不因时间被丢弃');
 });
 
 test('K118 checkPhaseOf：只有「连不上源」的码落 offline，其余落 failed', () => {
@@ -362,7 +348,6 @@ test('K118 verdictOf 五态：答案按「与这一行自己的 version 相等�
   assert.equal(verdictOf(ready(''), '1.2.4'), 'failed', '没有 candidate 的答案算失败（不是「最新」）');
   assert.equal(verdictOf({ phase: 'offline' }, '1.2.4'), 'offline', 'offline');
   assert.equal(verdictOf({ phase: 'failed' }, '1.2.4'), 'failed', 'failed');
-  assert.equal(verdictOf({ phase: 'skipped' }, '1.2.4'), 'failed', 'skipped 在区块里同样说「无法检查更新」');
   assert.equal(verdictOf({ phase: 'running' }, '1.2.4'), 'checking', 'running 也是 checking');
 });
 
@@ -409,31 +394,31 @@ test('K121 dateText / clockText：日期是 YYYY-MM-DD，时间是 HH:MM，坏�
 
 /* ------------------- K137 · headerUpdateNote 的纯函数语义（U20 验收后仍不动） ------------------- */
 
-test('K137 headerUpdateNote 只答「已结束的一轮」：running / 无对象 ⇒ null，done ⇒ 那一句', async () => {
-  // 两段式（页头在 running 期间保持上一轮那一句）是 page.jsx 的事；这个纯函数仍然只在
-  // 一轮结束后才总结，否则「保持」这一层就没有可保持的东西，两个来源会互相打架。
+test('K137 headerUpdateNote 是宿主的 updatesNote：未查完不说话，刷新中换成隐藏播报', async () => {
   const t = translator(await dictionaryPromise);
-  const rows = [marketRow({ version: '1.0.0' }), marketRow({ name: 'other', upstream: { sourceId: 'clawhub', owner: 'ake', slug: 'dev-god' } })];
-  const checks = { 'skillhub:ake:dev-god': { phase: 'ready', candidate: '2.0.0', at: 1000 } };
-
+  const rows = [marketRow({ version: '1.0.0' }), marketRow({ name: 'other', version: '1.0.0', upstream: { sourceId: 'clawhub', owner: 'ake', slug: 'dev-god' } })];
+  const answered = {
+    'skillhub:ake:dev-god': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
+    'clawhub:ake:dev-god': { phase: 'ready', candidate: '1.0.0', installed: '1.0.0', at: 1000 },
+  };
   assert.deepEqual(
-    headerUpdateNote(rows, checks, { id: 1, status: 'done' }, t),
+    headerUpdateNote(rows, answered, null, t),
     { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
-    'done ⇒ 按缓存里的答案总结',
+    '两个身份都答完 ⇒ 按缓存总结',
   );
-  assert.equal(headerUpdateNote(rows, checks, { id: 2, status: 'running' }, t), null, 'running ⇒ 不总结（答的是答案集，不是问题）');
-  assert.equal(headerUpdateNote(rows, checks, undefined, t), null, '没有轮次令牌 ⇒ 不总结');
-  assert.equal(headerUpdateNote([], checks, { id: 1, status: 'done' }, t), null, '没有检测对象 ⇒ null');
-  assert.equal(
-    headerUpdateNote(rows, {}, { id: 1, status: 'done' }, t),
-    null,
-    '空缓存 ⇒ null（结论为空时不许凭上一句造句子）',
+  assert.equal(headerUpdateNote(rows, { 'skillhub:ake:dev-god': answered['skillhub:ake:dev-god'] }, null, t), null,
+    '还有一个没答 ⇒ 整句不渲染（宿主同）');
+  assert.equal(headerUpdateNote(rows, {}, null, t), null, '空缓存 ⇒ 不渲染');
+  assert.equal(headerUpdateNote([], {}, null, t), null, '没有检测对象 ⇒ 不渲染');
+  assert.deepEqual(
+    headerUpdateNote(rows, {}, { phase: 'checking', current: 1, total: 2 }, t),
+    { text: t('page.refreshChecking', { current: 1, total: 2 }), hidden: true },
+    '刷新轮 checking ⇒ 隐藏播报（长句）',
   );
-  // 只有 skipped 也不说话：预算耗尽既不算成功也不算失败。
-  assert.equal(
-    headerUpdateNote(rows, { 'skillhub:ake:dev-god': { phase: 'skipped', at: 1000 } }, { id: 1, status: 'done' }, t),
-    null,
-    '全 skipped ⇒ null',
+  assert.deepEqual(
+    headerUpdateNote(rows, {}, { phase: 'loading', current: 0, total: 0 }, t),
+    { text: t('page.loading'), hidden: true },
+    '刷新轮 loading ⇒ 隐藏播报（读取中）',
   );
 });
 
@@ -464,7 +449,7 @@ function tagRow(overrides = {}) {
  */
 const verdictWith = (fields) => ({ key: TAG_KEY, busy: false, at: 1000, ...fields });
 
-test('K162 hasUpdateOf 五态：只有 available 出 true，四态（含 skipped 折算的 failed）一律 false', () => {
+test('K162 hasUpdateOf 五态：只有 available 出 true，其余一律 false', () => {
   const available = { [TAG_KEY]: verdictWith({ phase: 'ready', candidate: '2.0.0' }) };
   assert.equal(hasUpdateOf(tagRow(), available), true, 'available ⇒ true（列表只说「有东西可装」，版本由详情页说）');
 
@@ -474,7 +459,6 @@ test('K162 hasUpdateOf 五态：只有 available 出 true，四态（含 skipped
     ['checking（在飞）', verdictWith({ phase: 'running' })],
     ['offline', verdictWith({ phase: 'offline' })],
     ['failed', verdictWith({ phase: 'failed' })],
-    ['failed（预算耗尽的 skipped）', verdictWith({ phase: 'skipped' })],
     ['failed（ready 但 candidate 为空）', verdictWith({ phase: 'ready', candidate: '' })],
   ];
   for (const [label, verdict] of table) {

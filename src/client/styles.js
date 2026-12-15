@@ -232,8 +232,24 @@ background: var(--dsw-alias-bg-skeleton); background-clip: padding-box;
 .skc_skeletonActions{ width: calc(36px + var(--skc-toggle-gap) + var(--skc-progress-size)); height: 20px }
 
 .skc_empty{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
-.skc_failure{ color: var(--dsw-alias-state-error-primary); align-items: center; gap: 10px; display: flex }
-.skc_failure p{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
+/* [PM-CSS] the host 0.3.0 failure card: failure / failureIcon / failureBody / failureHead /
+   failureText / failureRetry (its failureList / failureName / failureMessage blocks list
+   per-package failures, which has no counterpart on this side - A.7 records why they are not
+   transcribed instead of copying them for symmetry) */
+.skc_failure{
+display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; padding: 12px 14px;
+border: .5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 18%, transparent);
+border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-interactive-bg-hover-danger);
+}
+.skc_failureIcon.skc_failureIcon{ flex: none; margin-block: 6px; color: var(--dsw-alias-state-error-primary) }
+.skc_failureBody{ flex: 1; min-width: 0; flex-direction: column; gap: 6px; display: flex }
+.skc_failureHead{ flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; display: flex }
+.skc_failureText{
+flex: 1 1 240px; min-width: 0; margin: 0; padding-block: 4px;
+font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary);
+}
+.skc_failureRetry{ flex: none; white-space: nowrap }
+.skc_refreshCount{ font-variant-numeric: tabular-nums }
 .skc_reason{
 color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; white-space: pre-wrap;
 margin: 0; font-size: 12px; line-height: 18px;
@@ -264,6 +280,10 @@ clip: rect(0 0 0 0); white-space: nowrap; width: 1px; height: 1px; position: abs
 .skc_pageBarWithTabs .skc_pageTabs{ flex: none; order: 2 }
 .skc_pageBarWithTabs .skc_toolbar{ order: 3 }
 .skc_toolbarLabel{ display: none }
+/* The host's 8th rule in this block: the status sentence wraps onto its own row instead of
+   squeezing the buttons. Scoped to the toolbar's visible sentence - the hidden copy and the
+   row switches keep their own layout. */
+.skc_toolbar .skc_status{ order: 3; flex-basis: 100%; min-width: 0; white-space: normal }
 .skc_pageHead .skc_addButton, .skc_pageHead .skc_addPrimary{
 width: 32px; min-width: 32px; padding-inline: 0;
 }

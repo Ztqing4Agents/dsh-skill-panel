@@ -19,6 +19,7 @@ import {
   IconInfoOutlineRegular,
   IconPlusOutlineRegular,
   IconRefreshOutlineRegular,
+  IconWarningOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import { cn } from './styles.js';
@@ -31,8 +32,6 @@ import { AddSkillDialog } from './skill-dialogs.jsx';
 import { ListSkeleton } from './skeleton.jsx';
 import { PluginBlock, SkillRow } from './row.jsx';
 import {
-  CHECK_BUDGET_MS,
-  CHECK_TIMEOUT_MS,
   TAB_INSTALLED,
   TAB_MARKET,
   checkPhaseOf,
@@ -42,7 +41,7 @@ import {
   hasUpdateOf,
   headerUpdateNote,
   identityOf,
-  needsCheck,
+  needsVersions,
   reasonText,
   rowByKey,
   rowKey,
@@ -63,7 +62,6 @@ const identityTranslate = (key) => key;
 const CAN_PORTAL = typeof document !== 'undefined';
 
 /** The round token `headerUpdateNote` needs to read the cached verdicts as an answer set. */
-const NOTE_DONE_RUN = { id: 0, status: 'done' };
 
 /** The add dialog at rest: one shape for opening it and for closing it again. */
 const idleAdd = (open) => ({
@@ -79,16 +77,6 @@ const idleAdd = (open) => ({
 
 /** Writes land before the frame paints; a string render has no DOM to write to. */
 const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
-
-/**
- * A timer that resolves to null, so a request and a budget can be raced without aborting
- * the request: the browser has no way to cancel a fetch whose answer a later visit wants.
- * @param {number} ms - how long to wait.
- * @returns {Promise<null>} always null.
- */
-function after(ms) {
-  return new Promise((resolve) => { setTimeout(() => resolve(null), ms); });
-}
 
 /**
  * Run the body of one update check for one identity.
@@ -167,31 +155,56 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (element !== null && element !== undefined) disposeHeader.current = attachHeader(element);
   }, []);
 
-  const load = useCallback(async (mode) => {
-    if (busy.current) return;
-    busy.current = true;
+  /** The identity whose update is running, or null: a check for it would answer for the
+   * version being replaced, so `checkVersions` skips it (the host's own guard). */
+  const [updatingKey, setUpdatingKey] = useState(null);
+
+  /**
+   * One list read. No flags and no guard: whoever is running (a post-write reload, or the
+   * refresh round below) owns the indicator and the 400ms floor.
+   * @param {'initial'|'refresh'} mode - whether a failure keeps the old answer (refresh) or
+   *   takes the page to its error state (initial).
+   * @returns {Promise<{code: string, message: string}|null>} the failure, or null.
+   */
+  const readList = useCallback(async (mode) => {
     const previous = store.getSnapshot().payload;
-    if (mode === 'refresh') setRefreshing(true);
     store.actions.loading();
-    const startedAt = Date.now();
-    let failed = null;
     try {
       const payload = await api.list();
       store.actions.ready(payload);
+      return null;
     } catch (error) {
-      failed = { code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' };
+      const failed = { code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' };
       if (mode === 'refresh' && previous !== null) store.actions.refreshFailed(failed);
       else store.actions.failed(failed);
+      return failed;
+    }
+  }, [api, store]);
+
+  /**
+   * Re-read the list on its own: the post-write paths (install, delete, a stale row) use
+   * this. The user's refresh is `refreshAll` below - a different, longer operation.
+   * @param {'initial'|'refresh'} mode - see `readList`.
+   * @returns {Promise<{code: string, message: string}|null>} the failure, or null.
+   */
+  const load = useCallback(async (mode) => {
+    if (busy.current) return null;
+    busy.current = true;
+    const startedAt = Date.now();
+    if (mode === 'refresh') setRefreshing(true);
+    try {
+      return await readList(mode);
     } finally {
-      const elapsed = Date.now() - startedAt;
-      if (mode === 'refresh' && elapsed < MIN_INDICATOR_MS) {
-        await new Promise((resolve) => setTimeout(resolve, MIN_INDICATOR_MS - elapsed));
+      if (mode === 'refresh') {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < MIN_INDICATOR_MS) {
+          await new Promise((resolve) => setTimeout(resolve, MIN_INDICATOR_MS - elapsed));
+        }
+        setRefreshing(false);
       }
-      setRefreshing(false);
       busy.current = false;
     }
-    return failed;
-  }, [api, store]);
+  }, [readList]);
 
   const loadDetail = useCallback(async (row, inFlight) => {
     const key = rowKey(row);
@@ -205,140 +218,85 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }
   }, [api, store]);
 
-  /** One **batch** round is enough at a time: two of them would double every request. */
-  const checkInFlight = useRef(false);
   /**
-   * Identities whose `market/versions` request is already running, whoever started it.
-   *
-   * Two paths ask the same question - the first-screen batch and a single row the user opened -
-   * and they must not ask it twice, and must not block each other either. The batch round's own
-   * flag used to do both jobs, so opening a row while the first screen was still checking did
-   * nothing at all (the row kept the previous answer and the detail view sat on "checking").
+   * Every identity's in-flight version request, keyed by identity - the host's
+   * `versionChecks`. Asking twice for one identity returns the promise already running
+   * instead of issuing a second request, so a refresh that walks the list while a row is
+   * open costs one request per identity.
    */
-  const askedKeys = useRef(new Set());
-  /** Single-row checks in flight; a batch finishing must not close their status line. */
-  const singleChecks = useRef(0);
+  const versionChecks = useRef(new Map());
 
   /**
-   * Wait for one answer inside its own slice, then land it (a late one still lands).
-   * @param {{key: string}} target - the identity being asked about.
-   * @param {Promise<object>} pending - the request.
-   * @returns {Promise<void>} resolves once the slice is over.
+   * Write one identity's verdict (the host's `patchVersions`).
+   * @param {string} key - the identity.
+   * @param {object} check - the verdict to cache.
+   * @returns {void}
    */
-  const landCheck = useCallback(async (target, pending) => {
-    const first = await Promise.race([pending, after(CHECK_TIMEOUT_MS)]);
-    if (first === null) {
-      store.actions.checkLanded([{
-        key: target.key, phase: 'skipped', at: Date.now(), reason: 'E_SOURCE_TIMEOUT',
-      }]);
-      void pending.then((entry) => store.actions.checkLanded([entry]));
-      return;
-    }
-    store.actions.checkLanded([first]);
+  const patchVersions = useCallback((key, check) => {
+    store.actions.versionsPatch(key, check);
   }, [store]);
 
   /**
-   * Ask about one identity, recording it as in flight for as long as the request lives.
-   * @param {{key: string}} target - the identity to ask about.
-   * @returns {Promise<object>} the `checkLanded` entry.
-   */
-  const askTracked = useCallback((target) => {
-    askedKeys.current.add(target.key);
-    const pending = askVersions(api, target);
-    const release = () => { askedKeys.current.delete(target.key); };
-    pending.then(release, release);
-    return pending;
-  }, [api]);
-
-  /**
-   * Run one round of update checks, serially, inside the contract's budgets.
+   * Ask one identity for its versions - the host's `checkVersions`, one for one.
    *
-   * One request at a time in row order, so a slow upstream cannot turn a visit into a burst;
-   * one identity once, because two directories holding the same skill compare their own
-   * versions against the same answer. A row that misses its 2s slice is marked skipped and
-   * the round moves on (the request keeps running - a late answer still lands in the cache),
-   * and once the round is past 8s the rest are skipped without a request at all.
-   * @param {{key: string, source: string, owner: string, slug: string}[]} targets - identities.
-   * @param {{force?: boolean}} [options] - `force` ignores the ten minute window.
-   * @returns {Promise<void>} resolves when the round is over.
+   * Three guards, all the host's: an in-flight request for this identity is returned rather
+   * than repeated; an identity whose update is running is not asked at all (the answer would
+   * describe the version being replaced); and the verdict is written twice - `checking`
+   * before the request, the answer after it - so a block can draw its spinner without a
+   * round. Nothing here writes the toolbar's progress: that belongs to the refresh round.
+   * @param {{key: string, source: string, owner: string, publisherId?: string, slug: string,
+   *   installed?: string|null}} target - the identity, plus the version on screen.
+   * @returns {Promise<void>} resolves when the answer landed.
    */
-  const runCheck = useCallback(async (targets, options = {}) => {
-    const list = Array.isArray(targets) ? targets : [];
-    if (list.length === 0 || checkInFlight.current) return;
-    const snapshot = store.getSnapshot();
-    const now = Date.now();
-    const wanted = options.force === true
-      ? list
-      : list.filter((target) => needsCheck(snapshot.checks[target.key], now));
-    if (wanted.length === 0) return;
-    checkInFlight.current = true;
-    store.actions.checkStart(wanted.map((target) => target.key));
-    const deadline = Date.now() + CHECK_BUDGET_MS;
-    try {
-      for (const target of wanted) {
-        // A single check already owns this identity: its answer lands in the same cache and
-        // will be read by whoever asks next, so asking again would only cost a request. The
-        // same goes for one that has just answered - the cache says so, and re-asking would
-        // only spend the row's slice on an answer we already hold.
-        if (askedKeys.current.has(target.key)) continue;
-        const answered = store.getSnapshot().checks[target.key];
-        if (answered && answered.busy !== true && !needsCheck(answered, Date.now())) continue;
-        if (Date.now() >= deadline) {
-          store.actions.checkLanded([{
-            key: target.key, phase: 'skipped', at: Date.now(), reason: 'E_BUDGET',
-          }]);
-          continue;
-        }
-        await landCheck(target, askTracked(target));
-      }
-    } finally {
-      store.actions.checkFinish();
-      checkInFlight.current = false;
-    }
-  }, [askTracked, landCheck, store]);
+  const checkVersions = useCallback((target) => {
+    const inFlight = versionChecks.current.get(target.key);
+    if (inFlight !== undefined) return inFlight;
+    if (updatingKey !== null && updatingKey === target.key) return Promise.resolve();
+    const installed = typeof target.installed === 'string' ? target.installed : null;
+    patchVersions(target.key, { key: target.key, phase: 'checking', busy: true, installed });
+    const check = askVersions(api, target)
+      .then((entry) => { patchVersions(target.key, { ...entry, installed }); })
+      .finally(() => { versionChecks.current.delete(target.key); });
+    versionChecks.current.set(target.key, check);
+    return check;
+  }, [api, patchVersions, updatingKey]);
 
   /**
-   * Check one identity on its own, on the user's behalf.
-   *
-   * Separate from `runCheck` on purpose: a single row must be answerable while the first-screen
-   * batch is still running, and it must not spend the batch's 8s budget or produce `E_BUDGET`.
-   * What the two do share is the per-identity in-flight set, so opening the same row twice (or
-   * opening a row the batch is already asking about) never issues a second request.
-   * @param {{key: string, source: string, owner: string, publisherId?: string, slug: string}} target
-   *   - the identity to check.
-   * @returns {Promise<void>} resolves when the answer landed or the slice expired.
+   * Check every checkable identity, one at a time, reporting the 1-based position **before**
+   * each check - the host's `checkAllVersions`. One request at a time in row order, so a slow
+   * upstream cannot turn a visit into a burst.
+   * @param {(current: number, total: number) => void} report - 1-based position, then count.
+   * @returns {Promise<void>} resolves when the last answer landed.
    */
-  const runSingleCheck = useCallback(async (target) => {
-    if (askedKeys.current.has(target.key)) return;
-    singleChecks.current += 1;
-    store.actions.checkStart([target.key]);
-    try {
-      await landCheck(target, askTracked(target));
-    } finally {
-      singleChecks.current -= 1;
-      // The status line belongs to the round that is still running: a single check closing it
-      // would report "done" while the batch is mid-flight.
-      if (!checkInFlight.current && singleChecks.current === 0) store.actions.checkFinish();
+  const checkAllVersions = useCallback(async (report) => {
+    // The installed partition is what the header's sentence talks about, so that is what the
+    // walk covers - the host's `packages.filter(update === 'registry')` in our own terms.
+    const rows = toGroups(store.getSnapshot().payload).find((group) => group.key === 'installed')?.skills ?? [];
+    const targets = detectionTargets(rows).map((target) => {
+      const row = rows.find((item) => identityOf(item?.upstream) === target.key);
+      return { ...target, installed: typeof row?.version === 'string' ? row.version : null };
+    });
+    for (const [index, target] of targets.entries()) {
+      report(index + 1, targets.length);
+      await checkVersions(target);
     }
-  }, [askTracked, landCheck, store]);
+  }, [checkVersions, store]);
 
   /**
-   * Ask about one row's identity, unless this session already has a fresh answer.
+   * Ask about one row's identity, only while this session has **no** answer for it - the
+   * host's `ensureVersions` (`versions[name] === undefined`). The age of an answer is never
+   * a reason to ask: there is no reuse window here, exactly as on the host.
    * @param {object} row - the row being opened.
    * @returns {void}
    */
-  const ensureCheck = useCallback((row) => {
+  const ensureVersions = useCallback((row) => {
     const upstream = row?.upstream ?? null;
     if (upstream === null || row?.symlink === true) return;
     if (typeof row?.version !== 'string' || row.version === '') return;
     const key = marketKeyOf(upstream);
-    // The freshness window is what makes a second visit free; a batch that has *claimed* this
-    // row without answering it is not freshness - the answer is still queued behind other rows
-    // (and past the round's budget it never comes), so opening the row asks for it now.
-    const current = store.getSnapshot().checks[key];
-    if (current?.busy !== true && !needsCheck(current, Date.now())) return;
-    void runSingleCheck(targetOf(upstream));
-  }, [runSingleCheck, store]);
+    if (!needsVersions(store.getSnapshot().checks[key])) return;
+    void checkVersions({ ...targetOf(upstream), installed: row.version });
+  }, [checkVersions, store]);
 
   /**
    * Open one skill's detail: remember where the list was, then read its text.
@@ -364,15 +322,15 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (first === null) {
       // Too slow to wait for: show the list's own loading state, reusing the request.
       store.actions.openDetail(row);
-      ensureCheck(row);
+      ensureVersions(row);
       void loadDetail(row, raw);
       return;
     }
     store.actions.openDetail(row, first.data);
-    // Opening a detail is one of the four moments that check: this row only, and only when
-    // there is no fresh answer yet.
-    ensureCheck(row);
-  }, [api, ensureCheck, loadDetail, store]);
+    // Opening a detail asks this row's versions only while the session has no answer for it -
+    // the host's `ensureVersions`, called when a version section mounts.
+    ensureVersions(row);
+  }, [api, ensureVersions, loadDetail, store]);
 
   const closeDetail = useCallback(() => {
     store.actions.closeDetail();
@@ -477,8 +435,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }
   }, [api, store, t]);
 
-  /** The identity whose update is in flight, so both buttons can show it and stay disabled. */
-  const [updatingKey, setUpdatingKey] = useState(null);
   /** The version list's expander and the update dialog: view state of one open detail. */
   const [expandedVersions, setExpandedVersions] = useState(false);
   const [updateTarget, setUpdateTarget] = useState(null);
@@ -553,10 +509,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : to;
       store.actions.updateApplied({ identity, name: row.name, path: row.path, version: applied });
       store.actions.fail(key, '');
-      // The disk is new; the page still shows the old text, so it is read once more. Both
-      // follow-ups are best-effort: the directory already answers for itself.
+      // The disk is new; the page still shows the old text, so it is read once more, and the
+      // verdicts that answered for the old version are dropped afterwards (the host's
+      // `dropStaleVersions`). Both follow-ups are best-effort: the directory answers for itself.
       void loadDetail(row);
-      void load('initial');
+      void load('initial').then(() => store.actions.dropStaleVersions());
     } catch (error) {
       const code = typeof error?.code === 'string' ? error.code : 'E_UNKNOWN';
       const from = typeof error?.data?.from === 'string'
@@ -781,11 +738,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const recheckDetail = useCallback((row) => {
     const upstream = row?.upstream ?? null;
     if (upstream === null) return;
-    // Same guard as `ensureCheck`: with no version of its own there is nothing to compare,
+    // Same guard as `ensureVersions`: with no version of its own there is nothing to compare,
     // so the block sits on "cannot check" and asking the upstream would answer nothing new.
     if (typeof row?.version !== 'string' || row.version === '') return;
-    void runSingleCheck(targetOf(upstream));
-  }, [runSingleCheck]);
+    void checkVersions({ ...targetOf(upstream), installed: row.version });
+  }, [checkVersions]);
 
   // Two moves, both in a paint effect so neither is visible as a jump:
   //   entering the detail -> 0, because the page header is gone and the detail starts at the
@@ -839,50 +796,48 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const excluded = Number.isInteger(counts?.excluded) ? counts.excluded : 0;
   const showsInstalled = state.tab === TAB_INSTALLED;
   const installedRows = groups.find((group) => group.key === 'installed')?.skills ?? [];
-  // The header's update sentence is about the rows on screen and computed now: a row that was
-  // installed, deleted or hand-edited since the round changes the count without a request.
-  // `headerUpdateNote` says nothing while a round is running (it reports an answer set, not a
-  // question), which is why the note used to vanish for the whole of a refresh and come back
-  // up to 8s later while the refresh button had already recovered. The last answer is kept
-  // below and stands in during the next question, so both controls recover at the same time.
+  // The header's sentence is the host's `updatesNote()`: one span, hidden while the refresh
+  // round runs, and silent until every checkable identity has an answer.
   const noteSeat = showsInstalled && state.payload !== null;
-  const liveNote = noteSeat ? headerUpdateNote(installedRows, state.checks, state.checkRun, t) : null;
-  const roundDone = state.checkRun?.status === 'done';
-  // No checkable row left means no old answer is worth keeping: the sentence would describe
-  // skills that are no longer on screen, so the slot goes quiet instead of holding a ghost.
-  const checkable = detectionTargets(installedRows).length > 0;
-  /** The last finished round's sentence, for the running one to stand on. Not render state. */
-  const lastNote = useRef(null);
-  useEffect(() => {
-    // Written only when a round has concluded: the ref is the previous answer, so a round
-    // that ends with nothing to say clears it rather than leaving the old sentence behind.
-    if (roundDone) lastNote.current = liveNote;
-  }, [roundDone, liveNote]);
-  // Standing in for the running round: the ref holds the exact sentence the last finished
-  // round printed (so the count does not drift as answers land one by one); before this
-  // mount has seen a conclusion it is empty, and the same sentence is recomputed from the
-  // cached verdicts, which are the previous round's until a new answer overwrites one.
-  const heldNote = lastNote.current ?? (noteSeat
-    ? headerUpdateNote(installedRows, state.checks, NOTE_DONE_RUN, t)
-    : null);
-  const updateNote = liveNote ?? (roundDone || !checkable ? null : heldNote);
+  const updateNote = noteSeat ? headerUpdateNote(installedRows, state.checks, state.refreshProgress, t) : null;
 
-  // One round per visit to the tab: every identity without a fresh answer, in row order.
-  // The guard is a ref, not the checks: a round that ran out of budget marks rows `skipped`
-  // (which are "needs asking" again), and an effect watching them would start the next
-  // round immediately, for ever.
-  const autoCheckDone = useRef(false);
-  useEffect(() => {
-    if (state.tab !== TAB_INSTALLED) {
-      autoCheckDone.current = false;
-      return;
+  /**
+   * The user's refresh, as one operation - the host's `refresh()`:
+   * `refreshing` covers `await load()` **and** `await checkAllVersions()`, then the list
+   * stage clears its progress, the 400ms floor is topped up, and only then does the button
+   * come back. A click while any of that runs is a no-op (the host early-returns too), so
+   * there is never a second round racing the first.
+   * @returns {Promise<void>} resolves when the whole round is over.
+   */
+  const refreshAll = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRefreshing(true);
+    const startedAt = Date.now();
+    try {
+      store.actions.closeDetail();
+      store.actions.progressSet({ phase: 'loading' });
+      const failed = await readList('refresh');
+      // The list is the authority on which identities exist: verdicts for rows that left, or
+      // that answered for another installed version, are dropped before the walk.
+      if (failed === null) store.actions.dropStaleVersions();
+      // A list that failed to arrive leaves nothing to check: the header already carries the
+      // failure sentence, and asking versions for rows we do not have would only spend time.
+      if (failed === null) {
+        await checkAllVersions((current, total) => {
+          store.actions.progressSet({ phase: 'checking', current, total });
+        });
+      }
+    } finally {
+      store.actions.progressSet(null);
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < MIN_INDICATOR_MS) {
+        await new Promise((resolve) => setTimeout(resolve, MIN_INDICATOR_MS - elapsed));
+      }
+      setRefreshing(false);
+      busy.current = false;
     }
-    if (state.payload === null || autoCheckDone.current) return;
-    // Another round is already asking; its answers re-render, and this one goes then.
-    if (checkInFlight.current) return;
-    autoCheckDone.current = true;
-    void runCheck(detectionTargets(installedRows));
-  }, [installedRows, runCheck, state.payload, state.tab]);
+  }, [checkAllVersions, readList, store]);
   // The host replaces the whole page header when a plugin's detail opens, and the installed
   // detail follows it: breadcrumb first, nothing above it. The market keeps its header and
   // swaps only the grid - that difference is deliberate (host parity is per page).
@@ -894,6 +849,16 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   // The add request in flight: both toolbar buttons follow it, and the primary button says
   // what is happening instead of what it would do.
   const addBusy = add.status === 'busy';
+  // Two phases while a refresh runs, the host's names for them: `loading` is the list being
+  // re-read (our `refreshing` state), `checking` is the version round. The button carries only
+  // the short count during `checking` (the long sentence would not fit a 28px button and the
+  // host does not put it there either); the status slot swaps its class and speaks both.
+  const progress = state.refreshProgress;
+  // The round's own stage, both halves written by it: `loading` while the list is re-read,
+  // `checking` while the version round walks the rows. Not derived from `refreshing` - that
+  // flag now covers the whole round, including the settling 400ms.
+  const phase = progress === null ? null : (progress.phase === 'checking' ? 'checking' : 'loading');
+  const countText = phase === 'checking' ? t('page.refreshCount', { current: progress.current, total: progress.total }) : null;
 
   // An installed row's icon comes from its `_meta.json` identity (Host puts the triple on
   // the row); rows without one - hand-copied, or written by another tool - keep the letter.
@@ -1017,12 +982,16 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                     className={cn('toolbar')}
                     data-skc-header-part="toolbar"
                   >
-                    {/* The host's status slot holds this one sentence and nothing else: no count,
-                        no separator. `data-tone` is the only thing a state adds, and an empty
-                        round draws nothing at all - an answer set that does not exist yet cannot
-                        be summarised. */}
+                    {/* One span, the host's shape (0.3.0): the class swaps between the visible
+                        sentence and the visually hidden live region, and `role="status"` is always
+                        on it. While a refresh runs the visible sentence disappears - `updatesNote`
+                        answers with `hidden: true` for both stages. */}
                     {updateNote === null ? null : (
-                      <span className={cn('status')} data-tone={updateNote.tone ?? undefined}>
+                      <span
+                        className={cn(updateNote.hidden === true ? 'progressAnnouncement' : 'status')}
+                        role="status"
+                        data-tone={updateNote.hidden === true ? undefined : (updateNote.tone ?? undefined)}
+                      >
                         {updateNote.text}
                       </span>
                     )}
@@ -1032,7 +1001,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                       focusDelayMs={500}
                       side="bottom"
                       portal
-                      disabled={refreshing}
+                      disabled={state.payload === null || refreshing}
                     >
                       <Button
                         variant="outline"
@@ -1040,21 +1009,18 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                         className={cn('addButton')}
                         aria-label={t('page.refresh')}
                         aria-busy={refreshing}
-                        disabled={refreshing}
-                        onClick={() => {
-                          // A refresh re-reads the list, and the detail view is a view of that
-                          // list: closing it first is the same rule the market's reload follows.
-                          store.actions.closeDetail();
-                          void load('refresh');
-                          // Refresh is the user asking again, so it ignores the ten minute
-                          // window the tab entry respects.
-                          void runCheck(detectionTargets(installedRows), { force: true });
-                        }}
+                        disabled={state.payload === null || refreshing}
+                        // One click, one round: list + versions + the settle floor. A click
+                        // while it runs is ignored (the button is disabled anyway), which is
+                        // the host's early return.
+                        onClick={() => void refreshAll()}
                         icon={refreshing
                           ? <StateDot state="ongoing" size={13} />
                           : <IconRefreshOutlineRegular size={13} />}
                       >
-                        <span className={cn('toolbarLabel')}>{t('page.refresh')}</span>
+                        <span className={cn('toolbarLabel', countText === null ? null : 'refreshCount')}>
+                          {countText ?? t('page.refresh')}
+                        </span>
                       </Button>
                     </Tooltip>
                     {/* The host's own add group: one primary button that opens the dialog, and a
@@ -1062,18 +1028,27 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                         Both stay disabled until the list itself is known, because the dialog's
                         only job is to add to that list. */}
                     <span className={cn('addGroup')} role="group" aria-label={t('add.label')}>
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        className={cn('addPrimary')}
-                        aria-label={t('add.label')}
-                        aria-busy={addBusy}
-                        disabled={state.payload === null || addBusy}
-                        onClick={openAdd}
-                        icon={<IconPlusOutlineRegular size={13} />}
+                      <Tooltip
+                        label={t('add.label')}
+                        delayMs={500}
+                        focusDelayMs={500}
+                        side="bottom"
+                        portal
+                        disabled={state.payload === null}
                       >
-                        <span className={cn('toolbarLabel')}>{t(addBusy ? 'add.busy' : 'add.label')}</span>
-                      </Button>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          className={cn('addPrimary')}
+                          aria-label={t('add.label')}
+                          aria-busy={addBusy}
+                          disabled={state.payload === null || addBusy}
+                          onClick={openAdd}
+                          icon={<IconPlusOutlineRegular size={13} />}
+                        >
+                          <span className={cn('toolbarLabel')}>{t(addBusy ? 'add.busy' : 'add.label')}</span>
+                        </Button>
+                      </Tooltip>
                       <Menu
                         open={addMenu}
                         onClose={() => setAddMenu(false)}
@@ -1089,7 +1064,10 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                             aria-haspopup="menu"
                             aria-expanded={addMenu}
                             aria-label={t('add.chooseMethod')}
-                            disabled={state.payload === null || addBusy}
+                            // Not `addBusy`: primitives' `refocusAnchor` skips a disabled
+                            // trigger, so a menu closed mid-add would leave focus on the body.
+                            // The add's own state is spoken by the primary button's aria-busy.
+                            disabled={state.payload === null}
                             onClick={toggleAddMenu}
                             onKeyDown={(event) => {
                               // The host's chevron opens on ArrowDown as well as on click, and the
@@ -1170,12 +1148,21 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
               >
                 {loadingFirst ? <ListSkeleton label={t('page.loading')} /> : null}
                 {failedFirst ? (
-                  <div className={cn('failure')} role="alert">
-                    <StateDot state="error" />
-                    <p>{t('page.error')}</p>
-                    <Button variant="outline" size="sm" onClick={() => void load('initial')}>
-                      {t('page.retry')}
-                    </Button>
+                  <div className={cn('failure')}>
+                    <IconWarningOutlineRegular className={cn('failureIcon')} />
+                    <div className={cn('failureBody')}>
+                      <div className={cn('failureHead')}>
+                        <p className={cn('failureText')} role="alert">{t('page.error')}</p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className={cn('failureRetry')}
+                          onClick={() => void load('initial')}
+                        >
+                          {t('page.retry')}
+                        </Button>
+                      </div>
+                    </div>
                   </div>
                 ) : null}
                 {state.payload === null ? null : (

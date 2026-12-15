@@ -66,7 +66,9 @@ function render(target, rows = new Map(), onToggle = () => {}) {
  * @returns {string} the shared id.
  */
 function describedByOf(html) {
-  const hit = /class="skc_cardTitle skc_cardOpen" aria-describedby="([^"]+)">/.exec(html);
+  // 0.3.0 起按钮同时带 aria-label（宿主 `openDetail{name}`），属性顺序与描述同一处：
+  // aria-label 在前、aria-describedby 在后（与源码同序）。
+  const hit = /class="skc_cardTitle skc_cardOpen" aria-label="[^"]*" aria-describedby="([^"]+)">/.exec(html);
   assert.notEqual(hit, null, '标题按钮带 aria-describedby');
   return hit[1];
 }
@@ -278,8 +280,8 @@ test('K110 可写行：标题是整行点击层的按钮，<li> 上没有 onClic
   // 唯一的手段（AGENTS.md 硬约束 9）：标题按钮的 ::after 铺满整行，开关位靠 z-index 浮起。
   const describedBy = describedByOf(html);
   assert.ok(
-    html.includes(`<button type="button" class="skc_cardTitle skc_cardOpen" aria-describedby="${describedBy}">ui-design</button>`),
-    '标题是 button + cardTitle + cardOpen，并用 aria-describedby 指向描述节点（不是 tooltip）',
+    html.includes(`<button type="button" class="skc_cardTitle skc_cardOpen" aria-label="打开 ui-design" aria-describedby="${describedBy}">ui-design</button>`),
+    '标题是 button + cardTitle + cardOpen，带可访问名（宿主 openDetail{name}）并用 aria-describedby 指向描述节点（不是 tooltip）',
   );
   assert.ok(html.includes(`class="skc_cardDesc" id="${describedBy}">`), '被指向的就是这一行的描述节点');
   const listItem = /<li [^>]*>/.exec(html);
@@ -309,8 +311,8 @@ test('K110 软链行：标题同样是按钮，roTag 是 span 而不是控件', 
   );
   const describedBy = describedByOf(html);
   assert.ok(
-    html.includes(`<button type="button" class="skc_cardTitle skc_cardOpen" aria-describedby="${describedBy}">ui-design</button>`),
-    '软链行的标题也是同一个按钮（行照样可点），tooltip 同样不挂',
+    html.includes(`<button type="button" class="skc_cardTitle skc_cardOpen" aria-label="打开 ui-design" aria-describedby="${describedBy}">ui-design</button>`),
+    '软链行的标题也是同一个按钮（行照样可点），可访问名同样是「打开 {name}」、tooltip 同样不挂',
   );
   assert.ok(html.includes('<span class="skc_roTag"'), '只读标记是 span');
   assert.equal(/<button[^>]*class="skc_roTag"/.test(html), false, 'roTag 不是按钮');

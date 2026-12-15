@@ -160,10 +160,22 @@
 ### A.7 空态 / 错误态 / 行内原因 / 页脚
 
 ```css
-/* [PM-CSS] .empty / .status / .failure / .failure p / .statusWithDot / .reason / .updatesNote */
+/* [PM-CSS] .empty / .status / .failure* / .statusWithDot / .reason / .updatesNote（0.3.0） */
 .skc_empty{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
-.skc_failure{ color: var(--dsw-alias-state-error-primary); align-items: center; gap: 10px; display: flex }
-.skc_failure p{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
+/* 失败卡片：宿主 0.3.0 的 .failure / .failureIcon / .failureBody / .failureHead / .failureText / .failureRetry */
+.skc_failure{
+  display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; padding: 12px 14px;
+  border: .5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 18%, transparent);
+  border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-interactive-bg-hover-danger);
+}
+.skc_failureIcon.skc_failureIcon{ flex: none; margin-block: 6px; color: var(--dsw-alias-state-error-primary) }
+.skc_failureBody{ flex: 1; min-width: 0; flex-direction: column; gap: 6px; display: flex }
+.skc_failureHead{ flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; display: flex }
+.skc_failureText{
+  flex: 1 1 240px; min-width: 0; margin: 0; padding-block: 4px;
+  font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary);
+}
+.skc_failureRetry{ flex: none; white-space: nowrap }
 .skc_reason{
   color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; white-space: pre-wrap;
   margin: 0; font-size: 12px; line-height: 18px;
@@ -171,6 +183,8 @@
 /* 页脚「另有 N 个…」：取 .empty 的配方，位置在 installedPanel 末尾（PRD §3.3.7 已登记为偏离） */
 .skc_footer{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
 ```
+
+> **失败卡片已跟到 0.3.0**（2026-12-14 落地，见 `docs/contracts/decisions.md` Z-18）：宿主那 8 块里转写了 6 块——`.failure` 卡体、`.failureIcon`（16px 图形，`margin-block: 6px` 让它在首行居中）、`.failureBody`、`.failureHead`（重试贴右缘，文字窄于 240px 时换成下一行）、`.failureText`（`13/20` 主色）、`.failureRetry`（`flex: none` + `nowrap`）。**注意 `.skc_failureIcon` 是双类**（`.skc_failureIcon.skc_failureIcon`）：它的 `color` 属 A.9 七个受管属性，而它作为 `className` 交给的是宿主的 `IconWarningOutlineRegular`，所以按 A.9 抬到 (0,2,0)、取值不动——与 `src/client/styles.js` 逐字一致。**`.failureList` / `.failureName` / `.failureMessage` 三块有意不转写**：它们画的是「按包列出的失败行」，我们这一侧没有对应物（一次加载失败只说一句），照抄只会留下三组没人用的规则——下一轮别把它当成漏采。两处应用面：首屏失败（`page.jsx` 的 `failedFirst`，`role="alert"` 在 `.skc_failureText` 上）与市场刷新失败条（`market-panel.jsx` 的 `market.stale`，同一张卡但 `role="status"`——下面还留着上一轮答案，不该抢占播报）。
 
 ### A.8 响应式与收拢顺序（容器查询，逐字）
 
@@ -216,11 +230,11 @@
 | 大标题 | 20px / 28px / 500 | `.skc_pageTitle` |
 | 副标题 | 13px / 20px / `label-secondary` | `.skc_pageIntro` |
 | ⓘ | 20×20 盒，图标 11px，与副标题 gap 4px | `.skc_infoButton` |
-| 状态文案 | **12px / 18px** / `label-tertiary`；有更新 `business-primary`、失败 `error-primary` | `.skc_status[data-tone]`（= 宿主 `.updatesNote`，页头只有这一句） |
-| 刷新按钮 | 高 32px，padding 0 12px，13px/20px，`radius-md`；**只在「已安装」页签出现**（页头工具条整行 `hidden={!onInstalled}`，市场页签没有这一行） | `.skc_addButton` |
+| 状态文案 | 静止态：**12px / 18px** / `label-tertiary`；有更新 `business-primary`、失败 `error-primary`；窄窗（`<600px` 容器）里它整行下沉：`.skc_toolbar .skc_status{order:3;flex-basis:100%;min-width:0;white-space:normal}`（宿主 `@container plugin-page-bar` 第 8 条；只作用于工具条内，别给全局 `.skc_status` 加）。**刷新期间那个 span 换成视觉隐藏的播报**（`loading` 说 `page.loading`、`checking` 说 `page.refreshChecking`），可见那句消失——宿主是**一个 span 换 class**，`role="status"` 恒在它身上（0.2.3 没有、0.3.0 才有），`data-tone` 只在可见那一档 | `.skc_status[data-tone]` / `.skc_progressAnnouncement`（= 宿主 `.updatesNote` / `.progressAnnouncement`；页头只有这一句） |
+| 刷新按钮 | 高 32px，padding 0 12px，13px/20px，`radius-md`；**只在「已安装」页签出现**（页头工具条整行 `hidden={!onInstalled}`，市场页签没有这一行）。刷新期间（**整轮**：列表 + 逐版检查 + 400ms 下限）图标换 `StateDot ongoing 13`、`aria-busy` 与 `disabled` 全程为真、进行中再点无效，**文案只放短计数 `{current}/{total}`**（`.skc_refreshCount` 的 `tabular-nums`；长句只进状态位的隐藏播报），`loading` 档仍显示「刷新」；`disabled` 在列表未到手或重扫中时成立 | `.skc_addButton` / `.skc_refreshCount` |
 | 添加组菜单 | 宽 **320px**（`max-width: calc(100vw - 48px)`）；菜单项**高 72px**（`box-sizing:border-box`、`gap:10px`、`padding:6px 12px`）；项内文字块竖排 `gap:2px`、副行 **12/18** `label-secondary`、**两行截断**（`max-height:36px` + `-webkit-line-clamp:2` + `overflow-wrap:anywhere`）；chevron 图标 **12px**；`align="end"` ⇒ 菜单右缘 = `.skc_addGroup` 右缘（实测**差 0px**，判据 \|差\| ≤ 1px）、**向左生长**（左缘比添加组左缘多出 **16px**）、菜单 `top` − 添加组 `bottom` = **+4px**；菜单项恰好**两项** | `.skc_addMenu` / `.skc_addMenu [role='menuitem']` / `.skc_addMenuItem` / `.skc_addMenuDescription`——**逐字取宿主**的 `.addMenu` / `.addMenuItem` / `.addMenuDescription`（`PluginManagerPage.module.css`）；`align="end"` 那组数真机量于 2026-11-12（K136），菜单两项与几何形态见 K148 |
-| 页签总高 | **34px** = 30px tab + 2px×2（`SegmentedTabs size="sm"`） | `SHELL` stylesheets 表 `.j-N4uq_tabs[data-size=sm] .j-N4uq_tab{height:30px}` + `--segmented-tabs-inset:2px`（0.2.3-alpha.2 读数；旧指针 `._tabs_1lga9_1` 随类名方案已失效） |
-| 页签文字 | 14px / 20px，选中 500（sm 档） | `.j-N4uq_tab`（0.2.3-alpha.2；旧 `._tab_1lga9_1` 已失效） |
+| 页签总高 | **34px** = 30px tab + 2px×2（`SegmentedTabs size="sm"`） | primitives 包内的 `SegmentedTabs.module.css` 的 `.fH4eSq_tabs[data-size=sm] .fH4eSq_tab{height:30px}` + `[data-size=sm]{--segmented-tabs-inset:2px}`（0.3.0-rc.1 读数；0.2.3 的 `j-N4uq_*` 与更早的 `_tabs_1lga9_1` 都已失效） |
+| 页签文字 | 14px / 20px，选中 500（sm 档） | `.fH4eSq_tab`（0.3.0-rc.1；`padding: 0 12px`、`height: 34px`，sm 档覆盖成 30px） |
 | 区标题 | 14px / 22px / 500 | `.skc_groupTitle` |
 | 列表 gap / 行外扩 | 2px / `margin:0 -8px` | `.skc_cards` / `.skc_card` |
 | 行内 gap / padding | 14px / 8px → 行高 **66px（基线 DPR 1）/ 65px（基线 DPR 2）**（图标框 50 / 49 + 8×2；内置插件块共用同一颗框，实测 head 66 / padding 8，与技能行逐字相同） | `.skc_cardHead` |
@@ -231,10 +245,10 @@
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
 | 骨架条 | 高 12px，`radius-xs`；`48px` / `min(144px,60%)` / `min(280px,85%)` / `58px×20px` | `.skc_skeleton*` |
 | 骨架动画 | 2s `cubic-bezier(.36,0,.64,1)` infinite，1 → .6 → 1 | `@keyframes skc-skeleton` |
-| 错误行 | `StateDot state="error"` + 13/20 tertiary 文字 + `role="alert"` + outline 重试按钮 | `.skc_failure`（宿主结构） |
+| 错误行 | `StateDot state="error"` + 13/20 tertiary 文字 + `role="alert"` + outline 重试按钮 | `.skc_failure`（0.2.3 宿主结构；0.3.0 宿主已重写成卡片，本面板未跟，见 A.7 注与 Z-18） |
 | 行内失败原因 | 12px / 18px / error 色 / `pre-wrap` | `.skc_reason` |
 | **市场页** | 筛选栏 / 网格 / 卡片 / 详情 / 确认弹窗的刻度 | 见 `docs/contracts/market.md` 附录 F（本表不重复维护市场行） |
-| **覆盖宿主 primitive 的规则** | **一律双类选择器**（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画、不与 primitive 共用同一元素的容器 | 判据：「这条声明会不会和宿主 primitive 的类撞同一属性」（`padding` / `height` / `width` / `border-radius` / `font-size` / `color` / `background`）——会 ⇒ 必须双类，**不许靠加载顺序取胜**（`0.2.3` 起 primitives 的 CSS 由 renderer 在应用挂载时插入，可能落在我们的 `<style>` 之后，同特异性下宿主胜）。两条边界：① 双类只在**这两个类都是我们自己加在该元素上**时成立（如传给 `Button` 的 `className`），否则选择器永远匹配不上；② **不许拿宿主哈希类凑特异性**（`[class*="sm"]` / `.j-N4uq_tab` 之类）——那同时违反 `AGENTS.md` 硬约束 4 |
+| **覆盖宿主 primitive 的规则** | **一律双类选择器**（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画、不与 primitive 共用同一元素的容器 | 判据：「这条声明会不会和宿主 primitive 的类撞同一属性」（`padding` / `height` / `width` / `border-radius` / `font-size` / `color` / `background`）——会 ⇒ 必须双类，**不许靠加载顺序取胜**（`0.2.3` 起 primitives 的 CSS 由 renderer 在应用挂载时插入，可能落在我们的 `<style>` 之后，同特异性下宿主胜）。两条边界：① 双类只在**这两个类都是我们自己加在该元素上**时成立（如传给 `Button` 的 `className`），否则选择器永远匹配不上；② **不许拿宿主哈希类凑特异性**（`[class*="sm"]` / `.fH4eSq_tab` 之类）——那同时违反 `AGENTS.md` 硬约束 4 |
 
 > 查法（那条规则的判据不是人眼过的）：`grep -nE 'className: *"skc_' src/client/*.jsx` 取「传给 primitive 的 className」集合，再在 `styles.js` 里逐个确认它们以 `.skc_x.skc_x` 形态出现；单类形态出现在该集合里即返工。
 > **尺寸盒按宿主原样，不写 `box-sizing`**（宿主那套 CSS 是逐条声明的，没有全局 reset，`.cardIcon` 就是 content-box）。2026-11-09 量到的「50×50 / 行高 66px」曾被当成「盒子被撑大」，2026-11-28 真机重采（宿主 0.2.3-alpha.2、1440×920，基线 DPR 1 与 2 各跑一次，`getBoundingClientRect` + `getComputedStyle`）确认**那就是宿主原样**：content-box 48 + `.5px` 边框 ⇒ 外框 50、卡片头行高 66（基线 DPR 1，边框取整成 1px），基线 DPR 2 下则是 49 / 65（取整成 0.5px），宿主与我们两档逐像素相同；反倒是我们写了 `box-sizing: border-box`，把外框压回 48、行高压到 64，比宿主小一圈，2026-11-28 起随宿主去掉。

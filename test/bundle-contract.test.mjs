@@ -3,9 +3,9 @@
  *
  * Why this file exists: the node-side view tests bundle the sources themselves and
  * supply whatever they need, so they can pass while the *artifact* would fail in the
- * browser. The browser's `require` resolves only the eleven platform seed modules; an
- * import of anything else is `Cannot find module` at boot - the same blast radius as
- * the missing-`inject` incident (whole web boot, not one panel).
+ * browser. The browser's `require` resolves only what the host's client graph offers
+ * (the three tiers below); an import of anything else is `Cannot find module` at boot -
+ * the same blast radius as the missing-`inject` incident (whole web boot, not one panel).
  *
  * Everything here reads `client.js` and `package.json` as files: no build, no bundle.
  */
@@ -19,25 +19,47 @@ import { fileURLToPath } from 'node:url';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
 /**
- * The module ids the browser's `require` can resolve inside a client bundle.
+ * The module ids a client bundle can `require` inside 0.3.0's client graph, in three tiers.
  *
- * Read out of the shipped host bundles (every `@deepseek-ai/dsh-client-ui-*` package in
- * `app.asar` requires exactly this scoped set), not guessed: scoping matters, because
- * `dsh-client-store` without the scope is a different, unresolvable specifier.
+ * Read out of the shipped host bundles, not guessed - scoping matters, because
+ * `dsh-client-store` without the scope is a different, unresolvable specifier:
+ *
+ *   1. **shell seed** (3 ids): the shell's `staticModules` table. Measured on `0.3.0-rc.1`
+ *      from `SHELL/index-DhwETCdw.js` (`staticModules:` -> `function rw(){return Object.values({...})}`).
+ *      0.2.3's eleven-id table is gone: React and primitives were taken out of it.
+ *   2. **provides** (5 ids): `@deepseek-ai/dsh-client-ui-react` forwards these to its own
+ *      chunks (`provides:{"react":require=>require("./client.react.js"),...}`). React is no
+ *      longer linked into the shell, so this is where it comes from.
+ *   3. **registered client modules**: client packages the host installs into its client graph
+ *      because they declare `dsh.client` (`immediately: true`) - our bundle requires exactly
+ *      one of them, `@deepseek-ai/dsh-client-ui-primitives`, which is also no longer a seed id.
+ *      This package's own id is listed too: a bundle may always `require` itself.
+ *
+ * `scripts/test-compat.mjs` re-verifies tiers 1 and 2 against the installed host (H6 / H8);
+ * this file only needs the union, so a stale tier shows up here as an "outside" id.
  */
 const SEED_MODULES = new Set([
+  '@deepseek-ai/cordis',
+  'zod',
+  '@deepseek-ai/dsh-client-store',
+]);
+
+/** Tier 2: what `@deepseek-ai/dsh-client-ui-react` provides (H8 in `test-compat.mjs`). */
+const PROVIDED_MODULES = new Set([
   'react',
   'react/jsx-runtime',
   'react-dom',
   'react-dom/client',
-  '@deepseek-ai/cordis',
-  'zod',
   '@tanstack/react-virtual',
-  '@deepseek-ai/dsh-client-store',
-  '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-client-ui-primitives',
-  '@deepseek-ai/dsh-client-ui-dockkit',
 ]);
+
+/** Tier 3: client packages whose own `dsh.client.immediately` puts them in the graph. */
+const REGISTERED_CLIENT_MODULES = new Set([
+  '@deepseek-ai/dsh-client-ui-primitives',
+]);
+
+/** What the artifact may `require` at runtime: the union of the three tiers. */
+const RESOLVABLE = new Set([...SEED_MODULES, ...PROVIDED_MODULES, ...REGISTERED_CLIENT_MODULES]);
 
 /**
  * Read the committed bundle.
@@ -45,12 +67,14 @@ const SEED_MODULES = new Set([
  */
 const bundle = () => readFile(join(ROOT, 'client.js'), 'utf8');
 
-test('产物只 require 平台 seed 模块（浏览器里其它模块一律解析不到）', async () => {
+test('产物只 require 宿主 client 图给得到的模块（seed ∪ provides ∪ 已注册 id）', async () => {
   const text = await bundle();
   const required = [...new Set([...text.matchAll(/require\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]))].sort();
   assert.equal(required.length > 0, true, '产物里确实有 require 调用（否则下面等于没测）');
-  const outside = required.filter((id) => !SEED_MODULES.has(id));
-  assert.deepEqual(outside, [], `产物没有 import 平台 seed 之外的模块（越界：${outside.join(', ')}）`);
+  const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'));
+  const resolvable = new Set([...RESOLVABLE, pkg.name]);
+  const outside = required.filter((id) => !resolvable.has(id));
+  assert.deepEqual(outside, [], `产物没有 require 三档之外的模块（越界：${outside.join(', ')}）`);
 });
 
 test('产物是宿主认识的 __ModuleLoader__.load 形状，且 id 与 scoped 包名一致', async () => {

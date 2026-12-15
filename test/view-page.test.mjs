@@ -179,7 +179,7 @@ test('K22 行结构：图标 + 名称 + 描述 + 右侧控件', () => {
   // 标题按钮不再带原生 tooltip：与宿主同构，用 `aria-describedby` 指向描述节点（本轮用户裁决），
   // 两处 id 必须相等，且行内没有任何 `title=`。
   // U1：标题同时是「整行可点」的那一层（cardOpen 的 ::after 铺满整行），所以它有两个类。
-  const describedBy = /class="skc_cardTitle skc_cardOpen" aria-describedby="([^"]+)">/.exec(rowHtml);
+  const describedBy = /class="skc_cardTitle skc_cardOpen" aria-label="[^"]*" aria-describedby="([^"]+)">/.exec(rowHtml);
   assert.notEqual(describedBy, null, '标题按钮用 aria-describedby 描述自己');
   assert.ok(rowHtml.includes(`>ui-design<`), '行有名称，且名称就是整行可点层的按钮');
   assert.ok(rowHtml.includes(`class="skc_cardDesc" id="${describedBy[1]}">A local skill.`), '行有描述，且 id 与标题按钮指向的是同一个');
@@ -807,6 +807,31 @@ test('K118 有身份但没有本地版本：「重新检查」也不发请求（
   assert.deepEqual(store.getSnapshot().checks, {}, '不写缓存条目');
 });
 
+test('K118 进入/切回页签不查版本：只有打开某行详情才发 market/versions（宿主 0.3.0 的自动检查时机）', async () => {
+  const calls = [];
+  const { store, render } = mountPage(recordingApi(calls));
+  store.actions.ready(upstreamPayload());
+  render();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(calls.filter((call) => call.startsWith('marketVersions')), [],
+    '进入「已安装」页签不发版本请求（宿主 checkAllVersions 只由手动刷新触发）');
+  assert.equal(store.getSnapshot().refreshProgress, null, '也不写刷新进度（不会被误当成刷新轮）');
+
+  // 切到市场再切回：不重新武装任何一轮。
+  store.actions.setTab('market');
+  render();
+  store.actions.setTab('installed');
+  render();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(calls.filter((call) => call.startsWith('marketVersions')), [],
+    '切回页签也不查（没有任何“进页签跑一轮”的 effect）');
+
+  // 打开详情：这一行的身份**没有答案**时才查一次。
+  await openViaPage(render, store, 'ui-design');
+  assert.deepEqual(calls.filter((call) => call.startsWith('marketVersions')), ['marketVersions:skillhub/ake/ui-design'],
+    '打开详情只查那一行，且只发一次');
+});
+
 test('K118 有身份也有版本：点开详情就查一次 market/versions（不再等用户点）', async () => {
   const calls = [];
   const { store, render } = mountPage(recordingApi(calls));
@@ -817,8 +842,8 @@ test('K118 有身份也有版本：点开详情就查一次 market/versions（�
   const verdict = verdictIn(store, 'skillhub:ake:ui-design');
   assert.ok(verdict !== null, '答案按 identity 落进缓存');
   assert.equal(verdict.phase, 'ready', '答案到手就是 ready');
-  assert.equal(verdict.busy, false, '落地后不再 busy');
-  assert.equal(store.getSnapshot().checkRun.status, 'done', '一轮结束（页头等的就是它）');
+  // 宿主没有 `checkRun` 这类轮次令牌：一次检查只写这一个身份的答案（answer 就是全部状态）。
+  assert.equal(verdictOf(verdict, '1.2.4'), 'upToDate', '答案与本地版本相等 ⇒ 最新');
 });
 
 test('K118 版本相同 ⇒ verdict ready 且 candidate 等于本地版本（只查一次上游）', async () => {
@@ -862,7 +887,8 @@ test('K118 上游失败：连接类码落 offline，其余落 failed；一行失
   const timedOut = verdictIn(offline.store, 'skillhub:ake:ui-design');
   assert.equal(timedOut.phase, 'offline', 'E_SOURCE_UNAVAILABLE ⇒ offline（「无法连接安装源」）');
   assert.equal(timedOut.reason, 'E_SOURCE_UNAVAILABLE', '原因码留给排查');
-  assert.equal(offline.store.getSnapshot().checkRun.status, 'done', '失败也结束这一轮（不会挂着转圈）');
+  // 失败也是答案：缓存里有它，页面就不会停在「检查中」。
+  assert.notEqual(offline.store.getSnapshot().checks['skillhub:ake:ui-design'], undefined, '失败也写进缓存');
 
   const failedCalls = [];
   const failed = mountPage(recordingApi(failedCalls, undefined, { versionsFail: true, versionsCode: 'E_BAD_QUERY' }));
@@ -894,13 +920,16 @@ test('K118 请求在飞时 busy 为真，且上一次的结论不被抹掉', asy
   checkPropOf(render())(upstreamRow());
   const running = verdictIn(store, 'skillhub:ake:ui-design');
   assert.equal(running.busy, true, '请求在飞的时候 busy 为真');
-  assert.equal(running.candidate, '1.2.4', '结论保留上一次的值');
+  // 宿主 `patchVersions(name, { phase: 'checking' })` 会把旧结论整块换掉：重查期间区块说
+  // 「检查中」，不保留上一次的 candidate。我们照它。
+  assert.equal(running.phase, 'checking', '重查期间是 checking');
+  assert.equal(running.candidate, undefined, '旧结论被 checking 覆盖（宿主同）');
   assert.deepEqual(calls, ['marketVersions:skillhub/ake/ui-design'], '重查只查这一行的 identity');
 
   release();
   await new Promise((resolve) => setTimeout(resolve, 10));
   const landed = verdictIn(store, 'skillhub:ake:ui-design');
-  assert.equal(landed.busy, false, '落地后 busy 收起');
+  assert.notEqual(landed.busy, true, '落地后不再 busy');
   assert.equal(landed.phase, 'ready', '同版本仍是 ready');
 });
 
@@ -1055,7 +1084,7 @@ test('K119 可更新（info）：一个技能落后 ⇒ 「1 个技能可更新�
   });
   const note = noteMarkupOf(html);
   assert.ok(note !== null, '页头出现了更新提示');
-  assert.equal(note, `<span class="skc_status" data-tone="info">${t('status.updatesAvailable', { count: 1 })}</span>`,
+  assert.equal(note, `<span class="skc_status" role="status" data-tone="info">${t('status.updatesAvailable', { count: 1 })}</span>`,
     '文案与 tone 逐字一致（只有落后的那一行算「可更新」）');
 });
 
@@ -1066,7 +1095,7 @@ test('K119 部分失败（error）：没有可更新但有连不上 ⇒ 部分�
       'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
     },
   });
-  assert.equal(noteMarkupOf(html), `<span class="skc_status" data-tone="error">${t('status.updatesPartial')}</span>`,
+  assert.equal(noteMarkupOf(html), `<span class="skc_status" role="status" data-tone="error">${t('status.updatesPartial')}</span>`,
     '一行失败就报部分失败');
   const failed = renderHeader({
     verdicts: {
@@ -1085,26 +1114,24 @@ test('K119 全部最新（无色）：没有 data-tone，就是 .skc_status 的 
       'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
     },
   });
-  assert.equal(noteMarkupOf(html), `<span class="skc_status">${t('status.updatesNone')}</span>`,
+  assert.equal(noteMarkupOf(html), `<span class="skc_status" role="status">${t('status.updatesNone')}</span>`,
     '全最新时不带 tone（不加分隔符、不加图标）');
 });
 
-test('K119 skipped 不计入：既不报可更新也不报失败，全最新那句仍可能出口', () => {
-  const html = renderHeader({
+test('K119 未查完不渲染：缺一个答案就整句不说（宿主 updatesNote 的门）', () => {
+  const missing = renderHeader({
     verdicts: {
-      'skillhub:ake:ui-design': { phase: 'skipped', at: 1000 },
-      'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
+      'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
     },
   });
-  assert.equal(noteMarkupOf(html), `<span class="skc_status">${t('status.updatesNone')}</span>`,
-    'skipped 由那一行的区块自己说「无法检查更新」，页头不提');
-  const onlySkipped = renderHeader({
+  assert.equal(noteMarkupOf(missing), null, '第二个身份没有答案 ⇒ 一句也不说');
+  const checking = renderHeader({
     verdicts: {
-      'skillhub:ake:ui-design': { phase: 'skipped', at: 1000 },
-      'clawhub:ake:ui-design': { phase: 'skipped', at: 1000 },
+      'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
+      'clawhub:ake:ui-design': { phase: 'checking', installed: '1.2.4' },
     },
   });
-  assert.equal(noteMarkupOf(onlySkipped), null, '全是 skipped ⇒ 一句也不说（不是「全部最新」）');
+  assert.equal(noteMarkupOf(checking), null, '有一个还在 checking ⇒ 也不说');
 });
 
 /* --------------------- K137 · 状态位两段式（U20 验收后修订：running 期间保持上一句） --------------------- */
@@ -1326,16 +1353,223 @@ test('K137 ⑦ 刷新按钮的 aria-busy 只跟列表重扫，不因状态位保
   refreshOf(harness.render()).props.onClick();
   let tree = harness.render();
   assert.equal(refreshOf(tree).props['aria-busy'], true, '列表重扫在飞 ⇒ 按钮 busy');
-  assert.deepEqual(statusOf(tree), previous, '按钮 busy 期间状态位不变');
+  // 0.3.0 的状态位是一个 span 换 class：列表重读期间可见那句消失、换成隐藏的 t(page.loading)。
+  // 这一条不改 400ms 的口径，只把「状态位」的那半句改成宿主的新语义。
+  assert.equal(statusOf(tree), null, '按钮 busy 期间可见那句不渲染（loading 档 hidden）');
+  assert.deepEqual(announcementOf(tree), { text: t('page.loading'), role: 'status' }, '隐藏播报是 t(page.loading)');
 
   gate.resolve(payloadNow);
   await gate.promise;
   // `load('refresh')` 有一层 400ms 的最小指示时长，等它过去再看按钮。
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  await new Promise((resolve) => setTimeout(resolve, 900));
   tree = harness.render();
-  assert.equal(refreshOf(tree).props['aria-busy'], false, '列表重扫结束 ⇒ 按钮立刻恢复（不因状态位保持而延长）');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.equal(refreshOf(tree).props['aria-busy'], false, '整轮结束 ⇒ 按钮恢复');
   assert.deepEqual(statusOf(tree), previous, '状态位仍是那一句（检查轮怎么走都不影响它）');
 });
+
+/* ------------- K179 · 刷新进度：按钮计数 + 读屏播报 + 轮次收尾（0.3.0 对齐） ------------- */
+
+/** The toolbar label span's text (the refresh button's visible label). */
+const refreshLabelOf = (tree) => {
+  const label = elementsOf(tree).find((element) => typeof element.props?.className === 'string'
+    && element.props.className.split(' ').includes('skc_toolbarLabel'));
+  return label === undefined ? null : label.props.children;
+};
+
+/** The screen-reader-only progress line, or null when it is not rendered. */
+const announcementOf = (tree) => {
+  const line = elementsOf(tree).find((element) => typeof element.props?.className === 'string'
+    && element.props.className.split(' ').includes('skc_progressAnnouncement'));
+  return line === undefined ? null : { text: line.props.children, role: line.props.role };
+};
+
+/** The long sentence: it only ever goes into the visually hidden live region. */
+const checkingText = (current, total) => t('page.refreshChecking', { current, total });
+/** The short count: the button label during `checking`, the host's `refreshCount`. */
+const countText = (current, total) => t('page.refreshCount', { current, total });
+
+test('K179 ① checking：按钮只放短计数 n/N，状态位换成隐藏播报（长句），可见那句消失', () => {
+  const harness = mountHeaderRun();
+  // 夹具先有一轮**已结束**的结论：没有旧句时可见 span 本来就不渲染，
+  // `statusOf === null` 会无条件成立。
+  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
+  harness.store.actions.checkLanded([
+    { key: BEHIND_KEY, ...ready('2.0.0') },
+    { key: CURRENT_KEY, ...ready('1.2.4') },
+  ]);
+  harness.store.actions.checkFinish();
+  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
+    '对照组：上一轮的可见结论在屏上');
+
+  // 进度只由刷新轮写（宿主的 refreshProgress）。这里直接写它来测显示层。
+  harness.store.actions.progressSet({ phase: 'checking', current: 1, total: 2 });
+
+  let tree = harness.render();
+  assert.equal(refreshLabelOf(tree), countText(1, 2), '按钮只放短计数（宿主 refreshCount），1-based');
+  assert.deepEqual(announcementOf(tree), { text: checkingText(1, 2), role: 'status' },
+    '长句只进状态位的隐藏播报，且那个 span 恒带 role="status"');
+  assert.equal(statusOf(tree), null, 'checking 期间可见那句不渲染（宿主 updatesNote() 给 hidden:true）');
+
+  harness.store.actions.progressSet({ phase: 'checking', current: 2, total: 2 });
+  tree = harness.render();
+  assert.equal(refreshLabelOf(tree), countText(2, 2), '推进到 2/2');
+
+  harness.store.actions.progressSet(null);
+  tree = harness.render();
+  assert.equal(refreshLabelOf(tree), t('page.refresh'), '一轮结束 ⇒ 按钮回到「刷新」');
+  assert.equal(announcementOf(tree), null, '隐藏播报也随轮次消失（不留幽灵）');
+  assert.deepEqual(statusOf(tree), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
+    '可见那句回到静止态的结论');
+});
+
+test('K179 ② 单条检查不进计数：没有 round 标记 ⇒ 按钮与状态位都不动', () => {
+  const harness = mountHeaderRun();
+  harness.store.actions.checkStart([BEHIND_KEY]);
+  const tree = harness.render();
+  assert.equal(refreshLabelOf(tree), t('page.refresh'), '单条（点开某行）不把按钮变成计数');
+  assert.equal(announcementOf(tree), null, '也不播报计数');
+  assert.equal(harness.store.getSnapshot().checkRun.status, 'running', '但那一轮确实是 running（状态位逻辑不受影响）');
+  assert.equal(harness.store.getSnapshot().refreshProgress, null, 'refreshProgress 只属于批量轮');
+});
+
+test('K179 ③ 收尾：progressSet(null) 清空 refreshProgress、按钮回到「刷新」', () => {
+  const harness = mountHeaderRun();
+  harness.store.actions.progressSet({ phase: 'checking', current: 1, total: 2 });
+  assert.equal(harness.store.getSnapshot().refreshProgress.phase, 'checking', 'phase 是宿主那个词（checking）');
+  assert.equal(refreshLabelOf(harness.render()), countText(1, 2), '按钮显示本轮计数');
+  harness.store.actions.progressSet(null);
+  assert.equal(refreshLabelOf(harness.render()), t('page.refresh'), '收尾后回到静止态');
+  assert.equal(harness.store.getSnapshot().refreshProgress, null, '收尾清空进度');
+});
+
+test('K179 ④ loading 档：列表重读期间按钮仍是「刷新」，状态位换成隐藏的 t(page.loading)', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const api = {
+    list: () => gate,
+    toggle: async () => {},
+    toggleProvider: async () => {},
+    marketVersions: async ({ source }) => ({ versions: [{ version: source === 'skillhub' ? '2.0.0' : '1.2.4' }], total: 1 }),
+  };
+  const harness = mountHeaderRun({ api });
+  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
+  harness.store.actions.checkLanded([
+    { key: BEHIND_KEY, ...ready('2.0.0') },
+    { key: CURRENT_KEY, ...ready('1.2.4') },
+  ]);
+  harness.store.actions.checkFinish();
+  const previous = statusOf(harness.render());
+  assert.notEqual(previous, null, '静止态先有一句可见文案（对照组）');
+
+  refreshOf(harness.render()).props.onClick();
+  const loading = harness.render();
+  assert.equal(refreshLabelOf(loading), t('page.refresh'), '列表重读期间按钮仍是「刷新」（计数只在 checking 出现）');
+  assert.deepEqual(announcementOf(loading), { text: t('page.loading'), role: 'status' }, '状态位换成隐藏的 t(page.loading)，role=status');
+  assert.equal(statusOf(loading), null, '可见那句在 loading 期间消失');
+  assert.equal(refreshOf(loading).props['aria-busy'], true, 'busy 跟整轮（宿主 refresing 覆盖 load + 逐版检查）');
+  assert.equal(refreshOf(loading).props.disabled, true, '整轮期间按钮禁用，不能再点');
+
+  release(harness.store.getSnapshot().payload);
+  await new Promise((resolve) => setTimeout(resolve, 450));
+  const back = harness.render();
+  assert.equal(refreshOf(back).props['aria-busy'], false, '整轮（列表 + 逐版检查 + 400ms 下限）结束 ⇒ 按钮才恢复');
+  assert.deepEqual(statusOf(back), previous, '回到静止态后可见那句回来（与之前逐字相同）');
+
+  // 宿主 `disabled={!loaded || refreshing}`：列表还没到手时按钮就该禁用（我们的 `loaded` 是
+  // 「payload 到手」）。此前只有 `refreshing`，首屏读取中按钮是可点的 —— 这次一并对齐。
+  const empty = createStore();
+  const bare = mountHooks(modules.page.SkillsPage, { store: empty, api, t });
+  assert.equal(refreshOf(bare.render()).props.disabled, true, '列表还没到手 ⇒ 刷新按钮禁用（宿主 !loaded）');
+});
+
+test('K180 刷新是一个原子轮次：整轮 disabled+aria-busy，进行中再点无效，结束才恢复', async () => {
+  const listCalls = [];
+  const versionCalls = [];
+  const versionGates = new Map();
+  let releaseList = null;
+  const listGate = new Promise((resolve) => { releaseList = resolve; });
+  const api = {
+    list: () => { listCalls.push(Date.now()); return listGate; },
+    toggle: async () => {},
+    toggleProvider: async () => {},
+    marketVersions: async ({ source, slug }) => {
+      const key = `${source}:${slug}`;
+      versionCalls.push(key);
+      return new Promise((resolve) => { versionGates.set(key, resolve); });
+    },
+  };
+  const harness = mountHeaderRun({ api });
+
+  // ① 点一次刷新：整轮开始，按钮立刻禁用并报忙。
+  refreshOf(harness.render()).props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(listCalls.length, 1, '列表重读发出一次');
+  let tree = harness.render();
+  assert.equal(refreshOf(tree).props.disabled, true, '整轮期间 disabled（宿主 !loaded || refreshing）');
+  assert.equal(refreshOf(tree).props['aria-busy'], true, '整轮期间 aria-busy');
+  assert.equal(refreshLabelOf(tree), t('page.refresh'), 'loading 相位按钮仍是「刷新」');
+
+  // ② 进行中再点：直接返回（宿主 refresh() 的 early return），不排第二轮。
+  refreshOf(tree).props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(listCalls.length, 1, '第二点不起第二次列表重读');
+  assert.deepEqual(versionCalls, [], '第一轮还没走到逐版检查');
+
+  // ③ 列表回来 ⇒ 同一轮继续走逐版检查，按钮文案换成计数，仍然禁用。
+  releaseList(harness.store.getSnapshot().payload);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(versionCalls, ['skillhub:ui-design'], '列表到手后同一轮开始逐版检查（一次一条）');
+  tree = harness.render();
+  assert.equal(refreshOf(tree).props.disabled, true, 'checking 相位仍然禁用（旧实现这里已经恢复可点）');
+  assert.equal(refreshLabelOf(tree), countText(1, 2), 'checking 相位按钮显示短计数（宿主 1-based，检查前上报）');
+
+  // ④ checking 期间再点：同样无效。
+  refreshOf(tree).props.onClick();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(listCalls.length, 1, 'checking 期间再点也不重开轮次');
+  assert.deepEqual(versionCalls, ['skillhub:ui-design'], '也没有第二次逐版检查');
+
+  // ⑤ 整轮走完（两个身份都答、再补足 400ms 下限）才恢复可点。
+  versionGates.get('skillhub:ui-design')({ versions: [{ version: '2.0.0' }], total: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(versionCalls, ['skillhub:ui-design', 'clawhub:ui-design'], '第二个身份接着问');
+  versionGates.get('clawhub:ui-design')({ versions: [{ version: '1.2.4' }], total: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  tree = harness.render();
+  assert.equal(refreshOf(tree).props.disabled, false, '整轮结束 ⇒ 恢复可点');
+  assert.equal(refreshOf(tree).props['aria-busy'], false, '整轮结束 ⇒ 忙态清掉');
+  assert.equal(refreshLabelOf(tree), t('page.refresh'), '文案回到「刷新」');
+  const snapshot = harness.store.getSnapshot();
+  assert.equal(snapshot.refreshProgress, null, '进度随整轮清空');
+  assert.equal(listCalls.length, 1, '整轮只重读一次列表');
+  assert.deepEqual(versionCalls.slice().sort(), ['clawhub:ui-design', 'skillhub:ui-design'], '每个身份恰好一次');
+});
+
+/* ---------- the add menu's anchor stays usable while an add runs ---------- */
+test('K148⑧ 添加进行中：菜单锚点不被禁用（否则关闭菜单时焦点会掉到 body）', async () => {
+  // 行为面：primitives 的 `refocusAnchor` 会跳过 disabled 的 trigger，所以锚点的 `disabled`
+  // 只许跟「列表还没到手」，不许跟「添加上有请求在飞」——忙碌只由主按钮的 `aria-busy` 表达。
+  // 这条用源码断言（组件级别的「添加中」需要真网络，真机那侧的焦点回位是 K148 的验法）。
+  const source = await readFile(join(ROOT, 'src', 'client', 'page.jsx'), 'utf8');
+  const at = source.indexOf("className={cn('addMore')}");
+  assert.notEqual(at, -1, '找得到菜单锚点（chevron）按钮');
+  const close = source.indexOf('</Button>', at);
+  assert.notEqual(close, -1, '锚点块切到了它自己的结尾');
+  const block = source.slice(at, close);
+  assert.match(block, /disabled=\{state\.payload === null\}/, '锚点的 disabled 只跟「列表未到手」');
+  assert.equal(/disabled=\{[^}]*addBusy/.test(block), false, '锚点的 disabled 不含 addBusy（否则关菜单时焦点会掉到 body）');
+});
+
+/** Text of an element's children, flattened. */
+function textOfNode(node) {
+  const children = node?.props?.children;
+  if (children === null || children === undefined) return '';
+  if (typeof children === 'string') return children;
+  if (Array.isArray(children)) return children.map(textOfNode).join('');
+  if (typeof children === 'object') return textOfNode(children);
+  return '';
+}
 
 test('K119 优先级：可更新 > 部分失败 > 全部最新；状态位里只有这一句（K26 的计数已退场）', () => {
   const html = renderHeader({

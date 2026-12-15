@@ -127,6 +127,12 @@ function initialState() {
     checks: {},
     // The current round: `id` bumps per round, `status` is what the header waits for.
     checkRun: { id: 0, status: 'idle' },
+    // What the refresh reports while its version round runs: `phase` is the host's word for
+    // the stage (`checking` here; the list-reload stage has no round and lives in the page's
+    // own `refreshing` flag), `total` identities covered, `current` settled so far (a skip or
+    // a failure counts as settled - the host's rule), `keys` still outstanding. Null outside a
+    // round, and untouched by single-row checks: those are the reader asking about one row.
+    refreshProgress: null,
     market: initialMarket(),
   };
 }
@@ -437,10 +443,13 @@ export function createStore() {
       set({ pluginScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /**
-     * A round of update checks started: every target shows its spinner, and the round token
-     * moves so the header knows a new answer set is coming. An identity that already has an
-     * answer keeps it - the block must not blank out while it re-asks.
-     * @param {string[]} identities - the keys this round covers.
+     * One identity's check started: its block shows the spinner and the round token moves
+     * so a reader knows a new answer set is coming. An identity that already has an answer
+     * keeps it - the block must not blank out while it re-asks.
+     *
+     * Progress is **not** written here: the toolbar count belongs to the refresh round
+     * alone (`progressSet`), which is what the host does with `refreshProgress`.
+     * @param {string[]} identities - the keys this check covers (one, in practice).
      * @returns {void}
      */
     checkStart: (identities) => {
@@ -456,6 +465,100 @@ export function createStore() {
           : { ...previous, busy: true };
       }
       set({ checks, checkRun: { id: state.checkRun.id + 1, status: 'running' } });
+    },
+
+    /**
+     * Write one identity's cached verdict (the host's `patchVersions`).
+     * @param {string} key - the identity.
+     * @param {object|null} check - the verdict, or null to forget it.
+     * @returns {void}
+     */
+    versionsPatch: (key, check) => {
+      if (typeof key !== 'string' || key === '') return;
+      const checks = { ...state.checks };
+      if (check === null) delete checks[key];
+      else checks[key] = check;
+      set({ checks });
+    },
+
+    /**
+     * Replace the whole verdict cache (the host's `dropStaleVersions`).
+     * @param {Record<string, object>} checks - the entries to keep.
+     * @returns {void}
+     */
+    versionsReplace: (checks) => {
+      const next = checks !== null && typeof checks === 'object' ? checks : {};
+      set({ checks: next });
+    },
+
+    /**
+     * Forget verdicts that no longer describe a row - the host's `dropStaleVersions`: an
+     * identity that left the list, one that stopped being checkable, and one that answered
+     * for another installed version (after an update, or a change from another surface).
+     * @returns {void}
+     */
+    dropStaleVersions: () => {
+      const checks = state.checks ?? {};
+      const rows = state.payload?.rows ?? [];
+      const versions = new Map();
+      for (const row of rows) {
+        const key = identityOf(row?.upstream);
+        if (key === '') continue;
+        versions.set(key, typeof row.version === 'string' && row.version !== '' ? row.version : null);
+      }
+      const keep = {};
+      let dropped = false;
+      for (const [key, check] of Object.entries(checks)) {
+        const version = versions.get(key);
+        const alive = version !== undefined && version !== null;
+        // A check still in flight is kept (it will answer for the version on screen), and so
+        // is one whose answer never recorded a version: unknown is not stale.
+        const stale = check?.phase === 'checking' || check?.installed == null || version == null
+          ? false
+          : check.installed !== version;
+        if (alive && !stale) keep[key] = check;
+        else dropped = true;
+      }
+      if (dropped) set({ checks: keep });
+    },
+
+    /**
+     * The refresh round's stage - the **only** writer of `refreshProgress`.
+     * @param {{phase: 'loading'|'checking', current?: number, total?: number, keys?: string[]}|null} progress
+     *   - the stage, or null to clear it.
+     * @returns {void}
+     */
+    progressSet: (progress) => {
+      if (progress === null || progress === undefined) {
+        if (state.refreshProgress === null) return;
+        set({ refreshProgress: null });
+        return;
+      }
+      const phase = progress.phase === 'checking' ? 'checking' : 'loading';
+      set({
+        refreshProgress: {
+          phase,
+          total: Number.isInteger(progress.total) ? progress.total : 0,
+          current: Number.isInteger(progress.current) ? progress.current : 0,
+          keys: Array.isArray(progress.keys) ? progress.keys : [],
+        },
+      });
+    },
+    /**
+     * The refresh round's list stage. `checking` is written by `checkStart(keys, { round:
+     * true })` itself, so this only ever records (or clears) the `loading` half - a round
+     * that entered `checking` has its own owner for the field.
+     * @param {'loading'|null} phase - the stage the list re-read entered, null to clear.
+     * @returns {void}
+     */
+    refreshStage: (phase) => {
+      if (phase === null) {
+        if (state.refreshProgress === null || state.refreshProgress.phase === 'checking') return;
+        set({ refreshProgress: null });
+        return;
+      }
+      if (state.refreshProgress?.phase === 'checking') return;
+      set({ refreshProgress: { phase: 'loading', total: 0, current: 0, keys: [] } });
     },
     /**
      * Answers landed. Merged by identity, never by "who is open": a slow answer for a skill
@@ -490,7 +593,17 @@ export function createStore() {
         checks[key] = next;
         touched = true;
       }
-      if (touched) set({ checks });
+      if (!touched) return;
+      const progress = state.refreshProgress;
+      if (progress === null) {
+        set({ checks });
+        return;
+      }
+      // Settled means "this round no longer waits for it": a `skipped` row and a failed one
+      // count just like an answer (the host's `current` moves on whatever the outcome).
+      const landed = new Set(list.map((entry) => entry?.key).filter((key) => typeof key === 'string'));
+      const keys = progress.keys.filter((key) => !landed.has(key));
+      set({ checks, refreshProgress: { ...progress, keys, current: progress.total - keys.length } });
     },
     /**
      * The round is over. Idempotent, and it only moves the status: a late answer from an
@@ -499,7 +612,7 @@ export function createStore() {
      */
     checkFinish: () => {
       if (state.checkRun.status === 'done') return;
-      set({ checkRun: { ...state.checkRun, status: 'done' } });
+      set({ checkRun: { ...state.checkRun, status: 'done' }, refreshProgress: null });
     },
     /**
      * An update landed: the row's version becomes the version that was installed, and that
@@ -532,6 +645,9 @@ export function createStore() {
         busy: false,
         candidate: version,
         latest: version,
+        // The version this verdict answers for: `dropStaleVersions` keeps it only while the
+        // row still carries the same installed version.
+        installed: version,
         versions: state.checks[key]?.versions ?? [],
         total: state.checks[key]?.total ?? 0,
         at,

@@ -43,7 +43,16 @@ export function killTree(child, signal = 'SIGKILL') {
 /**
  * Start headless Chrome and bind one page.
  *
- * @param {{width?: number, height?: number, chrome?: string}} [options] - viewport and binary.
+ * @param {{width?: number, height?: number, chrome?: string, args?: string[]}} [options] - viewport,
+ *   binary, and extra Chrome flags. The flags matter for baseline reads: a Retina baseline needs
+ *   `--force-device-scale-factor=2` at launch, because `Emulation.setDeviceMetricsOverride` only
+ *   changes what `devicePixelRatio` reports to JS - the used value of a `.5px` border still rounds
+ *   against the real scale factor (measured 2026-12-14: 50×50 / 1px under an override, 49×49 /
+ *   0.5px under the real flag). Note that `launch()` itself always pins
+ *   `deviceScaleFactor: 2` in its metrics override, so **both** baselines report
+ *   `devicePixelRatio === 2`; the reading that separates them is `getComputedStyle(...).borderTopWidth`
+ *   (1px vs 0.5px) plus the rendered box (50 vs 49). Filtering rows by `devicePixelRatio === 1`
+ *   selects nothing.
  * @returns {Promise<object>} the client bound to a single page.
  */
 export async function launch(options = {}) {
@@ -59,6 +68,7 @@ export async function launch(options = {}) {
     '--disable-gpu',
     '--hide-scrollbars',
     `--window-size=${options.width ?? 1440},${options.height ?? 920}`,
+    ...(options.args ?? []),
     'about:blank',
   ], { stdio: 'ignore', detached: true });
 

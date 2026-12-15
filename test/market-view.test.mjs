@@ -1771,8 +1771,8 @@ test('K38 陈旧结果：一行提示 + 上次的卡片，且不出整页错误�
   assert.equal(store.getSnapshot().market.listStatus, 'ready', '先确认 store 确实停在「有旧结果」的那条路');
   const html = renderStore(store);
 
-  const banner = /<div class="skc_marketFailure"[^>]*data-skc-market-stale[^>]*>/.exec(html);
-  assert.notEqual(banner, null, '陈旧行在，且带着稳定标记（容器仍是 .skc_marketFailure）');
+  const banner = /<div class="skc_failure"[^>]*data-skc-market-stale[^>]*>/.exec(html);
+  assert.notEqual(banner, null, '陈旧行在，且带着稳定标记（容器是宿主 0.3.0 的失败卡片 .skc_failure）');
   assert.ok(html.includes('刷新失败，请重试'), '那行说的是「刷新失败」（page.refreshError）');
   assert.ok(html.includes('>重试<'), '带一个重试按钮');
   assert.equal(matches(html, /data-skc-market-id="[^"]+"/g).length, 2, '上次的两张卡片都在');
@@ -1783,9 +1783,11 @@ test('K38 陈旧结果：一行提示 + 上次的卡片，且不出整页错误�
   assert.equal(html.includes('加载失败，点此重试'), false, '不出尾部「加载失败，点此重试」（market.moreFailed，那条专属追加失败）');
   assert.equal(matches(html, /role="alert"/g).length, 0, '整页错误态那一块用的是 role="alert"，这里一个都不该有');
   assert.ok(
-    html.includes('<p class="skc_marketError" role="status">刷新失败，请重试</p>'),
+    html.includes('<p class="skc_failureText" role="status">刷新失败，请重试</p>'),
     '提示是 status 而不是 alert（读屏当场播报，不抢占）',
   );
+  assert.equal(matches(html, /class="skc_failureIcon[^"]*"/g).length, 1, '卡片左上那枚警示图形在（宿主失败卡片的形状）');
+  assert.equal(matches(html, /class="skc_failureHead"/g).length, 1, '文案与重试同处一行（.failureHead）');
 });
 
 test('K38 陈旧结果下的重取：尾部不画骨架、不画「正在加载更多」，列表留在原位', () => {

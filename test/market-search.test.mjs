@@ -23,7 +23,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createStore } from '../src/client/state.js';
 import { flattenDoubling } from './helpers/skc-css.mjs';
 import { ROOT, loadClientModules, zhTranslator } from './helpers/ssr.mjs';
-import { mountHooks } from './helpers/hooks.mjs';
+import { dispatcherHolder, mountHooks } from './helpers/hooks.mjs';
 
 const require = createRequire(import.meta.url);
 const ReactCjs = require('react');
@@ -251,8 +251,9 @@ function mountWithLifecycle(component, props) {
   const slots = [];
   const refs = [];
   const cleanups = [];
-  const internals = ReactCjs.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-  const holder = internals.ReactCurrentDispatcher;
+  // Same adapter as `mountHooks`: React 19 moved the dispatcher out of the 18-era internals
+  // object, and this harness must install into whichever one the running major reads.
+  const holder = dispatcherHolder();
   const previous = holder.current;
   let current = props;
   const render = (next) => {

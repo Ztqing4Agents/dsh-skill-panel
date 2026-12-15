@@ -92,26 +92,26 @@
 
 ```
 esbuild@0.25.0            —— 打包 client 半部；与 PROF/@michengai/dsh-skills-manager 同版本
-react@18.3.1              —— JSX 类型与本地渲染测试（运行时由宿主 seed 提供）
-react-dom@18.3.1          —— renderToStaticMarkup 结构测试（运行时由宿主 seed 提供）
-@types/react@~18.3.1 / @types/react-dom@~18.3.1 —— 编辑器补全（仅类型）
+react@19.3.1              —— JSX 类型与本地渲染测试（运行时由宿主的 provides 提供，见 `docs/contracts/architecture.md` §1.2.4）
+react-dom@19.3.1          —— renderToStaticMarkup 结构测试（同上，provides）
+@types/react@~19.3 / @types/react-dom@~19.3 —— 编辑器补全（仅类型）
 ```
 
-`peerDependencies`（声明我们依赖宿主提供什么，不安装；七条宿主包共用一条**代际区间** `>=0.2.3-0 <0.3.0-0`，**字面量与 `package.json` 逐字一致**；改区间只改 `scripts/hosts.mjs` 一处——`check:hosts` **只校验**（默认只读，漂移即红），要补齐声明得显式 `node scripts/sync-hosts.mjs --write`）：
+`peerDependencies`（声明我们依赖宿主提供什么，不安装；七条宿主包共用一条**代际区间** `>=0.3.0-0 <0.4.0-0`，**字面量与 `package.json` 逐字一致**；改区间只改 `scripts/hosts.mjs` 一处——`check:hosts` **只校验**（默认只读，漂移即红），要补齐声明得显式 `node scripts/sync-hosts.mjs --write`）：
 
 ```
-@deepseek-ai/cordis                    >=4.2.0-0                                  —— Host 半部 ctx（0.2.3 代际的 cordis 是 4.2.0-alpha.1）
-@deepseek-ai/dsh-host-webserver        >=0.2.3-0 <0.3.0-0                       —— ctx.webServer.register
-@deepseek-ai/dsh-skill                 >=0.2.3-0 <0.3.0-0                       —— ctx.skills.snapshot
-@deepseek-ai/dsh-session               >=0.2.3-0 <0.3.0-0                       —— ctx.sessions.list（解析 cwd）
-@deepseek-ai/dsh-client-locale         >=0.2.3-0 <0.3.0-0                       —— ctx.locale.register/bind
-@deepseek-ai/dsh-client-ui-layout      >=0.2.3-0 <0.3.0-0                       —— main 座位
-@deepseek-ai/dsh-client-ui-sidebar     >=0.2.3-0 <0.3.0-0                       —— sidebar.panellist 座位
-@deepseek-ai/dsh-client-ui-primitives  >=0.2.3-0 <0.3.0-0                       —— 控件与图标（经 seed）
+@deepseek-ai/cordis                    >=4.2.0-0                                  —— Host 半部 ctx（0.3.0-rc.1 的 cordis 是 4.2.0）
+@deepseek-ai/dsh-host-webserver        >=0.3.0-0 <0.4.0-0                       —— ctx.webServer.register
+@deepseek-ai/dsh-skill                 >=0.3.0-0 <0.4.0-0                       —— ctx.skills.snapshot
+@deepseek-ai/dsh-session               >=0.3.0-0 <0.4.0-0                       —— ctx.sessions.list（解析 cwd）
+@deepseek-ai/dsh-client-locale         >=0.3.0-0 <0.4.0-0                       —— ctx.locale.register/bind
+@deepseek-ai/dsh-client-ui-layout      >=0.3.0-0 <0.4.0-0                       —— main 座位
+@deepseek-ai/dsh-client-ui-sidebar     >=0.3.0-0 <0.4.0-0                       —— sidebar.panellist 座位
+@deepseek-ai/dsh-client-ui-primitives  >=0.3.0-0 <0.4.0-0                       —— 控件与图标（经 dsh.client.inject 预取）
 react / react-dom                      ^18.2.0
 ```
 
-依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 的第五门 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.2.3` 会把 `0.2.3-alpha.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/decisions.md` 附录 Z 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-16；当前支持面是 `0.2.3` 代际，`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
+依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 的第五门 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.3.0` 会把 `0.3.0-rc.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/decisions.md` 附录 Z 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-17；当前支持面是 `0.3.0` 代际，`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
 
 市场面同样**不新增任何 dependency / devDependency**：`node:https`、`node:crypto`、`node:fs/promises` 都是 node 内置；没有 zip 读取器（`package:'zip'` 那条路已不存在）。
 
@@ -154,7 +154,7 @@ Client 半部（`src/client/`，纯逻辑模块 node 可直接 import）：
 三句不变量：
 
 1. **不新增依赖**：`node:https` / `node:zlib` / `node:crypto` / `node:fs/promises` 全是内置；`dependencies` 恒空。
-2. **客户端不新增 require**：仍只用平台 seed 的 `react` / `react/jsx-runtime` / primitives，`inject` 见 `AGENTS.md` 硬约束 11。
+2. **客户端不新增 require**：仍只用模块表三档里的 `react` / `react/jsx-runtime` / primitives（seed / provides / 已注册 client 模块，见 `docs/contracts/architecture.md` §1.2.4），`inject` 见 `AGENTS.md` 硬约束 11。
 3. **不新增座位**：安装成功的 toast 复用既有 `shell.overlay`，市场页仍是 `main` 槽里的同一个全局页。
 
 ## 验收

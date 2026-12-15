@@ -133,6 +133,7 @@ export function PluginBlock({ block, t, onOpen }) {
             <button
               type="button"
               className={cn('cardTitle', 'cardOpen')}
+              aria-label={t('row.open', { name: block.key })}
               onClick={() => onOpen?.(block.key)}
             >
               {block.key}
@@ -171,6 +172,7 @@ export function SkillRow({
             <button
               type="button"
               className={cn('cardTitle', 'cardOpen')}
+              aria-label={t('row.open', { name: label })}
               aria-describedby={descriptionId}
               onClick={() => onOpen?.(row)}
             >

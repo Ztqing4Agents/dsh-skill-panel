@@ -253,7 +253,9 @@ test('K134 busy：输入只读、整块 aria-busy、主按钮写 add.busy + 转�
   }));
   const field = /<input[^>]*>/.exec(html);
   assert.ok(field !== null, '输入框还在（请求中不把用户输入抽走）');
-  assert.match(field[0], /readonly=""/, 'busy 时输入只读');
+  // React 19 的 SSR 输出把属性名写成 `readOnly`（18 是 `readonly`）；HTML 属性名大小写不敏感，
+  // 断言只关心「只读属性在」，故按 `i` 匹配而不是把口径降到「含 readonly 子串」。
+  assert.match(field[0], /readonly=""/i, 'busy 时输入只读');
   assert.match(field[0], /aria-busy="true"/, '输入框自己报 busy');
   assert.ok(html.includes('aria-busy="true"'), '整块报 busy（读屏能等到）');
   assert.ok(html.includes(`>${t('add.busy')}</button>`), '主按钮文案换成 add.busy');
@@ -982,15 +984,15 @@ test('K148⑥ 降级：座位缺失 / start 抛错 ⇒ 第二行禁用 + 换副�
   assert.equal(brokenHints[1], t('add.createWithAgentOff'), '副行同步换成降级那句');
 });
 
-test('K148⑦ 字典 200 键，四枚新键各自非空且中英都有', async () => {
+test('K148⑦ 字典 203 键，四枚新键各自非空且中英都有', async () => {
   const { readFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const root = join(import.meta.dirname, '..');
   const zh = JSON.parse(await readFile(join(root, 'locale', 'zh.json'), 'utf8'));
   const en = JSON.parse(await readFile(join(root, 'locale', 'en.json'), 'utf8'));
   const keys = (dict) => Object.keys(dict).filter((key) => key !== 'meta');
-  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 200, 'zh 共 200 项');
-  assert.equal(keys(en).length + Object.keys(en.meta).length, 200, 'en 共 200 项');
+  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 203, 'zh 共 203 项');
+  assert.equal(keys(en).length + Object.keys(en.meta).length, 203, 'en 共 203 项');
   for (const key of ['add.fromPath', 'add.fromPathHint', 'add.createWithAgent', 'add.createWithAgentHint', 'add.createWithAgentOff']) {
     assert.equal(typeof zh[key], 'string', `zh 有 ${key}`);
     assert.equal(zh[key].length > 0, true, `zh 的 ${key} 非空`);

@@ -770,13 +770,12 @@ test('K120 连不上安装源 ⇒ offline：写「无法连接安装源」，按
   assert.match(html, /data-skc-version-face="offline"/, '钩子报 offline');
 });
 
-test('K120 形状不符 / 预算截断 ⇒ failed：写「无法检查更新」', () => {
-  for (const phase of ['failed', 'skipped']) {
-    const setup = { row: marketRow(), check: { key: CHECK_KEY, phase, at: CHECKED_AT } };
-    const html = render(setup);
-    assert.ok(html.includes(t('detail.checkFailed')), `${phase} 落 detail.checkFailed`);
-    assert.match(html, /data-skc-version-face="failed"/, `${phase} 的钩子是 failed`);
-  }
+test('K120 形状不符 / 上游失败 ⇒ failed：写「无法检查更新」', () => {
+  // `skipped`（预算截断）随 0.3.0 对齐一起退役：宿主的检查没有预算档，失败只有 failed/offline。
+  const setup = { row: marketRow(), check: { key: CHECK_KEY, phase: 'failed', at: CHECKED_AT } };
+  const html = render(setup);
+  assert.ok(html.includes(t('detail.checkFailed')), 'failed 落 detail.checkFailed');
+  assert.match(html, /data-skc-version-face="failed"/, '钩子是 failed');
 });
 
 test('K120 无本地版本 ⇒ 整块落 failed（无法检查更新），按钮可点', () => {

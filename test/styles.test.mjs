@@ -555,7 +555,10 @@ test('A.9 插件位：两处同图同尺寸，框内 36', () => {
 
   // 3) 防回潮：撤掉的四样一个都不许回来。
   assert.equal(css.includes('skc_pluginBlockIcon'), false, '没有 `.skc_pluginBlockIcon`（40/30 那一档已撤）');
-  assert.equal(css.includes('padding-block'), false, '没有 `padding-block`（11px 行高补偿已撤）');
+  // 这条禁令管的是插件位：11px 行高补偿用的是 padding-block，已撤。0.3.0 起 `.skc_failureText`
+  // 逐字转写宿主失败卡片，那里合法地有 `padding-block: 4px`，所以按规则体问，不问整张样式表。
+  assert.equal(/padding-block/.test(ruleBody(css, '.skc_pluginIconImg')), false, '插件位那条规则没有 `padding-block`（11px 行高补偿已撤）');
+  assert.equal(/padding-block/.test(icon), false, '框规则（.skc_cardIcon）也没有 `padding-block`');
   assert.equal(css.includes('data-skc-plugin'), false, '没有 `data-skc-plugin` 选择器（属性补偿已撤）');
   // `radius-md` 在别处仍有正当用法（按钮、warn 块、骨架动作），所以只钉「插件位那条规则不碰圆角」。
   assert.equal(/border-radius/.test(body), false, '插件位那条规则不碰圆角（圆角由 .skc_cardIcon 的 radius-lg 给）');
@@ -575,7 +578,7 @@ test('K136 类名总数与既有挂点的规则条数（U20 起；U22 添加菜�
     assert.equal(counts(selector), want, `.${selector} 的出现次数是 ${want}（实际 ${counts(selector)}）`);
   }
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 139, `skc_ 类名总数是 139（实际 ${classes.length}）：U22 的添加菜单加了 .skc_addMenu / .skc_addMenuItem / .skc_addMenuDescription，插件位再加一个 .skc_pluginIconImg（两处插件位共用的 36 内容），U27 再加一个 .skc_statusTag（行内「可更新」标）`);
+  assert.equal(classes.length, 145, `skc_ 类名总数是 145（实际 ${classes.length}）：U22 的添加菜单加了 .skc_addMenu / .skc_addMenuItem / .skc_addMenuDescription，插件位再加一个 .skc_pluginIconImg（两处插件位共用的 36 内容），U27 再加一个 .skc_statusTag（行内「可更新」标）；0.3.0 的失败卡片再加 5 个（.skc_failureIcon / Body / Head / Text / Retry）与计数用的 .skc_refreshCount`);
   // 弹窗与确认框用的是市场面那套（skc_marketDialog / skc_marketConfirmBody / skc_detailActions）：
   // 它们已经在表里，U20 只是复用。
   for (const reused of ['.skc_marketDialog', '.skc_marketConfirmBody', '.skc_detailActions']) {
@@ -714,4 +717,39 @@ test('K162 .skc_statusTag：四个读数逐字取宿主 statusTag，flex:none �
   const withoutDoubled = css.replace(/\.skc_statusTag\.skc_statusTag\{/g, '');
   assert.equal(/\.skc_statusTag[^\s,{]/.test(withoutDoubled), false, '没有第二种选择器形态');
   assert.equal((css.match(/\.skc_statusTag\.skc_statusTag\{/g) ?? []).length, 1, '双类规则恰好一条');
+});
+
+/* ---------- A.7 失败卡片（0.3.0 形状）：卡体与正文的两条行为，别只靠人工审查 ---------- */
+
+test('A.7 失败卡片：卡体 flex-start + gap 8 + padding 12/14，正文竖排', () => {
+  const css = capturedCss();
+  // 宿主 `.failure` 的卡体声明。`align-items` 这条尤其要有牙齿：改成 center 后眼睛几乎看不出来
+  // （高度只差几像素），但卡片就不再是宿主那张——图标会掉到中间、重试按钮跟着漂。
+  const box = ruleBody(css, '.skc_failure');
+  assert.match(box, /(?:^|;)\s*display\s*:\s*flex(?![\w-])/, '.skc_failure 是 flex 容器');
+  assert.match(box, /(?:^|;)\s*align-items\s*:\s*flex-start(?![\w-])/, '.skc_failure 顶部对齐（改 center 即返工）');
+  assert.match(box, /(?:^|;)\s*gap\s*:\s*8px(?!\d)/, '.skc_failure 的图标与正文 gap 8');
+  assert.match(box, /(?:^|;)\s*padding\s*:\s*12px\s+14px(?!\d)/, '.skc_failure 的 padding 逐字 12px 14px');
+  assert.match(box, /(?:^|;)\s*box-sizing\s*:\s*border-box(?![\w-])/, '.skc_failure 带 border-box（宿主原文就有）');
+
+  const body = ruleBody(css, '.skc_failureBody');
+  assert.match(body, /(?:^|;)\s*flex-direction\s*:\s*column(?![\w-])/, '正文竖排：文案 / 失败行列表自上而下');
+  assert.match(body, /(?:^|;)\s*min-width\s*:\s*0(?![\w.])/, '正文允许收缩（中文长句换行而不是撑破卡片）');
+});
+
+/* ---------------- A.3 窄窗：状态句整行下沉（宿主 @container 第 8 条） ---------------- */
+
+test('A.3 窄窗（<600px）：工具条里的可见状态句整行下沉，作用域只在 .skc_toolbar 内', () => {
+  const css = capturedCss();
+  const rule = ruleBody(css, '.skc_toolbar .skc_status');
+  assert.match(rule, /(?:^|;)\s*order\s*:\s*3(?![\d.])/, '状态句排到工具条最后一档（宿主 order:3）');
+  assert.match(rule, /(?:^|;)\s*flex-basis\s*:\s*100%(?!\d)/, '占满一整行（宿主 flex-basis:100%）');
+  assert.match(rule, /(?:^|;)\s*min-width\s*:\s*0(?![\w.])/, '允许收缩（长句换行而不是撑破工具条）');
+  assert.match(rule, /(?:^|;)\s*white-space\s*:\s*normal(?![\w-])/, '允许换行（宿主 white-space:normal）');
+
+  // 作用域：只在容器查询块里、且只对工具栏里的那个 span；不许写成全局 `.skc_status{...}`
+  const block = css.indexOf('@container skc-page-bar (width < 600px)');
+  const blockEnd = css.indexOf('\n}', block);
+  assert.ok(css.slice(block, blockEnd).includes('.skc_toolbar .skc_status{'), '规则位于那个 @container 块内');
+  assert.equal(/(?:^|\n)\.skc_status\{[^}]*order\s*:\s*3/.test(css), false, '没有给全局 .skc_status 加这一档（会波及别处）');
 });

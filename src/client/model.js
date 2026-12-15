@@ -215,14 +215,11 @@ export function detailStateOf(state, key) {
 
 /* -------------------------------------------------------------- update checks */
 
-/** How long one skill's answer is reused before a visit re-asks (10 minutes). */
-export const CHECK_TTL_MS = 10 * 60 * 1000;
-
-/** Budget for one version request; the queue moves on and the late answer still lands. */
-export const CHECK_TIMEOUT_MS = 2000;
-
-/** Soft budget for one whole round; the rows left over are marked skipped, not asked. */
-export const CHECK_BUDGET_MS = 8000;
+/*
+ * The cache is the host's: one entry per identity, asked again only while the entry is
+ * absent (`ensureVersions`), on a manual refresh, or after an update of that identity.
+ * There is no reuse window and no round budget here - the host has neither.
+ */
 
 /** How many rows the expanded version list prints. */
 export const VERSION_ROWS = 5;
@@ -294,22 +291,16 @@ export function detectionTargets(rows) {
 }
 
 /**
- * Whether one cached verdict has to be asked for again.
+ * Whether one identity has to be asked about - the host's `ensureVersions` gate.
  *
- * A failed answer is cached for the same ten minutes as a good one - otherwise every visit
- * to the tab would hit the upstream again - and `skipped` (out of budget) means "never got
- * an answer", so the next visit retries it.
- * @param {object|null|undefined} verdict - the cached entry.
- * @param {number} now - epoch milliseconds.
- * @param {number} [ttl] - reuse window.
- * @returns {boolean} true when a request is needed.
+ * A missing answer is the **only** reason to ask: there is no reuse window and no round
+ * budget (the host has neither), so an identity that answered once keeps its answer until
+ * the identity itself changes or the user asks again.
+ * @param {object|null|undefined} check - the cached verdict.
+ * @returns {boolean} true when no answer exists yet.
  */
-export function needsCheck(verdict, now, ttl = CHECK_TTL_MS) {
-  if (verdict === null || verdict === undefined) return true;
-  if (verdict.busy === true) return false;
-  if (verdict.phase === 'skipped' || verdict.phase === 'running') return true;
-  const at = Number.isFinite(verdict.at) ? verdict.at : null;
-  return at === null || now - at >= ttl;
+export function needsVersions(check) {
+  return check === undefined;
 }
 
 /**
@@ -330,7 +321,7 @@ export function verdictOf(verdict, version) {
     return candidate === version ? 'upToDate' : 'available';
   }
   if (verdict.phase === 'offline') return 'offline';
-  if (verdict.phase === 'failed' || verdict.phase === 'skipped') return 'failed';
+  if (verdict.phase === 'failed') return 'failed';
   return 'checking';
 }
 
@@ -393,42 +384,50 @@ export function newerVersions(versions, current, total) {
 }
 
 /**
- * The header's update note: four states, one sentence, one tone.
+ * The header's update note, as the host's `updatesNote()`: one span, four texts.
  *
- * Priority is "can update" over "some checks failed" over "all up to date"; `skipped`
- * counts as neither, and a round that has not finished says nothing at all - the host
- * draws its own note only after every check is done, and "everything is up to date" is a
- * lie before a single answer exists.
+ * While the refresh round is in either stage the span turns into a screen-reader-only
+ * announcement (`hidden`); otherwise it says nothing at all until **every** checkable
+ * identity has an answer - "everything is up to date" would be a lie while a check is
+ * still out, and the host draws its own note the same way. Priority is "can update"
+ * over "some checks failed" over "all up to date".
  * @param {object[]} rows - the installed partition's rows (the note is about these).
  * @param {Record<string, object>} checks - cached verdicts by identity.
- * @param {{id: number, status: string}|undefined} run - the round token.
+ * @param {{phase: 'loading'|'checking', current: number, total: number}|null} progress
+ *   - the refresh round's stage, the only writer of this field.
  * @param {Function} t - translate function.
- * @returns {{text: string, tone: 'info'|'error'|null}|null} the note, or null.
+ * @returns {{text: string, tone?: 'info'|'error', hidden?: true}|null} the note, or null.
  */
-export function headerUpdateNote(rows, checks, run, t) {
-  if (detectionTargets(rows).length === 0) return null;
-  if (run?.status !== 'done') return null;
+export function headerUpdateNote(rows, checks, progress, t) {
+  if (progress?.phase === 'loading') return { text: t('page.loading'), hidden: true };
+  if (progress?.phase === 'checking') {
+    return {
+      text: t('page.refreshChecking', { current: progress.current, total: progress.total }),
+      hidden: true,
+    };
+  }
+  const list = Array.isArray(rows) ? rows : [];
   const cache = checks ?? {};
   let available = 0;
   let failed = 0;
   let ready = 0;
-  for (const row of Array.isArray(rows) ? rows : []) {
+  for (const row of list) {
     const key = identityOf(row?.upstream);
     if (key === '') continue;
     const version = typeof row.version === 'string' && row.version !== '' ? row.version : null;
     if (version === null) continue;
     const verdict = cache[key];
-    // Out of budget is neither a success nor a failure: that row's block says "cannot
-    // check", and the header stays silent about it.
-    if (verdict === null || verdict === undefined || verdict.phase === 'skipped') continue;
+    // An unanswered identity silences the whole sentence, exactly like the host.
+    if (verdict === null || verdict === undefined || verdict.phase === 'checking' || verdict.phase === 'running') return null;
     const face = verdictOf(verdict, version);
+    if (face === 'checking') return null;
     if (face === 'available') available += 1;
     else if (face === 'offline' || face === 'failed') failed += 1;
     else if (face === 'upToDate') ready += 1;
   }
   if (available > 0) return { text: t('status.updatesAvailable', { count: available }), tone: 'info' };
   if (failed > 0) return { text: t('status.updatesPartial'), tone: 'error' };
-  if (ready > 0) return { text: t('status.updatesNone'), tone: null };
+  if (ready > 0) return { text: t('status.updatesNone') };
   return null;
 }
 
@@ -466,4 +465,3 @@ export function dateText(at) {
   const day = String(date.getDate()).padStart(2, '0');
   return `${date.getFullYear()}-${month}-${day}`;
 }
-

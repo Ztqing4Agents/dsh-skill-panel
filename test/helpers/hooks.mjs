@@ -24,6 +24,25 @@ import { createRequire } from 'node:module';
 const ReactCjs = createRequire(import.meta.url)('react');
 
 /**
+ * The handle whose `.current` is React's active hook dispatcher.
+ *
+ * React 18 keeps a `ReactCurrentDispatcher` holder inside
+ * `__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED`; React 19 renames that object to
+ * `__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE` and points `H` straight at
+ * the dispatcher. One read/write adapter covers both, so callers never branch on the major.
+ *
+ * @returns {{current: object|null}} a gettable/settable handle on the live dispatcher.
+ */
+export function dispatcherHolder() {
+  const internals = ReactCjs.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE
+    ?? ReactCjs.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
+  return internals.ReactCurrentDispatcher ?? {
+    get current() { return internals.H; },
+    set current(next) { internals.H = next; },
+  };
+}
+
+/**
  * Mount one function component against a fake hook dispatcher.
  * @param {Function} component - the component to drive.
  * @param {object} initialProps - props of the first render.
@@ -35,8 +54,8 @@ export function mountHooks(component, initialProps) {
   const slots = [];
   /** Ref slots, by call order (their own counter: a component may mix the two freely). */
   const refs = [];
-  const internals = ReactCjs.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED;
-  const holder = internals.ReactCurrentDispatcher;
+  /** React 18 / 19 differ in where the dispatcher lives; the adapter hides that (see above). */
+  const holder = dispatcherHolder();
   const previous = holder.current;
   let props = initialProps;
   const render = (nextProps) => {

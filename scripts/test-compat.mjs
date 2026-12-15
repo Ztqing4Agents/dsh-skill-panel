@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * 真机冒烟：把 2026-11-19 的 rc.5 手工复核固化成一条命令，0.2.3 起扩到七条判据。
+ * 真机冒烟：把 2026-11-19 的 rc.5 手工复核固化成一条命令，0.2.3 起扩到七条判据，
+ * 0.3.0 起为「provides 模型」再加一条 H8。
  *
  * 判据（缺一不可）：
  *   H1 本机 `app.asar` 里的宿主版本 = `--host`（不给就比 `hosts.mjs` 的 `developmentHost`）
@@ -14,9 +15,13 @@
  *      `client-modules: require("…") missed the module table`（同步 require 落空）、
  *      `client-modules: cannot resolve "…"`（动态 import 落空）、
  *      `loaded without registering "…" via __ModuleLoader__.load`（产物没注册自己）；
- *   H6 shell 的静态种子表仍有 11 项、且含 `@deepseek-ai/dsh-client-ui-primitives`
- *      —— 宿主自 0.2.3 起把 primitives 静态链接进 shell（包目录已不存在），
- *      它一掉项我们就是整页白屏；这条比等真机白屏便宜，也解释得清「目录没了不等于模块没了」；
+ *   H6 shell 的静态种子表仍是 0.3.0 那 3 项（`@deepseek-ai/cordis` / `zod` /
+ *      `@deepseek-ai/dsh-client-store`）—— 0.2.3 的 11 项大表在 0.3.0 被拆开：
+ *      React 四件套与 `@tanstack/react-virtual` 改由 next 包 provides，primitives 靠它自己的
+ *      `dsh.client.immediately` 进 client 图；这一条守「表没变样」，掉项就是整页白屏；
+ *   H8 `@deepseek-ai/dsh-client-ui-react` 的 `provides` 覆盖那 5 个模块 id
+ *      —— H6 只说「seed 表里没有它」，H8 说「它由谁给」；两半合起来才是完整的模块表事实
+ *      （只改 H6 的期望值会让「react 到底从哪来」无人守）；
  *   H7 十六条路由在**无凭据**下仍可达：宿主自 0.2.3 起把缺省的 `auth` 当 `required`，
  *      没有 Peer 就由鉴权层回 401（宿主没有任何鉴权提供方时 503）；这里逐条发一个
  *      「只读要 200、写路由必然 4xx」的请求并带 `credentials: 'omit'`，要求状态码不是
@@ -107,26 +112,43 @@ const pkgName = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).nam
 /** H6 要读的 shell 产物所在的 asar 目录（`index-<hash>.js` 是 shell 本体）。 */
 const SHELL_DIR = 'dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/';
 
+/** H8 要读的包目录（`EX/` 记号的字面形态，见 `docs/reference/host-plugin-page.md` §1.1）。 */
+const EX_DIR = 'dsh/node_modules/@deepseek-ai/';
+
 /**
- * H6 的期望值：宿主 shell 里 `staticModules` 返回的 11 项平台种子模块。
+ * H6 的期望值：0.3.0 起宿主 shell 里 `staticModules` 返回的平台种子模块（3 项）。
  *
- * 与 `test/bundle-contract.test.mjs` 的 `SEED_MODULES` 逐项相同——那边守「产物只 require 这些」，
- * 这边守「宿主真的还提供这些」。两处各存一份是故意的：一边读不到对方的存在理由（一个是产物契约、
- * 一个是宿主读数），改一处就得同时改另一处，改漏了这边会红着说话。
+ * 与 `test/bundle-contract.test.mjs` 的 `SEED_MODULES` 逐项相同——那边守「产物只 require
+ * 平台给得到的模块」，这边守「宿主真的还给这些」。两处各存一份是故意的：一边读不到对方的
+ * 存在理由（一个是产物契约、一个是宿主读数），改一处就得同时改另一处，改漏了这边会红着说话。
+ *
+ * 0.2.3 的 11 项大表为什么要拆：0.3.0 把 React 与 primitives 移出静态链接，
+ * React 改由 `@deepseek-ai/dsh-client-ui-react` 的 `provides` 提供（H8 守），
+ * primitives 靠自己的 `dsh.client.immediately` 进 client 图（不在任何一张表里）。
  */
 const SEED_MODULES = Object.freeze([
+  '@deepseek-ai/cordis',
+  'zod',
+  '@deepseek-ai/dsh-client-store',
+]);
+
+/**
+ * H8 的期望值：`@deepseek-ai/dsh-client-ui-react` 的 `provides` 交给 client 图的模块 id。
+ *
+ * 这是一张**映射表**而不是「多几个种子」：值是一个 `require => require('./client.react.js')`
+ * 的转发器，React 自己仍在那个包的另一份 chunk 里。所以断言对象是键集合（谁被提供），
+ * 不是「react 是否已链接进 shell」。
+ */
+const PROVIDED_MODULES = Object.freeze([
   'react',
   'react/jsx-runtime',
   'react-dom',
   'react-dom/client',
-  '@deepseek-ai/cordis',
-  'zod',
   '@tanstack/react-virtual',
-  '@deepseek-ai/dsh-client-store',
-  '@deepseek-ai/dsh-client-ui-slots',
-  '@deepseek-ai/dsh-client-ui-primitives',
-  '@deepseek-ai/dsh-client-ui-dockkit',
 ]);
+
+/** 提供 `PROVIDED_MODULES` 的那个包（**不带 scope**：`EX_DIR` 已经以 `@deepseek-ai/` 结尾）。 */
+const PROVIDES_PACKAGE = 'dsh-client-ui-react';
 
 /**
  * 从 shell 产物里取出静态种子表的条目名。
@@ -134,6 +156,11 @@ const SEED_MODULES = Object.freeze([
  * 不认标识符名（`UV` 这类压缩名每次构建都换），只顺着「`staticModules:` 后面那个零参调用」
  * 找到它的定义，再读 `Object.values({…})` 的对象字面量：取不到的键名一律按「形状变了」处理，
  * 让判据红着说话，而不是静默当成「没有种子表」。
+ *
+ * **工厂名不许写死**：每条目的值是一个 `工厂("id", chunk)` 调用，而工厂是每个模块各自的压缩名
+ * （0.2.3 恰好只有 `Ji(` / `e1(` 两种，0.3.0 变成 `Nl(` / `nw(` 这种一模块一个）。曾经把这两个
+ * 名字写进正则，结果 0.3.0 上整表解析成 `[]`——判据红着，但红的原因是探针腐化而不是表变了。
+ * 现在只认「键名 + 冒号 + 任意标识符 + 左括号」这个形状。
  *
  * @param {string} text - shell 产物全文。
  * @returns {string[]|null} 条目名，顺序即登记顺序；定位失败返回 `null`。
@@ -150,11 +177,43 @@ function seedModulesOf(text) {
   const endAt = text.indexOf('})}', bodyAt);
   const body = text.slice(bodyAt, endAt < 0 ? bodyAt + 4096 : endAt);
   const ids = [];
-  for (const match of body.matchAll(/(?:"([^"]+)"|([A-Za-z_$][\w$]*)):\s*(?:Ji|e1)\(/g)) {
+  for (const match of body.matchAll(/(?:"([^"]+)"|([A-Za-z_$][\w$]*)):\s*[A-Za-z_$][\w$]*\s*\(/g)) {
     ids.push(match[1] ?? match[2]);
-    if (ids.length > SEED_MODULES.length) break;
+    if (ids.length > 64) break;
   }
   return ids;
+}
+
+/**
+ * 从某个 client 包的产物里取出 `__ModuleLoader__.load({ …, provides: { … } })` 的键集合。
+ *
+ * `provides` 是 0.3.0 起的新形状：值是一枚转发器（`"react": require => require("./client.react.js")`），
+ * 所以读的是**键**——「谁被这一包提供给整个 client 图」。用括号配对切对象体，不靠字符串截断：
+ * 转发器里还有 `(`、`)`，按字符扫深度才稳。
+ *
+ * @param {string} packageName - `EX_DIR` 之下的包名（不带 scope，如 `dsh-client-ui-react`）。
+ * @returns {string[]|null} 提供的模块 id（登记顺序）；包缺失或没有 `provides` 时返回 `null`。
+ */
+function providesOf(packageName) {
+  const text = readAsarFile(HOST_ASAR, `${EX_DIR}${packageName}/lib/client.js`)?.toString('utf8') ?? null;
+  if (text === null) return null;
+  const at = text.indexOf('provides:');
+  if (at < 0) return null;
+  const open = text.indexOf('{', at);
+  if (open < 0) return null;
+  let depth = 0;
+  let close = -1;
+  for (let index = open; index < text.length; index += 1) {
+    const ch = text[index];
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) { close = index; break; }
+    }
+  }
+  if (close < 0) return null;
+  const body = text.slice(open + 1, close);
+  return [...body.matchAll(/"([^"]+)"\s*:\s*[A-Za-z_$][\w$]*\s*=>/g)].map((match) => match[1]);
 }
 
 /**
@@ -291,7 +350,7 @@ const shellName = shellNames.length === 1 ? shellNames[0] : null;
 const shellText = shellName === null ? null : readAsarFile(HOST_ASAR, shellName)?.toString('utf8') ?? null;
 const seedIds = shellText === null ? null : seedModulesOf(shellText);
 const missingSeeds = seedIds === null ? SEED_MODULES : SEED_MODULES.filter((id) => !seedIds.includes(id));
-judge('H6', 'shell 静态种子表仍是 11 项且含 @deepseek-ai/dsh-client-ui-primitives',
+judge('H6', 'shell 静态种子表是 0.3.0 的 3 项（cordis / zod / dsh-client-store）',
   shellName !== null && seedIds !== null && seedIds.length === SEED_MODULES.length && missingSeeds.length === 0,
   {
     shell: shellName ?? `期望恰好一份 ${SHELL_DIR}index-<hash>.js，实际 ${shellNames.length} 份`,
@@ -299,6 +358,21 @@ judge('H6', 'shell 静态种子表仍是 11 项且含 @deepseek-ai/dsh-client-ui
     missing: missingSeeds,
   },
   { seeds: SEED_MODULES });
+
+/* -------------------------------------- H8 provides（React 从哪来） */
+
+const providedIds = providesOf(PROVIDES_PACKAGE);
+const missingProvided = providedIds === null ? PROVIDED_MODULES : PROVIDED_MODULES.filter((id) => !providedIds.includes(id));
+const extraProvided = providedIds === null ? [] : providedIds.filter((id) => !PROVIDED_MODULES.includes(id));
+judge('H8', `@deepseek-ai/dsh-client-ui-react 的 provides 覆盖 ${PROVIDED_MODULES.length} 个模块 id`,
+  providedIds !== null && missingProvided.length === 0 && extraProvided.length === 0,
+  {
+    package: `${EX_DIR}${PROVIDES_PACKAGE}/lib/client.js`,
+    provides: providedIds,
+    missing: missingProvided,
+    extra: extraProvided,
+  },
+  { provides: PROVIDED_MODULES });
 
 /* --------------------------------------------------------- 隔离环境与实例 */
 

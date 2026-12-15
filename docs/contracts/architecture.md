@@ -134,18 +134,17 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 ##### 1.2.4 Bundle 运行时 `require` 能拿到什么（决定「不许 import 任意包」）
 
-浏览器端 `factory(require)` 的解析顺序是：**平台 seed → 其它插件的 client 模块（`dsh.client` 图）→ 抛错**（`EX/dsh-client-modules` 的浏览器半部：先命中已注册的模块记录（平台 seed 在启动时按 `staticModules` 预先注册），再按 boot 图取行，两者都没有才抛 `missed the module table` / `cannot resolve`——不钉压缩后的属性名）。平台 seed 的键是固定 11 个：
+浏览器端 `factory(require)` 的解析顺序是：**平台 seed → provides → 其它插件的 client 模块（`dsh.client` 图）→ 抛错**（`EX/dsh-client-modules` 的浏览器半部：先命中已注册的模块记录（平台 seed 在启动时按 `staticModules` 预先注册），再按 boot 图取行，两者都没有才抛 `missed the module table` / `cannot resolve`——不钉压缩后的属性名）。0.3.0 起能拿到的模块分三档：
 
-```
-react, react/jsx-runtime, react-dom, react-dom/client, @deepseek-ai/cordis, zod,
-@tanstack/react-virtual, @deepseek-ai/dsh-client-store,
-@deepseek-ai/dsh-client-ui-slots, @deepseek-ai/dsh-client-ui-primitives,
-@deepseek-ai/dsh-client-ui-dockkit
-```
+| 档 | 内容 | 证据 |
+| --- | --- | --- |
+| 平台 seed | **3 项**：`@deepseek-ai/cordis`、`zod`、`@deepseek-ai/dsh-client-store` | `SHELL/index-DhwETCdw.js` 的 `staticModules:` → `function rw(){return Object.values({…})}`（真机 `test-compat` 的 H6 守） |
+| provides | **5 项**：`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`@tanstack/react-virtual`，由 `@deepseek-ai/dsh-client-ui-react` 的 `provides` 转发到它自己的 chunk | **`EX/dsh-client-ui-react`** 的 lib/client.js（766 B）里的 `__ModuleLoader__.load({…, provides:{…}})`——`provides:` 在 primitives 的 lib/client.js 里 **0 次**、在这里 **1 次**（H8 守） |
+| 已注册 client 模块 | 声明了 `dsh.client` 的包（`immediately: true` 的由宿主无条件安装）；本插件用到 `@deepseek-ai/dsh-client-ui-primitives`，它自 0.3.0 起**是独立包**，靠自己的 `dsh.client.immediately` 进 client 图 | 各包 `package.json` 的 `dsh.client` |
 
-依据：`SHELL/index-B8miqkaN.js` 里那个 `return{react:…,"react/jsx-runtime":…,…,"@deepseek-ai/dsh-client-ui-dockkit":…}` 的 seed 工厂（宿主传给 `__ModuleLoader__.create` 的 map；压缩名每版都换，按 `dsh-client-ui-dockkit` 搜就能命中）。**这张表是 11 项的静态基线**：`0.2.3-alpha.2` 起 primitives 不再以独立包出现在 `dsh/node_modules/@deepseek-ai/` 下，但它仍是这张表的成员（连同它的 CSS，随 `meta.stylesheets` 由 renderer 安装）——**目录缺席不等于模块不可用**，判这件事要读这张表，不能看目录。
+0.2.3 那张 11 项静态 seed 表在 0.3.0 已拆开：React 四件套与 `@tanstack/react-virtual` 移到 provides，primitives 移回独立包。于是「目录缺席不等于模块不可用」这句换了主体——0.2.3 时它说的是 primitives 被静态链接进 shell，现在 primitives 有目录、并由自己的清单声明进图；判可用性读这三档，仍不看目录。
 
-因此：**客户端代码只允许 `require` 上面 11 个**（我们实际用 `react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives`），其它一律走 `ctx.*` 服务或 `fetch` 自己的路由。市场半部不引入任何新的 `require`：一切都是本插件自己的路由，网络能力全在 Host 侧（`lib/market/upstream.js` 用 `node:https`），详见 `docs/contracts/market.md` §7。
+因此：**客户端代码只允许 `require` 这三档里的模块**（我们实际用 `react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives`；`test/bundle-contract.test.mjs` 用「三档并集」守这条），其它一律走 `ctx.*` 服务或 `fetch` 自己的路由。市场半部不引入任何新的 `require`：一切都是本插件自己的路由，网络能力全在 Host 侧（`lib/market/upstream.js` 用 `node:https`），详见 `docs/contracts/market.md` §7。
 
 ##### 1.2.5 接线相关的硬事实（不照做就会白屏）
 
@@ -267,7 +266,7 @@ ledger.readAll() ─────────────────┘   （R5�
 
 ##### 1.5.3 用到的 primitives 导出（逐个核实存在）
 
-`@deepseek-ai/dsh-client-ui-primitives` 由 shell 的 11 项静态 seed 表暴露（键见 1.2.4）：自 `0.2.3-alpha.2` 起它**不再以独立包出现在 `EX/` 下**（包目录已不存在，模块与样式随 `meta.stylesheets` 一并由 renderer 装），判可用性只能读那张表、不能看目录（依据见 1.2.4）。导出名在本机 shell 的 seed 表里逐个命中：
+`@deepseek-ai/dsh-client-ui-primitives` 自 0.3.0 起**是 `EX/` 下的独立包**（`dsh.client = { platform: 'web', inject: [], immediately: true }`，宿主因此无条件把它装进 client 图；样式跟着它自己的 `EX/dsh-client-ui-primitives` 的 lib/client.js 走，见 1.2.4 的第二档与第三档）。导出名在它的 `EX/dsh-client-ui-primitives` 的 lib/client.js 里逐个命中（0.3.0-rc.1 共 356 个导出，含下表全部）：
 
 | 用途 | 导出名 | 关键 props（宿主用法） |
 | --- | --- | --- |
