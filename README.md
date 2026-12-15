@@ -109,7 +109,7 @@ npm run build
 
 本项目的开发与生态接入参考了以下优秀开源项目，在此表示感谢：
 
-- **[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)**——DSH 官方宿主框架，提供了插件加载机制、原生面板交互范式与底层技能系统支持；本插件的部分客户端代码（版本检查、更新弹窗与失败提示）按 MIT 条款移植自其 `@deepseek-ai/dsh-client-ui-plugin-manager`（`Copyright (c) 2026 DeepSeek`）。
+- **[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)**——DSH 官方宿主框架，提供了插件加载机制、原生面板交互范式与底层技能系统支持。
 - **[dsh-market/dsh-market](https://github.com/dsh-market/dsh-market)**——DSH 插件市场生态项目，为本插件的扩展机制与包管理流程提供了参考。
 - **[montersy123/dsh-skill-market](https://github.com/montersy123/dsh-skill-market)**——面向 DSH 的早期技能市场实践项目，为技能目录聚合与分发思路带来了启发。
 - **[michengai/dsh-skills-manager](https://github.com/michengai/dsh-skills-manager)**——DSH 技能管理相关开源实现，为本地技能状态管理与组织方式提供了参考。

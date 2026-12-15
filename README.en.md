@@ -109,7 +109,7 @@ Once installed, you can try the author's engineering-standards skill directly fr
 
 This project draws inspiration from and integrates with the following open-source projects:
 
-- **[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)** — the official DSH host framework providing plugin loading, native panel UI patterns, and the underlying skill system; parts of this plugin's client code (version checks, the update dialog, failure notices) are ported under the MIT license from its `@deepseek-ai/dsh-client-ui-plugin-manager` (`Copyright (c) 2026 DeepSeek`).
+- **[deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness)** — the official DSH host framework providing plugin loading, native panel UI patterns, and the underlying skill system.
 - **[dsh-market/dsh-market](https://github.com/dsh-market/dsh-market)** — a DSH plugin market ecosystem project informing extension mechanisms and package management flows.
 - **[montersy123/dsh-skill-market](https://github.com/montersy123/dsh-skill-market)** — an early DSH skill market project inspiring skill catalog aggregation and distribution.
 - **[michengai/dsh-skills-manager](https://github.com/michengai/dsh-skills-manager)** — an open-source DSH skills manager informing local skill state management and organization.
