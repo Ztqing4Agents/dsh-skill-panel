@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { deserialize, read, serialize, setEnabled } from '../lib/provider-toggles.js';
@@ -146,6 +146,123 @@ test('写盘失败时抛 E_WRITE_FAILED，而不是静默成功', async () => {
       (error) => error.code === 'E_WRITE_FAILED',
       'dshHome 指向文件时写入失败并带 E_WRITE_FAILED',
     );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('K16 并发 setEnabled：同一目录多个不同身份同时停用，最终全部落盘（无 lost-update）', async () => {
+  const home = await homeWith(undefined);
+  try {
+    const ids = Array.from({ length: 8 }, (_, index) => ({ provider: 'runtime', name: `skill-${index}` }));
+    await Promise.all(ids.map((identity) => setEnabled(home.dshHome, identity, false)));
+    const doc = await read(home.dshHome);
+    assert.deepEqual(doc.disabled, ids, '八个身份全部留在停用集合里');
+    const parsed = JSON.parse(await readFile(home.file, 'utf8'));
+    assert.deepEqual(parsed.disabled, ids, '磁盘 JSON 同样有八条');
+  } finally {
+    await home.cleanup();
+  }
+});
+
+test('K16 并发 setEnabled：同一身份的停用与启用竞态，终态与最后一次调用一致', async () => {
+  const home = await homeWith(undefined);
+  try {
+    const identity = { provider: 'runtime', name: 'raced' };
+    await Promise.all([
+      setEnabled(home.dshHome, identity, false),
+      setEnabled(home.dshHome, identity, true),
+    ]);
+    const enabledLast = await read(home.dshHome);
+    assert.deepEqual(enabledLast.disabled, [], '启用排在最后 ⇒ 停用不残留');
+    assert.deepEqual(JSON.parse(await readFile(home.file, 'utf8')).disabled, [], '磁盘上也不残留');
+
+    await Promise.all([
+      setEnabled(home.dshHome, identity, true),
+      setEnabled(home.dshHome, identity, false),
+    ]);
+    const disabledLast = await read(home.dshHome);
+    assert.deepEqual(disabledLast.disabled, [identity], '停用排在最后 ⇒ 只留一条');
+  } finally {
+    await home.cleanup();
+  }
+});
+
+test('K16 队列失败不 poison：写盘失败后下一次 setEnabled 仍能成功', async () => {
+  const home = await homeWith(undefined);
+  try {
+    const locker = join(home.dshHome, 'dsh-skill-panel');
+    await mkdir(locker, { recursive: true });
+    await chmod(locker, 0o500);
+    try {
+      await assert.rejects(
+        setEnabled(home.dshHome, { provider: 'runtime', name: 'blocked' }, false),
+        (error) => error.code === 'E_WRITE_FAILED',
+        '只读目录里写盘仍是 E_WRITE_FAILED',
+      );
+    } finally {
+      await chmod(locker, 0o755);
+    }
+    const doc = await setEnabled(home.dshHome, { provider: 'runtime', name: 'after' }, false);
+    assert.deepEqual(doc.disabled, [{ provider: 'runtime', name: 'after' }], '失败的下一条照常跑');
+    assert.deepEqual(JSON.parse(await readFile(home.file, 'utf8')).disabled, doc.disabled, '成功的写入真的落盘');
+  } finally {
+    await home.cleanup();
+  }
+});
+
+test('K15 stat 非 ENOENT 失败 ⇒ unreadable 诊断（不抛、不当作空文件）', async (ctx) => {
+  const home = await homeWith('{"version":1,"disabled":[{"provider":"runtime","name":"office"}]}');
+  const dir = join(home.dshHome, 'dsh-skill-panel');
+  try {
+    await chmod(dir, 0o000);
+    let effective;
+    try {
+      await stat(home.file);
+      effective = false;
+    } catch (error) {
+      effective = error?.code === 'EACCES';
+    }
+    if (!effective) {
+      ctx.skip('chmod removed stat access on this platform/user');
+      return;
+    }
+    const doc = await read(home.dshHome);
+    assert.deepEqual(doc.disabled, [], '读不到就降级成空集');
+    assert.deepEqual(doc.diagnostics, ['provider-toggles:unreadable'], '诊断点名 unreadable，而不是当作文件不存在');
+  } finally {
+    await chmod(dir, 0o755).catch(() => {});
+    await home.cleanup();
+  }
+});
+
+test('K16 每条停用/启用路径都留下目录 fsync 后的临时文件不残留', async () => {
+  const home = await homeWith(undefined);
+  try {
+    await setEnabled(home.dshHome, { provider: 'runtime', name: 'one' }, false);
+    await setEnabled(home.dshHome, { provider: 'runtime', name: 'two' }, false);
+    await setEnabled(home.dshHome, { provider: 'runtime', name: 'one' }, true);
+    const files = await readdir(join(home.dshHome, 'dsh-skill-panel'));
+    assert.deepEqual(files, ['provider-toggles.json'], '只留下正式存储文件，没有 .tmp 残留');
+  } finally {
+    await home.cleanup();
+  }
+
+  const { dir, cleanup } = await tempDir();
+  try {
+    const locker = join(dir, 'dsh-skill-panel');
+    await mkdir(locker, { recursive: true });
+    await chmod(locker, 0o500);
+    try {
+      await assert.rejects(
+        setEnabled(dir, { provider: 'runtime', name: 'blocked' }, false),
+        (error) => error.code === 'E_WRITE_FAILED',
+        '只读目录里的写盘仍是 E_WRITE_FAILED',
+      );
+      assert.deepEqual(await readdir(locker), [], '失败之后没有留下 .tmp');
+    } finally {
+      await chmod(locker, 0o755);
+    }
   } finally {
     await cleanup();
   }

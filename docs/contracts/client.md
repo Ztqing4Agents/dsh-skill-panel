@@ -125,7 +125,7 @@ SkillsPage (page.jsx：页头 + 两个页签)
 SkillDialogs (skill-dialogs.jsx)：`AddSkillDialog`（已安装页签工具栏打开的输入弹窗，三态见 §3.9.7）/ `DeleteConfirm`（详情页头的卸载确认，一行路径事实 + 取消/卸载）
 MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)
 icon-tile.jsx：IconTile / tileElement / useIconState（共用视觉单元）；plugin-detail.jsx：PluginDetail（内置 provider 页，第二级详情）
-markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情共用同一段正文渲染与同一条兜底）
+markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情共用同一段正文渲染与同一条兜底；换 `text`（切技能/切页签）时边界随 `text` 复位，前一段的失败不传染给后一段）
 ```
 
 八条结构约束：
@@ -225,7 +225,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 #### 3.9.7 添加技能弹窗与卸载确认
 
 - **添加入口**：`＋ 添加技能` 主按钮与 chevron 的菜单项都打开 `AddSkillDialog`；`state.payload === null`（还没读到列表）时两枚都禁用，添加请求在飞时两枚都禁用、主按钮文案转 `add.busy`。宿主同位是 `addGroup`（主按钮 + chevron），菜单项**不带描述副行**（宿主那条描述是为了区分 npm/Git/本地三种形态，我们只有一种）。
-- **添加弹窗**：`Modal` + **一条输入**（`spec`，一个字段吃两种形态：本机目录路径或 GitHub 链接；`input` 元素**恰好 1 个**）+ `role="note"` 的安全提示 + 一枚主按钮。三态：`idle`（可编辑 + `add.run`）→ `busy`（输入 `readOnly`、按钮 `StateDot` + **前 800 ms `add.busy`、之后仍在飞则切 `add.fetching`**「正在从 GitHub 取仓库…」；不可取消但**关闭即放弃追踪**，请求继续跑完）→ `done`（结局块 `add.done` + **git 形态多一行 `add.doneFrom`「来自 github.com/o/r@main」**（path 形态不渲染；**不显示 commit**）+ 副行 `market.installOkHint` + `add.close`）。失败回 `idle`，字段下一行 `role="alert"` 显示 `error.E_*`，**输入内容保留**；空串时主按钮 disabled（形状校验交给路由，客户端只判空）；回车提交并做 IME 组字保护。
+- **添加弹窗**：`Modal` + **一条输入**（`spec`，一个字段吃两种形态：本机目录路径或 GitHub 链接；`input` 元素**恰好 1 个**）+ `role="note"` 的安全提示 + 一枚主按钮。三态：`idle`（可编辑 + `add.run`）→ `busy`（输入 `readOnly`、按钮 `StateDot` + **前 800 ms `add.busy`、之后仍在飞则切 `add.fetching`**「正在从 GitHub 取仓库…」；不可取消但**关闭即放弃追踪**，请求继续跑完；回调有请求序号守卫：关闭/重开后旧请求不再改写新弹窗的 state（成功仍记 toast 并刷新列表，失败静默）；800 ms 慢速定时器按请求持有、只清自己的句柄，卸载时清理）→ `done`（结局块 `add.done` + **git 形态多一行 `add.doneFrom`「来自 github.com/o/r@main」**（path 形态不渲染；**不显示 commit**）+ 副行 `market.installOkHint` + `add.close`）。失败回 `idle`，字段下一行 `role="alert"` 显示 `error.E_*`，**输入内容保留**；空串时主按钮 disabled（形状校验交给路由，客户端只判空）；回车提交并做 IME 组字保护。
 - **chevron 菜单：两项**（靠齐宿主 `AddPluginMenu`）：`Menu` 走 **children 模式 + `listClassName`**（不是 `items` 数组），`align="end" portal autoFocus`，chevron 就是它的 anchor（`aria-haspopup="menu"` + `aria-expanded`，`ArrowDown` 也开，图标 **12px**）；条目只用 primitives 的 **`MenuItemButton`**（`icon` + `onSelect` + 可选 `disabled`），**不许拿 `Button` 自己拼菜单项**。① `IconDownloadOutlineRegular size={14}` + `add.fromPath`「安装第三方技能」/ 副行 `add.fromPathHint`「支持本机目录和 GitHub 仓库」⇒ 关菜单 + 开现有 `AddSkillDialog`；② `IconAgentPresetOutlineRegular size={14}` + `add.createWithAgent`「让 Agent 创建技能」/ 副行 `add.createWithAgentHint`「进入创造模式，用 Agent 制作」⇒ 关菜单 + **`uiWorkspace.startSession(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })`**（与宿主同一个**创造模式草稿**，理由见 `docs/contracts/decisions.md` 附录 U-1）。
 - **第二项的降级（两层，都在菜单打开前判一次）**：`ready = typeof uiWorkspace?.startSession === 'function'`，`ready` 为假 ⇒ 该行 `disabled`，副行切成 **`add.createWithAgentOff`「当前部署没有创造模式」**（而不再是 `add.createWithAgentHint`）；① 读 `ctx.uiWorkspace` 本身抛错 ⇒ 当作没有（`ready=false`）；② 点击时 `startSession` 抛错 ⇒ **吞掉并返回 false**，不冒泡、不转错误态、第一项照常可用——**菜单行永远不许把整页带下来**。宿主那套 4 态副行（`createPluginChecking` / `Unavailable` / `Missing`）不做，登记为有意简化（附录 U-2）。
 - **多候选（`E_ADD_AMBIGUOUS_SKILL`）**：那一句 `role="alert"` 之下追加一个 `role="group"` 纵向列表，每条一枚 `Button variant="ghost" size="sm"`（`aria-label` = `add.chooseCandidate`{path}，文字是该子目录的等宽路径），超 10 条补一行 `add.moreCandidates`{count}；**点一条 = 把输入改写成 `github:<owner>/<repo>#path:<sub>` 并清掉错误，不自动提交**（提交权在用户手上）。零新增样式类。

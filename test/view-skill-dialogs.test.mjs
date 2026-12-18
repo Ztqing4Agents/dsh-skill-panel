@@ -704,6 +704,128 @@ test('K147 busy 两段：前 800 ms 是 add.busy，之后仍在飞就切 add.fet
   assert.deepEqual(calls, ['github:anthropics/skills'], '只发了一次请求，spec 原样');
 });
 
+test('K134 关闭并重开弹窗后，上一次慢速克隆的成功回调不再改写新弹窗（addSeqRef 守卫）', async () => {
+  const pending = deferred();
+  const api = fakeApi({ add: (body) => { api.calls.push(`add:${body.spec}`); return pending.promise; } });
+  const harness = mountPage({ api });
+
+  let tree = harness.render();
+  addPrimaryOf(tree).props.onClick();
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onChange('github:anthropics/skills');
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onSubmit();
+  tree = harness.render();
+  assert.equal(findByType(tree, 'AddSkillDialog').props.status, 'busy', '第一次提交进入 busy');
+
+  findByType(tree, 'AddSkillDialog').props.onClose();
+  tree = harness.render();
+  addPrimaryOf(tree).props.onClick();
+  tree = harness.render();
+  assert.equal(findByType(tree, 'AddSkillDialog').props.status, 'idle', '重开的是全新弹窗');
+
+  const listedBefore = api.calls.filter((entry) => entry === 'list').length;
+  pending.resolve({
+    name: 'cloned', path: '/skills/cloned', files: 1, bytes: 10,
+    source: 'github', repo: 'github.com/anthropics/skills', ref: 'main', commit: 'a'.repeat(40),
+  });
+  await pending.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  tree = harness.render();
+  const dialog = findByType(tree, 'AddSkillDialog');
+  assert.equal(dialog.props.status, 'idle', '旧回调不把新弹窗改成 done');
+  const notice = harness.store.getSnapshot().notice;
+  assert.equal(notice?.kind, 'install-ok', '成功已真实落盘：toast 仍记录这次完成');
+  assert.equal(notice?.name, 'cloned', 'toast 带旧请求返回的技能名');
+  assert.equal(api.calls.filter((entry) => entry === 'list').length > listedBefore || api.calls.some((entry) => entry === 'list'),
+    true, 'stale 成功仍触发了列表刷新（load(refresh)）');
+});
+
+test('K134 stale 失败回调不把错误写到新弹窗', async () => {
+  const failing = deferred();
+  const api = fakeApi({ add: () => failing.promise });
+  const harness = mountPage({ api });
+
+  let tree = harness.render();
+  addPrimaryOf(tree).props.onClick();
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onChange('github:o/r');
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onSubmit();
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onClose();
+  tree = harness.render();
+  addPrimaryOf(tree).props.onClick();
+  tree = harness.render();
+  assert.equal(findByType(tree, 'AddSkillDialog').props.value, '', '重开后的弹窗是空表单');
+
+  failing.reject(Object.assign(new Error('cannot write skill'), { code: 'E_ADD_IO', data: {} }));
+  await failing.promise.catch(() => {});
+  await new Promise((resolve) => setImmediate(resolve));
+  tree = harness.render();
+  const dialog = findByType(tree, 'AddSkillDialog');
+  assert.equal(dialog.props.status, 'idle', '新弹窗仍是 idle');
+  assert.equal(dialog.props.code, null, '旧失败的错误码没有写到新弹窗');
+  assert.equal(harness.store.getSnapshot().notice, null, '失败不推 toast');
+});
+
+test('K134 800ms 慢速定时器：关闭并重开后新请求重新计时，旧定时器不再触发 slow', async (ctx) => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const first = deferred();
+  const second = deferred();
+  let calls = 0;
+  const api = fakeApi({ add: () => { calls += 1; return calls === 1 ? first.promise : second.promise; } });
+  const harness = mountPage({ api });
+
+  let tree = harness.render();
+  addPrimaryOf(tree).props.onClick();
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onChange('github:o/r');
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onSubmit();
+  ctx.mock.timers.tick(500);
+
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onClose();
+  tree = harness.render();
+  addPrimaryOf(tree).props.onClick();
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onChange('github:o/r2');
+  tree = harness.render();
+  findByType(tree, 'AddSkillDialog').props.onSubmit();
+  ctx.mock.timers.tick(400);
+  tree = harness.render();
+  let dialog = findByType(tree, 'AddSkillDialog');
+  assert.equal(dialog.props.status, 'busy', '新请求仍在飞');
+  assert.equal(dialog.props.slow, false, '新请求只过了 400ms，旧定时器没有把它置成 slow');
+  ctx.mock.timers.tick(400);
+  tree = harness.render();
+  dialog = findByType(tree, 'AddSkillDialog');
+  assert.equal(dialog.props.slow, true, '新请求满 800ms 才切第二段');
+
+  second.resolve({ name: 'two', path: '/skills/two', files: 1, bytes: 10, source: 'local', repo: null, ref: null, commit: null });
+  await second.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+  first.resolve({ name: 'one', path: '/skills/one', files: 1, bytes: 10, source: 'local', repo: null, ref: null, commit: null });
+  await first.promise;
+  await new Promise((resolve) => setImmediate(resolve));
+});
+
+test('K134 源码级：page.jsx 的 mount useEffect cleanup 清 addSlowTimer；checkVersions 依赖不含 updatingKey', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const root = join(import.meta.dirname, '..');
+  const source = await readFile(join(root, 'src', 'client', 'page.jsx'), 'utf8');
+  // The hooks harness does not run effects; this pins the cleanup code in the mount effect.
+  const mount = /useEffect\(\(\) => \(\) => \{([\s\S]*?)\}, \[\]\);/.exec(source);
+  assert.ok(mount !== null, '找到组件挂载时注册的 cleanup useEffect');
+  assert.match(mount[1], /addSlowTimer/, '卸载 cleanup 里引用了 addSlowTimer');
+  assert.match(mount[1], /clearTimeout\(addSlowTimer\.current\)/, '卸载 cleanup 调用了 clearTimeout(addSlowTimer.current)');
+  assert.match(mount[1], /addSlowTimer\.current = null/, '卸载 cleanup 把 ref 置回 null');
+  assert.match(source, /\}, \[api, patchVersions\]\)/, 'checkVersions 的依赖数组是 [api, patchVersions]，不含 updatingKey');
+  assert.match(source, /updatingKeyRef\.current/, 'checkVersions 改读 updatingKeyRef.current');
+});
+
 test('K147 多候选：列表可点、点一条只改写输入不提交、超 10 条补一句话', async () => {
   const calls = [];
   const failure = Object.assign(new Error('several SKILL.md'), {

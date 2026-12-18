@@ -59,8 +59,8 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 | **K12** | 软链识别 | `fixtures/skills-symlink` 条目 `symlink === true`、`path === null`、`realPath` 指向 target | L2 |
 | **K13** | 原子写 + 回滚 | 写入后内容等于 `next`；把 rename 目标设为不可写目录 ⇒ `E_WRITE_FAILED` 且原文件字节不变 | L2 |
 | **K14** | 指纹变化 + 写入状态表 | 写入窗口内文件被外部改 size（经 `writeDisableFlag` 的 `beforeVerify` 注入口，不靠 `touch` 抢时序）⇒ 409 `E_FILE_CHANGED`，外部字节留在盘上、面板的写入不落盘、无 `.tmp` 残留；`sameFingerprint` 的 size/mtimeMs/ino/dev 四字段任一不同即判为已变；导出的冻结表 `WRITE_STATUS` 六个码逐条对表（四个 409 + `E_VERIFY_FAILED`/`E_WRITE_FAILED` 两个 500）且表外的码兜底 500，status 与信封 `code` 成对（不出「409 配 `E_INTERNAL`」）；`asLocalError({code}).status === WRITE_STATUS[code]` 在它认识的那三个 409 码上是钉子——`E_FILE_CHANGED`/`E_VERIFY_FAILED`/`E_WRITE_FAILED` 不在 `asLocalError` 已知集，只经 `statusOf` 出站（`routes.md` §8.1）；403 围栏与 2xx 都不进表 | L2 · `test/write-skill.test.mjs` + `test/routes.test.mjs` |
-| **K15** | provider 存储损坏降级 | `provider-toggles.json` 内容为 `{`、`[]`、`{"version":9}`、超 64 KiB ⇒ `read()` 返回空集且不抛 | L1/L2 |
-| **K16** | provider 存储幂等 | 连续两次停用同一身份 ⇒ 文件里 1 条；启用不存在的身份 ⇒ 文件字节不变 | L2 |
+| **K15** | provider 存储损坏降级 | `provider-toggles.json` 内容为 `{`、`[]`、`{"version":9}`、超 64 KiB ⇒ `read()` 返回空集且不抛；`stat` 非 `ENOENT` 错误（如 EACCES）同样降级为空集并留 `provider-toggles:unreadable` 诊断 | L1/L2 |
+| **K16** | provider 存储幂等 | 连续两次停用同一身份 ⇒ 文件里 1 条；启用不存在的身份 ⇒ 文件字节不变；并发 8 个不同身份停用不丢、同身份停/启竞态与最后一次一致；失败后队列不 poison，下次 setEnabled 仍成功；无 `.tmp` 残留 | L2 |
 | **K17** | loopback 围栏 | `{socket:{remoteAddress:'127.0.0.1'}, headers:{host:'127.0.0.1:5173'}}` ⇒ true；改成 `10.0.0.2` / `host:'evil.com'` / 带 `x-forwarded-for` / `sec-fetch-site:'cross-site'` ⇒ false | L1 |
 | **K18** | 路由身份校验四分支 | 404（name 不在）/ 409 `E_SYMLINK_READONLY`（软链）/ 409 `E_STALE_PATH`（同名换路径）/ 200（身份一致），且**软链那条的 `SKILL.md` 字节前后完全相同** | L2 |
 | **K19** | 路由方法与围栏 | `GET /toggle` ⇒ 405；非 loopback ⇒ 403 且**不触盘**（用一个会记账的 mock deps 证明没调用 `scan`） | L2 |

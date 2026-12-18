@@ -209,8 +209,8 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 
 - **身份**是 `provider#name`（`PRD` 的 3.4 节 所说的「键」），磁盘上存成数组而非对象键：name 有文法约束但 provider id 无，用 `#` 拼接作对象键会引入分隔符注入；数组形态也是 `PROF/@linxin666/dsh-client-ui-skill-explorer/lib/types/provider-toggles.d.ts` 的已验证形状。
 - 归一化：`name` 必须过 `isSkillName`；`provider` 限 64 字符的可打印 ASCII；`provider` 缺失归一成 `''`。
-- 降级（`PRD` A5）：文件缺失 / 非法 JSON / 顶层不是对象 / `version !== 1` / `disabled` 不是数组 / 单条不合规格 / 文件 > 64 KiB ⇒ 视为 **`{version:1, disabled:[]}`（全部启用）**，并在 `diagnostics` 里留一条，**绝不让 list 失败**。
-- 写：临时文件 + `fsync` + `rename`；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
+- 降级（`PRD` A5）：文件缺失 / 非法 JSON / 顶层不是对象 / `version !== 1` / `disabled` 不是数组 / 单条不合规格 / 文件 > 64 KiB / `stat` 非 `ENOENT` 错误（如 EACCES）⇒ 视为 **`{version:1, disabled:[]}`（全部启用）**，并在 `diagnostics` 里留一条（`stat` 非 `ENOENT` 与其他不可读情形同样留 `provider-toggles:unreadable`），**绝不让 list 失败**。
+- 写：进程内按存储路径分 key 的写串行（同台账/收藏的队列语义）；临时文件 `fsync` + `rename` + 目录 fsync；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
 
 市场面的 9 条 `market/*` 路由、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 条。
 

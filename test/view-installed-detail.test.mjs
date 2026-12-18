@@ -199,6 +199,38 @@ test('K113 渲染器抛错：边界换成兜底，面板不跟着炸', () => {
   assert.equal(found.render(), 'FALLBACK', '失败之后渲染兜底');
 });
 
+test('K113 MarkdownBoundary 单元：失败后 componentDidUpdate 收到不同 text ⇒ setState({failed:false}) 复位', () => {
+  const { MarkdownBoundary } = modules.markdown;
+  const found = new MarkdownBoundary({ text: '## A', fallback: 'FA', children: 'A' });
+  // No renderer here: setState is a no-op without an updater, so mount it by hand.
+  found.updater = {
+    enqueueSetState(inst, partial) {
+      inst.state = { ...inst.state, ...(typeof partial === 'function' ? partial(inst.state, inst.props) : partial) };
+    },
+    isMounted() {
+      return true;
+    },
+  };
+  found.state = { failed: true };
+  found.componentDidUpdate({ text: '## A' });
+  assert.equal(found.state.failed, true, '同一段 text 的更新不复位失败态');
+  assert.equal(found.render(), 'FA', '仍在兜底上');
+
+  found.props = { text: '## B', fallback: 'FB', children: 'B' };
+  found.componentDidUpdate({ text: '## A' });
+  assert.equal(found.state.failed, false, 'text 变了 ⇒ failed 复位');
+  assert.equal(found.render(), 'B', '复位后渲染新的 children');
+});
+
+test('K113 MarkdownBlock 用 key={text} 并透传 text：换文本即换边界实例', () => {
+  const { MarkdownBoundary } = modules.markdown;
+  const block = modules.markdown.MarkdownBlock({ text: '## x', fallbackClassName: 'detailBody', t });
+  assert.equal(block.type, MarkdownBoundary, '根元素是 MarkdownBoundary');
+  // React 19: `key` is an element field, not inside `props`.
+  assert.equal(block.key, '## x', 'key 用 text');
+  assert.equal(block.props.text, '## x', 'text 同时以 prop 传给边界');
+});
+
 test('K113 两页共用一个实现：两个详情都 import markdown.jsx，市场页不再自带边界', async () => {
   const installed = await readFile(join(ROOT, 'src', 'client', 'installed-detail.jsx'), 'utf8');
   const market = await readFile(join(ROOT, 'src', 'client', 'market-detail.jsx'), 'utf8');

@@ -3,9 +3,14 @@
  *
  * Contract: docs/contracts/file-map.md §2.1, docs/contracts/flows.md §4.4 (initialisation) and docs/contracts/routes.md §3.3 (routes).
  *
- * `apply` carries a module-level one-shot guard (registering an exact route twice
- * throws and would take the boot down), so the first `apply` in this process is the
- * one that matters - the cases below run in file order on purpose.
+ * `apply` carries a module-level guard against a second apply while the first is still
+ * mounted (registering an exact route twice throws and would take the boot down). The
+ * guard resets when the host runs the effect cleanup, so a plugin disposed and applied
+ * again in the same process gets its routes back. The guard is module state, shared by
+ * every case in this file: each case that applies the plugin owns the order of its
+ * apply / re-apply / cleanup. The first case cleans up at its end; the "second apply is
+ * a no-op" case then applies while its own guard is active and cleans up after itself;
+ * the re-apply-after-dispose cases each start from a cleared guard.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -23,10 +28,12 @@ import { customTree, skillFile } from './helpers/tree.mjs';
 const exec = promisify(execFile);
 
 /**
- * A host context that records what the plugin does to it.
+ * A host context that records what the plugin does to it. Registrations are removed when
+ * their disposer runs, as the host's exact-route table does.
+ * @param {{throwOnDispose?: boolean}} [options] - make a disposer throw.
  * @returns {{ctx: object, registrations: object[], cleanups: Function[]}} the fake context.
  */
-function fakeContext() {
+function fakeContext(options = {}) {
   const registrations = [];
   const cleanups = [];
   const ctx = {
@@ -34,7 +41,11 @@ function fakeContext() {
     webServer: {
       register: (route) => {
         registrations.push(route);
-        return () => {};
+        return () => {
+          if (options.throwOnDispose === true) throw new Error('disposer failed');
+          const at = registrations.indexOf(route);
+          if (at !== -1) registrations.splice(at, 1);
+        };
       },
     },
     skills: undefined,
@@ -94,17 +105,54 @@ test('首次 apply 注册十六条路由，且扫描的是 config 指定的目�
 
     assert.equal(cleanups.length, 1, 'apply 通过 ctx.effect 登记了路由清理函数');
     assert.equal(typeof cleanups[0], 'function', '清理函数可调用');
+    // Leave the guard reset for the cases below; cleanup itself is asserted here once.
     cleanups[0]();
-    assert.equal(registrations.length, 16, '清理之后注册记录仍然可读（注销发生在宿主侧）');
+    assert.equal(registrations.length, 0, '清理之后宿主的路由表里一条也不剩');
   } finally {
     await tree.cleanup();
   }
 });
 
-test('第二次 apply 是空操作（重复注册 exact 路由会让宿主抛错）', async () => {
-  const { ctx, registrations } = fakeContext();
+test('第二次 apply 是空操作（重复注册 exact 路由会让宿主抛错）', () => {
+  const { ctx, registrations, cleanups } = fakeContext();
   apply(ctx, {});
-  assert.equal(registrations.length, 0, '第二次 apply 不再注册任何路由');
+  assert.equal(registrations.length, 16, '本轮第一条 apply 在活跃状态下注册了十六条路由');
+  apply(ctx, {});
+  assert.equal(registrations.length, 16, '活跃状态下第二次 apply 不再注册任何路由');
+  // Hand the guard back to a clean state so the apply-after-dispose case below starts fresh.
+  cleanups[0]();
+});
+
+test('清理后再 apply：同一进程里路由能重新挂载', async () => {
+  const tree = await customTree({ 'configured-skill': skillFile({ name: 'configured-skill' }) });
+  try {
+    const { ctx, registrations, cleanups } = fakeContext();
+    apply(ctx, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
+    assert.equal(registrations.length, 16, '第一条 apply 注册十六条路由');
+    cleanups[0]();
+    assert.equal(registrations.length, 0, '清理之后宿主的路由表里一条也不剩');
+    const again = fakeContext();
+    apply({ ...ctx, webServer: again.ctx.webServer, effect: again.ctx.effect }, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
+    assert.equal(again.registrations.length, 16, '清理之后再 apply 重新注册十六条路由');
+    assert.equal(again.registrations.every((route) => route.kind === 'exact'), true, '重新挂载的路由全部是 exact');
+    const health = again.registrations.find((route) => route.path === ROUTES.health);
+    const response = await callRoute(health, { headers: LOOPBACK_HEADERS });
+    assert.equal(response.status, 200, '重新挂载后的 health 路由可调用');
+    again.cleanups[0]();
+  } finally {
+    await tree.cleanup();
+  }
+});
+
+test('清理抛错（disposer 失败）也会复位守卫：同进程仍能重新 apply', () => {
+  const { ctx, registrations, cleanups } = fakeContext({ throwOnDispose: true });
+  apply(ctx, {});
+  assert.equal(registrations.length, 16, '第一条 apply 注册十六条');
+  assert.throws(() => cleanups[0](), /disposer failed/, 'disposer 抛错原样传出');
+  const again = fakeContext();
+  apply(again.ctx, {});
+  assert.equal(again.registrations.length, 16, 'disposer 抛错之后守卫仍已复位');
+  again.cleanups[0]();
 });
 
 test('没有 config 时回落到 $DSH_HOME，再回落到 ~/.dsh', async () => {

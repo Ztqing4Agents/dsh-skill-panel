@@ -143,10 +143,17 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const disposeHeader = useRef(null);
   /** The page's scroll container: the detail view reads and restores its offset. */
   const bodyRef = useRef(null);
+  /**
+   * The 800 ms add timer currently owned by the page. A request keeps its own handle and
+   * clears only that handle, so a late callback can never cancel a newer dialog's timer.
+   */
+  const addSlowTimer = useRef(null);
 
   useEffect(() => () => {
     disposeHeader.current?.();
     disposeHeader.current = null;
+    if (addSlowTimer.current !== null) clearTimeout(addSlowTimer.current);
+    addSlowTimer.current = null;
   }, []);
 
   const headerRef = useCallback((element) => {
@@ -158,6 +165,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   /** The identity whose update is running, or null: a check for it would answer for the
    * version being replaced, so `checkVersions` skips it (the host's own guard). */
   const [updatingKey, setUpdatingKey] = useState(null);
+  /**
+   * The same identity for `checkVersions` to read without taking the state value as a
+   * dependency: a version check must not change identity every time an update starts.
+   */
+  const updatingKeyRef = useRef(null);
 
   /**
    * One list read. No flags and no guard: whoever is running (a post-write reload, or the
@@ -251,7 +263,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const checkVersions = useCallback((target) => {
     const inFlight = versionChecks.current.get(target.key);
     if (inFlight !== undefined) return inFlight;
-    if (updatingKey !== null && updatingKey === target.key) return Promise.resolve();
+    if (updatingKeyRef.current !== null && updatingKeyRef.current === target.key) return Promise.resolve();
     const installed = typeof target.installed === 'string' ? target.installed : null;
     patchVersions(target.key, { key: target.key, phase: 'checking', busy: true, installed });
     const check = askVersions(api, target)
@@ -259,7 +271,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       .finally(() => { versionChecks.current.delete(target.key); });
     versionChecks.current.set(target.key, check);
     return check;
-  }, [api, patchVersions, updatingKey]);
+  }, [api, patchVersions]);
 
   /**
    * Check every checkable identity, one at a time, reporting the 1-based position **before**
@@ -459,8 +471,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     owner: '',
     repo: '',
   });
-  /** The 800 ms timer that moves the busy label; cleared whenever the request settles. */
-  const addSlowTimer = useRef(null);
+  /**
+   * Request sequence of the add dialog. Closing or reopening the dialog advances it, so a
+   * callback from an earlier submission knows it no longer speaks for the dialog on screen.
+   */
+  const addSeqRef = useRef(0);
   /** The add toolbar's chevron menu, and the list offset it must put back when it closes. */
   const [addMenu, setAddMenu] = useState(false);
   const addMenuTop = useRef(0);
@@ -495,6 +510,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     const owner = typeof answered?.resolvedOwner === 'string' && answered.resolvedOwner !== ''
       ? answered.resolvedOwner
       : upstream.owner;
+    updatingKeyRef.current = identity;
     setUpdatingKey(identity);
     store.actions.pending(key);
     try {
@@ -549,17 +565,21 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
         store.actions.fail(key, `${t('detail.updateFailed', { version: to })} ${explained}`);
       }
     } finally {
+      updatingKeyRef.current = null;
       setUpdatingKey(null);
     }
   }, [api, load, loadDetail, store, t]);
 
   /** Open the add dialog on a blank form: a finished add is not a template for the next one. */
   const openAdd = useCallback(() => {
+    // Reopening retires whatever an earlier submission would still draw into the dialog.
+    addSeqRef.current += 1;
     setAdd(idleAdd(true));
   }, []);
 
   /** Close it. A request still running is not cancelled - it is no longer tracked. */
   const closeAdd = useCallback(() => {
+    addSeqRef.current += 1;
     if (addSlowTimer.current !== null) clearTimeout(addSlowTimer.current);
     addSlowTimer.current = null;
     setAdd(idleAdd(false));
@@ -573,11 +593,18 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    * back with the spec still typed and the route's code under the field - the reader fixes
    * it instead of starting over, and a repository with several skills comes back as a list
    * of subdirectories to pick from.
+   *
+   * Once the dialog was closed or reopened, this submission is stale: the host still
+   * finishes the add on disk, but the callback neither redraws the dialog nor reports a
+   * failure there. A completed stale add still records its toast and refreshes the list,
+   * because the skill really landed.
    * @returns {Promise<void>} resolves when the outcome has been drawn.
    */
   const runAdd = useCallback(async () => {
     const spec = add.value.trim();
     if (spec === '' || add.status !== 'idle') return;
+    const seq = addSeqRef.current + 1;
+    addSeqRef.current = seq;
     setAdd((current) => ({
       ...current,
       status: 'busy',
@@ -588,24 +615,36 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }));
     // A clone answers in seconds, not milliseconds: the one busy label would read as a hang.
     // The dialog only picks the word; the clock belongs to whoever owns the request.
-    addSlowTimer.current = setTimeout(() => {
+    const timer = setTimeout(() => {
+      if (addSlowTimer.current !== timer) return;
       addSlowTimer.current = null;
+      if (addSeqRef.current !== seq) return;
       setAdd((current) => (current.open && current.status === 'busy' ? { ...current, slow: true } : current));
     }, 800);
+    addSlowTimer.current = timer;
+    // Only this request's timer is cleared, and only the request that owns it lets go of
+    // the slot: a late callback must not cancel the timer a newer dialog has already set.
+    const clearTimer = () => {
+      clearTimeout(timer);
+      if (addSlowTimer.current === timer) addSlowTimer.current = null;
+    };
     try {
       const result = await api.addSkill({ spec });
-      if (addSlowTimer.current !== null) clearTimeout(addSlowTimer.current);
-      addSlowTimer.current = null;
+      clearTimer();
+      // The backend does not cancel a clone when the dialog closes, so a stale success is a
+      // skill that landed: the list and the toast agree, the dialog on screen is left alone.
       store.actions.addApplied({ name: result?.name ?? '', path: result?.path ?? '' });
+      void load('refresh');
+      if (addSeqRef.current !== seq) return;
       // A dialog closed while the request ran stays closed: the skill is on disk either
       // way, and reopening a window the user dismissed is worse than saying nothing.
       setAdd((current) => (current.open
         ? { ...current, status: 'done', code: null, params: null, result: result ?? null, slow: false }
         : current));
-      void load('refresh');
     } catch (error) {
-      if (addSlowTimer.current !== null) clearTimeout(addSlowTimer.current);
-      addSlowTimer.current = null;
+      clearTimer();
+      // A dialog that is gone or has been reopened must not carry this failure.
+      if (addSeqRef.current !== seq) return;
       const data = error?.data ?? {};
       setAdd((current) => (current.open
         ? {

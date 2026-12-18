@@ -19,15 +19,28 @@ const identityTranslate = (key) => key;
  * Catches a failed markdown render and shows the fallback instead.
  *
  * The boundary is deliberately tiny: its only job is the fallback, and its only child is
- * the host renderer.
+ * the host renderer. A failure belongs to the text that caused it: once `text` changes,
+ * the fallback is dropped so the next document gets a clean render.
  */
 export class MarkdownBoundary extends Component {
   /**
-   * @param {object} props - `{fallback, children}`.
+   * @param {object} props - `{text?, fallback, children}`; `text` is optional, and callers
+   *   that omit it simply never reset on a text change.
    */
   constructor(props) {
     super(props);
     this.state = { failed: false };
+  }
+
+  /**
+   * Reset the fallback when the text it failed on is replaced (switching skills).
+   * @param {object} prevProps - the props of the previous render.
+   * @returns {void}
+   */
+  componentDidUpdate(prevProps) {
+    if (prevProps.text !== this.props.text && this.state.failed) {
+      this.setState({ failed: false });
+    }
   }
 
   /**
@@ -96,7 +109,9 @@ function MarkdownBody({ text, t }) {
  */
 export function MarkdownBlock({ text, fallbackClassName, t }) {
   return (
-    <MarkdownBoundary fallback={<p className={cn(fallbackClassName)}>{text}</p>}>
+    // A new text mounts a new boundary: the key keeps a failure of one document from
+    // leaking into the next one.
+    <MarkdownBoundary key={text} text={text} fallback={<p className={cn(fallbackClassName)}>{text}</p>}>
       <MarkdownBody text={text} t={t} />
     </MarkdownBoundary>
   );

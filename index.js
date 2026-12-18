@@ -33,8 +33,10 @@ export const name = 'dsh-skill-panel';
 export const inject = ['webServer', 'skills', 'sessions'];
 
 /**
- * Guard against a second host apply: re-registering an exact route throws and
- * would take the boot down with it.
+ * Guard against a second host apply while the first is still mounted:
+ * re-registering an exact route throws and would take the boot down with it.
+ * The effect cleanup below clears it, so a host that disposes the plugin and
+ * applies it again in the same process gets a fresh set of routes.
  */
 let applied = false;
 
@@ -79,8 +81,14 @@ export function apply(ctx, config) {
   ctx.effect(() => {
     const disposers = routes.map((route) => ctx.webServer.register(route));
     return () => {
-      for (const dispose of disposers) dispose();
-      market.dispose();
+      // Reset even when a disposer throws: the routes are gone either way, and the
+      // host must be able to apply the plugin again in this process.
+      try {
+        for (const dispose of disposers) dispose();
+        market.dispose();
+      } finally {
+        applied = false;
+      }
     };
   }, 'dsh-skill-panel: routes');
 
