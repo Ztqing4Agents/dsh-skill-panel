@@ -10,7 +10,7 @@
 
 ## 范围
 
-前端半部的组件与状态：座位与页面状态机（§3.5）、视觉契约的边界（§3.6）、市场页状态机与组件树（§3.9）、已安装详情页指针（§3.10）、命名与 i18n（§8.2–§8.5），以及前端纯逻辑 `model.js` / `header-scroll.js`（§3.2.5）。
+前端半部的组件与状态：座位与页面状态机（§3.5）、视觉契约的边界（§3.6）、市场页状态机与组件树（§3.9）、已安装详情页指针（§3.10）、命名与 i18n（§8.2–§8.5），以及前端纯逻辑 `model.js` / `header-scroll.js`（§3.2.5）；`src/client/selectors.js` 的 `selectSkillsView` 与 `src/client/hooks.js` 的 `useStoreSelector` 让已安装页面只订阅已安装侧字段（`IconSync` 为 headless 子组件），`identityTranslate` 收在 `model.js` 一份。
 
 不覆盖：px 与类名的取值（`docs/contracts/visual.md`、`docs/contracts/visual-row.md`）、市场刻度（`docs/contracts/market.md` 附录 F）、详情页全文（`docs/contracts/installed-detail.md`）。
 

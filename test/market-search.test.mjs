@@ -265,6 +265,7 @@ function mountWithLifecycle(component, props) {
         const cleanup = fn();
         if (typeof cleanup === 'function') cleanups.push(cleanup);
       },
+      useCallback: (callback) => callback,
       useRef(initial) {
         const at = refIndex;
         refIndex += 1;

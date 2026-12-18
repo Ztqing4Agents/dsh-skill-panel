@@ -13,13 +13,11 @@
 import { useSyncExternalStore } from 'react';
 import { Toast, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
 
+import { identityTranslate } from './model.js';
 import { cn } from './styles.js';
 
 /** How long the install confirmation stays up, matching the refresh notice's rhythm. */
 const INSTALL_HOLD_MS = 5000;
-
-/** Fallback translate used only when the seat is rendered without a locale. */
-const identityTranslate = (key) => key;
 
 /**
  * Render the toast for the newest notice, or nothing.

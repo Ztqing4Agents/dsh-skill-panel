@@ -12,6 +12,9 @@ export const TAB_INSTALLED = 'installed';
 /** The tab that is a placeholder in this version. */
 export const TAB_MARKET = 'market';
 
+/** Fallback translate used only when a seat is rendered without a locale. */
+export const identityTranslate = (key) => key;
+
 /** Route codes that have a localized row-level string; anything else reads as E_UNKNOWN. */
 const ROW_ERRORS = new Set([
   'E_NOT_FOUND',

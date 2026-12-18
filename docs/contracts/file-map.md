@@ -58,9 +58,11 @@
 | `src/client/index.jsx` | `apply(ctx)`：注册 locale 字典、注入样式表、注册 `sidebar.panellist` + `main` + `shell.overlay`（toast），返回 disposer |
 | `src/client/api.js` | `SkillCenterApi`：`list()` / `toggle({name,path,enabled})` / `toggleProvider({provider,name,enabled})` / `skillDetail({name})`；文档相对 URL；把 `{code,data,message}` 归一成 `ApiError{code}` |
 | `src/client/state.js` | 模块级 store（`createStore` 形状：`getSnapshot`/`subscribe`/`actions`）：`tab` / `payload` / `status` / `error` / `rows` / `notice` / `detail`（详情三态）/ `detailScrollTop` |
-| `src/client/model.js` | **纯函数**：`toGroups(payload)`、`rowViewState(row, rows)`、`isPending(rows, key)`、`groupEmptyKey(key)`、`rowByKey(payload, key)`、`detailStateOf(state, key)` |
+| `src/client/model.js` | **纯函数**：`toGroups(payload)`、`rowViewState(row, rows)`、`isPending(rows, key)`、`groupEmptyKey(key)`、`rowByKey(payload, key)`、`detailStateOf(state, key)`、`identityTranslate(key)`（无 locale 座位的恒等翻译，page / toast / markdown 共用这一份） |
+| `src/client/hooks.js` | **共享 hook**：`useStoreSelector(store, selector, isEqual = shallowEqual)`（缓存同时记 state 与 selector 引用，选中值未变时 `getSnapshot` 返回旧引用；`useSyncExternalStore` 第三参传同一个 `getSnapshot`）、`shallowEqual(a, b)`、`useMenuScrollGuard(open, getBody)`（宿主 Menu 关闭后的 150ms 滚动保护，守 P-3：打开时 `remember`、关闭后只认 `scrollTop === 0` 写回、`cancel` 解除） |
+| `src/client/selectors.js` | **纯函数 selector**：`selectSkillsView(state)`（只含 `tab/status/payload/rows/detail/pluginDetail/checks/refreshProgress/visuals`，不含任何市场浏览字段；`visuals = installedVisualsOf(payload, icons, names)` 按 `rowKey` 投影 iconUrl/title）、`skillsViewEqual(a, b)`（前 8 字段 `Object.is` + visuals 逐键值等）、`selectIconSync(state)`（`{payload, market}`，供 headless `IconSync`）、`installedVisualsOf(payload, icons, names)` |
 | `src/client/avatar.js` | **纯函数（无 React）**：`SKC_AVATAR_TONES`（6 组 `{bg, ink}` 粉彩，对齐 skillhub.cn 的 accent 10% 底 + 实色字）+ `avatarOf(name)`（首个 `\p{L}`/`\p{N}` 大写字母 + FNV-1a 散列选色），node 可直接测 |
-| `src/client/page.jsx` | 页面组件：`page` → `pageBody` → `pageBar`(header) + 两个 `tabPanel`；骨架/空/错/页脚的组装 |
+| `src/client/page.jsx` | 页面组件：`page` → `pageBody` → `pageBar`(header) + 两个 `tabPanel`；骨架/空/错/页脚的组装。`SkillsPage` 经 `useStoreSelector(store, selectSkillsView, skillsViewEqual)` 窄订阅已安装侧字段（市场浏览态不触发其重渲染），顶层恒定挂 headless 子组件 `IconSync`（订阅 `{payload, market}` 做图标播种/补批，返回 null） |
 | `src/client/row.jsx` | `SkillRow`（首字母头像/标题/描述/`cardEnd`）、`EnableSwitch`（`bundleToggle` + `toggleProgress` + primitives `Switch`）、`ReadonlyTag`（软链只读标记） |
 | `src/client/skeleton.jsx` | 加载态：区标题占位 + 4 行骨架卡（规格见 `docs/contracts/visual-row.md` A.6） |
 | `src/client/header-scroll.js` | `attachHeader(bar)`（克隆量测 + 观测）+ **纯函数** `interpolateParts(parts, offset)` |

@@ -5,7 +5,7 @@
  * string in a test without a browser; the header's DOM measurement lives inside
  * `attachHeader`, which a string render never calls.
  */
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
   Menu,
@@ -24,10 +24,12 @@ import {
 
 import { cn } from './styles.js';
 import { attachHeader } from './header-scroll.js';
+import { useMenuScrollGuard, useStoreSelector } from './hooks.js';
 import { InstalledDetail } from './installed-detail.jsx';
 import { PluginDetail } from './plugin-detail.jsx';
-import { iconBatch, iconSeeds, iconUrlFor, marketKeyOf, nameSeeds, rowTitleOf } from './market-model.js';
+import { iconBatch, iconSeeds, marketKeyOf, nameSeeds, rowTitleOf } from './market-model.js';
 import { MarketPanel } from './market-panel.jsx';
+import { selectIconSync, selectSkillsView, skillsViewEqual } from './selectors.js';
 import { AddSkillDialog } from './skill-dialogs.jsx';
 import { ListSkeleton } from './skeleton.jsx';
 import { PluginBlock, SkillRow } from './row.jsx';
@@ -41,6 +43,7 @@ import {
   hasUpdateOf,
   headerUpdateNote,
   identityOf,
+  identityTranslate,
   needsVersions,
   reasonText,
   rowByKey,
@@ -54,9 +57,6 @@ import { reasonKeyOf, updateFailText } from './market-model.js';
 
 /** How long the refresh indicator stays up, so a fast reload does not flicker. */
 const MIN_INDICATOR_MS = 400;
-
-/** Fallback translate used only when a seat is rendered without a locale. */
-const identityTranslate = (key) => key;
 
 /** A portal needs a document; without one the menu renders in place (string render). */
 const CAN_PORTAL = typeof document !== 'undefined';
@@ -130,19 +130,85 @@ async function askVersions(api, target) {
 }
 
 /**
+ * Headless icon loop for both tabs. It lives here rather than in `MarketPanel` because
+ * the two tab panels are mounted exclusively and the installed tab is the default: a
+ * loop inside the market panel would never run for someone who opens the panel and
+ * stays on the installed list. One selector (`iconBatch`) and one in-flight flag mean
+ * the same identity can never be asked for twice at once. Returns null; only this
+ * component re-renders on market changes, not the SkillsPage tree.
+ * @param {{store: object, api: object}} props - the page store and API client.
+ * @returns {null} nothing.
+ */
+function IconSync({ store, api }) {
+  const sync = useStoreSelector(store, selectIconSync);
+  const iconsInFlight = useRef(false);
+  useEffect(() => {
+    // Seed first, ask later. SkillHub ships its icons inside the list payload, so the
+    // market cards never needed a request - but an installed row reads the cache, and
+    // nothing used to move the inline URLs into it (a mixed batch then took 7.5s to draw
+    // an icon the page already had). Seeding is local, so it returns before the network
+    // step; writing the cache re-runs this effect, and *that* pass is the network one.
+    // It cannot loop: the seeded keys are skipped by `iconSeeds` from then on.
+    // Titles ride along: `market/list` carries `displayName`, which is the market title on
+    // SkillHub, so an installed row can show the upstream title before any request. Both
+    // seeds are local; writing them re-runs this effect, and that pass is the network one.
+    const seeds = iconSeeds(sync.market);
+    const titles = nameSeeds(sync.market);
+    if (seeds !== null || titles !== null) {
+      if (seeds !== null) store.actions.marketIconsSeeded(seeds);
+      if (titles !== null) store.actions.marketNamesSeeded(titles);
+      return;
+    }
+    if (iconsInFlight.current) return;
+    const batch = iconBatch(sync.payload, sync.market);
+    if (batch.length === 0) return;
+    iconsInFlight.current = true;
+    void (async () => {
+      try {
+        const data = await api.marketIcons({
+          items: batch.map((entry) => ({
+            source: entry.sourceId,
+            owner: entry.owner,
+            publisherId: entry.publisherId,
+            slug: entry.slug,
+          })),
+        });
+        const icons = {};
+        for (const entry of batch) {
+          const url = data?.icons?.[entry.key];
+          icons[entry.key] = typeof url === 'string' && url !== '' ? url : null;
+        }
+        store.actions.marketIconsReady(icons);
+        // One response, two maps: a missing title leaves the row on its own name and must
+        // never hold back the icons.
+        store.actions.marketNamesReady(data?.names ?? null);
+      } catch {
+        // Silent by design: the tiles keep their letters, nothing is announced.
+        store.actions.marketIconsAttempted(batch.map((entry) => entry.key));
+      } finally {
+        iconsInFlight.current = false;
+      }
+    })();
+  }, [api, sync.payload, sync.market.icons, sync.market.iconsTried, sync.market.names, store]);
+  return null;
+}
+
+/**
  * Render the skill center page.
  * @param {{t?: Function, store: object, api: object, agent?: object|null}} props - locale seat,
  *   page store, API client, and the Creator seat the add menu's second row drives.
  * @returns {import('react').ReactElement} the page.
  */
 export function SkillsPage({ t = identityTranslate, store, api, agent = null }) {
-  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const state = useStoreSelector(store, selectSkillsView, skillsViewEqual);
   const tabsId = useId();
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
   const disposeHeader = useRef(null);
   /** The page's scroll container: the detail view reads and restores its offset. */
   const bodyRef = useRef(null);
+  /** The scroll container for the menu guard; stable so the guard's effect keeps its listener. */
+  const getBody = useCallback(() => bodyRef.current, []);
   /**
    * The 800 ms add timer currently owned by the page. A request keeps its own handle and
    * clears only that handle, so a late callback can never cancel a newer dialog's timer.
@@ -376,61 +442,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     void load('initial');
   }, [load, state.tab, store]);
 
-  // One icon loop for both tabs. It lives here rather than in `MarketPanel` because the
-  // two tab panels are mounted exclusively and the installed tab is the default: a loop
-  // inside the market panel would never run for someone who opens the panel and stays on
-  // the installed list. One selector (`iconBatch`) and one in-flight flag mean the same
-  // identity can never be asked for twice at once.
-  const iconsInFlight = useRef(false);
-  useEffect(() => {
-    // Seed first, ask later. SkillHub ships its icons inside the list payload, so the
-    // market cards never needed a request - but an installed row reads the cache, and
-    // nothing used to move the inline URLs into it (a mixed batch then took 7.5s to draw
-    // an icon the page already had). Seeding is local, so it returns before the network
-    // step; writing the cache re-runs this effect, and *that* pass is the network one.
-    // It cannot loop: the seeded keys are skipped by `iconSeeds` from then on.
-    // Titles ride along: `market/list` carries `displayName`, which is the market title on
-    // SkillHub, so an installed row can show the upstream title before any request. Both
-    // seeds are local; writing them re-runs this effect, and that pass is the network one.
-    const seeds = iconSeeds(state.market);
-    const titles = nameSeeds(state.market);
-    if (seeds !== null || titles !== null) {
-      if (seeds !== null) store.actions.marketIconsSeeded(seeds);
-      if (titles !== null) store.actions.marketNamesSeeded(titles);
-      return;
-    }
-    if (iconsInFlight.current) return;
-    const batch = iconBatch(state.payload, state.market);
-    if (batch.length === 0) return;
-    iconsInFlight.current = true;
-    void (async () => {
-      try {
-        const data = await api.marketIcons({
-          items: batch.map((entry) => ({
-            source: entry.sourceId,
-            owner: entry.owner,
-            publisherId: entry.publisherId,
-            slug: entry.slug,
-          })),
-        });
-        const icons = {};
-        for (const entry of batch) {
-          const url = data?.icons?.[entry.key];
-          icons[entry.key] = typeof url === 'string' && url !== '' ? url : null;
-        }
-        store.actions.marketIconsReady(icons);
-        // One response, two maps: a missing title leaves the row on its own name and must
-        // never hold back the icons.
-        store.actions.marketNamesReady(data?.names ?? null);
-      } catch {
-        // Silent by design: the tiles keep their letters, nothing is announced.
-        store.actions.marketIconsAttempted(batch.map((entry) => entry.key));
-      } finally {
-        iconsInFlight.current = false;
-      }
-    })();
-  }, [api, state.payload, state.market.icons, state.market.iconsTried, state.market.names, store]);
-
   const onToggle = useCallback(async (row, enabled) => {
     const key = rowKey(row);
     store.actions.pending(key);
@@ -478,7 +489,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const addSeqRef = useRef(0);
   /** The add toolbar's chevron menu, and the list offset it must put back when it closes. */
   const [addMenu, setAddMenu] = useState(false);
-  const addMenuTop = useRef(0);
+  const { remember: rememberAddMenu, cancel: cancelAddMenu } = useMenuScrollGuard(addMenu, getBody);
   /** The Creator seat failed once: its row stays visible but disabled, with its own hint. */
   const [agentBroken, setAgentBroken] = useState(false);
   /** The delete confirmation, and the identity whose delete is in flight. */
@@ -708,9 +719,9 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
 
   /** Open the chevron menu, remembering the list offset it will steal back on close. */
   const toggleAddMenu = useCallback(() => {
-    if (!addMenu) addMenuTop.current = bodyRef.current === null ? 0 : bodyRef.current.scrollTop;
+    if (!addMenu) rememberAddMenu();
     setAddMenu(!addMenu);
-  }, [addMenu]);
+  }, [addMenu, rememberAddMenu]);
 
   /** The chevron's two rows: install a third-party skill, or have an Agent build one. */
   const agentReady = agent?.ready === true && !agentBroken;
@@ -726,28 +737,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }
     if (!started) setAgentBroken(true);
   }, [agent]);
-
-  // The host `Menu` hands focus back to its anchor when it closes, and focusing a control in
-  // the sticky page bar scrolls the body to the top - measured 300 -> 0, ~12ms after the
-  // close, i.e. after this component's effects. The offset is put back from the container's
-  // own scroll event for one menu-width of time, the same compensation the market toolbar
-  // keeps for its own menus.
-  useEffect(() => {
-    if (addMenu) return undefined;
-    const body = bodyRef.current;
-    if (body === null || addMenuTop.current === 0) return undefined;
-    const top = addMenuTop.current;
-    addMenuTop.current = 0;
-    const undo = () => {
-      if (body.scrollTop === 0) body.scrollTop = top;
-    };
-    body.addEventListener('scroll', undo);
-    const stop = setTimeout(() => body.removeEventListener('scroll', undo), 150);
-    return () => {
-      body.removeEventListener('scroll', undo);
-      clearTimeout(stop);
-    };
-  }, [addMenu]);
 
   // The provider page is a view of rows the list already holds: no request of its own.
   const pluginProvider = state.pluginDetail;
@@ -830,9 +819,9 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   // close pull whatever is on screen back to that offset.
   useEffect(() => {
     if (state.tab === TAB_INSTALLED && detailKey === null && state.pluginDetail === null) return;
-    addMenuTop.current = 0;
+    cancelAddMenu();
     setAddMenu(false);
-  }, [state.tab, state.pluginDetail, detailKey]);
+  }, [cancelAddMenu, state.tab, state.pluginDetail, detailKey]);
 
   const groups = toGroups(state.payload);
   const counts = state.payload?.counts;
@@ -903,12 +892,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const phase = progress === null ? null : (progress.phase === 'checking' ? 'checking' : 'loading');
   const countText = phase === 'checking' ? t('page.refreshCount', { current: progress.current, total: progress.total }) : null;
 
-  // An installed row's icon comes from its `_meta.json` identity (Host puts the triple on
-  // the row); rows without one - hand-copied, or written by another tool - keep the letter.
-  const rowIconUrl = (row) => (row?.upstream === null || row?.upstream === undefined
-    ? null
-    : iconUrlFor(marketKeyOf(row.upstream), state.market));
-
   // The builtin partition is shown as one block per provider (the provider is the row's own
   // field); local and installed rows stay exactly as they were.
   const renderGroup = (group) => (
@@ -932,8 +915,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                   rows={state.rows}
                   onToggle={onToggle}
                   onOpen={openRow}
-                  iconUrl={rowIconUrl(row)}
-                  title={rowTitleOf(row, state.market)}
+                  iconUrl={state.visuals[rowKey(row)]?.iconUrl ?? null}
+                  title={state.visuals[rowKey(row)]?.title ?? rowTitleOf(row, { names: {} })}
                   hasUpdate={hasUpdateOf(row, state.checks)}
                 />
               ))}
@@ -944,6 +927,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
 
   return (
     <section className={cn('page')} data-skc-panel="" aria-busy={state.status === 'loading' || refreshing}>
+      <IconSync store={store} api={api} />
       <div className={cn('pageBody')} data-skc-body="" ref={bodyRef}>
         {detailOpen || pluginOpen ? (
           <div className={cn('detailPage')}>
@@ -969,8 +953,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
               check={detailCheck}
               updating={detailIdentity !== '' && updatingKey === detailIdentity}
               deleting={deletingKey !== null && deletingKey === detailKey}
-              iconUrl={detailRow === null ? null : rowIconUrl(detailRow)}
-              title={detailRow === null ? '' : rowTitleOf(detailRow, state.market)}
+              iconUrl={detailRow === null ? null : (state.visuals[rowKey(detailRow)]?.iconUrl ?? null)}
+              title={detailRow === null ? '' : (state.visuals[rowKey(detailRow)]?.title ?? '')}
               expanded={expandedVersions}
               updateTarget={updateTarget}
               onBack={closeDetail}

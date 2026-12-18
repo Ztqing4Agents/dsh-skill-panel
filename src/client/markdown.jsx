@@ -10,10 +10,8 @@ import { Component, useMemo } from 'react';
 
 import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
 
+import { identityTranslate } from './model.js';
 import { cn } from './styles.js';
-
-/** Fallback translate, used only when a caller renders without a locale. */
-const identityTranslate = (key) => key;
 
 /**
  * Catches a failed markdown render and shows the fallback instead.
