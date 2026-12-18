@@ -4,7 +4,7 @@
 
 [![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-4B6EF5)](#安装指南) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
-适用于 DSH（DeepSeek Harness）Web GUI 的原生风格技能管理面板插件。
+Skill panel for the DSH GUI: built-in, local and market-installed skills in one list, each with its own switch.
 
 它在侧栏提供一个「技能」入口，将 **内置技能**、**本地技能** 与 **市场安装技能** 统一收拢到同一视图中管理，并提供接入 [SkillHub](https://skillhub.cn) 镜像站的技能市场，支持搜索、安装、原地更新与无损启停控制。
 

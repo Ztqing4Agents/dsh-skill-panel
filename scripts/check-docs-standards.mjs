@@ -3,7 +3,7 @@
  * ⚠ 原样副本：不要在本仓改它的判据。
  *
  * 来源：dev-docs-standards 规范自带的文档门禁（G1–G14），`<skill>/scripts/check-docs.mjs`；
- * 取用时上游那份的 sha256 = e464271ef34ba2e8eac5956197aee717b0e6dd5e190cdb69fa2d2b2173afca69（121080 B）。
+ * 取用时上游那份的 sha256 = bf33949d36b9a0c775db082f4710f847e06fe96a6cf0606b9d681990946f38db（135903 B）。
  * 升级方式＝从新版规范里**整份重新复制覆盖**，本文件只允许改这段说明。
  * 本仓的特殊约定（豁免清单 / 白名单 / 行数阈值）一律写仓库根的 `.docs-standards.json`，不写进判据。
  * 它不进 `npm run check`：项目自建的是 `scripts/check-docs.mjs`；
@@ -248,6 +248,10 @@ function loadConfig(root) {
     whitelist: null,
     hasExclude: false,
     exclude: [],
+    disabledGates: new Set(),
+    workDir: WORK_DIR,
+    agentFile: 'AGENTS.md',
+    changelogFiles: ['CHANGELOG.md', 'changelogs/*.md'],
     lines: [],
     idPrefixes: [...DEFAULT_CONFIG.idPrefixes],
     limits: {
@@ -306,7 +310,28 @@ function loadConfig(root) {
       if (Number.isFinite(value) && value > 0) info.limits[key] = Math.floor(value);
     }
   }
-  if (typeof raw.descriptionSource === 'string' && raw.descriptionSource.trim() !== '') {
+  if (Array.isArray(raw.disabledGates)) {
+    for (const item of raw.disabledGates) {
+      if (typeof item === 'string' && /^G\d+$/i.test(item.trim())) {
+        info.disabledGates.add(item.trim().toUpperCase());
+      }
+    }
+  }
+  if (Array.isArray(raw.changelogFiles)) {
+    const list = raw.changelogFiles.filter((x) => typeof x === 'string' && x.trim() !== '');
+    info.changelogFiles = list.map((x) => normalizeRelPath(x.trim()));
+  }
+  if (typeof raw.agentFile === 'string' && raw.agentFile.trim() !== '') {
+    info.agentFile = normalizeRelPath(raw.agentFile);
+  }
+  if (raw.workDir === null || raw.workDir === '') {
+    info.workDir = null;
+  } else if (typeof raw.workDir === 'string' && raw.workDir.trim() !== '') {
+    info.workDir = normalizeRelPath(raw.workDir).replace(/\/+$/, '');
+  }
+  if (raw.descriptionSource === null || raw.descriptionSource === '') {
+    info.descriptionSource = null;
+  } else if (typeof raw.descriptionSource === 'string' && raw.descriptionSource.trim() !== '') {
     info.descriptionSource = raw.descriptionSource.trim();
   }
   return info;
@@ -404,6 +429,7 @@ function buildContext(root) {
     const norm = rel.split(path.sep).join('/');
     if (!norm.endsWith('.md')) continue;
     if (norm.startsWith('.agents/') || norm === '.agents') continue;
+    if (config.workDir && (norm.startsWith(`${config.workDir}/`) || norm === config.workDir)) continue;
     if (norm.split('/').includes('.git')) continue;
     deduped.add(norm);
   }
@@ -910,8 +936,7 @@ function configLineOf(config, raw) {
 function gateG2(ctx) {
   const { report } = ctx;
   for (const rel of ctx.files) {
-    const base = path.posix.basename(rel);
-    if (ENUMS.headerExempt.includes(base)) continue;
+    if (isHeaderExempt(rel, ctx.config.agentFile, ctx.config.changelogFiles)) continue;
     if (isArchivePath(rel)) continue; // archive/ 用「归档于 <日期>」头，不用类型头注
 
     const doc = getDoc(ctx, rel);
@@ -939,6 +964,17 @@ function gateG2(ctx) {
       report.add('G2', 'red', rel, doc.headerNote.get('类型').line, `头注缺键：${key}`);
     }
   }
+}
+
+/** 是否豁免内部类型头注：根级固定文档、多语言 README.<lang>.md 与面向用户的 docs/releases/**。 */
+function isHeaderExempt(rel, agentFile = 'AGENTS.md', changelogFiles = ['CHANGELOG.md', 'changelogs/*.md']) {
+  const base = path.posix.basename(rel);
+  if (ENUMS.headerExempt.includes(base)) return true;
+  if (agentFile && (rel === agentFile || base === agentFile)) return true;
+  if (/^README\.[A-Za-z0-9_-]+\.md$/.test(base)) return true;
+  if (rel.startsWith('docs/releases/') || rel.startsWith('releases/') || rel.startsWith('changelogs/')) return true;
+  if (changelogFiles.some((pat) => globToRegExp(pat).test(rel))) return true;
+  return false;
 }
 
 /** 是否在 archive 目录（归档件另有头部约定）。 */
@@ -1039,50 +1075,58 @@ function gateG5(ctx, today = new Date()) {
  */
 function gateG6(ctx) {
   const { report } = ctx;
-  const rel = 'CHANGELOG.md';
-  const doc = getDoc(ctx, rel);
-  if (doc.missing) {
-    report.addSkip('G6', `${rel} 不存在，CHANGELOG 结构跳过`);
+  const patterns = ctx.config.changelogFiles || ['CHANGELOG.md', 'changelogs/*.md'];
+  if (patterns.length === 0) {
+    report.addSkip('G6', 'changelogFiles 为空，CHANGELOG 结构跳过');
+    return;
+  }
+  const regexes = patterns.map((pat) => globToRegExp(pat));
+  const targets = ctx.files.filter((rel) => regexes.some((re) => re.test(rel)));
+  if (targets.length === 0) {
+    report.addSkip('G6', `未找到变更日志（${patterns.join(' / ')}），CHANGELOG 结构跳过`);
     return;
   }
 
-  const hasUnreleased = doc.masked.some((line) => /^##\s*\[Unreleased\]\s*$/.test(line.trim()));
-  if (!hasUnreleased) {
-    report.add('G6', 'red', rel, 1, '缺 `## [Unreleased]`（未发版改动必须有落点）');
-  }
-
   const versionRe = /^##\s*\[\d+\.\d+\.\d+\]\s*-\s*\d{4}-\d{2}-\d{2}(\s*\[YANKED\])?$/;
-  for (let i = 0; i < doc.masked.length; i += 1) {
-    const line = doc.masked[i].trim();
-    if (!/^##\s/.test(line)) continue;
-    if (/^##\s*\[Unreleased\]/.test(line)) continue;
-    // 像版本号却没用方括号的标题（`## 1.2.0 - 2026-01-05`）同样不合规，
-    // 否则「漏写方括号」会整条逃过本闸；`## 用法` 这类普通小节不在范围内。
-    const looksLikeVersion = /^##\s*(\[)?\s*v?\d+\.\d+/.test(line);
-    if (!/^##\s*\[/.test(line) && !looksLikeVersion) continue;
-    if (!versionRe.test(line)) {
-      report.add(
-        'G6',
-        'red',
-        rel,
-        i + 1,
-        `版本标题不合规：${line}（应为 ## [x.y.z] - YYYY-MM-DD，可选 [YANKED]）`,
-      );
-    }
-  }
+  for (const rel of targets) {
+    const doc = getDoc(ctx, rel);
+    if (doc.missing) continue;
 
-  for (let i = 0; i < doc.masked.length; i += 1) {
-    const match = /^###\s+(.+?)\s*$/.exec(doc.masked[i].trim());
-    if (!match) continue;
-    const category = match[1].trim();
-    if (!ENUMS.changelogCategories.includes(category)) {
-      report.add(
-        'G6',
-        'red',
-        rel,
-        i + 1,
-        `类别不在白名单：### ${category}（只允许 ${ENUMS.changelogCategories.join(' / ')}）`,
-      );
+    const hasUnreleased = doc.masked.some((line) => /^##\s*\[Unreleased\]\s*$/.test(line.trim()));
+    if (!hasUnreleased) {
+      report.add('G6', 'red', rel, 1, '缺 `## [Unreleased]`（未发版改动必须有落点）');
+    }
+
+    for (let i = 0; i < doc.masked.length; i += 1) {
+      const line = doc.masked[i].trim();
+      if (!/^##\s/.test(line)) continue;
+      if (/^##\s*\[Unreleased\]/.test(line)) continue;
+      const looksLikeVersion = /^##\s*(\[)?\s*v?\d+\.\d+/.test(line);
+      if (!/^##\s*\[/.test(line) && !looksLikeVersion) continue;
+      if (!versionRe.test(line)) {
+        report.add(
+          'G6',
+          'red',
+          rel,
+          i + 1,
+          `版本标题不合规：${line}（应为 ## [x.y.z] - YYYY-MM-DD，可选 [YANKED]）`,
+        );
+      }
+    }
+
+    for (let i = 0; i < doc.masked.length; i += 1) {
+      const match = /^###\s+(.+?)\s*$/.exec(doc.masked[i].trim());
+      if (!match) continue;
+      const category = match[1].trim();
+      if (!ENUMS.changelogCategories.includes(category)) {
+        report.add(
+          'G6',
+          'red',
+          rel,
+          i + 1,
+          `类别不在白名单：### ${category}（只允许 ${ENUMS.changelogCategories.join(' / ')}）`,
+        );
+      }
     }
   }
 }
@@ -1123,23 +1167,25 @@ function gateG7(ctx) {
     }
   }
 
-  // `AGENTS.md 硬约束 N` 全仓校验
-  const agentsDoc = getDoc(ctx, 'AGENTS.md');
+  // `<agentFile> 硬约束 N` 全仓校验（默认 AGENTS.md）
+  const agentFile = ctx.config.agentFile || 'AGENTS.md';
+  const agentsDoc = getDoc(ctx, agentFile);
+  const agentEsc = agentFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const doc of docs) {
     const lines = proseLines(doc);
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
       if (!line || !line.includes('硬约束')) continue;
-      const re = /AGENTS\.md\s*硬约束\s*(\d+)/g;
+      const re = new RegExp(`${agentEsc}\\s*硬约束\\s*(\\d+)`, 'g');
       let match;
       while ((match = re.exec(line)) !== null) {
         const number = match[1];
         if (agentsDoc.missing) {
-          report.add('G7', 'red', doc.rel, i + 1, `引用了 AGENTS.md 硬约束 ${number}，但 AGENTS.md 不存在`);
+          report.add('G7', 'red', doc.rel, i + 1, `引用了 ${agentFile} 硬约束 ${number}，但 ${agentFile} 不存在`);
           continue;
         }
         if (!hasHardConstraint(agentsDoc, number)) {
-          report.add('G7', 'red', doc.rel, i + 1, `AGENTS.md 硬约束 ${number} 命中不到（AGENTS.md 无「${number}. **」开头条目）`);
+          report.add('G7', 'red', doc.rel, i + 1, `${agentFile} 硬约束 ${number} 命中不到（${agentFile} 无「${number}. **」开头条目）`);
         }
       }
     }
@@ -1468,13 +1514,14 @@ function gateG9(ctx) {
  */
 function gateG10(ctx) {
   const { report } = ctx;
-  const doc = getDoc(ctx, 'AGENTS.md');
+  const agentFile = ctx.config.agentFile || 'AGENTS.md';
+  const doc = getDoc(ctx, agentFile);
   if (doc.missing) {
-    report.addSkip('G10', 'AGENTS.md 不存在，体量跳过');
+    report.addSkip('G10', `${agentFile} 不存在，体量跳过`);
     return;
   }
   if (doc.lineCount > ctx.config.limits.agents) {
-    report.add('G10', 'warn', 'AGENTS.md', 1, `AGENTS.md ${doc.lineCount} 行 > 上限 ${ctx.config.limits.agents} 行（该把内容拆到契约了）`);
+    report.add('G10', 'warn', agentFile, 1, `${agentFile} ${doc.lineCount} 行 > 上限 ${ctx.config.limits.agents} 行（该把内容拆到契约了）`);
   }
 }
 
@@ -1507,22 +1554,29 @@ function gateG11(ctx) {
  */
 function gateG12(ctx) {
   const { report } = ctx;
-  const workAbs = path.join(ctx.root, '.agents', 'work');
+  const workRel = ctx.config.workDir;
+  if (!workRel) {
+    report.addSkip('G12', 'workDir 已在配置中关闭，工作现场一致性跳过');
+    return;
+  }
+  const boardRel = `${workRel}/BOARD.md`;
+  const archiveRel = `${workRel}/BOARD-archive.md`;
+  const workAbs = path.join(ctx.root, ...workRel.split('/'));
   const workStat = statSafe(workAbs);
   if (!workStat || !workStat.isDirectory()) {
-    report.addSkip('G12', '`.agents/work/` 不存在（新克隆或未启用看板），工作现场一致性跳过');
+    report.addSkip('G12', `\`${workRel}/\` 不存在（新克隆或未启用看板），工作现场一致性跳过`);
     return;
   }
 
   const boardStat = statSafe(path.join(workAbs, 'BOARD.md'));
   if (!boardStat || !boardStat.isFile()) {
-    report.add('G12', 'red', BOARD_REL, 1, '.agents/work/ 存在但 BOARD.md 缺失——板被删或被挪走，是事故不是干净');
+    report.add('G12', 'red', boardRel, 1, `${workRel}/ 存在但 BOARD.md 缺失——板被删或被挪走，是事故不是干净`);
     return;
   }
 
-  const board = getDoc(ctx, BOARD_REL);
+  const board = getDoc(ctx, boardRel);
   if (board.missing) {
-    report.add('G12', 'red', BOARD_REL, 1, `BOARD.md 读取失败（${board.reason}）`);
+    report.add('G12', 'red', boardRel, 1, `BOARD.md 读取失败（${board.reason}）`);
     return;
   }
 
@@ -1539,13 +1593,13 @@ function gateG12(ctx) {
   const doneDates = [];
 
   if (!todoTable) {
-    report.add('G12', 'red', BOARD_REL, 1, `缺「待办 / 挂起」表（表头固定为 ${ENUMS.boardTodoHeader.join(' | ')}）`);
+    report.add('G12', 'red', boardRel, 1, `缺「待办 / 挂起」表（表头固定为 ${ENUMS.boardTodoHeader.join(' | ')}）`);
   } else {
     if (!todoTable.hasSeparator) {
       report.add(
         'G12',
         'red',
-        BOARD_REL,
+        boardRel,
         todoTable.header.line,
         '待办表缺分隔行：第一行数据会被当成表头吞掉（该行不经任何规则却显示通过）',
       );
@@ -1554,7 +1608,7 @@ function gateG12(ctx) {
       report.add(
         'G12',
         'red',
-        BOARD_REL,
+        boardRel,
         todoTable.header.line,
         `待办表表头不符：实为 ${todoTable.header.cells.map(normCell).join(' | ')}，应为 ${ENUMS.boardTodoHeader.join(' | ')}`,
       );
@@ -1564,7 +1618,7 @@ function gateG12(ctx) {
       const cells = row.cells;
       if (cells.every((cell) => cell.trim() === '')) continue;
       if (cells.length !== ENUMS.boardTodoHeader.length) {
-        report.add('G12', 'red', BOARD_REL, row.line, `待办行列数不符：表头 ${ENUMS.boardTodoHeader.length} 列，此行 ${cells.length} 列`);
+        report.add('G12', 'red', boardRel, row.line, `待办行列数不符：表头 ${ENUMS.boardTodoHeader.length} 列，此行 ${cells.length} 列`);
         continue;
       }
       const [id, priority, , status, nextStep, basis, lastTouched] = cells.map((cell) => cell.trim());
@@ -1573,43 +1627,43 @@ function gateG12(ctx) {
       if (id) statusById.set(id, status);
 
       if (!ENUMS.priority.includes(priority)) {
-        report.add('G12', 'red', BOARD_REL, row.line, `P 取值非法：${priority || '(空)'}（只允许 ${ENUMS.priority.join(' / ')}）`);
+        report.add('G12', 'red', boardRel, row.line, `P 取值非法：${priority || '(空)'}（只允许 ${ENUMS.priority.join(' / ')}）`);
       }
       if (!ENUMS.status.includes(status)) {
-        report.add('G12', 'red', BOARD_REL, row.line, `状态取值非法：${status || '(空)'}（只允许 ${ENUMS.status.join(' / ')}）`);
+        report.add('G12', 'red', boardRel, row.line, `状态取值非法：${status || '(空)'}（只允许 ${ENUMS.status.join(' / ')}）`);
       }
       if (nextStep === '') {
-        report.add('G12', 'red', BOARD_REL, row.line, '下一步 为空（没它这行就不是可执行任务）');
+        report.add('G12', 'red', boardRel, row.line, '下一步 为空（没它这行就不是可执行任务）');
       } else {
         const banned = ENUMS.nextStepBanned.find((word) => nextStep.includes(word));
-        if (banned) report.add('G12', 'red', BOARD_REL, row.line, `下一步 含禁用词「${banned}」`);
+        if (banned) report.add('G12', 'red', boardRel, row.line, `下一步 含禁用词「${banned}」`);
       }
       const basisBanned = ENUMS.basisBanned.find((word) => basis.includes(word));
       if (basisBanned) {
-        report.add('G12', 'red', BOARD_REL, row.line, `依据 含「${basisBanned}」（坐标必须可 grep）`);
+        report.add('G12', 'red', boardRel, row.line, `依据 含「${basisBanned}」（坐标必须可 grep）`);
       } else {
         // 依据必须是「能被机械核对的坐标」，逐个坐标核（文件+§x.y / 硬约束 N / 路径 / 短 sha / 用户原话）
-        validateBasis(ctx, BOARD_REL, row.line, basis);
+        validateBasis(ctx, boardRel, row.line, basis);
       }
       if (!isIsoDate(lastTouched)) {
-        report.add('G12', 'red', BOARD_REL, row.line, `最后动 不是 YYYY-MM-DD：${lastTouched || '(空)'}`);
+        report.add('G12', 'red', boardRel, row.line, `最后动 不是 YYYY-MM-DD：${lastTouched || '(空)'}`);
       }
     }
 
     const todoRows = todoTable.rows.filter((row) => row.cells.some((cell) => cell.trim() !== '')).length;
     if (todoRows > ctx.config.limits.boardTodo) {
-      report.add('G12', 'warn', BOARD_REL, todoTable.header.line, `待办表 ${todoRows} 行 > 上限 ${ctx.config.limits.boardTodo} 行（整批降级或搬 backlog）`);
+      report.add('G12', 'warn', boardRel, todoTable.header.line, `待办表 ${todoRows} 行 > 上限 ${ctx.config.limits.boardTodo} 行（整批降级或搬 backlog）`);
     }
   }
 
   if (!doneTable) {
-    report.add('G12', 'red', BOARD_REL, 1, `缺「已完成」表（表头固定为 ${ENUMS.boardDoneHeader.join(' | ')}）`);
+    report.add('G12', 'red', boardRel, 1, `缺「已完成」表（表头固定为 ${ENUMS.boardDoneHeader.join(' | ')}）`);
   } else {
     if (!doneTable.hasSeparator) {
       report.add(
         'G12',
         'red',
-        BOARD_REL,
+        boardRel,
         doneTable.header.line,
         '已完成表缺分隔行：第一行数据会被当成表头吞掉',
       );
@@ -1618,7 +1672,7 @@ function gateG12(ctx) {
       report.add(
         'G12',
         'red',
-        BOARD_REL,
+        boardRel,
         doneTable.header.line,
         `已完成表表头不符：实为 ${doneTable.header.cells.map(normCell).join(' | ')}，应为 ${ENUMS.boardDoneHeader.join(' | ')}`,
       );
@@ -1627,29 +1681,29 @@ function gateG12(ctx) {
       const cells = row.cells;
       if (cells.every((cell) => cell.trim() === '')) continue;
       if (cells.length !== ENUMS.boardDoneHeader.length) {
-        report.add('G12', 'red', BOARD_REL, row.line, `已完成行列数不符：表头 ${ENUMS.boardDoneHeader.length} 列，此行 ${cells.length} 列`);
+        report.add('G12', 'red', boardRel, row.line, `已完成行列数不符：表头 ${ENUMS.boardDoneHeader.length} 列，此行 ${cells.length} 列`);
         continue;
       }
       const [id, doneAt] = cells.map((cell) => cell.trim());
-      validateCommitCell(ctx, BOARD_REL, row.line, cells[3]);
+      validateCommitCell(ctx, boardRel, row.line, cells[3]);
       if (id && id !== '—' && id !== '-' && id !== '–') {
         doneIds.add(id);
         checkId(ctx, report, seenIds, doneIds, id, row.line, true);
       }
       if (!isIsoDate(doneAt)) {
-        report.add('G12', 'red', BOARD_REL, row.line, `完成于 不是 YYYY-MM-DD：${doneAt || '(空)'}`);
+        report.add('G12', 'red', boardRel, row.line, `完成于 不是 YYYY-MM-DD：${doneAt || '(空)'}`);
       } else {
         doneDates.push(doneAt);
       }
     }
     const doneRows = doneTable.rows.filter((row) => row.cells.some((cell) => cell.trim() !== '')).length;
     if (doneRows > ctx.config.limits.boardDoneWindow) {
-      report.add('G12', 'warn', BOARD_REL, doneTable.header.line, `已完成表 ${doneRows} 行 > 活跃窗口 ${ctx.config.limits.boardDoneWindow} 行（该归档进 ${path.posix.basename(BOARD_ARCHIVE_REL)}）`);
+      report.add('G12', 'warn', boardRel, doneTable.header.line, `已完成表 ${doneRows} 行 > 活跃窗口 ${ctx.config.limits.boardDoneWindow} 行（该归档进 ${path.posix.basename(archiveRel)}）`);
     }
   }
 
   if (board.lineCount > ctx.config.limits.boardTotal) {
-    report.add('G12', 'warn', BOARD_REL, board.lineCount, `BOARD.md 全文 ${board.lineCount} 行 > 上限 ${ctx.config.limits.boardTotal} 行`);
+    report.add('G12', 'warn', boardRel, board.lineCount, `BOARD.md 全文 ${board.lineCount} 行 > 上限 ${ctx.config.limits.boardTotal} 行`);
   }
 
   // —— wip 双向绑定 ——
@@ -1665,11 +1719,11 @@ function gateG12(ctx) {
   for (const [id, status] of statusById.entries()) {
     if (status !== '进行中' && status !== '挂起') continue;
     if (wipById.has(id)) continue;
-    report.add('G12', 'red', BOARD_REL, 1, `板上「${status}」但 wip/ 下没有 ${id}-*.md（跨会话回来读不到现场）`);
+    report.add('G12', 'red', boardRel, 1, `板上「${status}」但 wip/ 下没有 ${id}-*.md（跨会话回来读不到现场）`);
   }
 
   for (const [id, name] of wipById.entries()) {
-    const wipRel = `${WORK_DIR}/wip/${name}`;
+    const wipRel = `${workRel}/wip/${name}`;
     if (doneIds.has(id) && !statusById.has(id)) {
       report.add('G12', 'red', wipRel, 1, `wip/${name} 对应事项已在「已完成」表，WIP 该蒸馏后删`);
       continue;
@@ -1695,25 +1749,25 @@ function gateG12(ctx) {
   const archiveStat = statSafe(path.join(workAbs, 'BOARD-archive.md'));
   if (!archiveStat || !archiveStat.isFile()) return;
 
-  const archive = getDoc(ctx, BOARD_ARCHIVE_REL);
+  const archive = getDoc(ctx, archiveRel);
   if (archive.missing) {
-    report.add('G12', 'red', BOARD_ARCHIVE_REL, 1, `BOARD-archive.md 读取失败（${archive.reason}）`);
+    report.add('G12', 'red', archiveRel, 1, `BOARD-archive.md 读取失败（${archive.reason}）`);
     return;
   }
   const archiveTables = parseTables(archive.masked);
   const archiveTable = archiveTables.find((t) => t.header.cells.some((cell) => normCell(cell) === 'commit'));
   if (!archiveTable) {
-    report.add('G12', 'red', BOARD_ARCHIVE_REL, 1, `归档区缺表（表头固定为 ${ENUMS.boardDoneHeader.join(' | ')}）`);
+    report.add('G12', 'red', archiveRel, 1, `归档区缺表（表头固定为 ${ENUMS.boardDoneHeader.join(' | ')}）`);
     return;
   }
   if (!archiveTable.hasSeparator) {
-    report.add('G12', 'red', BOARD_ARCHIVE_REL, archiveTable.header.line, '归档区缺分隔行：第一行数据会被当成表头吞掉');
+    report.add('G12', 'red', archiveRel, archiveTable.header.line, '归档区缺分隔行：第一行数据会被当成表头吞掉');
   }
   if (!headersEqual(archiveTable.header.cells, ENUMS.boardDoneHeader)) {
     report.add(
       'G12',
       'red',
-      BOARD_ARCHIVE_REL,
+      archiveRel,
       archiveTable.header.line,
       `归档区表头不符：实为 ${archiveTable.header.cells.map(normCell).join(' | ')}，应为 ${ENUMS.boardDoneHeader.join(' | ')}`,
     );
@@ -1724,13 +1778,13 @@ function gateG12(ctx) {
     const cells = row.cells;
     if (cells.every((cell) => cell.trim() === '')) continue;
     if (cells.length !== ENUMS.boardDoneHeader.length) {
-      report.add('G12', 'red', BOARD_ARCHIVE_REL, row.line, `归档行列数不符：表头 ${ENUMS.boardDoneHeader.length} 列，此行 ${cells.length} 列`);
+      report.add('G12', 'red', archiveRel, row.line, `归档行列数不符：表头 ${ENUMS.boardDoneHeader.length} 列，此行 ${cells.length} 列`);
       continue;
     }
     const [id, doneAt] = cells.map((cell) => cell.trim());
-    validateCommitCell(ctx, BOARD_ARCHIVE_REL, row.line, cells[3]);
+    validateCommitCell(ctx, archiveRel, row.line, cells[3]);
     if (!isIsoDate(doneAt)) {
-      report.add('G12', 'red', BOARD_ARCHIVE_REL, row.line, `完成于 不是 YYYY-MM-DD：${doneAt || '(空)'}`);
+      report.add('G12', 'red', archiveRel, row.line, `完成于 不是 YYYY-MM-DD：${doneAt || '(空)'}`);
       continue;
     }
     archiveDates.push({ date: doneAt, line: row.line, id });
@@ -1741,7 +1795,7 @@ function gateG12(ctx) {
       report.add(
         'G12',
         'red',
-        BOARD_ARCHIVE_REL,
+        archiveRel,
         archiveDates[i].line,
         `归档区未按时间倒序：${archiveDates[i].date} 排在 ${archiveDates[i - 1].date} 之后`,
       );
@@ -1754,7 +1808,7 @@ function gateG12(ctx) {
       report.add(
         'G12',
         'red',
-        BOARD_ARCHIVE_REL,
+        archiveRel,
         archiveDates[0].line,
         `归档区首行 ${archiveDates[0].date} 新于活跃区末行 ${activeLast}（抽的不是尾部，历史顺序会错）`,
       );
@@ -1773,7 +1827,7 @@ function gateG12(ctx) {
  * @param {boolean} inDoneTable
  */
 function checkId(ctx, report, seenIds, doneIds, id, line, inDoneTable) {
-  const rel = BOARD_REL;
+  const rel = `${ctx.config.workDir || WORK_DIR}/BOARD.md`;
   if (!id) {
     report.add('G12', 'red', rel, line, 'ID 为空');
     return;
@@ -1851,17 +1905,19 @@ function validateBasis(ctx, rel, line, cell) {
     }
   }
 
-  // 3) AGENTS.md 硬约束 N
-  const hardRe = /AGENTS\.md\s*硬约束\s*(\d+)/g;
+  // 3) <agentFile> 硬约束 N（默认 AGENTS.md）
+  const agentFile = ctx.config.agentFile || 'AGENTS.md';
+  const agentEsc = agentFile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hardRe = new RegExp(`${agentEsc}\\s*硬约束\\s*(\\d+)`, 'g');
   while ((match = hardRe.exec(text)) !== null) {
     recognized += 1;
-    claimed.add('AGENTS.md');
+    claimed.add(agentFile);
     const number = match[1];
-    const agentsDoc = getDoc(ctx, 'AGENTS.md');
+    const agentsDoc = getDoc(ctx, agentFile);
     if (agentsDoc.missing) {
-      report.add('G12', 'red', rel, line, `依据 引用 AGENTS.md 硬约束 ${number}，但 AGENTS.md 不存在`);
+      report.add('G12', 'red', rel, line, `依据 引用 ${agentFile} 硬约束 ${number}，但 ${agentFile} 不存在`);
     } else if (!hasHardConstraint(agentsDoc, number)) {
-      report.add('G12', 'red', rel, line, `依据 的 AGENTS.md 硬约束 ${number} 命中不到（AGENTS.md 无「${number}. **」条目）`);
+      report.add('G12', 'red', rel, line, `依据 的 ${agentFile} 硬约束 ${number} 命中不到（${agentFile} 无「${number}. **」条目）`);
     }
   }
 
@@ -2013,6 +2069,10 @@ function gateG13(ctx) {
     report.addSkip('G13', 'README 取不到「# 标题」后的第一个普通段落，描述一致性跳过');
     return;
   }
+  if (!ctx.config.descriptionSource) {
+    report.addSkip('G13', 'descriptionSource 已在配置中关闭，描述一致性跳过');
+    return;
+  }
   const description = readDescription(ctx, ctx.config.descriptionSource);
   if (!description) {
     report.addSkip('G13', `${ctx.config.descriptionSource} 不存在或没有 description，描述一致性跳过`);
@@ -2084,6 +2144,14 @@ function firstParagraphAfterTitle(doc) {
   while (index < lines.length) {
     const trimmed = lines[index].trim();
     if (trimmed === '') {
+      index += 1;
+      continue;
+    }
+    // 跳过顶部徽标行（![...] / [![...]）与语言/导航切换行（如 **简体中文** | [English](README.en.md) | [Changelog](CHANGELOG.md)）
+    const isBadgeLine = /^(?:!\[|\[!\[)/.test(trimmed);
+    const isNavLine = (trimmed.includes('|') && /\[[^\]]+\]\([^)]+\)/.test(trimmed))
+      || /^\[[^\]]+\]\([^)]+\)$/.test(trimmed);
+    if (isBadgeLine || isNavLine) {
       index += 1;
       continue;
     }
@@ -2228,6 +2296,10 @@ function runChecks(opts) {
   if (ctx.scopeNote) ctx.report.addSkip('G0', ctx.scopeNote);
 
   for (const gate of Object.keys(GATES)) {
+    if (ctx.config.disabledGates.has(gate)) {
+      ctx.report.addSkip(gate, '已在 .docs-standards.json 的 disabledGates 中关闭');
+      continue;
+    }
     try {
       GATE_IMPLS[gate](ctx);
     } catch (err) {
@@ -2512,13 +2584,13 @@ function goldenFilledFiles(dir) {
     const abs = path.join(dir, name);
     return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
   };
-  const agents = read('AGENTS.template.md');
-  const readme = read('README.template.md');
-  const changelog = read('CHANGELOG.template.md');
+  const agents = read('agents.template.md');
+  const readme = read('readme.template.md');
+  const changelog = read('changelog.template.md');
   const spec = read('spec.template.md');
   const reference = read('reference.template.md');
-  const board = read('BOARD.template.md');
-  const wip = read('WIP.template.md');
+  const board = read('board.template.md');
+  const wip = read('wip.template.md');
   if (!agents || !readme || !changelog || !spec || !board) return null;
 
   const description = '把 demo 模块接进现有服务的最小示例。';
@@ -2526,7 +2598,9 @@ function goldenFilledFiles(dir) {
     'AGENTS.md': agents,
     'README.md': readme
       .replace('# <包名> _(<仓库名>)_', '# demo _(demo)_')
+      .replace('# <项目名>', '# demo')
       .replace('<一句话简短描述：与 package.json 的 description 逐字相同，不超过 120 个字符>', description),
+    'LICENSE': 'MIT\n',
     'CHANGELOG.md': changelog.replace(/YYYY-MM-DD/g, '2026-01-02'),
     'spec.md': spec,
     // 依据用**复合坐标**：一格里同时覆盖「文件+§编号」与「AGENTS.md 硬约束 N」两条规则，
@@ -3201,14 +3275,14 @@ function selftestCases() {
           const abs = path.join(dir, name);
           return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
         };
-        const agents = read('AGENTS.template.md');
-        const readme = read('README.template.md');
-        const changelog = read('CHANGELOG.template.md');
+        const agents = read('agents.template.md');
+        const readme = read('readme.template.md');
+        const changelog = read('changelog.template.md');
         const spec = read('spec.template.md');
-        const board = read('BOARD.template.md');
+        const board = read('board.template.md');
         if (!agents || !readme || !changelog || !spec || !board) skipCase('assets 里缺模板，金样本未执行');
         const reference = read('reference.template.md');
-        const wip = read('WIP.template.md');
+        const wip = read('wip.template.md');
         const files = {
           'AGENTS.md': agents,
           'README.md': readme,
@@ -3217,6 +3291,7 @@ function selftestCases() {
           '.agents/work/BOARD.md': board,
           '.agents/work/wip/U1-demo.md': wip || '',
           'package.json': '{"name":"demo","description":"demo"}\n',
+          'LICENSE': 'MIT\n',
         };
         if (reference) files['reference.md'] = reference;
         const whitelist = [
@@ -3240,6 +3315,247 @@ function selftestCases() {
             unexplained.length === 0,
             `原样拷贝出现了「不是占位」的红（模板与门禁有真冲突）：${unexplained.map((i) => `${i.file}:${i.line} ${i.message}`).join('; ')}`,
           );
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: 'docs/releases/*.md 豁免内部头注与验收，仍受 G9/G14 约束',
+      run() {
+        const files = cleanFixtureFiles();
+        files['docs/releases/v1.0.0.md'] = [
+          '# v1.0.0',
+          '',
+          '## 新增',
+          '',
+          '- **基础能力**：首个正式版本发布。',
+          '',
+          '**完整变更记录**：[v1.0.0](https://example.com/releases/tag/v1.0.0)  ',
+          '**详细变更日志**：[CHANGELOG.md](https://example.com/blob/main/CHANGELOG.md)',
+          '',
+        ].join('\n');
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(report.red.length === 0, `Release 文档不应触发 G2/G4 红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: '多语言 README.en.md 豁免内部头注',
+      run() {
+        const files = cleanFixtureFiles();
+        files['README.en.md'] = '# demo\n\n**English** | [简体中文](README.md)\n\nMinimal demo.\n';
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'README.en.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(report.red.length === 0, `README.en.md 不应触发 G2 红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: 'G13 跳过 README 顶部导航栏与徽标行，准确匹配首段简介',
+      run() {
+        const files = cleanFixtureFiles();
+        files['README.md'] = [
+          '# demo',
+          '',
+          '**简体中文** | [Changelog](CHANGELOG.md)',
+          '',
+          '[![license](https://img.shields.io/badge/license-MIT-blue)](CHANGELOG.md)',
+          '',
+          '一个用于自测的最小示例项目。',
+          '',
+        ].join('\n');
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          const g13 = report.warn.filter((i) => i.gate === 'G13');
+          assert(g13.length === 0, `G13 应跳过导航行与徽标行，不应误报：${g13.map((i) => i.message).join('; ')}`);
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: 'disabledGates 按闸关闭 G2–G4 → 存量无头注文档绿，但 G9 行号仍判红',
+      run() {
+        const files = cleanFixtureFiles();
+        files['docs/legacy.md'] = '# 存量文档\n\n这里有旧风格无头注，且写了 foo.js:42 行号。\n';
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
+          disabledGates: ['G2', 'G3', 'G4'],
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(!report.red.some((i) => ['G2', 'G3', 'G4'].includes(i.gate)), 'G2–G4 已关闭，不应报红');
+          assert(report.red.some((i) => i.gate === 'G9' && i.file === 'docs/legacy.md'), '关闭 G2–G4 不应影响 G9 判红');
+          assert(report.skip.some((i) => i.gate === 'G2'), '被关闭的闸应记 skip');
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: 'workDir 支持自定义目录（.claude/work）与 null 关闭 G12',
+      run() {
+        const files = cleanFixtureFiles();
+        files['.claude/work/BOARD.md'] = boardFixture();
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
+          workDir: '.claude/work',
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(report.red.length === 0, `自定义 workDir 应正常校验且不被 G1/G2 误扫：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
+          assert(!report.skip.some((i) => i.gate === 'G12'), '存在 .claude/work/BOARD.md 时 G12 不应 skip');
+        } finally {
+          removeFixture(root);
+        }
+
+        const offFiles = cleanFixtureFiles();
+        offFiles[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
+          workDir: null,
+        }, null, 2)}\n`;
+        const offRoot = makeFixture(offFiles);
+        try {
+          const report = runChecks({ root: offRoot });
+          assert(report.skip.some((i) => i.gate === 'G12'), 'workDir: null 时 G12 应 skip');
+        } finally {
+          removeFixture(offRoot);
+        }
+      },
+    },
+    {
+      name: 'descriptionSource: null → 跨语种 README 不报 G13 描述不一致',
+      run() {
+        const files = cleanFixtureFiles();
+        files['package.json'] = '{"name":"demo","description":"English package description."}\n';
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
+          descriptionSource: null,
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(!report.warn.some((i) => i.gate === 'G13'), 'descriptionSource: null 时 G13 不应报描述不一致');
+          assert(report.skip.some((i) => i.gate === 'G13'), 'descriptionSource: null 时 G13 应记 skip');
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: 'agentFile 配置为自定义入口（如 CLAUDE.md）→ 豁免 G2 头注且受 G10 体量检查',
+      run() {
+        const files = cleanFixtureFiles();
+        delete files['AGENTS.md'];
+        files['CLAUDE.md'] = '# CLAUDE\n\n自定义 Agent 入口文件，无内部头注。\n';
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'CLAUDE.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
+          agentFile: 'CLAUDE.md',
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(report.red.length === 0, `自定义 agentFile 不应触发 G2 红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
+          assert(!report.skip.some((i) => i.gate === 'G10'), '存在自定义 agentFile 时 G10 不应 skip');
+        } finally {
+          removeFixture(root);
+        }
+        const badFiles = { ...files, 'spec.md': `${files['spec.md']}\n另见 CLAUDE.md 硬约束 99。\n` };
+        const badRoot = makeFixture(badFiles);
+        try {
+          const badReport = runChecks({ root: badRoot });
+          assert(badReport.red.some((i) => i.gate === 'G7' && /CLAUDE\.md 硬约束 99/.test(i.message)), 'G7 应按 agentFile 校验自定义入口的硬约束编号');
+        } finally {
+          removeFixture(badRoot);
+        }
+      },
+    },
+    {
+      name: 'Monorepo 多变更日志（changelogs/*.md 与自定义 changelogFiles）受 G6 校验且豁免 G2',
+      run() {
+        const files = cleanFixtureFiles();
+        delete files['CHANGELOG.md'];
+        files['changelogs/pkg-a.md'] = '# Changelog · pkg-a\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-02\n\n### Added\n\n- 初始版本。\n';
+        files['packages/foo/CHANGELOG.md'] = '# Changelog · foo\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-02\n\n### Added\n\n- 首版。\n';
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'spec.md', 'changelogs/**', 'packages/**', 'docs/**'],
+          changelogFiles: ['changelogs/*.md', 'packages/*/CHANGELOG.md'],
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(report.red.length === 0, `合规多日志应通过 G2 与 G6：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
+          assert(!report.skip.some((i) => i.gate === 'G6'), '命中变更日志时 G6 不应 skip');
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: '多份变更日志并存：缺 [Unreleased] / 非法类别只报不合规那份，不误报合规文件',
+      run() {
+        const files = cleanFixtureFiles();
+        delete files['CHANGELOG.md'];
+        files['changelogs/pkg-ok.md'] = '# Changelog · ok\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-02\n\n### Added\n\n- 正常条目。\n';
+        files['changelogs/pkg-no-unreleased.md'] = '# Changelog · bad1\n\n## [1.0.0] - 2026-01-02\n\n### Added\n\n- 缺 Unreleased。\n';
+        files['changelogs/pkg-bad-cat.md'] = '# Changelog · bad2\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-02\n\n### Misc\n\n- 非法类别。\n';
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'spec.md', 'changelogs/**', 'docs/**'],
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          const g6 = report.red.filter((i) => i.gate === 'G6');
+          assert(g6.some((i) => i.file === 'changelogs/pkg-no-unreleased.md' && /Unreleased/.test(i.message)), '缺 ## [Unreleased] 必须判红');
+          assert(g6.some((i) => i.file === 'changelogs/pkg-bad-cat.md' && /Misc/.test(i.message)), '非法类别 ### Misc 必须判红');
+          assert(!g6.some((i) => i.file === 'changelogs/pkg-ok.md'), `合规的 changelogs/pkg-ok.md 不应被误报：${g6.map((i) => `${i.file} ${i.message}`).join('; ')}`);
+        } finally {
+          removeFixture(root);
+        }
+      },
+    },
+    {
+      name: 'changelogFiles 全部未命中 → G6 记 skip 而非判红',
+      run() {
+        const files = cleanFixtureFiles();
+        delete files['CHANGELOG.md'];
+        files[CONFIG_NAME] = `${JSON.stringify({
+          whitelist: ['README.md', 'AGENTS.md', 'spec.md', 'docs/**'],
+          changelogFiles: ['CHANGELOG.md', 'changelogs/*.md'],
+          idPrefixes: ['U', 'M', 'V', 'D'],
+          descriptionSource: 'package.json',
+        }, null, 2)}\n`;
+        const root = makeFixture(files);
+        try {
+          const report = runChecks({ root });
+          assert(!report.red.some((i) => i.gate === 'G6'), `未命中任何变更日志时 G6 不应判红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
+          assert(report.skip.some((i) => i.gate === 'G6'), '未命中任何变更日志时 G6 应记 skip');
         } finally {
           removeFixture(root);
         }

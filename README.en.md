@@ -4,7 +4,7 @@
 
 [![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-4B6EF5)](#installation) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
-A native-style skill management panel for the DSH (DeepSeek Harness) Web GUI.
+Skill panel for the DSH GUI: built-in, local and market-installed skills in one list, each with its own switch.
 
 It adds a **Skills** entry to the sidebar and gathers **built-in skills**, **local skills**, and **market-installed skills** into one view, with an integrated skill market powered by the [SkillHub](https://skillhub.cn) mirror supporting search, installation, in-place updates, and lossless on/off control.
 
