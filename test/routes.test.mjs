@@ -958,3 +958,164 @@ test('K14 asLocalError 只在它认识的那三个 409 上等于表；三个写�
   assert.equal(changed.status, 500, 'asLocalError 会给它 500');
   assert.notEqual(changed.status, WRITE_STATUS.E_FILE_CHANGED, '而表里它是 409：所以它只能走 statusOf');
 });
+
+/* -------------------- 阶段 2 · 结构化失败日志：{route, code}，E_INTERNAL 才附 error -------------------- */
+
+/**
+ * Mount the sixteen routes with a spy logger and optional dependency overrides.
+ * @param {{registry?: object, sessions?: object, market?: object, logger?: object}} [options]
+ * @returns {Promise<{byPath: Record<string, object>, entries: object[], tree: object, close: () => Promise<void>}>}
+ */
+async function mountWithLog(options = {}) {
+  const tree = await customTree({ 'hand-made': skillFile({ name: 'hand-made' }) });
+  const entries = [];
+  const logger = options.logger ?? { warn: (entry) => { entries.push(entry); } };
+  const routes = makeRoutes({}, {
+    dshHome: tree.dshHome,
+    skillsRoot: tree.skillsRoot,
+    version: '9.9.9-test',
+    registry: options.registry,
+    sessions: options.sessions,
+    logger,
+    ...(options.market === undefined ? {} : { market: options.market }),
+  });
+  return {
+    byPath: Object.fromEntries(routes.map((route) => [route.path, route])),
+    entries,
+    tree,
+    close: tree.cleanup,
+  };
+}
+
+test('结构化日志：已知码只记 { route, code }，不带 error（add 的 E_GIT_SPEC_INVALID）', async () => {
+  const mounted = await mountWithLog();
+  try {
+    const reply = await callRoute(mounted.byPath[ROUTES.add], { method: 'POST', body: JSON.stringify({ spec: 'x' }) });
+    assert.equal(reply.status, 400, '非法 spec 仍是 400');
+    assert.equal(reply.json.code, 'E_GIT_SPEC_INVALID', '码不变');
+    assert.equal(mounted.entries.length, 1, '只记一行日志');
+    const entry = mounted.entries[0];
+    assert.deepEqual(Object.keys(entry).sort(), ['code', 'route'], '已知码的日志只有 route 与 code 两个键');
+    assert.equal(entry.route, 'add', 'route 名是 add');
+    assert.equal(entry.code, 'E_GIT_SPEC_INVALID', 'code 原样');
+    assert.equal('error' in entry, false, '已知码不带 error');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('结构化日志：E_INTERNAL 附 error 对象（market kind 的意外错误 → 三键）', async () => {
+  const boom = new Error('market exploded');
+  const mounted = await mountWithLog({
+    market: {
+      io: {},
+      now: () => Date.parse('2026-11-09T06:00:00.000Z'),
+      sources: [{ id: 'skillhub', labelKey: 'market.source.skillhub' }],
+      sourceById(id) {
+        if (id !== 'skillhub') return undefined;
+        return {
+          id: 'skillhub',
+          detail() { throw boom; },
+        };
+      },
+    },
+  });
+  try {
+    const reply = await callRoute(mounted.byPath[ROUTES.marketDetail], { url: '/api/x?source=skillhub&owner=a&slug=b' });
+    assert.equal(reply.status, 500, '未知异常 → 500');
+    assert.equal(reply.json.code, 'E_INTERNAL', '未知异常 → E_INTERNAL');
+    const entry = mounted.entries.at(-1);
+    assert.deepEqual(Object.keys(entry).sort(), ['code', 'error', 'route'], 'E_INTERNAL 三键 { route, code, error }');
+    assert.equal(entry.route, 'market/detail', 'route 名是 market/detail');
+    assert.equal(entry.code, 'E_INTERNAL', 'code 是 E_INTERNAL');
+    assert.equal(entry.error, boom, 'error 是抛出的那个对象本身');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('结构化日志：write kind（toggle）已知码 { route, code } 与未知错误 E_INTERNAL 附 error 两种形态', async () => {
+  const mounted = await mountWithLog();
+  try {
+    // Known code: stale path early-return is not logged; a thrown E_* code is.
+    const stale = await callRoute(mounted.byPath[ROUTES.toggle], {
+      method: 'POST',
+      body: JSON.stringify({ name: 'hand-made', path: '/nope/SKILL.md', enabled: false }),
+    });
+    assert.equal(stale.status, 409, '路径过期 409');
+    assert.equal(mounted.entries.length, 0, '早退的 409 不记日志');
+    // Unknown throw without a code → E_INTERNAL with error: a registry whose snapshot getter throws
+    // (snapshotRegistry catches failures, so make the getter itself throw mid-call via a proxy).
+    const mountedBroken = await mountWithLog({
+      registry: {
+        get snapshot() { throw new Error('registry exploded'); },
+      },
+    });
+    try {
+      const reply = await callRoute(mountedBroken.byPath[ROUTES.toggle], {
+        method: 'POST',
+        body: JSON.stringify({ name: 'hand-made', path: join(mountedBroken.tree.skillsRoot, 'hand-made', 'SKILL.md'), enabled: false }),
+      });
+      assert.equal(reply.status, 500, '未知错误 → 500');
+      assert.equal(reply.json.code, 'E_INTERNAL', '未知错误 → E_INTERNAL');
+      const entry = mountedBroken.entries.at(-1);
+      assert.equal(entry.route, 'toggle', 'route 名是 toggle');
+      assert.equal(entry.code, 'E_INTERNAL', 'code 是 E_INTERNAL');
+      assert.equal(entry.error instanceof Error, true, '附 error');
+    } finally {
+      await mountedBroken.close();
+    }
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('结构化日志：market kind（market/detail）已知码只记 { route, code }，不带 error', async () => {
+  const mounted = await mountWithLog({
+    market: {
+      io: {},
+      now: () => Date.parse('2026-11-09T06:00:00.000Z'),
+      sources: [],
+      sourceById: () => undefined,
+      store: { installed: async () => ({ items: [], claims: {}, claimsById: {}, readable: true }) },
+      favorites: { favorites: [], readable: true },
+      installer: {},
+    },
+  });
+  try {
+    const reply = await callRoute(mounted.byPath[ROUTES.marketDetail], { url: '/api/x?source=skillhub&owner=a&slug=b' });
+    assert.equal(reply.status, 400, '未知源 → 400 E_BAD_QUERY（市场面码表）');
+    assert.equal(reply.json.code, 'E_BAD_QUERY', '码不变');
+    const entry = mounted.entries.at(-1);
+    assert.equal(entry.route, 'market/detail', 'route 名是 market/detail');
+    assert.equal(entry.code, 'E_BAD_QUERY', 'code 原样');
+    assert.deepEqual(Object.keys(entry).sort(), ['code', 'route'], '已知码不带 error');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('结构化日志：看板的日志入参从不带路径/关键词等用户输入以外的字段（已知码只有两个键）', async () => {
+  const mounted = await mountWithLog();
+  try {
+    await callRoute(mounted.byPath[ROUTES.detail], { url: '/api/x?name=Bad_Name' });
+    for (const entry of mounted.entries) {
+      for (const key of Object.keys(entry)) {
+        assert.equal(['route', 'code', 'error'].includes(key), true, `日志键只允许 route/code/error，实际 ${key}`);
+      }
+    }
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('结构化日志：lib/routes.js 没有裸 logger.warn(error)；所有 logger.warn 都是结构化对象', async () => {
+  const source = await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8');
+  assert.equal(/logger\.warn\(error\)/.test(source), false, '不得出现裸 logger.warn(error)');
+  const warns = source.match(/logger\.warn\(/g) ?? [];
+  const structured = source.match(/logger\.warn\(\{/g) ?? [];
+  assert.equal(warns.length, structured.length, '所有 logger.warn 都是对象入参');
+  assert.equal(structured.length, 3, '两处在 logFailure（E_INTERNAL 与已知码），一处是 E_BACKFILL_WRITE');
+  assert.match(source, /if \(code === 'E_INTERNAL'\) logger\.warn\(\{ route, code, error \}\);/);
+  assert.match(source, /else logger\.warn\(\{ route, code \}\);/);
+});

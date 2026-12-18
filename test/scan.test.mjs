@@ -6,10 +6,10 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { scanUserSkills } from '../lib/scan.js';
+import { readSkillContent, scanUserSkills } from '../lib/scan.js';
 import { FIXTURES, countBareLf, tempDir } from './helpers/tree.mjs';
 
 /** Fixture tree helper. */
@@ -193,5 +193,86 @@ test('K114 version 不影响任何判定：同一个技能加不加版本，扫�
   } finally {
     await bare.cleanup();
     await versioned.cleanup();
+  }
+});
+
+test('扫描结果顺序与目录项 readdir 原序一致（并发读条目也不乱序）', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    // Names deliberately chosen so readdir order is unlikely to equal sorted order.
+    const names = ['zulu', 'alpha', 'mike', 'charlie', 'bravo', 'hotel', 'echo', 'delta', 'foxtrot', 'golf'];
+    for (const name of names) {
+      const skillDir = join(dir, name);
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(join(skillDir, 'SKILL.md'), `---\nname: ${name}\ndescription: A skill for ${name}.\n---\n\n# ${name}\n`, 'utf8');
+    }
+    const fromReaddir = (await readdir(dir, { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+    const rows = await scanUserSkills(dir);
+    assert.deepEqual(rows.map((row) => row.dirName), fromReaddir, '行的顺序 = readdir 原序（不排序、不漂移）');
+    assert.equal(rows.length, names.length, '十个目录十行，一条不少');
+    // Running it again gives the identical order.
+    const again = await scanUserSkills(dir);
+    assert.deepEqual(again.map((row) => row.dirName), fromReaddir, '重复扫描顺序稳定');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('readSkillContent：文件清单 200 条截断由目录遍历顺序决定（并发 lstat 不改变截断判据）', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const skillDir = join(dir, 'bulk');
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(join(skillDir, 'SKILL.md'), '---\nname: bulk\ndescription: Many files.\n---\n\n# bulk\n', 'utf8');
+    // 205 regular files, names chosen so lexical order is a permutation of creation order.
+    const created = [];
+    for (let index = 0; index < 205; index += 1) {
+      const name = `f-${String((index * 37) % 205).padStart(3, '0')}.txt`;
+      created.push(name);
+      await writeFile(join(skillDir, name), `content ${index}\n`, 'utf8');
+    }
+    const row = { name: 'bulk', path: join(skillDir, 'SKILL.md'), symlink: false, realPath: null };
+    const content = await readSkillContent(row);
+    assert.equal(content.filesTruncated, true, '超过 200 条 → filesTruncated 为 true');
+    assert.equal(content.files.length, 200, '最多 200 条普通文件');
+    const listed = content.files.map((entry) => entry.path);
+    assert.deepEqual(listed, [...listed].sort(), '返回按 path 排序');
+    assert.equal(listed.includes('SKILL.md'), true, 'SKILL.md 在内');
+    assert.equal(new Set(listed).size, listed.length, '无重复');
+    // Determinism: running twice gives the same list/truncation verdict.
+    const second = await readSkillContent(row);
+    assert.deepEqual(second.files, content.files, '重复读得到同一份清单（确定性）');
+    assert.equal(second.filesTruncated, true, '重复读截断判据一致');
+    const everyFile = (await readdir(skillDir)).sort();
+    // The walk is over the sorted directory; the cutoff keeps the first 200 non-directory regular files.
+    const first200 = everyFile.slice(0, 200);
+    assert.deepEqual(listed, first200, '留下的正好是排序后的前 200 个普通文件');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('readSkillContent：恰好 200 条普通文件不算截断，201 条才置 filesTruncated', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const make = async (sub, total) => {
+      const skillDir = join(dir, sub);
+      await mkdir(skillDir, { recursive: true });
+      await writeFile(join(skillDir, 'SKILL.md'), `---\nname: ${sub}\ndescription: ${sub}.\n---\n\n# ${sub}\n`, 'utf8');
+      for (let index = 1; index < total; index += 1) {
+        await writeFile(join(skillDir, `p-${String(index).padStart(3, '0')}.txt`), 'x\n', 'utf8');
+      }
+      return { name: sub, path: join(skillDir, 'SKILL.md'), symlink: false, realPath: null };
+    };
+    const exact = await readSkillContent(await make('exact', 200));
+    assert.equal(exact.filesTruncated, false, '恰好 200 条 → 不截断');
+    assert.equal(exact.files.length, 200, '200 条全列出');
+    const over = await readSkillContent(await make('over', 201));
+    assert.equal(over.filesTruncated, true, '201 条 → 截断');
+    assert.equal(over.files.length, 200, '只列 200 条');
+  } finally {
+    await cleanup();
   }
 });

@@ -217,6 +217,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 ### 8.1 响应格式与错误码
 
 - 信封：`{ code: string, data: T|null, message: string }`。
+- 失败日志统一走 `lib/routes.js` 的 `logFailure`：已知码只记 `{ route, code }`，只有 `E_INTERNAL` 附 `error` 对象；`route` 是路由名（如 `list`、`detail`、`market/detail`），**永不**记请求参数或响应正文。
 - `code`：成功恒 `'OK'`；失败为 `E_*` 常量（下表）。`message` 是**给开发者看的英文短句**（日志/排查用），**界面文案由客户端按 `code` 取 i18n 键**，不直接显示 `message`（避免把英文丢给中文用户）。HTTP status 与 `code` 双写：status 给网关/调试，`code` 给客户端分支。
 
 | code | HTTP | 含义 | 前端表现 |

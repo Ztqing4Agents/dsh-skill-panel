@@ -279,7 +279,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 - 日志与 `health` 里的时间一律 **ISO 8601 UTC**（`new Date().toISOString()`）；**界面上不显示任何时间**，只有两个例外：已安装详情的版本区块的「上次检查于 `HH:MM`」与展开列表的「发布于 `YYYY-MM-DD`」（`docs/contracts/installed-detail.md`，登记在 `docs/contracts/decisions.md` 附录 R-1）。
 - 市场条目的 `updatedAt` **客户端不读**：三种排序都由路由按 `sort` 在各源内完成，浏览器侧不二次排序；卡片与详情都不显示任何时间（不写「3 天前」、不写日期）；市场列表的 `total` 也不上屏。
 - 布尔：YAML 侧接受 `true/false/yes/no/on/off/1/0`（大小写不敏感，宿主同文法，`EX/dsh-skill-filesystem/README.md`「Skill format」）；**写回只用 `true`/`false`**。
-- 数字：`counts` 全部是整数，缺失按 0（不做 `undefined` 透出）。日志：`ctx.logger.warn(error)` 记录，**不把路径之外的敏感内容打进日志**。
+- 数字：`counts` 全部是整数，缺失按 0（不做 `undefined` 透出）。日志：`logFailure` 结构化记录 `{route, code}`，**不把路径之外的敏感内容打进日志**。
 
 ### 8.5 样式字面量单点
 

@@ -158,7 +158,7 @@ sort 映射（`sort` 四个值，路由层已白名单化；**默认仍是 `reco
 图标分两段拿，**任何列表路径都不许等第二段**：
 
 1. **随列表拿**：两个源的列表条目都自带 `iconUrl`（SkillHub 是 COS/cloudcache 的绝对 `https`，ClawHub 是镜像同样是绝对 `https`），直接用，零额外请求。
-2. **已安装行按身份查**：已安装行手上只有 `_meta.json` 的身份（`Row.upstream`），没有市场列表载荷，所以 `POST /market/icons` 是它唯一的补图通道：SkillHub 每条一次 detail（`namespace=<owner>`，实测 0.26s），ClawHub 每条一次 `keyword=<slug>` 的列表查询（按 `slug` + `upstream_owner_login` 双匹配取那一行）。并发 6、整批 6s、单条 5s、正向 10min / 负向 60s 缓存，键 `<sourceId>:<owner>:<slug>`；失败只让该条 `null`，**绝不抛**。
+2. **已安装行按身份查**：已安装行手上只有 `_meta.json` 的身份（`Row.upstream`），没有市场列表载荷，所以 `POST /market/icons` 是它唯一的补图通道：SkillHub 每条一次 detail（`namespace=<owner>`，实测 0.26s），ClawHub 每条一次 `keyword=<slug>` 的列表查询（按 `slug` + `upstream_owner_login` 双匹配取那一行）。并发 6、整批 6s、单条 5s、正向 10min / 负向 60s 缓存，键 `<sourceId>:<owner>:<slug>`；**四个内存缓存都是有界 LRU（各 1000 条），namespace 条目带 10 分钟 TTL**（`lib/shared/bounded-cache.js`；`cacheLimit` 是测试接缝）；失败只让该条 `null`，**绝不抛**。
 
 **没有第三段**：两张图标代理路由（`market/lucide` #10 与 `market/clawhub-icon` #12）与它们的上游 `clawhub.ai` 都已不存在——镜像给的是可直连的绝对 `https`，`<img>` 能画，不需要本机转发。
 
@@ -213,7 +213,7 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 
 #### 7.10 版本列表 `versions(ref, io)`
 
-- 端点 `GET /api/v1/skills/<slug>/versions?namespace=<ns>[&source=clawhub]`，`ORIGIN` 仍是唯一出口；`namespace` 由 `resolveRef` 给（SkillHub 的 owner 就是它，零额外请求；ClawHub 首次仍要那一次 `keyword=<slug>` 双匹配，之后命中 `namespaceCache`），不猜前缀。
+- 端点 `GET /api/v1/skills/<slug>/versions?namespace=<ns>[&source=clawhub]`，`ORIGIN` 仍是唯一出口；`namespace` 由 `resolveRef` 给（SkillHub 的 owner 就是它，零额外请求；ClawHub 首次仍要那一次 `keyword=<slug>` 双匹配，之后命中 `namespaceCache`，条目 10 分钟 TTL，过期重解析），不猜前缀。
 - **不缓存**（与 `latestVersion` 同档）：服务端缓存会让「重新检查」在一个 TTL 内说谎，而那正是用户点它的理由；10 分钟窗口在客户端（`docs/contracts/client.md` §3.10）。
 - 归一在适配器内：只留 `{version, publishedAt}`（`publishedAt` = 上游 `createdAt`，过 `timestampOrNull`，不可解析 ⇒ `null`，**绝不补 0、也绝不补 now**）；`version` 不是非空字符串的条目丢弃，同一版本号出现两次保留第一次；保留前 **50** 条（`VERSIONS_LIMIT`），`total` 记上游本次返回的原始条数；`latest` = 首条版本，一条都没有时为 `null`。`changelog`/`versionId`/`securityReports` **不下发**（changelog 实测全是 `New version` 这类占位，上屏是噪声）。
 - **不排序、不过滤**：上游新的在前就照发；预发布、降级、日期式版本号一条不筛——候选判据是客户端的「第一条」（`docs/contracts/installed-detail.md`），Host 半部不做任何版本比较。

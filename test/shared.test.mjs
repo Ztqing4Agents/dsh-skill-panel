@@ -1,0 +1,250 @@
+/**
+ * `lib/shared/**` — the zero-dependency primitives both faces build on, plus the
+ * dependency-direction gate that keeps `lib/local/**` and `lib/market/**` from importing
+ * each other (directly or through a JSDoc `import(...)` type reference).
+ *
+ * Contract: docs/contracts/file-map.md §2.4 (`lib/shared/` row); AGENTS.md hard constraint 2
+ * (no CJK in lib/src) and the layering note in `docs/contracts/architecture.md` §1.
+ * This file carries no K number of its own: the shared primitives back existing cases
+ * (K15/K16 storage, K113 markdown boundary, the market cache cases), and the direction gate
+ * is a structural invariant, not an acceptance case.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createBoundedCache } from '../lib/shared/bounded-cache.js';
+import { BACKUP_PREFIX, TEMP_PREFIX, UPDATE_PREFIX } from '../lib/shared/constants.js';
+import { RouteError, SHARED_STATUS, routeError } from '../lib/shared/errors.js';
+import { pathExists, syncDirectory } from '../lib/shared/fs-utils.js';
+import { mapLimit } from '../lib/shared/map-limit.js';
+import { flattenMeta } from '../lib/shared/meta-flatten.js';
+import { LocalError, asLocalError, localError } from '../lib/local/errors.js';
+import { MARKET_STATUS, MarketError, asMarketError, marketError } from '../lib/market/errors.js';
+import { flattenMeta as flattenFromSchema } from '../lib/market/meta-schema.js';
+import { mapLimit as mapLimitFromUpstream } from '../lib/market/upstream.js';
+import { TEMP_PREFIX as installTEMP } from '../lib/market/install.js';
+
+const LIB = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
+
+/* -------------------------------------------------------------- mapLimit */
+
+test('mapLimit 返回按输入序排列的结果（不是完成序），并保持并发有界', async () => {
+  const items = [30, 5, 20, 1, 10, 2];
+  let live = 0;
+  let peak = 0;
+  const results = await mapLimit(items, 3, async (ms, index) => {
+    live += 1;
+    peak = Math.max(peak, live);
+    await new Promise((resolve) => { setTimeout(resolve, ms); });
+    live -= 1;
+    return `item-${index}-${ms}`;
+  });
+  assert.deepEqual(results, ['item-0-30', 'item-1-5', 'item-2-20', 'item-3-1', 'item-4-10', 'item-5-2'], '结果按输入下标放回');
+  assert.equal(peak <= 3, true, `并发峰值 ${peak} 不超过上限 3`);
+  assert.equal(peak >= 2, true, '确实并行跑过（峰值 > 1）');
+});
+
+test('mapLimit 任一任务抛错 → 整体 reject，且是那个错误', async () => {
+  await assert.rejects(
+    mapLimit([1, 2, 3, 4], 2, async (n) => {
+      if (n === 2) throw new Error('boom-2');
+      return n * 10;
+    }),
+    /boom-2/,
+    '任务抛错整体 reject',
+  );
+});
+
+test('mapLimit 空数组直接返回 []；limit 被夹到 [1, n]', async () => {
+  assert.deepEqual(await mapLimit([], 5, async () => 1), [], '空入参 → 空结果');
+  const seen = [];
+  await mapLimit([1, 2], 0, async (n) => { seen.push(n); return n; });
+  assert.deepEqual(seen, [1, 2], 'limit 0 被夹成 1，任务仍全部跑完');
+});
+
+test('mapLimit 从 upstream.js 迁到 shared：两处导出是同一个函数', () => {
+  assert.equal(mapLimitFromUpstream, mapLimit, 'upstream.js 的 re-export 指向 shared 的同一个实现');
+});
+
+/* -------------------------------------------------------------- fs-utils */
+
+test('fs-utils：syncDirectory 对真实目录成功、对不存在的目录 best-effort 静默；pathExists 用 lstat 不跟随最终软链', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'skc-shared-'));
+  try {
+    await assert.doesNotReject(syncDirectory(dir), '真实目录 fsync 成功（不支持的平台也吞掉）');
+    await assert.doesNotReject(syncDirectory(join(dir, 'missing')), '不存在的目录不抛（best-effort）');
+    const file = join(dir, 'file.txt');
+    await writeFile(file, 'x', 'utf8');
+    assert.equal(await pathExists(file), true, '存在的文件 → true');
+    assert.equal(await pathExists(join(dir, 'missing')), false, '不存在 → false');
+    await symlink(join(dir, 'nowhere'), join(dir, 'dangling'));
+    assert.equal(await pathExists(join(dir, 'dangling')), true, '悬空软链仍算「有东西」：lstat 不跟随最终软链');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/* ---------------------------------------------------------- meta-flatten */
+
+test('meta-flatten：scan 与 meta-schema 两个入口是同一个函数，嵌套 _skc 折叠成扁平', () => {
+  assert.equal(flattenFromSchema, flattenMeta, 'meta-schema 的 flattenMeta 就是 shared 的那一个');
+  const nested = {
+    _skc: { source: 'skillhub', publisherId: 'user_1', ownerHandle: 'h', slug: 's', version: '1', name: 'n', schemaVersion: 2, installedAt: 1, ownerId: 'legacy' },
+    ownerId: 820028,
+    extra: true,
+  };
+  const flat = flattenMeta(nested);
+  assert.equal('_skc' in flat, false, '_skc 被删除');
+  assert.equal(flat.publisherId, 'user_1', '嵌套 ownerId 落到空着的 publisherId 槽');
+  assert.equal(flat.ownerId, 820028, '包自己的数值 ownerId 原样保留');
+  assert.equal(flat.extra, true, '未知顶层键保留');
+  assert.deepEqual(flattenMeta(null), {}, '非对象 → {}');
+  assert.deepEqual(flattenMeta([]), {}, '数组 → {}');
+});
+
+/* -------------------------------------------------------------- errors */
+
+test('errors：LocalError / MarketError 都是 RouteError 的子类，code/detail/name 保留', () => {
+  const base = routeError('E_BAD_REQUEST', 'bad');
+  assert.equal(base instanceof Error, true, 'RouteError 是 Error');
+  assert.equal(base instanceof RouteError, true, 'routeError 返回 RouteError');
+  assert.equal(base.code, 'E_BAD_REQUEST', 'code');
+  assert.equal(base.detail, null, '缺省 detail 为 null');
+  const local = localError('E_BAD_REQUEST', 'bad');
+  const market = marketError('E_BAD_REQUEST', 'bad');
+  assert.equal(local instanceof RouteError, true, 'LocalError extends RouteError');
+  assert.equal(market instanceof RouteError, true, 'MarketError extends RouteError');
+  assert.equal(local instanceof LocalError, true, 'localError 返回 LocalError');
+  assert.equal(market instanceof MarketError, true, 'marketError 返回 MarketError');
+  assert.equal(local.name, 'LocalError', 'LocalError 名字保留');
+  assert.equal(market.name, 'MarketError', 'MarketError 名字保留');
+  assert.equal(local instanceof MarketError, false, '两个面仍可区分');
+  assert.equal(market instanceof LocalError, false, '两个面仍可区分');
+});
+
+test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 仍 21 键且含全部共享码', () => {
+  assert.deepEqual({ ...SHARED_STATUS }, {
+    E_BAD_REQUEST: 400,
+    E_ALREADY_INSTALLED: 409,
+    E_SKILL_NAME_INVALID: 422,
+    E_PACKAGE_INVALID: 422,
+    E_INSTALL_BUSY: 429,
+    E_INSTALL_IO: 500,
+    E_INTERNAL: 500,
+  }, 'SHARED_STATUS 只放两面共有码');
+  assert.equal(Object.keys(MARKET_STATUS).length, 21, 'MARKET_STATUS 仍 21 键');
+  for (const [code, status] of Object.entries(SHARED_STATUS)) {
+    assert.equal(MARKET_STATUS[code], status, `MARKET_STATUS 继承 ${code} ⇒ ${status}`);
+  }
+  assert.equal(asMarketError({ code: 'E_PACKAGE_INVALID' }).code, 'E_PACKAGE_INVALID', '市场面认识共享码');
+  assert.equal(asLocalError({ code: 'E_PACKAGE_INVALID' }).status, 422, '本地面认识共享码（来自 SHARED_STATUS）');
+  assert.equal(asLocalError({ code: 'E_PACKAGE_INVALID' }).code, 'E_PACKAGE_INVALID', '本地面保留共享码');
+});
+
+/* ------------------------------------------------------------- constants */
+
+test('constants：三个前缀与 install.js 的兼容导出一致', () => {
+  assert.equal(TEMP_PREFIX, '.skc-install-', 'TEMP_PREFIX');
+  assert.equal(UPDATE_PREFIX, '.skc-update-', 'UPDATE_PREFIX');
+  assert.equal(BACKUP_PREFIX, '.skc-backup-', 'BACKUP_PREFIX');
+  assert.equal(installTEMP, TEMP_PREFIX, 'install.js 仍导出同一个 TEMP_PREFIX');
+});
+
+/* ---------------------------------------------------------- bounded-cache */
+
+test('createBoundedCache：LRU 淘汰最久未用、get 刷新 recency、clear/size/has/delete 语义', () => {
+  const cache = createBoundedCache(3);
+  cache.set('a', 1);
+  cache.set('b', 2);
+  cache.set('c', 3);
+  assert.equal(cache.size(), 3, '三项装得下');
+  assert.equal(cache.get('a'), 1, '命中 a → 刷新 recency');
+  assert.equal(cache.has('b'), true, 'has 命中 b，不刷新 recency');
+  cache.set('d', 4);
+  assert.equal(cache.size(), 3, '超限后仍是 3');
+  assert.equal(cache.has('b'), false, '最久未用的 b 被淘汰');
+  assert.deepEqual(['a', 'c', 'd'].map((key) => cache.get(key)), [1, 3, 4], 'a/c/d 都还在');
+  assert.equal(cache.get('missing'), undefined, '缺失 → undefined');
+  assert.equal(cache.delete('a'), true, 'delete 返回 true');
+  assert.equal(cache.delete('a'), false, '再 delete 返回 false');
+  cache.clear();
+  assert.equal(cache.size(), 0, 'clear 之后为空');
+  const fallback = createBoundedCache(0);
+  fallback.set('x', 1);
+  assert.equal(fallback.get('x'), 1, '非法 maxEntries 回退默认，仍可用');
+});
+
+/* --------------------------------------------------- dependency direction */
+
+/**
+ * Every relative import specifier in one file: static `from '...'`, `import '...'`,
+ * `export ... from '...'`, dynamic `import('...')`, and JSDoc `import('...')` type refs.
+ * @param {string} text - source text.
+ * @returns {string[]} the specifiers.
+ */
+function specifiersOf(text) {
+  const out = new Set();
+  const patterns = [
+    /(?:from|import)\s+['"](\.{1,2}\/[^'"]+)['"]/g,
+    /import\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g,
+    /\bexport\s+(?:\*|\{[^}]*\})\s+from\s+['"](\.{1,2}\/[^'"]+)['"]/g,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) out.add(match[1]);
+  }
+  return [...out];
+}
+
+/**
+ * Walk one directory tree and return `[relativePath, text]` for every `.js` file.
+ * @param {string} dir - absolute directory.
+ * @param {string} [prefix] - relative prefix.
+ * @returns {Promise<[string, string][]>} the files.
+ */
+async function jsFiles(dir, prefix = '') {
+  const out = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...await jsFiles(full, `${prefix}${entry.name}/`));
+    else if (entry.name.endsWith('.js')) out.push([`${prefix}${entry.name}`, await readFile(full, 'utf8')]);
+  }
+  return out;
+}
+
+test('依赖方向门禁：lib/local 与 lib/market 互不 import（含 JSDoc），lib/shared 只依赖 node:*', async () => {
+  const violations = [];
+  for (const face of ['local', 'market']) {
+    const other = face === 'local' ? 'market' : 'local';
+    for (const [name, text] of await jsFiles(join(LIB, face))) {
+      for (const spec of specifiersOf(text)) {
+        if (spec.includes(`/${other}/`) || spec === `../${other}` || spec === `../${other}.js`) {
+          violations.push(`lib/${face}/${name} → ${spec}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(violations, [], `local ↔ market 之间不得有横向 import（含 JSDoc）：\n${violations.join('\n')}`);
+
+  const sharedBad = [];
+  for (const [name, text] of await jsFiles(join(LIB, 'shared'))) {
+    for (const spec of specifiersOf(text)) {
+      if (!spec.startsWith('node:')) sharedBad.push(`lib/shared/${name} → ${spec}`);
+    }
+  }
+  assert.deepEqual(sharedBad, [], `lib/shared 只允许 import node:*：\n${sharedBad.join('\n')}`);
+});
+
+test('依赖方向门禁的探针：旧式 local→market import 会被检测器判红（防止检测逻辑空转）', () => {
+  // The detector must flag a specifier like the old local/errors.js `import { ... } from '../market/errors.js'`
+  // whether it is a static import or a JSDoc type reference. This pins the detector itself.
+  const oldStatic = "import { MARKET_STATUS } from '../market/errors.js';";
+  const oldJSDoc = " * @throws {import('../market/errors.js').MarketError} with `E_INSTALL_IO`";
+  const hits = (text) => specifiersOf(text).filter((spec) => spec.includes('/market/'));
+  assert.equal(hits(oldStatic).length, 1, '静态 import 被检出');
+  assert.equal(hits(oldJSDoc).length, 1, 'JSDoc import(...) 也被检出');
+  assert.equal(hits("import { x } from '../shared/errors.js';").length, 0, 'shared import 不被误报');
+});

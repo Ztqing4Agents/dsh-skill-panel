@@ -93,7 +93,7 @@ const SORTS     = new Set(['recommended', 'updated', 'downloads']);
 4. 302 一律**手动处理**：`location` 必须 `https:` 且 host 命中 `^[a-z0-9-]+\.cos\.accelerate\.myqcloud\.com$`，否则 `422 E_PACKAGE_INVALID`；**最多跟 1 跳**。
 5. **客户端不传文件路径**：install 的 body 只有 `{source,owner,slug,version}`；清单由 Host 自己取，清单里每个 `path` 再过 `isSafeRelativePath()`（`lib/names.js`：无前导 `/`、无 `\`、无 `:`、无 `..` 段、段长 ≤ 100、整体 ≤ 240），不在清单里的路径永不请求。
 6. 上游响应先过形状断言（`Array.isArray(data?.skills)` 等），形状不对 → `502 E_SOURCE_BAD_RESPONSE`：上游改字段时给出可区分的错误，而不是把 `undefined` 灌进 UI。
-7. 日志只记 `{route, source, code}`，**永不**记响应正文，也不记 `keyword` 之外的请求细节。
+7. 日志只记 `{route, code}`（`E_INTERNAL` 另附 `error` 对象），**永不**记响应正文，也不记 `keyword` 之外的请求细节。
 
 #### 3.7.5 `market/icons` 的双源分发
 
