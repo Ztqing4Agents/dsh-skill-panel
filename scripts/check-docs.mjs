@@ -267,7 +267,8 @@ if (text.has('CHANGELOG.md')) {
 /* ---------------------------------------- R7 anchors: §x.y / 附录 X resolve */
 
 // Bare `§x.y` refs resolve against every numbered document: the contracts (§1–§8, 附录 A–AA)
-// and the three writing standards in `docs/standards/` (§9–§11). One namespace, split by reader.
+// and the three writing standards in `docs/standards/` (§9–§11), plus the contracts numbered
+// past that block (§12 onward). One namespace, split by reader.
 const numberedDocs = files.filter((f) => f.startsWith('docs/contracts/') || f.startsWith('docs/standards/'));
 
 /** Does `num` (e.g. "3.2.4") exist as a heading anywhere in `doc`? */

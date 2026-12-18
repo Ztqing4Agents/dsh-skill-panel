@@ -184,7 +184,7 @@
 .skc_footer{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
 ```
 
-> **失败卡片已跟到 0.3.0**（2026-12-14 落地，见 `docs/contracts/decisions.md` Z-18）：宿主那 8 块里转写了 6 块——`.failure` 卡体、`.failureIcon`（16px 图形，`margin-block: 6px` 让它在首行居中）、`.failureBody`、`.failureHead`（重试贴右缘，文字窄于 240px 时换成下一行）、`.failureText`（`13/20` 主色）、`.failureRetry`（`flex: none` + `nowrap`）。**注意 `.skc_failureIcon` 是双类**（`.skc_failureIcon.skc_failureIcon`）：它的 `color` 属 A.9 七个受管属性，而它作为 `className` 交给的是宿主的 `IconWarningOutlineRegular`，所以按 A.9 抬到 (0,2,0)、取值不动——与 `src/client/styles.js` 逐字一致。**`.failureList` / `.failureName` / `.failureMessage` 三块有意不转写**：它们画的是「按包列出的失败行」，我们这一侧没有对应物（一次加载失败只说一句），照抄只会留下三组没人用的规则——下一轮别把它当成漏采。两处应用面：首屏失败（`page.jsx` 的 `failedFirst`，`role="alert"` 在 `.skc_failureText` 上）与市场刷新失败条（`market-panel.jsx` 的 `market.stale`，同一张卡但 `role="status"`——下面还留着上一轮答案，不该抢占播报）。
+> **失败卡片已跟到 0.3.0**（2026-12-14 落地，见 `docs/contracts/host-support.md` §12.4 的 Z-18）：宿主那 8 块里转写了 6 块——`.failure` 卡体、`.failureIcon`（16px 图形，`margin-block: 6px` 让它在首行居中）、`.failureBody`、`.failureHead`（重试贴右缘，文字窄于 240px 时换成下一行）、`.failureText`（`13/20` 主色）、`.failureRetry`（`flex: none` + `nowrap`）。**注意 `.skc_failureIcon` 是双类**（`.skc_failureIcon.skc_failureIcon`）：它的 `color` 属 A.9 七个受管属性，而它作为 `className` 交给的是宿主的 `IconWarningOutlineRegular`，所以按 A.9 抬到 (0,2,0)、取值不动——与 `src/client/styles.js` 逐字一致。**`.failureList` / `.failureName` / `.failureMessage` 三块有意不转写**：它们画的是「按包列出的失败行」，我们这一侧没有对应物（一次加载失败只说一句），照抄只会留下三组没人用的规则——下一轮别把它当成漏采。两处应用面：首屏失败（`page.jsx` 的 `failedFirst`，`role="alert"` 在 `.skc_failureText` 上）与市场刷新失败条（`market-panel.jsx` 的 `market.stale`，同一张卡但 `role="status"`——下面还留着上一轮答案，不该抢占播报）。
 
 ### A.8 响应式与收拢顺序（容器查询，逐字）
 

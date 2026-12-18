@@ -29,8 +29,8 @@
  * @property {boolean} paged        list/search 能返回下一页
  * @property {boolean} categories   有稳定分类表
  * @property {'files'|'zip'} package 取包形态：逐文件下载，还是整包 zip
- *   （当前两源都是 'files'：整包 zip 分支已不存在（实现模块一并删除），
- *   联合类型保留，是为了「将来加一个真 zip 源」时这份契约仍然成立）
+ *   （两源当前都是 'files'：整包 zip 分支已不存在，实现模块一并删除；
+ *   联合类型只为类型对齐保留 —— 接入 zip 源时须另立一条契约，不改本字段语义）
  */
 
 /**

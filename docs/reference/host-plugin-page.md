@@ -16,8 +16,9 @@
 > 八次采集（2026-11-28，同一版宿主 `0.2.3-alpha.2`）：只重采 §4 与 §7.3 的**图标盒与卡片头行高**两处读数——`.cardIcon` 是 content-box 48 + 两侧 `.5px` 边框，渲染 **50×50**、卡片头行高 **66**（基线 DPR 1，边框取整成 1px）；同一份宿主在基线 **DPR 2** 下是 **49×49 / 65**（取整成 0.5px），旧表的「实际 49」是 Retina 档读数，不是错值，两档都按真机量了。
 > 九次采集（2026-12-14，宿主 `0.3.0-rc.1`）：**三档模块表换代 + React 19**，按上面的更新触发做整份重采。真做了三件事：① 重跑 §1 五条探针（数值与 0.2.3 逐条相同，**但类名方案整套换了**，见 §3）；② 重读 §1.1 / §3 / §6 / §7 / §8 的指针与字节数，并把 §6 从「primitives 由 shell 静态 seed 提供」整节改写为三档模型；③ 真机重采 §4 / §7.3 的几何（1440×920、基线 DPR 1 与 2 各一次）。§2 / §4 / §5 的**形状**与 §8.2–§8.5 的**流程形状**由一份 `npm pack` 块级 diff 保住（依据与例外见 1.2），不重抄。
 > 十次采集（2026-12-15，宿主 `0.3.0-rc.2`）：**rc.2 是 CUA 收敛版，前端插件面零变更**，因此只重采指针与读数、形状一律不重抄。重采的是 §1 五条探针（8 / 0 / 5 / 3 / 5，与 rc.1 逐条相同）、§1.1 的 `PM/` 读数（`PM/lib/client.js` **421 131 B** / sha256 前 12 位 `a34d129bd47f`；`PluginManagerPage.module.css` **2 411 行 / 52 666 B**）、§3 的页面前缀出现次数（`w6M7KW_` **587** 次，rc.1 是 591；primitives 四个前缀不变）；§8 补记新扩展点 `plugins.item.control`。形状依据见 1.2：`manager-store.ts`（81 125 B）与 `FailureNotice.tsx`（1 357 B）**逐字节相同**，CSS 只删了 4 行 `cua-bundle` 详情页特例边框，`SHELL/` 产物**文件与 sha 全同**。
-> 来源版本：DeepSeek Harness `0.3.0-rc.2`（`/Applications/DeepSeek Harness.app/Contents/Resources/app.asar`，整包 **245 909 819 B**；`Info.plist` 的 `CFBundleShortVersionString` 与 asar 内 `dsh/package.json` 的 `version` 双证一致）
-> 读数来源版本：§1 / §1.1 / §3 / §6 / §7 / §8 的指针与字节数采于 `0.3.0-rc.2`（rc.1 的读数只在变更比较里出现）；§4 / §7.3 的几何是 `0.3.0-rc.1` 真机两档读数（rc.2 的 CSS 与它逐字相同）；§2 / §4 / §5 的其余形状与 §8.2–§8.5 的流程形状仍是 `0.2.2-rc.3` 的采集值，依据是 1.2 的块级 diff
+> 十一次采集（2026-12-16，宿主 `0.3.0-rc.3`）：**rc.3 的插件面零变更**，依旧只重采指针与读数。证据比上一轮更硬：`dsh-client-ui-plugin-manager` 的两版 `npm pack` **连 `src/client/**` 在内逐文件相同**（只有 `package.json` 的版本号），`dsh-client-ui-sidebar` 只差包内 build 版本戳（`0.3.0-rc.2-7196f87` → `0.3.0-rc.3-4dc8703`），其余六条宿主包同形。重跑读数与 rc.2 **逐条相同**（均在 asar 上直读）：§1 五条探针 8 / 0 / 5 / 3 / 5、页面前缀 `w6M7KW_` 587 次、`PM/lib/client.js` 421 131 B / `a34d129bd47f`、`PluginManagerPage.module.css` 2 411 行 / 52 666 B、`PRIM/lib/client.js` 1 653 643 B、`SHELL/` 两件 `index-*` 产物 459 556 B / `fa5e7c3de1ce` 与 4 242 B / `bdf73ffc09c2`；变的只有整包 **245 909 819 → 246 212 513 B**。
+> 来源版本：DeepSeek Harness `0.3.0-rc.3`（`/Applications/DeepSeek Harness.app/Contents/Resources/app.asar`，整包 **246 212 513 B**；`Info.plist` 的 `CFBundleShortVersionString` 与 asar 内 `dsh/package.json` 的 `version` 双证一致）
+> 读数来源版本：§1 / §1.1 / §3 / §6 / §7 / §8 的指针与字节数采于 `0.3.0-rc.3`（rc.2 与它逐条相同，rc.1 的读数只在变更比较里出现）；§4 / §7.3 的几何是 `0.3.0-rc.1` 真机两档读数（rc.2 与 rc.3 的 CSS 与它逐字相同）；§2 / §4 / §5 的其余形状与 §8.2–§8.5 的流程形状仍是 `0.2.2-rc.3` 的采集值，依据是 1.2 的块级 diff
 
 只描述**宿主长什么样**，不写「我们应该怎么用」——复刻口径在 `docs/contracts/visual.md`。
 
@@ -58,19 +59,19 @@ grep -ao fH4eSq_tabs "$A" | wc -l        # 第二条的继任者（新类名方�
 | 记号 | 实际路径 | 说明 |
 | --- | --- | --- |
 | `EX/` | `/Applications/DeepSeek Harness.app/Contents/Resources/app.asar` 内的 `dsh/node_modules/@deepseek-ai/` | asar 是「头部 JSON + 拼接内容」，不是目录：`u32@4 = headerSize`、`u32@12 = jsonLen`、JSON 从 byte 16 起、内容区 = `8 + headerSize` |
-| `PM/` | `EX/dsh-client-ui-plugin-manager`（源码在 `PM/src/client/**`，产物是 `PM/lib/client.js`） | 插件页本体：`PluginManagerPage.tsx`（rc.1 为 2 055 行 / 100 891 B，rc.2 为 101 440 B——只加了 `plugins.item.control` 那一段）、`PluginManagerPage.module.css`（**2 411 行 / 52 666 B**；rc.1 为 2 415 / 52 854，差的 4 行是 `cua-bundle` 详情页特例边框；0.2.3 为 2 325 / 50 273）、`manager-store.ts`（1 631 行 / 81 125 B）、`locales.ts`（2 490 行 / 177 942 B）、`versions.tsx`（487 行 / 24 630 B）；0.3.0 新增 `FailureNotice.tsx`、`ClientSyncNotice.tsx`、`BundleDetailSection.tsx`、`PluginReference.tsx` + `PluginReference.module.css`、`PluginRefreshToast.tsx`、`tab-ledger.ts`、`config-ledger.ts`、`navigation-store.ts`、`slot-contract.ts`、`sanitize-install-input.ts` |
+| `PM/` | `EX/dsh-client-ui-plugin-manager`（源码在 `PM/src/client/**`，产物是 `PM/lib/client.js`） | 插件页本体：`PluginManagerPage.tsx`（rc.1 为 2 055 行 / 100 891 B，rc.2 为 101 440 B——只加了 `plugins.item.control` 那一段；rc.3 与 rc.2 逐文件相同）、`PluginManagerPage.module.css`（**2 411 行 / 52 666 B**；rc.1 为 2 415 / 52 854，差的 4 行是 `cua-bundle` 详情页特例边框；0.2.3 为 2 325 / 50 273）、`manager-store.ts`（1 631 行 / 81 125 B）、`locales.ts`（2 490 行 / 177 942 B）、`versions.tsx`（487 行 / 24 630 B）；0.3.0 新增 `FailureNotice.tsx`、`ClientSyncNotice.tsx`、`BundleDetailSection.tsx`、`PluginReference.tsx` + `PluginReference.module.css`、`PluginRefreshToast.tsx`、`tab-ledger.ts`、`config-ledger.ts`、`navigation-store.ts`、`slot-contract.ts`、`sanitize-install-input.ts` |
 | `PMK/` | `EX/dsh-client-ui-plugin-market` | 「发现」页签的注册方（`plugins.tab` 的 `discover` 项） |
 | `PRESET/` | `EX/dsh-client-ui-agent-preset` | 添加菜单第二项的注入方（`CreatePluginMenuItem`） |
-| `PRIM/` | `EX/dsh-client-ui-primitives`（0.3.0-rc.1：`PRIM/lib/client.js` **1 653 643 B**（rc.1 与 rc.2 逐字节相同）） | `SegmentedTabs` / `Switch` / `Button` / `Tooltip` / `Toast` / `StateDot` / `Tag` / `Modal` / `Menu` / `MenuItemButton` / `Input` / `Checkbox` / `TerminalBlock` / `DetailDocument` / 全部图标 + 新导出 `ReferenceChip`、`PluginArtworkLoop` / `Search` / `Terminal`（0.3.0-rc.1 共 **356** 个导出）。**它的 CSS 自 0.3.0 起内嵌在自己的 `PRIM/lib/client.js` 里**（`{"SegmentedTabs.module.css（带 src/client 前缀的键名）":{text:context=>`…`}}` 这种表），随它自己的模块装载安装；0.2.3 时这些表挂在 shell JS 上 |
+| `PRIM/` | `EX/dsh-client-ui-primitives`（0.3.0-rc.1：`PRIM/lib/client.js` **1 653 643 B**（rc.1 / rc.2 / rc.3 三版逐字节相同）） | `SegmentedTabs` / `Switch` / `Button` / `Tooltip` / `Toast` / `StateDot` / `Tag` / `Modal` / `Menu` / `MenuItemButton` / `Input` / `Checkbox` / `TerminalBlock` / `DetailDocument` / 全部图标 + 新导出 `ReferenceChip`、`PluginArtworkLoop` / `Search` / `Terminal`（0.3.0-rc.1 共 **356** 个导出）。**它的 CSS 自 0.3.0 起内嵌在自己的 `PRIM/lib/client.js` 里**（`{"SegmentedTabs.module.css（带 src/client 前缀的键名）":{text:context=>`…`}}` 这种表），随它自己的模块装载安装；0.2.3 时这些表挂在 shell JS 上 |
 | `THEME/` | `EX/dsh-client-ui-theme`（`THEME/src/styles/base.css`、`design-platform.css`） | 令牌（半径字号）与明暗两套静态色板 |
 | `LAYOUT/` | `EX/dsh-client-ui-layout`（`LAYOUT/src/client/AppFrame.module.css`） | 外壳框架；`--dsh-frame-top-clearance` 的声明处 |
 | `SRV/` | `EX/dsh-plugin-manager/lib/types/` | 服务端结果类型与拒绝码（`failure.js` 990 B（未变）、`index.js` 101 880 B（0.2.3 为 97 724）、`versions.js` 3 214 B 等） |
-| `SHELL/` | `EX/dsh-web-frontend/dist/assets`（0.3.0-rc.1：`index-DhwETCdw.js` **459 556 B** / sha256 前 12 位 `fa5e7c3de1ce`，`index-B-Ft6Qw2.css` **4 242 B** / `bdf73ffc09c2`） | 前端 shell，单行压缩，按唯一字串 grep。**0.3.0 起 shell 只剩 6 个产物、`vendor-*.css` 消失**（0.2.3 有 27 312 B 的 `vendor-DV2921Zo.css`），`index-*.css` 只剩 `@font-face`；React 与 primitives 都不再链接进 shell（见 6 节） |
+| `SHELL/` | `EX/dsh-web-frontend/dist/assets`（0.3.0-rc.1 采得，rc.2 与 rc.3 复读逐字节相同：`index-DhwETCdw.js` **459 556 B** / sha256 前 12 位 `fa5e7c3de1ce`，`index-B-Ft6Qw2.css` **4 242 B** / `bdf73ffc09c2`） | 前端 shell，单行压缩，按唯一字串 grep。**0.3.0 起 shell 只剩 6 个产物、`vendor-*.css` 消失**（0.2.3 有 27 312 B 的 `vendor-DV2921Zo.css`），`index-*.css` 只剩 `@font-face`；React 与 primitives 都不再链接进 shell（见 6 节） |
 | `PROF/` | `~/.dsh/profiles/desktop/node_modules/` | 本机已装插件 |
 | `HIDDER/` | `~/<plugins-dir>/dsh-hidder/` | 用户自己的插件；`HIDDER/docs/reference/host-selectors.md`、`HIDDER/docs/reference/settings-ui.md`、`HIDDER/spec.md` 有宿主真实取值 |
 | `PRD` | `git show a8141eb:docs/PRD.md` | 上游产品规格。2026-11-09 作为过程产物移出工作树，正文里的 `PRD §x` 引用保留以便追溯 |
 
-> 宿主版本双证（2026-12-15 复核）：`/Applications/DeepSeek Harness.app/Contents/Info.plist` 的 `CFBundleShortVersionString` 与 asar 内 `dsh/package.json` 的 `version` 同为 `0.3.0-rc.2`；整包 **245 909 819 B**。逐节归属见 1.2。
+> 宿主版本双证（2026-12-16 复核）：`/Applications/DeepSeek Harness.app/Contents/Info.plist` 的 `CFBundleShortVersionString` 与 asar 内 `dsh/package.json` 的 `version` 同为 `0.3.0-rc.3`；整包 **246 212 513 B**。逐节归属见 1.2。
 
 ### 1.2 本轮（0.3.0-rc.1）采了什么、没采什么
 
@@ -78,9 +79,12 @@ grep -ao fH4eSq_tabs "$A" | wc -l        # 第二条的继任者（新类名方�
 
 0.3.0-rc.2 这一轮（2026-12-15）**没有重采形状**：`manager-store.ts`（81 125 B）与 `FailureNotice.tsx`（1 357 B）与 rc.1 **逐字节相同**，`PluginManagerPage.module.css` 相对 rc.1 只删了 4 行 `cua-bundle` 详情页特例边框（2 415 → 2 411 行），`SHELL/` 的文件名、字节与 sha **全同**。所以只重采了指针与计数（§1 探针 8 / 0 / 5 / 3 / 5 逐条相同；页面前缀 `w6M7KW_` 587 次、rc.1 是 591；`PM/lib/client.js` 421 131 B / `a34d129bd47f`），并在下表的「§8」一行补记新扩展点。
 
+0.3.0-rc.3 这一轮（2026-12-16）**同样没有重采形状**，依据比上一轮更硬：`dsh-client-ui-plugin-manager` 的两版 `npm pack` 连 `src/client/**` 在内逐文件相同（只有 `package.json` 的版本号），CSS 与 `manager-store.ts` 因此仍逐字节不变。重采到的读数与 rc.2 逐条相等（§1 探针 8 / 0 / 5 / 3 / 5；`w6M7KW_` 587 次；`PM/lib/client.js` 421 131 B / `a34d129bd47f`；CSS 2 411 行 / 52 666 B；`PRIM/lib/client.js` 1 653 643 B；`SHELL/` 两件产物字节与 sha 全同），唯一变化是 asar 整包字节数。
+
 | 节 | 本轮 | 依据 |
 | --- | --- | --- |
 | §1 探针表 | **重采（rc.2）**：五条逐条重跑，数值 **8 / 0 / 5 / 3 / 5**（与 0.2.3、rc.1 都相同）；继任串 `fH4eSq_tabs` 出现 4 次 | 见 1 节命令块与三条警告 |
+| §1 / §1.1 / §3 的指针与计数 | **重采（rc.3，2026-12-16）**：与 rc.2 逐条相同（探针 8 / 0 / 5 / 3 / 5、`w6M7KW_` 587 次、`PM/lib/client.js` 421 131 B / `a34d129bd47f`、CSS 2 411 行 / 52 666 B、`PRIM/lib/client.js` 1 653 643 B、`SHELL/` 两件产物字节与 sha 全同） | asar 直读 + 两版 `npm pack` 的 `PM/` 包逐文件比对 |
 | §1.1 `PM/` / `SHELL/` / 新增 `PRIM/` | **重采（rc.2）**：`PM/lib/client.js` **421 131 B** / `a34d129bd47f`；`PluginManagerPage.module.css` **2 411 行 / 52 666 B**；`SHELL/` 与 rc.1 全同（`vendor-*.css` 仍无）；primitives 1 653 643 B 逐字节不变 | asar 切片的字节数与 sha256 |
 | §3 类名方案 | **重采（rc.2）**：页面 `w6M7KW_` 未变（**587** 次，rc.1 是 591；少掉的 4 处随 `cua-bundle` 特例一起删），primitives 整套换（`fH4eSq_tabs` / `fH4eSq_tab` / `fH4eSq_indicator`、`FlGrMq_switch`，另有 `DqAmja_button` / `B-2tda_button`） | asar 与 npm tarball 两侧各数一遍 |
 | §6 控件来源 | **整节重写**：11 项静态 seed 表 → seed 3 项 + `dsh-client-ui-react` 的 provides 5 项 + 已注册 client 模块 | 三处产物直读，`test-compat` 的 H6 / H8 同源 |
