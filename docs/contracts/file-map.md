@@ -24,10 +24,12 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `package.json` | 包清单：`exports` / `dsh.client` / `peerDependencies` / `scripts`（build、check、check:i18n、test）/ `files` |
+| `package.json` | 包清单：`exports` / `dsh.client` / `peerDependencies` / `scripts`（build、check、check:i18n、check:syntax、check:types、test、test:coverage）/ `files` |
 | `cordis.patch.yml` | bundle 层：一条 `insert` 让包可被 profile 选中 |
 | `index.js` | **Host 半部入口**：`name` / `inject` / `apply(ctx, config)`；解析 `dshHome`/`skillsRoot`，装配 `makeRoutes()`，`ctx.effect` 注册与释放路由 |
 | `client.js` ★ | **Client 半部产物**：`__ModuleLoader__.load` 外壳 + 全部页面代码（由 `scripts/build-client.mjs` 生成） |
+| `.github/workflows/ci.yml` | CI：push `main` + `pull_request`；`permissions: contents: read`；按 PR/ref 的 concurrency（`cancel-in-progress`）；Node 20/22/24 矩阵（`fail-fast: false`），每档 `npm ci` 后跑 `npm run check && npm test`；两个 action 与 `publish.yml` 同 SHA 锁定，无 `registry-url`/token |
+| `jsconfig.json` | 类型门禁配置（`check:types` = `tsc -p jsconfig.json`）：`allowJs` / `checkJs` / `noEmit`、`target: ES2022`、`module`/`moduleResolution: NodeNext`、`types: ["node"]`、`strict: false`；include 第一波 `lib/shared/**/*.js` 与 `lib/local/errors.js`、`lib/market/errors.js` |
 | `assets/icon.svg` | 插件列表图标（`package.json` 的 `icon` 指向它） |
 | `README.md` / `AGENTS.md` | 使用者视角（能力、安装、已知限制）与维护者视角（命令、真源文件地图、硬约束：不手改产物、不硬编码中文） |
 | `locale/{zh,en}.json` | 两语唯一文案真源（`zh.json` 含 `meta.title` = 插件名、`panel.label`、全部 UI 键）；两语键集必须完全一致，`check:i18n` 强制 |
@@ -77,11 +79,13 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `scripts/build-client.mjs` | esbuild 打包 + `__ModuleLoader__` 外壳 + sourcemap |
+| `scripts/build-client.mjs` | esbuild 打包（`minifyWhitespace` + `minifySyntax`，identifiers 保留）+ `__ModuleLoader__` 外壳；两次构建逐字节一致才写盘（不生成 sourcemap） |
 | `scripts/check-client.mjs` | 重新构建到临时文件并与 `client.js` 逐字节比对；校验产物含 `__ModuleLoader__.load({ id: "<包名>"`；无 esbuild 时给出可读报错 |
 | `scripts/check-i18n.mjs` | `zh.json`/`en.json` 键集一致；`src/client/**` 与 `lib/**` 中**禁止 CJK 字面量**；`panel.label` 键存在 |
+| `scripts/check-syntax.mjs` | 零依赖递归语法门禁：`lib/**` 全部 `.js` + 根 `index.js`/`client.js` + `scripts/*.mjs` 逐个 `node --check`；失败打印文件与 stderr 并 exit 1；`.jsx` 由 `check:client` 的 esbuild 守 |
+| `scripts/run-tests.mjs` | 零依赖测试入口（`npm test` 与 `test:coverage` 共用）：显式枚举 `test/*.test.mjs` 排序后 spawn `node --test`，透传参数（如 `--experimental-test-coverage`）与退出码；不依赖 Node 22+ 的 glob 展开，Node 20/22/24 跨平台稳定 |
 | `scripts/check-docs.mjs`、`scripts/check-board.mjs` | 文档门禁（白名单 / 头注 / 章节 / 锚点 / 引用 / 零行号 / 体积 R10–R12 / 用例落点 R14，自测在 `test/docs-gate.test.mjs`）与看板门禁（格式 + 依据锚点，无 `.agents/work/` 时跳过） |
-| `scripts/hosts.mjs`、`scripts/sync-hosts.mjs`、`scripts/semver-lite.mjs` | 宿主真源：`supportedHosts` / `peerRange` / `developmentHost` / `requiredHostPeers` 与 `assertHostPeers()`；`sync-hosts` 就是第五门 `check:hosts`——**默认只读校验**（`package.json` 与两条 README 漂移即红），**回写必须显式 `--write`**；`semver-lite` 是前两者与 `check-version` 共用的最小 semver 实现（含 `includePrerelease` 口径） |
+| `scripts/hosts.mjs`、`scripts/sync-hosts.mjs`、`scripts/semver-lite.mjs` | 宿主真源：`supportedHosts` / `peerRange` / `developmentHost` / `requiredHostPeers` 与 `assertHostPeers()`；`sync-hosts` 就是七门里的 `check:hosts`——**默认只读校验**（`package.json` 与两条 README 漂移即红），**回写必须显式 `--write`**；`semver-lite` 是前两者与 `check-version` 共用的最小 semver 实现（含 `includePrerelease` 口径） |
 | `scripts/check-version.mjs`、`scripts/test-compat.mjs`、`scripts/asar-read.mjs`、`scripts/cdp.mjs` | 发布前三断言（tag 逐字等于 `v<package.json version>`、`engines` 与 peer 同串且覆盖 `supportedHosts`、预发布禁发 `latest`）与真机冒烟 H1–H7（`--host <ver>`，隔离 `DSH_HOME` 起实例；不进本地门禁）；后两只只在冒烟脚本内用——读 `app.asar` 与零依赖 CDP 驱动 |
 | `scripts/release-body.mjs` | GitHub Release 正文生成器：由 `docs/releases/` 下与 tag 同名的正文去掉 `# vX.Y.Z` 标题与紧随空行、其余原样输出，文末收尾句文档已有则不补、缺才补；工作流的建 Release 步骤与手工补建共用同一条命令（体例见 `docs/standards/release-doc-standard.md`，链路见 `docs/contracts/host-support.md` §12.4 的 Z-16） |
 
@@ -114,7 +118,7 @@ react-dom@19.3.1          —— renderToStaticMarkup 结构测试（同上，pr
 react / react-dom                      ^18.2.0
 ```
 
-依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 的第五门 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.3.0` 会把 `0.3.0-rc.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/host-support.md` §12.1 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-17；当前支持面是 `0.3.0` 代际，`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
+依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 七门里的 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.3.0` 会把 `0.3.0-rc.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/host-support.md` §12.1 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-17；当前支持面是 `0.3.0` 代际，`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
 
 市场面同样**不新增任何 dependency / devDependency**：`node:https`、`node:crypto`、`node:fs/promises` 都是 node 内置；没有 zip 读取器（`package:'zip'` 那条路已不存在）。
 

@@ -2,7 +2,7 @@
 /**
  * 宿主声明的校验器 / 回写器：`scripts/hosts.mjs` 是唯一真源，这里是唯一的落地口。
  *
- * 默认模式 **只校验**（`npm run check` 的第五门）：`package.json` 的 `engines.dsh` 与七条
+ * 默认模式 **只校验**（`npm run check` 的 `check:hosts` 门）：`package.json` 的 `engines.dsh` 与七条
  * `@deepseek-ai/dsh-*` peer 必须逐字等于 `peerRange`、宿主 peer 集合必须等于
  * `requiredHostPeers`、两条 README 的 **DSH 徽标必须**与 `supportedHosts[0]` 一致。
  * 文字版兼容行是**可选锚点**：存在时必须一致，缺失视为该 README 不再声明文字版兼容要求，跳过不报。

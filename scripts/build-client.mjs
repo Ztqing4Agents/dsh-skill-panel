@@ -11,10 +11,10 @@
  *      same bytes, or the committed bundle stops being reviewable. This script
  *      builds twice and refuses to write when the two differ.
  *   2. a readable shell - identifiers and function names survive (`minifyWhitespace`
- *      only drops layout, never names), so a browser stack trace still reads
- *      `MarketPanel` / `mergeBatches` instead of `a` / `b`. The per-module `// src/...`
- *      banner comments do not survive that pass, which is the price of a 93 KB artifact
- *      instead of a 126 KB one.
+ *      drops layout and `minifySyntax` folds syntax, never renaming), so a browser stack
+ *      trace still reads `MarketPanel` / `mergeBatches` instead of `a` / `b`. The
+ *      per-module `// src/...` banner comments do not survive those passes; the committed
+ *      bundle is shipped, not read.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -69,11 +69,13 @@ export async function buildClient() {
     jsx: 'automatic',
     external: EXTERNAL,
     loader: { '.json': 'json' },
-    // Identifiers stay readable (a stack trace still names modules and functions); only
-    // the layout is dropped. That is the difference between a 126 KB artifact and a 93 KB
-    // one for the same source, and the committed bundle is shipped, not read.
+    // Identifiers stay readable (a stack trace still names modules and functions):
+    // whitespace is dropped and syntax is folded (constant folding, dead branches),
+    // while identifiers are never renamed.
     minify: false,
     minifyWhitespace: true,
+    minifySyntax: true,
+    minifyIdentifiers: false,
     write: false,
     charset: 'utf8',
     legalComments: 'none',

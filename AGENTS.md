@@ -10,9 +10,12 @@ npm run check:i18n   # zh/en 键集一致 + 入口键存在 + lib/ 与 src/ 无 
 npm run check:client # 重打一次与 client.js 逐字节比对 + 装载形状 + exports["./client"]
 npm run check:docs   # 文档门禁 R1–R14：白名单/头注/章节/锚点/引用/零行号/体量/用例落点（自测见 test/docs-gate）
 npm run check:board  # 看板格式与依据锚点（无 .agents/work/ 时跳过）
+npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx 由 check:client 的 esbuild 守）
+npm run check:types  # tsc -p jsconfig.json（checkJs 第一波：lib/shared/ + local/market 的 errors.js；0 error）
 npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，交付前当第二意见；不进 npm run check，升级方式见脚本头注
-npm run check        # 上面四道 + check:hosts：宿主声明须与 scripts/hosts.mjs 一致（共五门）
-npm test             # node --test "test/*.test.mjs"（测试由 QA 维护；Node 24 不再展开目录参数，glob 两端都稳）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁
+npm run check        # 共七门：i18n / client / docs / hosts / board / syntax / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
+npm test             # node scripts/run-tests.mjs 显式枚举 test/*.test.mjs（Node 20/22/24 与跨平台稳定；测试由 QA 维护）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁
+npm run test:coverage # 同一入口 + Node 原生 --experimental-test-coverage（只出报告、不设阈值、不进 check）
 git tag v<version> && git push origin v<version>   # 正式发布只有这条路：push v* tag 触发 .github/workflows/publish.yml（npm 可信发布 / OIDC，无长期 token；prepublishOnly 自带 check+test+check-version，CI 里别重复跑；末尾一步顺带用 `scripts/release-body.mjs` 从 `docs/releases/` 下与 tag 同名的正文生成建 GitHub Release——漏了就用同一条命令手工补 `gh release create`，正文体例见 `docs/standards/release-doc-standard.md`）；本地 `npm publish` 降为应急且不受支持（仍需一次性 bypass token：2FA 绑通行密钥、CLI 的 --otp 只吃 TOTP，token 不进仓库、不进对话）；抬宿主代际的那次发版，同轮人工跑一次 npm deprecate 旧代际版本（模板与理由见 docs/contracts/host-support.md §12.4 的 Z-14）
 ```
 
@@ -81,5 +84,5 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 ## 改完自检
 
 ```bash
-node scripts/build-client.mjs && node scripts/check-client.mjs && node scripts/check-i18n.mjs && node scripts/check-docs.mjs && node scripts/sync-hosts.mjs && node scripts/check-board.mjs && node --check index.js && node --check client.js && node --check lib/*.js
+node scripts/build-client.mjs && node scripts/check-client.mjs && node scripts/check-i18n.mjs && node scripts/check-docs.mjs && node scripts/sync-hosts.mjs && node scripts/check-board.mjs && node scripts/check-syntax.mjs
 ```

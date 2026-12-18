@@ -300,7 +300,10 @@ test('K142 argv 与 env：只 clone 一个分支、URL 由 owner/repo 重建、�
       'GIT_TERMINAL_PROMPT', 'HOME', 'LC_ALL', 'PATH', 'SSH_ASKPASS', 'SSH_ASKPASS_REQUIRE',
     ];
     const withTmp = process.env.TMPDIR === undefined ? expected : [...expected, 'TMPDIR'].sort();
-    assert.deepEqual(keys.filter((key) => !key.startsWith('__')), withTmp,
+    // Node's `--experimental-test-coverage` injects `NODE_V8_COVERAGE` into every child
+    // process at spawn time; it is runtime noise here, not something gitEnvironment() copied.
+    const runtimeInjected = new Set(['NODE_V8_COVERAGE']);
+    assert.deepEqual(keys.filter((key) => !key.startsWith('__') && !runtimeInjected.has(key)), withTmp,
       'env 是自建的白名单（不含父环境里的任何凭据/重定向变量）');
     assert.equal('GITHUB_TOKEN' in clone.env, false, '父环境的 token 不传给孩子');
     assert.equal('GIT_DIR' in clone.env, false, '父环境的 GIT_DIR 也不传');

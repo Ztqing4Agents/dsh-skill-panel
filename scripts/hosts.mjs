@@ -11,7 +11,7 @@
  * 徽标下限取后者——所以「装得上」不等于「这一版验过」，两者不必然相等。
  *
  * 校验与回写都由 `scripts/sync-hosts.mjs` 负责：默认只校验（声明漂移就 exit 1），
- * `--write` 才回写文件。手改 `package.json` 里的区间会被 `npm run check` 的第五门拦下。
+ * `--write` 才回写文件。手改 `package.json` 里的区间会被 `npm run check` 的 `check:hosts` 门拦下。
  *
  * 区间里的 `-0` 不是笔误：semver 的 prerelease 规则要求「目标 tuple 的预发布标识出现在
  * 比较子里」，`>=0.3.0` 会把 `0.3.0-rc.1` 挡在门外；`>=0.3.0-0` 才让它进得来。

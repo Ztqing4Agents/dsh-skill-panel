@@ -178,6 +178,7 @@ const result = await esbuild.build({
              '@deepseek-ai/*', 'zod', '@tanstack/react-virtual'],
   loader: { '.json': 'json' },   // locale/*.json 内联进 bundle
   minify: false,                 // 保持可读：报错栈要能落回源码行
+  minifySyntax: true,            // 折叠语法（常量/死分支），保留标识符名
   write: false,
 });
 // 外壳：window.__ModuleLoader__.load({ id: "@ztqing4agents/dsh-skill-panel", factory: (require) => { … } })

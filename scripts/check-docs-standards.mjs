@@ -6,7 +6,7 @@
  * 取用时上游那份的 sha256 = e464271ef34ba2e8eac5956197aee717b0e6dd5e190cdb69fa2d2b2173afca69（121080 B）。
  * 升级方式＝从新版规范里**整份重新复制覆盖**，本文件只允许改这段说明。
  * 本仓的特殊约定（豁免清单 / 白名单 / 行数阈值）一律写仓库根的 `.docs-standards.json`，不写进判据。
- * 它不进 `npm run check`：第五门是项目自建的 `scripts/check-docs.mjs`；
+ * 它不进 `npm run check`：项目自建的是 `scripts/check-docs.mjs`；
  * 这一份是「交付前第二意见」，单独跑 `npm run check:docs:standards`。
  */
 /**

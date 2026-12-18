@@ -2,7 +2,7 @@
  * `scripts/hosts.mjs` —— 宿主支持面的唯一真源，这里给它的四个常量与一个函数配同源单测。
  *
  * 为什么有这个文件：`supportedHosts` / `peerRange` / `developmentHost` / `requiredHostPeers`
- * 此前只由 `npm run check` 的第五门（`scripts/sync-hosts.mjs`）守着。谁把那一门从句链里摘掉，
+ * 此前只由 `npm run check` 的 `check:hosts` 门（`scripts/sync-hosts.mjs`）守着。谁把那一门从句链里摘掉，
  * 这组不变量就会无声消失 —— 门禁只在自己被调用时说话，`npm test` 却每轮都被调用。
  *
  * 依据：`AGENTS.md` 硬约束 18（区间只有 `>=0.3.0-0 <0.4.0-0` 一个写法、`-0` 不许省、改区间只改
