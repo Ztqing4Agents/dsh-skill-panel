@@ -5,9 +5,9 @@
  * route that merges a fresh scan of $DSH_HOME/skills with the skill registry and
  * the install ledgers, one write route that rewrites the `disable-model-invocation`
  * field of a local SKILL.md byte for byte, one write route for the panel-owned
- * provider toggle store, one health route, and the nine market routes (bootstrap,
- * list, detail, installed map, install, versions, update, batched icons and the
- * local favourites write) that talk to the one upstream (the SkillHub mirror)
+ * provider toggle store, one health route, and the eight market routes (bootstrap,
+ * list, detail, installed map, install, versions, update and batched icons) that talk
+ * to the one upstream (the SkillHub mirror)
  * through lib/market/upstream.js. Two write routes serve the installed tab: one
  * copies a local directory into the skills root, one deletes a skill directory and
  * its ledger record.

@@ -70,7 +70,6 @@ market = {
   installs: {[id]: {state, mode?, reason?, path?, version?, seq?}},   // 确认（`mode` 说画安装还是更新弹窗）/安装中/更新中/已安装/失败
   icons / iconsTried,                             // 图标缓存 {[key]: url} 与「本会话已问过」{[key]: true}；两个消费者共用（市场条目 + 已装行的 upstream）
   names,                                          // 上游标题缓存 {[key]: title}；与 icons 同键空间、同生命周期
-  favorites / favoritesOk,                        // 本地收藏 {[id]:true} 与可用性；**没有 UI 入口**，字段保留，决策见 `decisions.md` L-5（写侧已撤）
   installedDirty,                                 // 已安装页签标脏
   scrollTop,                                      // 进详情前记下，返回时恢复
 }
@@ -170,14 +169,13 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | `marketIconsSeeded(icons)` | `{[id]: url}` | 只合并进 `icons`（已有键不覆盖），**不写 `iconsTried`**：列表内联的图标是已知答案，不是一次上游提问 |
 | `marketIconsReady(icons)` | `{[id]: url|null}` | 合并进 `icons`（非空才存），每个 id 记进 `iconsTried`（**null 也记**，负结果同样只问一次） |
 | `marketIconsAttempted(ids)` | `string[]` | 批次整体失败：只记 `iconsTried`、不写 `icons`，静默保持字母 |
-| `marketFavoritesLoaded(list,ok)` | 数组 + 布尔 | 只在 `bootstrap` 写一次：数组转 `{[id]:true}`，`ok` 进 `favoritesOk`；**是纯读侧**（写侧三个 action 已撤，见 `docs/contracts/decisions.md` 附录 L） |
 | `marketSetScroll(top)` / `marketClearInstalledDirty()` | number / —— | 记滚动位置 / 清脏 |
 | `marketInstalledStale()` | —— | `installedReady=false`（**不动 `installed` 那份映射**）：下次进市场页签重读 `market/installed`。卸载成功用这一条，而不是 `installedDirty`——后者只触发 `list` 重扫，映射读不到更新 |
 | `addApplied({name, path})` | 路由 #17 的出参 | 只推 `notice{kind:'install-ok', name, path, seq}`：添加不写 `market.installs`（那不是市场条目），列表重扫由页面显式做一次 |
 
-`notice` 复用既有字段，`kind` 现有**三种**：`refresh-failed`（刷新失败，带 `code`/`message`）、`install-ok`（副行给安装路径；添加成功**复用它**，不新增 kind）、`update-ok`（更新成功的结局文案，副行给 `{from} → {to}` 与路径）；由 `toast.jsx` 按 `kind` 选文案与图标，5 秒后 `dismissNotice(seq)`。收藏写侧仍没有入口（`docs/contracts/decisions.md` 附录 L），所以**没有**第四种 `kind`。
+`notice` 复用既有字段，`kind` 现有**三种**：`refresh-failed`（刷新失败，带 `code`/`message`）、`install-ok`（副行给安装路径；添加成功**复用它**，不新增 kind）、`update-ok`（更新成功的结局文案，副行给 `{from} → {to}` 与路径）；由 `toast.jsx` 按 `kind` 选文案与图标，5 秒后 `dismissNotice(seq)`；**没有**第四种 `kind`。
 
-`marketPageAppended` 的入参仍是**数组**（设计文档写的是单源形状）：现在是「一源一项」，数组形态保留（同屏多源的余地，不必再改签名；决策见 `decisions.md` L-5）；语义（写游标、合并、翻页计数）不变。
+`marketPageAppended` 的入参仍是**数组**（设计文档写的是单源形状）：现在是「一源一项」，数组形态保留（同屏多源的余地，不必再改签名）；语义（写游标、合并、翻页计数）不变。
 
 #### 3.9.4 api 方法（`src/client/api.js`）
 
@@ -220,7 +218,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | 标题优先级 | `rowTitleOf(row, market)`：`names[marketKeyOf(row.upstream)]` → `row.displayName`（本地 `metadata.displayName`）→ `row.name`。**行内不给任何悬浮提示**（与宿主同）：行内没有 `title` 属性，标题按钮只带 `aria-describedby` 指向描述；kebab 名只在详情页的调用名一处可见 |
 | 失效 | 切页签不动 · 已安装页签刷新不动 · 切来源 / 搜索 / 筛选（`marketSetFilter` / `marketCommitKeyword`）清空（`icons`/`iconsTried`/`names` 一起，一次性、下一批自愈）· 安装成功后不动（新技能与市场条目同键）· 新会话清空（不落盘） |
 
-收藏的持久化在 `docs/contracts/market.md` §7.7；本页只负责「画对不对」：卡片上的「收藏 N」是上游 `saves`，与本地书签不同源、不互相修正（卡片上没有书签控件，集合与写路由仍在）。
+本页只负责「画对不对」：卡片上的「收藏 N」是上游 `saves`（`docs/contracts/market.md` §7.4）；本地收藏已全链路退役（`docs/contracts/market.md` §7.7 只留标题锚点）。
 
 #### 3.9.7 添加技能弹窗与卸载确认
 

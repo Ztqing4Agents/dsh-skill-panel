@@ -32,7 +32,6 @@ const MARKET_SNAPSHOT_LIMIT = 8;
  *   the installed tab's detail view: one skill's key plus the text route's three states
  * @property {number} detailScrollTop                list offset remembered when the detail opened
  * @property {Record<string, object>} checks         update verdicts by upstream identity
- * @property {{id: number, status: string}} checkRun the current round's token and progress
  * @property {object} market                        the market sub-state (see `initialMarket`)
  */
 
@@ -88,10 +87,6 @@ function initialMarket() {
     claimsById: {},
     installedReady: false,
     installs: {},
-    // Kept for the bookmark entry point (M8): `bootstrap` already returns the list and no
-    // component reads it yet - it is not dead code, do not delete it.
-    favorites: {},
-    favoritesOk: true,
     icons: {},
     iconsTried: {},
     names: {},
@@ -125,8 +120,6 @@ function initialState() {
     // cache, not an open detail's property: it survives leaving the tab and closing the
     // detail, because the answer belongs to the identity and re-asking costs a request.
     checks: {},
-    // The current round: `id` bumps per round, `status` is what the header waits for.
-    checkRun: { id: 0, status: 'idle' },
     // What the refresh reports while its version round runs: `phase` is the host's word for
     // the stage (`checking` here; the list-reload stage has no round and lives in the page's
     // own `refreshing` flag), `total` identities covered, `current` settled so far (a skip or
@@ -443,31 +436,6 @@ export function createStore() {
       set({ pluginScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /**
-     * One identity's check started: its block shows the spinner and the round token moves
-     * so a reader knows a new answer set is coming. An identity that already has an answer
-     * keeps it - the block must not blank out while it re-asks.
-     *
-     * Progress is **not** written here: the toolbar count belongs to the refresh round
-     * alone (`progressSet`), which is what the host does with `refreshProgress`.
-     * @param {string[]} identities - the keys this check covers (one, in practice).
-     * @returns {void}
-     */
-    checkStart: (identities) => {
-      const list = Array.isArray(identities) ? identities.filter((key) => typeof key === 'string' && key !== '') : [];
-      if (list.length === 0) return;
-      const checks = { ...state.checks };
-      for (const key of list) {
-        const previous = checks[key] ?? null;
-        checks[key] = previous === null
-          ? {
-            key, phase: 'running', busy: true, candidate: null, latest: null, versions: [], total: 0, at: null, reason: null,
-          }
-          : { ...previous, busy: true };
-      }
-      set({ checks, checkRun: { id: state.checkRun.id + 1, status: 'running' } });
-    },
-
-    /**
      * Write one identity's cached verdict (the host's `patchVersions`).
      * @param {string} key - the identity.
      * @param {object|null} check - the verdict, or null to forget it.
@@ -479,16 +447,6 @@ export function createStore() {
       if (check === null) delete checks[key];
       else checks[key] = check;
       set({ checks });
-    },
-
-    /**
-     * Replace the whole verdict cache (the host's `dropStaleVersions`).
-     * @param {Record<string, object>} checks - the entries to keep.
-     * @returns {void}
-     */
-    versionsReplace: (checks) => {
-      const next = checks !== null && typeof checks === 'object' ? checks : {};
-      set({ checks: next });
     },
 
     /**
@@ -545,22 +503,6 @@ export function createStore() {
       });
     },
     /**
-     * The refresh round's list stage. `checking` is written by `checkStart(keys, { round:
-     * true })` itself, so this only ever records (or clears) the `loading` half - a round
-     * that entered `checking` has its own owner for the field.
-     * @param {'loading'|null} phase - the stage the list re-read entered, null to clear.
-     * @returns {void}
-     */
-    refreshStage: (phase) => {
-      if (phase === null) {
-        if (state.refreshProgress === null || state.refreshProgress.phase === 'checking') return;
-        set({ refreshProgress: null });
-        return;
-      }
-      if (state.refreshProgress?.phase === 'checking') return;
-      set({ refreshProgress: { phase: 'loading', total: 0, current: 0, keys: [] } });
-    },
-    /**
      * Answers landed. Merged by identity, never by "who is open": a slow answer for a skill
      * the user already left still belongs to that skill's cache, and the verdict drawn from
      * it is recomputed against whichever row asks.
@@ -604,15 +546,6 @@ export function createStore() {
       const landed = new Set(list.map((entry) => entry?.key).filter((key) => typeof key === 'string'));
       const keys = progress.keys.filter((key) => !landed.has(key));
       set({ checks, refreshProgress: { ...progress, keys, current: progress.total - keys.length } });
-    },
-    /**
-     * The round is over. Idempotent, and it only moves the status: a late answer from an
-     * older round lands in `checks` without reopening or closing the header's sentence.
-     * @returns {void}
-     */
-    checkFinish: () => {
-      if (state.checkRun.status === 'done') return;
-      set({ checkRun: { ...state.checkRun, status: 'done' }, refreshProgress: null });
     },
     /**
      * An update landed: the row's version becomes the version that was installed, and that
@@ -1011,23 +944,6 @@ export function createStore() {
       const key = typeof error?.key === 'string' && error.key !== '' ? error.key : marketQueryKeyOf(state.market);
       if (key !== marketQueryKeyOf(state.market)) return;
       setMarket({ page: { status: 'error', code: error?.code ?? null, message: error?.message ?? null } });
-    },
-    /**
-     * The bookmark list answered (`market/bootstrap`), or the request for it failed.
-     *
-     * Read side only: the card carries no bookmark control since U5 (the user removed it),
-     * but the Host still sends this set and the panel still stores it, so re-adding an
-     * entry point later needs no change on either half.
-     * @param {string[]} list - bookmark ids, most recent first.
-     * @param {boolean} ok - whether the Host could read its file.
-     * @returns {void}
-     */
-    marketFavoritesLoaded: (list, ok) => {
-      const favorites = {};
-      for (const id of Array.isArray(list) ? list : []) {
-        if (typeof id === 'string' && id !== '') favorites[id] = true;
-      }
-      setMarket({ favorites, favoritesOk: ok === true });
     },
     /**
      * The install ledger answered: which market items are already on this machine.

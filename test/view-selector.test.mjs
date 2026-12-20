@@ -157,7 +157,6 @@ function marketSteps(store) {
     ['marketIconsSeeded (unrelated key)', () => store.actions.marketIconsSeeded({ 'skillhub:other:seed': 'https://example/seed.png' })],
     ['marketNamesSeeded (unrelated key)', () => store.actions.marketNamesSeeded({ 'skillhub:other:seed': 'Seed Title' })],
     ['marketIconsAttempted', () => store.actions.marketIconsAttempted(['clawhub:other:missing'])],
-    ['marketFavoritesLoaded', () => store.actions.marketFavoritesLoaded(['clawhub:other:skill'], true)],
     ['marketSetScroll', () => store.actions.marketSetScroll(320)],
     ['marketInstallConfirm', () => store.actions.marketInstallConfirm('clawhub:other:skill')],
     ['marketInstallCancel', () => store.actions.marketInstallCancel('clawhub:other:skill')],

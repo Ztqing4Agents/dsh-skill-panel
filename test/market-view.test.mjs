@@ -689,8 +689,9 @@ test('K48 已安装页签零回归：页头按页签分工，行的可点边界�
 /**
  * Every market action the store exposes, sorted (U20 收尾：`marketReload` 已删 → 30 个；
  * M14 加 `marketLocale` → 31 个；M2 加 `marketUpdateStart` / `marketInstalledVersion` /
- * `marketUpdateFail` → 34 个）。A closed set on purpose: adding or removing one is a
- * state-machine change and has to be argued for here, not discovered by a count.
+ * `marketUpdateFail` → 34 个；阶段 A 收藏下线，删 `marketFavoritesLoaded` → 33 个）。
+ * A closed set on purpose: adding or removing one is a state-machine change and has to
+ * be argued for here, not discovered by a count.
  */
 const MARKET_ACTIONS = [
   'marketBootFallback',
@@ -702,7 +703,6 @@ const MARKET_ACTIONS = [
   'marketDetailFailed',
   'marketDetailOpen',
   'marketDetailReady',
-  'marketFavoritesLoaded',
   'marketIconsAttempted',
   'marketIconsReady',
   'marketIconsSeeded',

@@ -48,9 +48,9 @@
 | `lib/registry.js` | `snapshotRegistry(ctx.skills, cwd)` + `rankOfSummary(summary)`（= 先按 `source`/`provider` 映射成 level，再调 `classify.rankOf(level)`；映射表见 1.4.3）；summary 的 `resourceBase.path` 由 `lib/classify.js` 的 `buildRow` 透出成 `Row.originPath`（内置块靠它算包名，纯展示，不参与判据） |
 | `lib/classify.js` | **纯函数核心**：`rankOf(level)`、`classifySkill(input)`、`mergeCatalog({scanned, registry, ledger})`、`buildGroups()` |
 | `lib/provider-toggles.js` | 自有存储 `$DSH_HOME/dsh-skill-panel/provider-toggles.json`：`deserialize`/`serialize`/`read`/`setEnabled`（进程内写串行、fsync 原子写、损坏降级）。同族的另一份自有存储是 `lib/market/store.js` 的安装台账（形状与 `writeAtomic` 见 `docs/contracts/market-install.md` §3.7.4） |
-| `lib/routes.js` | `makeRoutes(ctx, deps) → WebRoute[]`：本地面逐条清单见 `docs/contracts/routes.md` §3.3；市场面（批量图标 `market/icons`、本地收藏写 `market/favorite`、版本列表 `market/versions` 与覆盖安装 `market/update` 在内；两条图片端点已不存在）+ 围栏 + 身份校验；**统一 `route({name,path,method,kind,run})` 包装**（`kind` 五种失败策略：`internal`/`write`/`provider`/`local`/`market`）与唯一 `logFailure`（`{route,code}`，仅 `E_INTERNAL` 附 `error`）；**逐条清单与条数以 `docs/contracts/routes.md` §3.3 与 `docs/contracts/market-routes.md` §3.7 为准** |
+| `lib/routes.js` | `makeRoutes(ctx, deps) → WebRoute[]`：本地面逐条清单见 `docs/contracts/routes.md` §3.3；市场面（批量图标 `market/icons`、版本列表 `market/versions` 与覆盖安装 `market/update` 在内；两条图片端点与收藏写路由已不存在）+ 围栏 + 身份校验；**统一 `route({name,path,method,kind,run})` 包装**（`kind` 五种失败策略：`internal`/`write`/`provider`/`local`/`market`）与唯一 `logFailure`（`{route,code}`，仅 `E_INTERNAL` 附 `error`）；**逐条清单与条数以 `docs/contracts/routes.md` §3.3 与 `docs/contracts/market-routes.md` §3.7 为准** |
 | `lib/local/`（本地写入面） | `errors.js`（`LocalError extends RouteError`；`LOCAL_STATUS` 四个新码 + `asLocalError` 归一，状态表沿用 `SHARED_STATUS`）、`rules.js`（纯判据：`expandHome` / `skillNameOf` / `shadowOf` / `LOCAL_LIMITS` / `checkPlan` / **`classifyAddSpec`**（`spec` → path 或 github）/ **`locateSkillDir`**（克隆后定位源目录），见 `docs/contracts/routes.md` §3.2.6）、**`git.js`**（唯一的子进程出口：`cloneRepo` 走 `execFile` + `--depth 1 --single-branch [--branch <ref>] --no-recurse-submodules`；**env 自建、不带父环境**（`PATH`/`HOME`/可选 `TMPDIR` + `LC_ALL=C`/`GIT_TERMINAL_PROMPT=0`/空 `GIT_ASKPASS`·`SSH_ASKPASS`/`SSH_ASKPASS_REQUIRE=never`/`GCM_INTERACTIVE=never` + `GIT_CONFIG_COUNT|KEY_0|VALUE_0` 表达 `credential.helper=''`，共 11–12 键）；输出 ≤16384、60s 超时 + SIGKILL、诊断不落日志也不过 `message`）、`copy.js`（复制管线：`.skc-install-*` 临时目录 → 逐文件复制 → 目录 fsync → 占位 `mkdir` + `rename`）、`index.js`（`createLocalSkills({skillsRoot, dshHome, store, withWriteLock, rescan, copy?, git?})` → `{add, remove}`，守卫 S0–S12 / D0–D9 / G0–G12 在 `docs/contracts/routes.md` §3.3.4；**`copy` 与 `git` 都可注入**——缺省用 `copy.js` 的真实实现，前者只为让 S10「落位失败」与 S11「回读名不一致」在 node 里造得出失败点、后者让「无 git / 超时 / 404 / 定位多候选」在 L2 里造得出来；两者都**不改变守卫顺序与错误码**）。**它不弹自己的锁**：`withWriteLock` 由 `createInstaller` 提供（同一张锁表，见 `docs/contracts/decisions.md` 附录 S-8） |
-| `lib/market/`（市场面） | 源适配器、上游客户端、安装**与覆盖安装**链路、两份自有存储（台账 / 收藏）；本表不展开，逐个职责与文件清单见 `docs/contracts/file-map.md` 附录 G |
+| `lib/market/`（市场面） | 源适配器、上游客户端、安装**与覆盖安装**链路、一份自有存储（台账）；本表不展开，逐个职责与文件清单见 `docs/contracts/file-map.md` 附录 G |
 | `lib/shared/`（两面共用的零依赖基元） | 只 import `node:*`：`fs-utils.js`（`syncDirectory` / `pathExists`）、`meta-flatten.js`（`flattenMeta`，`scan.js` 与 `market/meta-schema.js` 共用这一份）、`map-limit.js`（`mapLimit` 按输入序返回；`market/upstream.js` 仍 re-export）、`errors.js`（`RouteError` 基类 + `SHARED_STATUS` 7 个两面共有码）、`constants.js`（`.skc-install-` / `.skc-update-` / `.skc-backup-`）、`bounded-cache.js`（`createBoundedCache(maxEntries)` LRU，默认 1000）。**依赖方向守卫**：`lib/local/**` 与 `lib/market/**` 互不 import（含 JSDoc 形式），由 `test/shared.test.mjs` 静态断言 |
 
 #### 2.3 Client 半部源码（`src/client/`，ESM + JSX，esbuild 打包）
@@ -142,8 +142,7 @@ Host 半部（`lib/market/`，纯 node ESM，无构建）：
 | `lib/market/migrate.js` | 启动时的静默迁移 `migrateInstalledMeta({skillsRoot, store, logger})`：待迁移集合 = 台账记录 ∪ skills 根下目录；纯本地、幂等、原子、单条失败只记日志（只读/软链按跳过计，缺失目录静默跳过），顺便把台账 `version` 抬到 2 |
 | `lib/market/backfill.js` | `market/versions` 解析后的身份回写：`backfillPublisherId`（按 `source`+`slug`+handle+空 `publisherId` 找记录，在写锁里跑）与 `carryPublisherId`（补 `_meta.json` 与台账，只填空值，失败不影响响应） |
 | `lib/market/skill-dir.js` | 每个技能目录的写前门禁与锁键：`refusalOf`（`lstat` 判软链 / 只读 / 缺失，启动迁移与身份回写共用同一套跳过码）与 `writeLockKeyOf`（`local:<name>`，让回写 / 更新 / 卸载 / 迁移对同一目录互斥） |
-| `lib/market/store.js` | 自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的读/写（临时文件 + fsync + rename；损坏降级为空；形状与 `lib/ledger.js` 的 `own-record` 兼容）；`writeAtomic(file, text, tempPrefix)` 供收藏复用 |
-| `lib/market/favorites.js` | 自有收藏集合 `$DSH_HOME/dsh-skill-panel/favorites.json` 的读/写（复用 `store.js` 的 `writeAtomic`；进程内串行化；损坏降级为空；上限 500；幂等不写盘） |
+| `lib/market/store.js` | 自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的读/写（临时文件 + fsync + rename；损坏降级为空；形状与 `lib/ledger.js` 的 `own-record` 兼容）；`writeAtomic(file, text, tempPrefix)` 是唯一的原子写原语 |
 
 Client 半部（`src/client/`，纯逻辑模块 node 可直接 import）：
 
@@ -156,7 +155,7 @@ Client 半部（`src/client/`，纯逻辑模块 node 可直接 import）：
 | `src/client/market-detail.jsx` | 内嵌详情：面包屑返回 + 头（头像/标题/版本 Tag/动作）+ 事实表 + 概览 + 文件清单 + 三种失败态 |
 | `src/client/market-skeleton.jsx` | 首屏 6 张卡骨架 + 分类 chips 占位；尾部 3 张骨架 |
 | `src/client/market-confirm.jsx` | 安装确认（primitives `Modal` + 头像 + 名称 + 版本 + 事实表 + 第三方提示） |
-| `src/client/market-marks.jsx` | 两枚来源品牌位图（data URI 常量）+ 三段字形 + 书签字形；无 hook、无状态 |
+| `src/client/market-marks.jsx` | 两枚来源品牌位图（data URI 常量）+ 三段字形；无 hook、无状态 |
 
 三句不变量：
 

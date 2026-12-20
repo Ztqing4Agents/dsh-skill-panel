@@ -24,7 +24,7 @@ export const MARKET_FALLBACK_SOURCES = Object.freeze([
 ]);
 
 /** The sources whose icons this client knows how to fetch (an installed row's identity). */
-export const MARKET_SOURCE_IDS = Object.freeze(['skillhub', 'clawhub']);
+const MARKET_SOURCE_IDS = Object.freeze(['skillhub', 'clawhub']);
 
 /** Per-source and total caps of one `market/icons` batch (the route's own limits). */
 const ICONS_PER_SOURCE = 12;
@@ -52,8 +52,6 @@ const MARKET_ERROR_CODES = new Set([
   'E_DOWNLOAD_FAILED',
   'E_INSTALL_IO',
   'E_INSTALL_BUSY',
-  'E_FAVORITE_FULL',
-  'E_FAVORITE_IO',
   // The installed tab's two write routes. The add dialog resolves its failure line through
   // `reasonKeyOf`, so a code missing here would print E_UNKNOWN instead of its own sentence;
   // `E_DELETE_IO` is listed because that route can answer it too (the row's own reason line

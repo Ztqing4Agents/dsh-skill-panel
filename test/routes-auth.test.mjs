@@ -1,7 +1,7 @@
 /**
  * `lib/routes.js` — every exact route states its access policy as `auth: 'anonymous'`.
  *
- * Contract: docs/contracts/routes.md §3.3.5 (why the sixteen routes write the policy down
+ * Contract: docs/contracts/routes.md §3.3.5 (why the fifteen routes write the policy down
  * instead of inheriting the host default) and §3.3 (the route table itself);
  * docs/contracts/acceptance-cases.md 附录 D.14 carries this case as K153.
  *
@@ -11,7 +11,7 @@
  * non-browser consumer of a panel that answers fine today. `anonymous` writes down what 1.1.3
  * did de facto; the loopback fence and the host's own source check remain the gates. Nothing
  * in `npm test` watched that field, so deleting one line from the route table — or adding a
- * seventeenth route without it — would have been invisible. Both shapes are covered here:
+ * sixteenth route without it — would have been invisible. Both shapes are covered here:
  * the table is asserted as a whole, and the predicate is exercised against a doctored copy so
  * a future edit cannot pass by adding a route "half way".
  *
@@ -29,7 +29,7 @@ const ANONYMOUS = 'anonymous';
 /**
  * Build the route table over inert dependencies.
  *
- * @returns {{kind: string, path: string, auth?: unknown, handler: Function}[]} the sixteen routes.
+ * @returns {{kind: string, path: string, auth?: unknown, handler: Function}[]} the fifteen routes.
  */
 function table() {
   return makeRoutes({}, {
@@ -59,10 +59,10 @@ function policyViolations(routes) {
   return { missing, wrong };
 }
 
-test('K153 十六条 exact 路由逐条带 auth === "anonymous"', () => {
+test('K153 十五条 exact 路由逐条带 auth === "anonymous"', () => {
   const routes = table();
-  assert.equal(routes.length, 16, '一共十六条路由（本地面 7 + 市场面 9）');
-  assert.equal(routes.every((route) => route.kind === 'exact'), true, '十六条都是 exact 路由');
+  assert.equal(routes.length, 15, '一共十五条路由（本地面 7 + 市场面 8）');
+  assert.equal(routes.every((route) => route.kind === 'exact'), true, '十五条都是 exact 路由');
   const { missing, wrong } = policyViolations(routes);
   assert.deepEqual(missing, [], `没有声明 auth 的路由：${missing.join(', ')}（宿主会当 required 处理）`);
   assert.deepEqual(wrong, [], 'auth 只能是 anonymous（required 要另开一轮安全策略升级，见 routes.md §3.3.5）');
@@ -75,7 +75,7 @@ test('K153 路由表与 ROUTES 常量逐条对齐：没有漏注册、也没有�
   const routes = table();
   const registered = routes.map((route) => route.path).sort();
   const declared = Object.values(ROUTES).sort();
-  assert.equal(declared.length, 16, 'ROUTES 常量本身是十六条');
+  assert.equal(declared.length, 15, 'ROUTES 常量本身是十五条');
   assert.deepEqual(registered, declared, '注册的路径集合与 ROUTES 常量逐个相等');
   assert.equal(new Set(registered).size, registered.length, '没有重复路径');
 });
@@ -86,12 +86,12 @@ test('K153 判据会咬人：删掉一条 auth、或加一条不带 auth 的路�
   delete routes[0].auth;
   const missingOne = policyViolations(routes);
   assert.deepEqual(missingOne.missing, [ROUTES.list], '缺字段的那条被点名');
-  assert.equal(missingOne.wrong.length, 0, '其余十五条不受影响');
+  assert.equal(missingOne.wrong.length, 0, '其余十四条不受影响');
 
   const extra = [...table(), { kind: 'exact', path: '/api/dsh-skill-panel/fourth-wall', handler: () => {} }];
   assert.deepEqual(policyViolations(extra).missing, ['/api/dsh-skill-panel/fourth-wall'],
     '新加路由只加一半（忘写 auth）时这里会红');
 
   const required = table().map((route) => ({ ...route, auth: 'required' }));
-  assert.equal(policyViolations(required).wrong.length, 16, '策略被换成 required 时十六条全被点名');
+  assert.equal(policyViolations(required).wrong.length, 15, '策略被换成 required 时十五条全被点名');
 });

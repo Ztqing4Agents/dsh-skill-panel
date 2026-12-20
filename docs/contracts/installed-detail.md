@@ -93,7 +93,6 @@ store.detail = null | {key, status: 'loading'|'ready'|'error', data, code}
 store.detailScrollTop = number      // 打开详情前记下的 .skc_pageBody 偏移
 store.checks  = { [identity]: {key, phase, busy, candidate, latest, versions, total, at, reason, resolvedOwner}}
                                      // identity = `${sourceId}:${owner}:${slug}`（marketKeyOf(upstream)）；会话缓存，跨页签/跨详情存活
-store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动检测的令牌与进度
 ```
 
 | action | 做什么 |
@@ -107,9 +106,9 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 **打开详情先取正文、最多等 150 ms**：点行（或插件页里的行）后页面先发 `skillDetail`，用 `Promise.race` 与 150 ms 计时器比速度——数据先到就 `openDetail(row, data)`，详情**首帧就是终态**；超时才 `openDetail(row)` 走上面那条 `loading` 路径，并把同一笔在飞的请求交给 `loadDetail(row, inFlight)` 复用（不发第二遍）。取数失败同样立刻带着 `error` 进详情，不让用户白等。理由是去抖：`loading` 占位（一行 `detail.loading`）与实体正文高度不同，先画占位再换正文会把正文盒下面的**包含的技能 / 版本 / 来源信息**整体下推（QA 实测 50px、`LayoutShift` 0.0074–0.0122）。**不给行加 `onPointerDown` 之类的旁路**：每行仍只有一个 `onClick`（硬约束 9）。
 
 | `rememberDetailScroll(top)` | 只记 `detailScrollTop`（打开前调一次，此时行还在屏幕上） |
-| `checkStart(identities)` | 每个 identity 的条目置 `busy: true`（缺条目则建 `phase:'running'`），`checkRun = {id: ++n, status:'running'}` |
-| `checkLanded(entries)` | 按 identity 合并 `{phase, candidate, latest, versions, total, at, reason}` 并置 `busy:false`；**不校验当前详情是谁**——晚到的答案属于它的 identity |
-| `checkFinish()` | `checkRun.status = 'done'`（幂等；只改 status，不改 id） |
+| `versionsPatch(key, check)` | 写一个 identity 的缓存：`check === null` 删掉该键，否则 `checks[key] = check`；单条在飞先写 `{phase:'checking', busy:true, installed}`，答案落地时页面再写回结果。**不碰 `refreshProgress`** |
+| `checkLanded(entries)` | 按 identity 合并 `{phase, candidate, latest, versions, total, at, reason}` 并置 `busy:false`；`refreshProgress` 非空时还把已落地键从 `keys` 移除并更新 `current = total - keys.length`；**不校验当前详情是谁**——晚到的答案属于它的 identity |
+| `progressSet(progress)` | 刷新轮唯一的 `refreshProgress` 写入点：`{phase:'loading'}` → `{phase:'checking', current, total}`（`current` 1-based，每次 await 前上报）→ `null` 清空；打开详情 / 重新检查这类单条检查一律不写进度 |
 | `updateApplied({identity, name, path, version, fromIdentity})` | 把 `rows`/`payload` 里该 identity（或 `fromIdentity`，即被认领记录的精确键）的行的 `version` 换成 `{to}`，这两条 identity 的 verdict 各置 `{phase:'ready', candidate: version, at: now, busy:false}`；只写一个键时卡片与已装行会立刻自相矛盾；**不置 `installedDirty`**——后台重扫由页面在成功后**显式触发一次**（`load('refresh')`），避免「dirty effect + 显式重扫」各扫一遍 |
 
 - **打开时把滚动归零**：`detailKey !== null` 的 paint effect 写 `scrollTop = 0`——页头一撤，沿用列表那个偏移会让详情从中间开始。
@@ -222,7 +221,7 @@ store.checkRun = {id: number, status: 'idle'|'running'|'done'}   // 一轮自动
 
 ### 不做
 
-版本回退仍是看板 M6 的活口：卸载可用，回退没有入口。覆盖安装走后端的更新链路（本页只给「更新」按钮），所以「重装」不是这里的事；`查看仓库 ↗`（`_meta.json` 里没有仓库地址）、收藏入口（按 L-5 不做，后端保留）、编辑正文 / 重命名 / 移动（写侧只改一行 frontmatter，见 `docs/contracts/routes.md` §3.4）都没有入口。版本列表只给候选行按钮，历史行纯文本——**不做回退**。
+版本回退仍是看板 M6 的活口：卸载可用，回退没有入口。覆盖安装走后端的更新链路（本页只给「更新」按钮），所以「重装」不是这里的事；`查看仓库 ↗`（`_meta.json` 里没有仓库地址）、编辑正文 / 重命名 / 移动（写侧只改一行 frontmatter，见 `docs/contracts/routes.md` §3.4）都没有入口；本地收藏已按 L-5 全链路退役，不是待接入口。版本列表只给候选行按钮，历史行纯文本——**不做回退**。
 
 ## 验收
 

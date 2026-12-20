@@ -2,10 +2,9 @@
  * `src/client/state.js` — the page store that outlives the page.
  *
  * Contract: docs/contracts/client.md §3.5 (state machine, store scope) and §3.9.3 (the
- * market sub-state's 31 actions; the bookmark write side was removed in U5 - see
- * docs/contracts/decisions.md appendix L - and only the read side is left); case ids K45,
- * K105 (a filter change keeps `items`, M10) and K108 (the four fields the landing paint
- * effect depends on, see §3.9.1 "落点").
+ * market sub-state's 33 actions; local favorites went away end to end in stage A, both
+ * write and read side); case ids K45, K105 (a filter change keeps `items`, M10) and K108
+ * (the four fields the landing paint effect depends on, see §3.9.1 "落点").
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -387,66 +386,30 @@ test('K45 单源：那一次请求失败就是整页失败（不再有 sourceErr
   assert.equal(failed.page.code, 'E_SOURCE_TIMEOUT', '错误码留在 page 上（界面据此选文案）');
 });
 
-test('K45 市场子状态的 action 数量是可核对的：收藏只剩读侧一个', () => {
+test('K45 市场子状态的 action 数量是可核对的：收藏读写都已下线', () => {
   const store = createStore();
   const names = Object.keys(store.actions);
   const market = names.filter((name) => name.startsWith('market'));
   // U20 收尾：`marketReload()` 因「零调用方」被删（页头刷新已随工具条退场），31 → 30；
   // M14 加 `marketLocale`（分类 chip 按语言取槽，见 K156），30 → 31；M2 加三个更新座位
-  // （`marketUpdateStart` / `marketInstalledVersion` / `marketUpdateFail`），31 → 34。
-  assert.equal(market.length, 34, '市场子状态共 34 个 action（U5 撤写侧 3 个，U20 加 marketInstalledStale 1 个、删 marketReload 1 个，M14 加 marketLocale 1 个，M2 加更新三件 3 个）');
+  // （`marketUpdateStart` / `marketInstalledVersion` / `marketUpdateFail`），31 → 34；
+  // 阶段 A 收藏全链路下线，删读侧 `marketFavoritesLoaded`，34 → 33。
+  assert.equal(market.length, 33, '市场子状态共 33 个 action（U5 撤写侧 3 个，U20 加 marketInstalledStale 1 个、删 marketReload 1 个，M14 加 marketLocale 1 个，M2 加更新三件 3 个，阶段 A 删 marketFavoritesLoaded 1 个）');
   assert.equal(market.includes('marketLocale'), true, 'M14 的语言落点还在（chips 与分类名的取槽依据）');
   assert.equal(market.includes('marketReload'), false, 'marketReload 已删（零调用方的 action 不留）');
-  assert.equal(market.includes('marketFavoritesLoaded'), true, '读侧 action 仍在（bootstrap 仍下发收藏）');
+  assert.equal(market.includes('marketFavoritesLoaded'), false, '阶段 A：读侧 action 随本地收藏一起下线');
   // 添加技能成功后台账已过期（新目录还没进台账）：由这个 action 打标，安装页据此重读。
   assert.equal(market.includes('marketInstalledStale'), true, 'U20 的台账过期标记仍在（add 成功后用）');
   assert.equal(
     names.includes('addApplied'),
     true,
-    'addApplied 不带 market 前缀，所以不计入这 31 个（它归已安装页的 notice）',
+    'addApplied 不带 market 前缀，所以不计入这 33 个（它归已安装页的 notice）',
   );
   for (const gone of ['marketFavoriteToggle', 'marketFavoriteOk', 'marketFavoriteFail']) {
     assert.equal(market.includes(gone), false, `${gone} 已随卡片上的收藏开关一起撤除`);
   }
   assert.equal(names.every((name) => typeof store.actions[name] === 'function'), true, '每个 action 都是函数');
 });
-
-test('K45 初始收藏状态：空集、可用（读侧还在，但没有代次这一层了）', () => {
-  const market = createStore().getSnapshot().market;
-  assert.deepEqual(market.favorites, {}, '没有收藏');
-  assert.equal(market.favoritesOk, true, '缺省当作可用（bootstrap 说了才算）');
-  assert.equal('favoritesGen' in market, false, 'U5 撤掉写侧后不再有防乱序代次');
-});
-
-test('K45 marketFavoritesLoaded：数组变布尔映射，非数组/坏条目一律丢', () => {
-  const store = createStore();
-  store.actions.marketFavoritesLoaded(['skillhub:ake:dev-god', 'clawhub:ivan:design', '', 42], true);
-  assert.deepEqual(
-    store.getSnapshot().market.favorites,
-    { 'skillhub:ake:dev-god': true, 'clawhub:ivan:design': true },
-    '只收非空字符串',
-  );
-  assert.equal(store.getSnapshot().market.favoritesOk, true, 'ok 透传');
-
-  store.actions.marketFavoritesLoaded(null, false);
-  assert.deepEqual(store.getSnapshot().market.favorites, {}, '非数组 ⇒ 空集（不是崩溃）');
-  assert.equal(store.getSnapshot().market.favoritesOk, false, 'ok=false 说明 Host 没读到文件');
-});
-
-test('K45 重取 / boot 兜底都不动收藏，也不把 favoritesOk 置 true', () => {
-  const store = createStore();
-  store.actions.marketFavoritesLoaded(['skillhub:ake:dev-god'], false);
-  const favorites = store.getSnapshot().market.favorites;
-
-  store.actions.marketSetFilter({ source: 'clawhub' });
-  assert.equal(store.getSnapshot().market.favorites, favorites, '重取只清分页与详情，但不碰收藏（收藏不是缓存）');
-  assert.equal(store.getSnapshot().market.favoritesOk, false, '也不顺手把可用性改成 true');
-
-  store.actions.marketBootFallback([{ id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' }]);
-  assert.equal(store.getSnapshot().market.favorites, favorites, 'bootstrap 失败兜底同样不清收藏');
-  assert.equal(store.getSnapshot().market.favoritesOk, false, '也不虚报可用');
-});
-
 
 // ---------------------------------------------------------------------------
 // M10 — 切筛选（来源 / 分类 / 排序）不再清空列表。与 U13 同一条判据：`clearedPaging`
@@ -719,11 +682,9 @@ test('resetPage 清四个字段（detail / pluginDetail / 两级偏移），但�
   store.actions.openDetail(builtinRow);
   store.actions.detailReady('univer#sheet', { body: '正文', files: [], filesTruncated: false });
   // 检测答案是按 identity 常驻的会话缓存，不进 resetPage 的清理名单（U19 起没有单槽 check）。
-  store.actions.checkStart(['skillhub:ake:dev-god']);
-  store.actions.checkLanded([{
-    key: 'skillhub:ake:dev-god', phase: 'ready', candidate: '1.2.4', at: 1000,
-  }]);
-  store.actions.checkFinish();
+  // 前置用 versionsPatch 写 checking→ready：当前生产没有整轮令牌。
+  store.actions.versionsPatch('skillhub:ake:dev-god', { key: 'skillhub:ake:dev-god', phase: 'checking', busy: true, installed: '1.0.0' });
+  store.actions.versionsPatch('skillhub:ake:dev-god', { key: 'skillhub:ake:dev-god', phase: 'ready', candidate: '1.2.4', installed: '1.0.0', at: 1000 });
   store.actions.rememberDetailScroll(300);
   store.actions.rememberPluginScroll(120);
   store.actions.fail('univer#sheet', '写不进去');
@@ -740,7 +701,7 @@ test('resetPage 清四个字段（detail / pluginDetail / 两级偏移），但�
   assert.equal(after.pluginScrollTop, 0, '插件页偏移清零');
   assert.equal('check' in after, false, '旧单槽 check 已从 state 里删除（同一件事实不许两个真源）');
   assert.equal(after.checks['skillhub:ake:dev-god'].candidate, '1.2.4', '检测缓存不被 resetPage 清掉');
-  assert.equal(after.checkRun.status, 'done', '轮次令牌也不受影响');
+  assert.equal('checkRun' in after, false, '阶段 A 起 state 里没有整轮令牌 checkRun');
   assert.equal(after.rows.get('univer#sheet').reason, '写不进去', 'rows 不动（行内状态保留）');
   assert.equal(after.payload.groups.length, before.payload.groups.length, 'payload 不动');
 });
@@ -824,36 +785,117 @@ test('K123 updateApplied：同名同版本时不动 payload（不制造新快照
   assert.equal(store.getSnapshot(), keep, 'version 为空 ⇒ 整次调用忽略');
 });
 
-test('K123 checkStart / checkLanded / checkFinish：一轮的三步与幂等', () => {
+test('K123 versionsPatch：按 key 写入/替换、null 删除、坏 key 忽略', () => {
   const store = createStore();
-  assert.deepEqual(store.getSnapshot().checkRun, { id: 0, status: 'idle' }, '初始 idle');
+  const first = { key: 'skillhub:ake:dev-god', phase: 'ready', candidate: '2.0.0', at: 2000 };
+  store.actions.versionsPatch('skillhub:ake:dev-god', first);
+  assert.deepEqual(store.getSnapshot().checks['skillhub:ake:dev-god'], first, '新 key 原样写进缓存');
 
-  store.actions.checkStart(['skillhub:ake:dev-god', 'clawhub:ake:ui-design', '']);
-  const started = store.getSnapshot();
-  assert.equal(started.checkRun.status, 'running', '开轮 ⇒ running');
-  assert.equal(started.checkRun.id, 1, '令牌自增');
-  assert.equal(started.checks['skillhub:ake:dev-god'].phase, 'running', '新条目是 running');
-  assert.equal(started.checks['skillhub:ake:dev-god'].busy, true, '目标行 busy');
-  assert.equal('' in started.checks, false, '空 identity 被过滤');
+  const replaced = { key: 'skillhub:ake:dev-god', phase: 'checking', busy: true, installed: '1.0.0' };
+  store.actions.versionsPatch('skillhub:ake:dev-god', replaced);
+  assert.deepEqual(store.getSnapshot().checks['skillhub:ake:dev-god'], replaced, '同 key 再写就是整条替换');
 
+  store.actions.versionsPatch('clawhub:ake:ui-design', { key: 'clawhub:ake:ui-design', phase: 'ready', candidate: '3.0.0' });
+  assert.equal(Object.keys(store.getSnapshot().checks).length, 2, '别的 identity 不受影响');
+
+  store.actions.versionsPatch('skillhub:ake:dev-god', null);
+  assert.equal('skillhub:ake:dev-god' in store.getSnapshot().checks, false, 'null 删除该 key');
+  assert.equal('clawhub:ake:ui-design' in store.getSnapshot().checks, true, '删除只针对那一个 identity');
+
+  const keep = store.getSnapshot();
+  store.actions.versionsPatch('', first);
+  assert.equal(store.getSnapshot(), keep, '空 key 被忽略（不制造新快照）');
+  store.actions.versionsPatch(null, first);
+  assert.equal(store.getSnapshot(), keep, '非字符串 key 被忽略');
+  store.actions.versionsPatch(42, first);
+  assert.equal(store.getSnapshot(), keep, '数字 key 也被忽略');
+});
+
+test('K123 progressSet：loading / checking / null 的归一、清除与幂等', () => {
+  const store = createStore();
+  assert.equal(store.getSnapshot().refreshProgress, null, '初始没有进行中的轮次');
+
+  store.actions.progressSet({ phase: 'loading' });
+  assert.deepEqual(store.getSnapshot().refreshProgress, {
+    phase: 'loading', total: 0, current: 0, keys: [],
+  }, 'loading 缺省值归一成 0 / 0 / []');
+
+  store.actions.progressSet({ phase: 'checking', current: 1, total: 3, keys: ['a', 'b'] });
+  assert.deepEqual(store.getSnapshot().refreshProgress, {
+    phase: 'checking', total: 3, current: 1, keys: ['a', 'b'],
+  }, 'checking 带着位置、总数与未答 key');
+
+  store.actions.progressSet({ phase: 'bogus', current: 1.5, total: '3', keys: 'not-an-array' });
+  assert.deepEqual(store.getSnapshot().refreshProgress, {
+    phase: 'loading', total: 0, current: 0, keys: [],
+  }, '未知 phase 归一成 loading；非整数位置/总数与坏 keys 归一成 0 / 0 / []');
+
+  store.actions.progressSet(null);
+  assert.equal(store.getSnapshot().refreshProgress, null, 'null 清掉刷新进度');
+  const cleared = store.getSnapshot();
+  store.actions.progressSet(null);
+  assert.equal(store.getSnapshot(), cleared, '已经为 null 时再清一次不制造新快照（幂等）');
+  store.actions.progressSet(undefined);
+  assert.equal(store.getSnapshot(), cleared, 'undefined 与 null 同义');
+});
+
+test('K123 checkLanded：按 identity 合并答案，别人的缓存不动，坏条目被忽略', () => {
+  const store = createStore();
+  store.actions.versionsPatch('clawhub:ake:ui-design', {
+    key: 'clawhub:ake:ui-design', phase: 'ready', candidate: '3.0.0', at: 1500,
+  });
   store.actions.checkLanded([
     { key: 'skillhub:ake:dev-god', phase: 'ready', candidate: '2.0.0', at: 2000 },
     null,
+    { key: '', phase: 'ready' },
   ]);
-  const landed = store.getSnapshot();
-  assert.equal(landed.checks['skillhub:ake:dev-god'].phase, 'ready', '答案落进缓存');
-  assert.equal(landed.checks['skillhub:ake:dev-god'].busy, false, '落地后 busy 收起');
-  assert.equal(landed.checks['clawhub:ake:ui-design'].phase, 'running', '还没答的那行仍是 running');
+  const landed = store.getSnapshot().checks;
+  assert.equal(landed['skillhub:ake:dev-god'].phase, 'ready', '答案落进缓存');
+  assert.equal(landed['skillhub:ake:dev-god'].candidate, '2.0.0', '候选版本原样保留');
+  assert.equal(landed['skillhub:ake:dev-god'].busy, false, '落地后 busy 收起');
+  assert.equal(landed['skillhub:ake:dev-god'].reason, null, '缺省字段补齐（failed 只是 phase 缺省）');
+  assert.deepEqual(landed['skillhub:ake:dev-god'].versions, [], '缺 versions 时补空数组');
+  assert.deepEqual(landed['clawhub:ake:ui-design'], {
+    key: 'clawhub:ake:ui-design', phase: 'ready', candidate: '3.0.0', at: 1500,
+  }, '别的 identity 的缓存一条不动');
+  assert.equal(Object.keys(landed).length, 2, 'null 与空 key 不会长出条目');
 
-  store.actions.checkFinish();
-  assert.equal(store.getSnapshot().checkRun.status, 'done', '结束 ⇒ done');
-  const after = store.getSnapshot();
-  store.actions.checkFinish();
-  assert.equal(store.getSnapshot(), after, 'checkFinish 幂等（不制造新快照）');
+  // 已有条目上再落一次：省略的 at 沿用旧值，entry 的字段覆盖缺省。
+  store.actions.checkLanded([{ key: 'skillhub:ake:dev-god', phase: 'failed', reason: 'E_SOURCE_TIMEOUT' }]);
+  const again = store.getSnapshot().checks['skillhub:ake:dev-god'];
+  assert.equal(again.phase, 'failed', '新答案覆盖旧的 phase');
+  assert.equal(again.at, 2000, '省略 at 时保留旧时间戳');
+  assert.equal(again.reason, 'E_SOURCE_TIMEOUT', 'reason 透传');
 
-  store.actions.checkStart(['skillhub:ake:dev-god']);
-  assert.equal(store.getSnapshot().checkRun.id, 2, '第二轮令牌继续自增');
-  assert.equal(store.getSnapshot().checks['skillhub:ake:dev-god'].candidate, '2.0.0', '已有答案在重查期间保留（不闪空）');
+  const keep = store.getSnapshot();
+  store.actions.checkLanded([]);
+  assert.equal(store.getSnapshot(), keep, '空数组是空操作');
+  store.actions.checkLanded(null);
+  assert.equal(store.getSnapshot(), keep, '非数组是空操作');
+});
+
+test('K123 checkLanded：有 refreshProgress 时落地会推进 keys 与 current', () => {
+  const store = createStore();
+  store.actions.progressSet({ phase: 'checking', current: 1, total: 3, keys: ['a', 'b', 'c'] });
+  store.actions.checkLanded([{ key: 'b', phase: 'ready', candidate: '2.0.0', at: 2000 }]);
+  let progress = store.getSnapshot().refreshProgress;
+  assert.deepEqual(progress, {
+    phase: 'checking', total: 3, current: 1, keys: ['a', 'c'],
+  }, '落地的 identity 从 keys 移除，current = total - remaining');
+
+  store.actions.checkLanded([
+    { key: 'a', phase: 'failed', reason: 'E_SOURCE_TIMEOUT' },
+  ]);
+  progress = store.getSnapshot().refreshProgress;
+  assert.deepEqual(progress.keys, ['c'], '失败的答案同样算落定');
+  assert.equal(progress.current, 2, 'current 跟着推进到 3 - 1');
+
+  store.actions.checkLanded([{ key: 'not-in-keys', phase: 'ready' }]);
+  progress = store.getSnapshot().refreshProgress;
+  assert.deepEqual(progress.keys, ['c'], '不在这轮名单里的答案不动 keys');
+  assert.equal(progress.current, 2, 'current 仍按 total - remaining 算');
+  assert.equal('not-in-keys' in store.getSnapshot().checks, true, '但它照样进答案缓存');
+  assert.equal(store.getSnapshot().refreshProgress.phase, 'checking', 'phase 原样保留');
 });
 
 test('K134/K135 store 语义：添加只推 notice、删除才置台账过期，市场卡都不长出「已安装」', () => {

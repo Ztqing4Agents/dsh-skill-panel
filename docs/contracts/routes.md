@@ -12,7 +12,7 @@
 
 本地面 7 条路由与它们的围栏、入参与出错（§3.3）、开关写入的三条路径与原子落盘（§3.4）、统一信封与错误码（§8.1），以及 add/remove 的分类与定位判据（§3.2.6）。
 
-不覆盖：市场面 9 条路由与市场错误码（`docs/contracts/market-routes.md` §3.7 / §8.6）、写侧调用顺序（`docs/contracts/flows-write.md`）。
+不覆盖：市场面 8 条路由与市场错误码（`docs/contracts/market-routes.md` §3.7 / §8.6）、写侧调用顺序（`docs/contracts/flows-write.md`）。
 
 ## 条款
 
@@ -33,7 +33,7 @@ locateSkillDir(root: string, subdir: string|null): {dir: string}   // ① 给了
 
 ### 3.3 Host 路由清单
 
-十六条 **exact** 路由（`kind:'exact'`，`ctx.webServer.register(route)` 返回 disposer；重复注册同路径会抛错，见 `EX/dsh-host-webserver/README.md`「Registering routes」）。本地面 7 条（下表 #1–#4、#14、#17、#18；`#` 是历史编号，不重排也不复用，两条退役的图片端点不回收），市场面 9 条见 `docs/contracts/market-routes.md` §3.7。
+十五条 **exact** 路由（`kind:'exact'`，`ctx.webServer.register(route)` 返回 disposer；重复注册同路径会抛错，见 `EX/dsh-host-webserver/README.md`「Registering routes」）。本地面 7 条（下表 #1–#4、#14、#17、#18；`#` 是历史编号，不重排也不复用，两条退役的图片端点不回收），市场面 8 条见 `docs/contracts/market-routes.md` §3.7。
 
 统一信封（§8.1）：成功 `200 {code:'OK', data, message:''}`；失败 `4xx/5xx {code:'E_…', data:null, message}`。**没有例外**：市场面的两条图片代理路由（`market/lucide` 与 `market/clawhub-icon`）已随 `clawhub.ai` 一起退场，图标改为上游绝对 `https` 直连（`decisions.md` 附录 N 的 N-11），所以每条路由都回信封。
 
@@ -147,9 +147,9 @@ const st = await lstat(file)                                           // ⑤ �
 - **`remove`**：D0 body 是对象（`400 E_BAD_REQUEST`）→ D1 `isSkillName(name)`（`400 E_BAD_NAME`）→ D2 重扫后按 name 找到行（`404 E_NOT_FOUND`）→ D3 该行软链（`409 E_SYMLINK_READONLY`，硬约束 5 第三层）→ D4 `row.path === null`（builtin / provider-store 行，`409 E_NOT_WRITABLE`）→ D4b 请求**根本没带** `path`（空串）⇒ `409 E_NOT_WRITABLE`（「没有可写路径」而不是「路径变了」）→ D5 带了但不相等：`row.path !== path`（严格字符串相等，不 `realpath`、不折叠大小写；`409 E_STALE_PATH`，硬约束 6）→ D6 纵深防御：`dirname(row.path)` 的父目录**逐字等于** `skillsRoot` 且该目录本身不是软链（`409 E_NOT_WRITABLE`）→ D7 共用同一把锁（`429 E_INSTALL_BUSY`）→ D8 递归删目录（`500 E_DELETE_IO`，`data:null`）→ D9 清台账里同名那一条（临时文件 + fsync + rename），**失败仍是 `200`**（`data.ledger:'kept'` + `message` 记「目录已删、台账未清」）。
 - **顺序理由与不变式**：D2→D3→D4→D5 与 §3.3.2 的 toggle 四步是同一套语义（任何一步先返回都能给出可区分的码），D6 是「kind 校验」不是身份校验所以排在 D5 之后。**先删目录（D8）后清台账（D9）**：目录删不掉时台账一点没动（无副作用、可重试），台账没清掉时用户看到的结果已正确（行消失），且残留被 S6 的「台账有记录但目录不存在 ⇒ 允许」容忍。`ok ⇔ ∃ <skillsRoot>/<name>/SKILL.md ∧ 台账有 {source:'local', name} ∧ ∄ .skc-install-*`；`fail ⇔ ∄ <skillsRoot>/<name> ∧ ∄ .skc-install-* ∧ 台账逐字节未变`；删除侧 `ok ⇔ ∄ <skillsRoot>/<name>`。四个新码（`E_ADD_NOT_FOUND` / `E_ADD_NOT_SKILL_DIR` / `E_ADD_SHADOWED` / `E_DELETE_IO`）登记在 §8.1，其余复用的码见 `docs/contracts/market-routes.md` §8.6。阶段时序图见 `docs/contracts/flows-write.md` §4.8、§4.9。
 
-#### 3.3.5 访问策略：十六条路由逐条显式 `auth: 'anonymous'`
+#### 3.3.5 访问策略：十五条路由逐条显式 `auth: 'anonymous'`
 
-宿主 `0.2.3` 起 `ctx.webServer.register` 的路由对象新增 `auth?: WebAuthenticationRule`（`WebAuthPolicy = 'anonymous' | 'required' | 'deny'`，也可以是「按请求返回策略」的函数），**缺省值是 `required`**：宿主会索要一个活着的 Peer，请求未带凭据时由鉴权层回 `401`（宿主里没有任何鉴权提供方时回 `503`）。十六条路由（本地面 7 条见上表，市场面 9 条见 `docs/contracts/market-routes.md` §3.7）因此逐条写 `auth: 'anonymous'`——把 `1.1.3` 的事实行为写下来，既不放宽也不收紧。
+宿主 `0.2.3` 起 `ctx.webServer.register` 的路由对象新增 `auth?: WebAuthenticationRule`（`WebAuthPolicy = 'anonymous' | 'required' | 'deny'`，也可以是「按请求返回策略」的函数），**缺省值是 `required`**：宿主会索要一个活着的 Peer，请求未带凭据时由鉴权层回 `401`（宿主里没有任何鉴权提供方时回 `503`）。十五条路由（本地面 7 条见上表，市场面 8 条见 `docs/contracts/market-routes.md` §3.7）因此逐条写 `auth: 'anonymous'`——把 `1.1.3` 的事实行为写下来，既不放宽也不收紧。
 
 - **不是放行，是把旧行为写清**：`anonymous` 只表示「本路由自己管授权」，宿主不再额外索要 Peer。真正的闸仍是两道，且都在业务代码之前：① `guard()` 的 loopback 围栏（`lib/loopback.js`：socket 回环、无转发头、`Host` 回环、`Sec-Fetch-Site` 非 `cross-site`、`Origin` 与 `Host` 同源），② 宿主自 `0.2.3` 起由 `dsh-client-connection` 注册的 `webserver/authorize` 监听器——它**先**判来源（`Host` 属本机／绑定地址／已声明可信，浏览器标记同源），来源不可信直接 `403`，**然后**才读这条策略。`anonymous` 拿到的仍是「来源可信 + 本机」这一层，不是「谁都行」。
 - **旧宿主上该字段被忽略**：`0.2.2` 的 `WebRoute` 没有这个成员，多出来的属性不读也不校验，行为与 `1.1.3` 逐字相同。换代际前后接口的可达性没有变化，这条由 `scripts/test-compat.mjs` 的 H7 在隔离实例上按「无凭据请求逐条回 4xx／2xx 而不是 401／403／503」守着。
@@ -210,9 +210,9 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 - **身份**是 `provider#name`（`PRD` 的 3.4 节 所说的「键」），磁盘上存成数组而非对象键：name 有文法约束但 provider id 无，用 `#` 拼接作对象键会引入分隔符注入；数组形态也是 `PROF/@linxin666/dsh-client-ui-skill-explorer/lib/types/provider-toggles.d.ts` 的已验证形状。
 - 归一化：`name` 必须过 `isSkillName`；`provider` 限 64 字符的可打印 ASCII；`provider` 缺失归一成 `''`。
 - 降级（`PRD` A5）：文件缺失 / 非法 JSON / 顶层不是对象 / `version !== 1` / `disabled` 不是数组 / 单条不合规格 / 文件 > 64 KiB / `stat` 非 `ENOENT` 错误（如 EACCES）⇒ 视为 **`{version:1, disabled:[]}`（全部启用）**，并在 `diagnostics` 里留一条（`stat` 非 `ENOENT` 与其他不可读情形同样留 `provider-toggles:unreadable`），**绝不让 list 失败**。
-- 写：进程内按存储路径分 key 的写串行（同台账/收藏的队列语义）；临时文件 `fsync` + `rename` + 目录 fsync；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
+- 写：进程内按存储路径分 key 的写串行（同台账的队列语义）；临时文件 `fsync` + `rename` + 目录 fsync；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
 
-市场面的 9 条 `market/*` 路由、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 条。
+市场面的 8 条 `market/*` 路由、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 条。
 
 ### 8.1 响应格式与错误码
 
@@ -243,7 +243,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 
 **写路由的状态码只有一张表**：#2 `toggle` 的失败码一律经 `lib/routes.js` 导出的冻结表 `WRITE_STATUS` 取值——`E_SYMLINK_READONLY`/`E_STALE_PATH`/`E_FILE_CHANGED`/`E_NOT_WRITABLE` 四个 409、`E_VERIFY_FAILED`/`E_WRITE_FAILED` 两个 500，表外的码兜底 500，状态只此一处真源（契约与用例读同一张表，不另抄数字）。其中 `E_FILE_CHANGED`/`E_VERIFY_FAILED`/`E_WRITE_FAILED` **不在 `asLocalError` 的已知集**（`LOCAL_STATUS`/`MARKET_STATUS`/`FACE_STATUS` 都不收它们，查表会落成 `500 E_INTERNAL`），所以它们只经 `statusOf` 出站：写盘层抛这三个码时，status 与信封里的 `code` 仍然成对，不会出现「409 配 `E_INTERNAL`」。
 
-市场路由（§3.7）的错误码见 `docs/contracts/market-routes.md` §8.6：那组的语义是「上游不可用 / 包不合规」，与本节「本地写盘失败」分开，客户端按 `code` 取不同文案与不同的重试动作。#17/#18 复用 `docs/contracts/market-routes.md` §8.6 的 `E_ALREADY_INSTALLED` / `E_SKILL_NAME_INVALID` / `E_PACKAGE_INVALID` / `E_INSTALL_BUSY`。**#17 的 git 形态另加 7 码**（全部一句中英、**不带 `{reason}`**，界面永不出现英文系统信息，因此单列一段而不占上表的行）：`E_GIT_SPEC_INVALID` 400（认不出这个输入——裸 `o/r`、相对路径、无 scheme、`/blob/`、`tree` 以外的第 3 段、超 2048、40 位 sha、`#path:` 与 `tree` 同时给）、`E_GIT_NOT_SUPPORTED` 400（形态对但不在支持面——非 `github.com`、SSH、tarball、URL 带凭据）、`E_GIT_REPO_NOT_FOUND` 404（仓库 / 分支 / 标签不存在，或需要登录）、`E_GIT_UNREACHABLE` 502（连不上 / 代理 / 证书 / 磁盘 / 权限 / 其它一切兜底——**文案必须是宽句**）、`E_GIT_TIMEOUT` 504（克隆 60s 超时）、`E_GIT_MISSING` 500（本机没有 git）、`E_ADD_AMBIGUOUS_SKILL` 422（仓库里有多个 `SKILL.md`：`data.candidates` 是**目录相对路径**数组，去重排序后 ≤10 条，另给 `data.candidateTotal`、**`data.owner` 与 `data.repo`**（客户端靠后两个把输入改写成 `github:<o>/<r>#path:<sub>`））。`LOCAL_STATUS` 因此由 4 键变 **11 键**（`asLocalError` 的三级查表不变，见 `docs/contracts/decisions.md` 附录 S-11） / `E_INSTALL_IO` 五个码（词表只有一份，`statusOfMarketError()` 直接用），**四个新码只登记在本表**——`docs/contracts/market-routes.md` §8.6 的二十一个单码行保持不变，市场码表与 `MARKET_STATUS` 逐条对应的判据因此不受影响。
+市场路由（§3.7）的错误码见 `docs/contracts/market-routes.md` §8.6：那组的语义是「上游不可用 / 包不合规」，与本节「本地写盘失败」分开，客户端按 `code` 取不同文案与不同的重试动作。#17/#18 复用 `docs/contracts/market-routes.md` §8.6 的 `E_ALREADY_INSTALLED` / `E_SKILL_NAME_INVALID` / `E_PACKAGE_INVALID` / `E_INSTALL_BUSY`。**#17 的 git 形态另加 7 码**（全部一句中英、**不带 `{reason}`**，界面永不出现英文系统信息，因此单列一段而不占上表的行）：`E_GIT_SPEC_INVALID` 400（认不出这个输入——裸 `o/r`、相对路径、无 scheme、`/blob/`、`tree` 以外的第 3 段、超 2048、40 位 sha、`#path:` 与 `tree` 同时给）、`E_GIT_NOT_SUPPORTED` 400（形态对但不在支持面——非 `github.com`、SSH、tarball、URL 带凭据）、`E_GIT_REPO_NOT_FOUND` 404（仓库 / 分支 / 标签不存在，或需要登录）、`E_GIT_UNREACHABLE` 502（连不上 / 代理 / 证书 / 磁盘 / 权限 / 其它一切兜底——**文案必须是宽句**）、`E_GIT_TIMEOUT` 504（克隆 60s 超时）、`E_GIT_MISSING` 500（本机没有 git）、`E_ADD_AMBIGUOUS_SKILL` 422（仓库里有多个 `SKILL.md`：`data.candidates` 是**目录相对路径**数组，去重排序后 ≤10 条，另给 `data.candidateTotal`、**`data.owner` 与 `data.repo`**（客户端靠后两个把输入改写成 `github:<o>/<r>#path:<sub>`））。`LOCAL_STATUS` 因此由 4 键变 **11 键**（`asLocalError` 的三级查表不变，见 `docs/contracts/decisions.md` 附录 S-11） / `E_INSTALL_IO` 五个码（词表只有一份，`statusOfMarketError()` 直接用），**四个新码只登记在本表**——`docs/contracts/market-routes.md` §8.6 的十九个单码行保持不变，市场码表与 `MARKET_STATUS` 逐条对应的判据因此不受影响。
 
 ## 验收
 

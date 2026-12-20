@@ -22,7 +22,7 @@
  *   H8 `@deepseek-ai/dsh-client-ui-react` 的 `provides` 覆盖那 5 个模块 id
  *      —— H6 只说「seed 表里没有它」，H8 说「它由谁给」；两半合起来才是完整的模块表事实
  *      （只改 H6 的期望值会让「react 到底从哪来」无人守）；
- *   H7 十六条路由在**无凭据**下仍可达：宿主自 0.2.3 起把缺省的 `auth` 当 `required`，
+ *   H7 十五条路由在**无凭据**下仍可达：宿主自 0.2.3 起把缺省的 `auth` 当 `required`，
  *      没有 Peer 就由鉴权层回 401（宿主没有任何鉴权提供方时 503）；这里逐条发一个
  *      「只读要 200、写路由必然 4xx」的请求并带 `credentials: 'omit'`，要求状态码不是
  *      401 / 403 / 503 —— 写路由用必然被拒的坏参数（空 body / 非法枚举）判「不是被鉴权层
@@ -228,7 +228,7 @@ const NEGATIVE_PATTERNS = Object.freeze([
 ]);
 
 /**
- * H7 的十六条探针：每条都是「只读要 200、写路由必然 4xx」的请求，且不写盘、不联网。
+ * H7 的十五条探针（三条只读要 200、十二条写路由要 4xx）：每条都不写盘、不联网。
  *
  * 写路由一律发空 body：它们在读到第一个字段时就返回 `400`，永远走不到落盘；只读路由挑
  * 不需要上游的那些（`list` / `health` / `market/installed`），其余带一个非法枚举值让它
@@ -248,7 +248,6 @@ const ANONYMOUS_PROBES = Object.freeze([
   { route: 'marketVersions', method: 'GET', path: '/api/dsh-skill-panel/market/versions?source=all&owner=x&slug=y', expected: 400 },
   { route: 'marketUpdate', method: 'POST', path: '/api/dsh-skill-panel/market/update', body: {}, expected: 400 },
   { route: 'marketIcons', method: 'POST', path: '/api/dsh-skill-panel/market/icons', body: {}, expected: 400 },
-  { route: 'marketFavorite', method: 'POST', path: '/api/dsh-skill-panel/market/favorite', body: {}, expected: 400 },
   { route: 'add', method: 'POST', path: '/api/dsh-skill-panel/add', body: {}, expected: 400 },
   { route: 'remove', method: 'POST', path: '/api/dsh-skill-panel/remove', body: {}, expected: 400 },
 ]);
@@ -612,7 +611,7 @@ try {
       sample: consoleErrors.slice(0, 5),
     }, { count: 0 });
 
-  /* H7 十六条路由在无凭据下仍可达（不带 cookie，所以 required 会回 401） */
+  /* H7 十五条路由在无凭据下仍可达（不带 cookie，所以 required 会回 401） */
   probeNoiseFrom = consoleErrors.length;
   const probes = await browser.evaluate(`(async () => {
     const probes = ${JSON.stringify(ANONYMOUS_PROBES.map(({ route, method, path, body }) => ({ route, method, path, body })))};
@@ -645,7 +644,7 @@ try {
   });
   const brokenEnvelope = probes.filter((answer) => typeof answer.code !== 'string'
     || (answer.code !== 'OK' && !answer.code.startsWith('E_')));
-  judge('H7', '十六条路由在无凭据（auth: anonymous）下逐条可达：只读 200、写路由 4xx，没有 401/403/503',
+  judge('H7', '十五条路由在无凭据（auth: anonymous）下逐条可达：只读 200、写路由 4xx，没有 401/403/503',
     probes.length === ANONYMOUS_PROBES.length && authBlocked.length === 0
       && wrongStatus.length === 0 && brokenEnvelope.length === 0,
     {

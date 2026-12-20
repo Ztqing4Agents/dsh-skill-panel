@@ -202,8 +202,6 @@
   "error.E_GIT_TIMEOUT": "取仓库超时，请稍后重试",
   "error.E_GIT_MISSING": "本机没有 git：请先安装 git，或填本机目录路径",
   "error.E_ADD_AMBIGUOUS_SKILL": "仓库里有 {count} 个 SKILL.md：请在链接后加 #path: 选一个",
-  "error.E_FAVORITE_FULL": "收藏数量已达上限，请先取消一些",
-  "error.E_FAVORITE_IO": "写入收藏失败：{reason}",
   "detail.updateRemoveFailed": "无法移除 {version}",
   "detail.updateKeptDetail": "{from} 未被移除，仍在使用。"
 }

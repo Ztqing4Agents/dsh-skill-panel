@@ -28,7 +28,7 @@
 
 #### 12.2 验证面：什么算「验过」
 
-往 `supportedHosts` 追加一个版本之前，必须在该宿主上跑通 `node scripts/test-compat.mjs --host <ver>`：H1 基线与声明一致、H6 seed 表、H8 provides、health、面板挂载、卡片未 `disabled`、控制台无 error、十六条路由无凭据可达。它自建隔离 `DSH_HOME` 与只装本包的 profile，不碰真实 `~/.dsh`。
+往 `supportedHosts` 追加一个版本之前，必须在该宿主上跑通 `node scripts/test-compat.mjs --host <ver>`：H1 基线与声明一致、H6 seed 表、H8 provides、health、面板挂载、卡片未 `disabled`、控制台无 error、十五条路由无凭据可达。它自建隔离 `DSH_HOME` 与只装本包的 profile，不碰真实 `~/.dsh`。
 
 boot 冒烟与「真装 → 落盘 → 台账 → 卸载」是两件事，口径与最近一次通过记录在 `docs/contracts/acceptance.md` 第 12 项。本地开发基线靠锁文件钉住 + `npm ci` 冷装复现，宿主包不进 `devDependencies`。
 

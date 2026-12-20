@@ -103,12 +103,9 @@ export function MarketPanel({ store, api, t }) {
       const data = await api.marketBootstrap(scope);
       if (token !== bootToken.current) return;
       store.actions.marketBootReady(data);
-      // The bookmarks arrive with bootstrap (they are one global set, not a per-page
-      // answer), so the first frame draws the right state without a second round trip.
-      store.actions.marketFavoritesLoaded(data?.favorites, data?.favoritesOk === true);
     } catch {
-      // A failed bootstrap leaves the bookmark state unknown; the button draws "not
-      // saved", and the first click's authoritative answer repairs it either way.
+      // A failed bootstrap falls back to the static sources list so the chips row can
+      // still draw.
       if (token === bootToken.current) store.actions.marketBootFallback(MARKET_FALLBACK_SOURCES);
     }
   }, [api, store]);

@@ -427,6 +427,11 @@ const EXEMPT_CASES = new Map([
   ['K58', 'retired 2026-11-09 — the Lucide icon proxy went away with clawhub; the number is not reused'],
   ['K60', 'retired 2026-11-09 — the clawhub icon proxy went away with the mirror; the number is not reused'],
   ['K80', 'retired 2026-11-09 — the favorite toggle withdrew from the card; the number is not reused'],
+  // 阶段 A（2026-12-20）：本地收藏全链路下线，收藏专属用例整组退役，K181 负向门禁接管；号不复用。
+  ['K75', 'retired 2026-12-20 — local favorites went away end to end (stage A); the number is not reused'],
+  ['K76', 'retired 2026-12-20 — the market/favorite route went away (stage A); the number is not reused'],
+  ['K77', 'retired 2026-12-20 — favorites left the bootstrap payload (stage A); the number is not reused'],
+  ['K85', 'retired 2026-12-20 — the old read-side gate was replaced by the K181 negative gate (stage A); the number is not reused'],
   // 真机抽查：几何与真实上游要真浏览器，acceptance 三行都写着「不进 npm test」。
   ['K50', 'real-machine spot check — pixel-level hit plus the live upstream, not in `npm test`'],
   ['K51', 'real-machine spot check — installs a real skill end to end against the live upstream'],

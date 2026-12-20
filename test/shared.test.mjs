@@ -126,7 +126,7 @@ test('errors：LocalError / MarketError 都是 RouteError 的子类，code/detai
   assert.equal(market instanceof LocalError, false, '两个面仍可区分');
 });
 
-test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 仍 21 键且含全部共享码', () => {
+test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 仍 19 键且含全部共享码', () => {
   assert.deepEqual({ ...SHARED_STATUS }, {
     E_BAD_REQUEST: 400,
     E_ALREADY_INSTALLED: 409,
@@ -136,7 +136,7 @@ test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 仍 21 键且
     E_INSTALL_IO: 500,
     E_INTERNAL: 500,
   }, 'SHARED_STATUS 只放两面共有码');
-  assert.equal(Object.keys(MARKET_STATUS).length, 21, 'MARKET_STATUS 仍 21 键');
+  assert.equal(Object.keys(MARKET_STATUS).length, 19, 'MARKET_STATUS 仍 19 键');
   for (const [code, status] of Object.entries(SHARED_STATUS)) {
     assert.equal(MARKET_STATUS[code], status, `MARKET_STATUS 继承 ${code} ⇒ ${status}`);
   }

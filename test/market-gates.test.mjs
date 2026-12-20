@@ -4,7 +4,8 @@
  *
  * Contracts: AGENTS.md rules 2 / 4 / 9 / 13 (no CJK in sources, no host hash class
  * names, click affordance boundaries, the browser never calls an upstream), and
- * docs/contracts/acceptance-cases.md 附录 D.5 numbering; case ids K40, K41, K81, K83, K84, K85, K89.
+ * docs/contracts/acceptance-cases.md 附录 D.5 numbering; case ids K40, K41, K81, K83, K84, K89, K181.
+ * K75/K76/K77/K85 are retired (stage A, 2026-12-20) and never reused; K181 is their negative gate.
  *
  * The three scripts are executed as subprocesses, exactly as `npm run check` runs
  * them: importing them would skip their `process.exitCode` handling, which is the
@@ -418,50 +419,90 @@ test('K83 标签 chip 的刻度逐字落地（描边、无颜色字面量、可�
   assert.deepEqual(literals, [], `市场块仍然零颜色字面量（发现：${literals.join(', ')}）`);
 });
 
-test('K85 客户端收藏写侧已撤、后端一条未删（负向门禁）', async () => {
+test('K181 收藏全链路下线：模块、路由、状态、文案与旧用例一个不剩（负向门禁）', async () => {
+  const libDir = join(ROOT, 'lib');
   const clientDir = join(ROOT, 'src', 'client');
-  const names = (await readdir(clientDir)).filter((name) => /\.(js|jsx)$/.test(name));
-  const sources = new Map();
-  for (const name of names) sources.set(name, await readFile(join(clientDir, name), 'utf8'));
-  const joined = [...sources.values()].join('\n');
 
-  // Gone: the whole write path, from the store actions to the button's own CSS class.
-  for (const gone of ['marketFavoriteToggle', 'marketFavoriteOk', 'marketFavoriteFail', 'favorite-failed', 'marketFavoriteOn']) {
-    assert.equal(joined.includes(gone), false, `客户端不再有 ${gone}`);
-  }
-  assert.equal(/marketFavorite\s*\(/.test(sources.get('api.js')), false, 'api.marketFavorite 已删');
-  assert.equal(/favoritesGen/.test(joined), false, '不做乐观值就不需要防乱序代次');
-  assert.equal((await readFile(join(clientDir, 'market-marks.jsx'), 'utf8')).includes('BookmarkMark'), false, '书签字形已删（三段那枚小书签是 StatMark 的另一支）');
+  /** Every .js/.jsx file under one directory, recursively. */
+  const collect = async (dir, prefix = '') => {
+    const out = [];
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...await collect(full, `${prefix}${entry.name}/`));
+      else if (/\.(js|jsx)$/.test(entry.name)) out.push([`${prefix}${entry.name}`, await readFile(full, 'utf8')]);
+    }
+    return out;
+  };
+  // 只看代码：注释里叙述历史（为什么不再有收藏）不算标识符。
+  const strip = (text) => text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
 
-  // Kept on the read side: bootstrap still delivers, the panel still stores.
-  assert.equal(joined.includes('favoritesOk'), true, '读侧仍在：favoritesOk');
-  for (const [file, expected] of [['state.js', 1], ['market-panel.jsx', 1]]) {
-    const hits = sources.get(file).split('marketFavoritesLoaded').length - 1;
-    assert.equal(hits, expected, `${file} 里 marketFavoritesLoaded 出现 ${expected} 次（读侧唯一入口）`);
-  }
-  assert.match(sources.get('state.js'), /favorites: \{\}/, 'initialMarket 仍留 favorites');
-  assert.match(sources.get('state.js'), /favoritesOk: true/, 'initialMarket 仍留 favoritesOk');
+  const hostFiles = await collect(libDir);
+  const clientFiles = await collect(clientDir);
+  const entryText = await readFile(join(ROOT, 'index.js'), 'utf8');
+  const sources = [...hostFiles, ...clientFiles, ['index.js', entryText]];
 
-  // Kept on the Host: store, route, bootstrap keys, both error copies.
-  assert.equal(existsSync(join(ROOT, 'lib', 'market', 'favorites.js')), true, 'lib/market/favorites.js 仍在');
+  // 1) The module itself is gone.
+  assert.equal(existsSync(join(libDir, 'market', 'favorites.js')), false, 'lib/market/favorites.js 已删除');
+
+  // 2) The route is gone; the tables count 15 / 8.
   const { ROUTES } = await import('../lib/routes.js');
-  assert.equal(ROUTES.marketFavorite, '/api/dsh-skill-panel/market/favorite', '第 13 条路由仍在');
-  const routes = await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8');
-  assert.match(routes, /favorites: bookmarks\.favorites/, 'bootstrap 仍下发 favorites');
-  assert.match(routes, /favoritesOk: bookmarks\.readable/, 'bootstrap 仍下发 favoritesOk');
+  assert.equal(ROUTES.marketFavorite, undefined, 'ROUTES 里没有 marketFavorite');
+  assert.equal('marketFavorite' in ROUTES, false, 'ROUTES 连键名都不再有 marketFavorite');
+  assert.equal(Object.keys(ROUTES).length, 15, 'ROUTES 15 个键（本地面 7 + 市场面 8）');
+  assert.equal(Object.values(ROUTES).filter((path) => path.includes('/market/')).length, 8, '市场面恰好 8 条');
+
+  // 3) Host + client sources carry no favorites identifier or route literal.
+  const GONE = [
+    'market/favorite', 'marketFavorite', 'marketFavoritesLoaded', 'favoritesOk', 'favoritesGen',
+    'favorited', 'createFavoritesStore', 'favoritesFile', 'serializeFavorites',
+    'E_FAVORITE_FULL', 'E_FAVORITE_IO',
+  ];
+  for (const [name, raw] of sources) {
+    const text = strip(raw);
+    for (const gone of GONE) {
+      assert.equal(text.includes(gone), false, `${name} 的代码里不再有 ${gone}`);
+    }
+    assert.equal(/\bfavorites\b/.test(text), false, `${name} 的代码里不再有 favorites 字段或导入`);
+    assert.equal(/\bfavorite\b/i.test(text), false, `${name} 的代码里不再有 favorite 标识`);
+  }
+
+  // 4) Locale dictionaries: no favorites-specific key in either language; upstream
+  //    saves/star labels (market.sort.stars, market.metaSaves) stay put.
   for (const lang of ['zh', 'en']) {
     const dict = JSON.parse(await readFile(join(ROOT, 'locale', `${lang}.json`), 'utf8'));
-    for (const code of ['E_FAVORITE_FULL', 'E_FAVORITE_IO']) {
-      assert.equal(typeof dict[`error.${code}`], 'string', `${lang} 仍有 error.${code}（路由仍会返回）`);
+    for (const key of Object.keys(dict)) {
+      assert.equal(/favorite/i.test(key), false, `${lang} 字典不再有收藏专属键 ${key}`);
     }
+    assert.equal(typeof dict['market.sort.stars'], 'string', `${lang} 仍保留上游收藏量排序文案（market.sort.stars）`);
+    assert.equal(typeof dict['market.metaSaves'], 'string', `${lang} 仍保留上游星标计数文案（market.metaSaves）`);
   }
-  // And the four labels that belonged to the removed control are gone from both dictionaries.
-  for (const lang of ['zh', 'en']) {
-    const dict = JSON.parse(await readFile(join(ROOT, 'locale', `${lang}.json`), 'utf8'));
-    for (const key of ['market.favorite', 'market.unfavorite', 'market.favoriteTitle', 'market.unfavoriteTitle']) {
-      assert.equal(key in dict, false, `${lang} 不再有 ${key}`);
-    }
+
+  // 5) State: no favorites fields, no dead actions/round tokens.
+  const stateText = strip(clientFiles.find(([name]) => name === 'state.js')[1]);
+  for (const gone of ['marketFavoritesLoaded', 'versionsReplace', 'refreshStage', 'checkStart', 'checkFinish']) {
+    assert.equal(stateText.includes(gone), false, `state.js 的代码里不再有 ${gone}`);
   }
+  assert.equal(/\bfavoritesOk\b/.test(stateText), false, 'state.js 的代码里不再有 favoritesOk');
+  assert.equal(/\bfavorites\b/.test(stateText), false, 'state.js 的代码里不再有 favorites 字段');
+  const { createStore } = await import('../src/client/state.js');
+  const store = createStore();
+  const snapshot = store.getSnapshot();
+  assert.equal('favorites' in snapshot.market, false, 'initialMarket 不再有 favorites 字段');
+  assert.equal('favoritesOk' in snapshot.market, false, 'initialMarket 不再有 favoritesOk 字段');
+  for (const gone of ['marketFavoritesLoaded', 'versionsReplace', 'refreshStage', 'checkStart', 'checkFinish']) {
+    assert.equal(gone in store.actions, false, `store.actions 不再有 ${gone}`);
+  }
+  assert.equal('checkRun' in snapshot, false, 'state 不再有 checkRun 轮次令牌');
+
+  // 6) Error table, compat smoke probe, and the dedicated test file are all clean.
+  const { MARKET_STATUS } = await import('../lib/market/errors.js');
+  assert.equal('E_FAVORITE_FULL' in MARKET_STATUS, false, 'MARKET_STATUS 不再有 E_FAVORITE_FULL');
+  assert.equal('E_FAVORITE_IO' in MARKET_STATUS, false, 'MARKET_STATUS 不再有 E_FAVORITE_IO');
+  const compat = await readFile(join(ROOT, 'scripts', 'test-compat.mjs'), 'utf8');
+  assert.equal(/marketFavorite|market\/favorite/.test(compat), false, 'scripts/test-compat.mjs 不再探测收藏路由');
+  assert.equal(existsSync(join(ROOT, 'test', 'market-favorites.test.mjs')), false, 'test/market-favorites.test.mjs 已删除');
 });
 
 test('K81 包装层不得掉下点击层：头部/正文/标签/三段都没有 position，动作位必须自带 position', async () => {
@@ -518,20 +559,6 @@ test('K81 包装层不得掉下点击层：头部/正文/标签/三段都没有 
   assert.match(titleRow, /gap: 8px/, '标题与品牌图之间只有一个 8px 的 gap');
 });
 
-test('K85 客户端一行都不许提到收藏写入口：连 ROUTES 的字面量也不许出现', async () => {
-  const clientDir = join(ROOT, 'src', 'client');
-  const names = (await readdir(clientDir)).filter((name) => /\.(js|jsx)$/.test(name));
-  for (const name of names) {
-    const text = await readFile(join(clientDir, name), 'utf8');
-    assert.equal(text.includes('market/favorite'), false, `${name} 里没有 market/favorite 这条字面量（写侧已撤）`);
-    assert.equal(/marketFavorite\b/.test(text) && name !== 'state.js' && name !== 'market-panel.jsx', false,
-      `${name} 只有读侧的 marketFavoritesLoaded，没有 marketFavorite`);
-  }
-  const styles = await readFile(join(clientDir, 'styles.js'), 'utf8');
-  assert.equal(styles.includes('marketFavorite'), false, '样式表里没有收藏控件的任何类');
-  assert.equal(styles.includes('marketFavoriteOn'), false, '已收藏态的 -On 类也一并消失');
-});
-
 test('K89 图标管道与分类开关不回归：market/icons、icons()、caps、计数各就各位', async () => {
   // U7 deleted the two image-proxy routes; `market/icons` and `icons()` stay, because an
   // installed row still has an identity and nothing else - they are the only way its tile
@@ -543,7 +570,7 @@ test('K89 图标管道与分类开关不回归：market/icons、icons()、caps�
   assert.equal(typeof ROUTES.marketIcons, 'string', 'market/icons 这条路由仍在');
   assert.equal(ROUTES.marketLucide, undefined, 'market/lucide 已删除（U7）');
   assert.equal(ROUTES.marketClawhubIcon, undefined, 'market/clawhub-icon 已删除（U7）');
-  assert.equal(Object.keys(ROUTES).length, 16, '路由 16 条（7 本地 + 9 市场）');
+  assert.equal(Object.keys(ROUTES).length, 15, '路由 15 条（7 本地 + 8 市场）');
   const indexText = await readFile(join(ROOT, 'index.js'), 'utf8');
   assert.match(indexText, /import \{ makeRoutes \} from '\.\/lib\/routes\.js'/, 'index.js 仍从 routes.js 取路由表');
   assert.match(indexText, /makeRoutes\(ctx, \{/, '仍然一次装配、逐条 register');
@@ -621,14 +648,14 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，契约里没有�
   }
   assert.equal(existsSync(join(libDir, 'market', 'zip.js')), false, 'zip 读取模块已删除');
 
-  // Routes: fourteen, and neither proxy is among them.
+  // Routes: fifteen, and neither proxy is among them.
   const indexText = await readFile(join(ROOT, 'index.js'), 'utf8');
   const routesText = await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8');
   assert.equal(routesText.includes('market/lucide'), false, '路由表里没有 lucide 代理');
   assert.equal(routesText.includes('market/clawhub-icon'), false, '路由表里没有 clawhub-icon 代理');
-  assert.match(indexText, /nine market routes/, 'index.js 的头注说的是九条市场路由');
+  assert.match(indexText, /eight market routes/, 'index.js 的头注说的是八条市场路由');
   const { ROUTES } = await import('../lib/routes.js');
-  assert.equal(Object.keys(ROUTES).length, 16, '路由 16 条');
+  assert.equal(Object.keys(ROUTES).length, 15, '路由 15 条');
 
   // Both sources report the same package shape.
   const { descriptors } = await import('../lib/market/sources/index.js');
@@ -705,19 +732,19 @@ function routeNumbersOf(slice) {
     .map((line) => line.split('|')[1].trim());
 }
 
-test('K115 契约自洽：ROUTES、§3.3 与 §3.7.1 两张路由表说的是同一个十六条', async () => {
+test('K115 契约自洽：ROUTES、§3.3 与 §3.7.1 两张路由表说的是同一个十五条', async () => {
   const { ROUTES } = await import('../lib/routes.js');
-  assert.equal(Object.keys(ROUTES).length, 16, 'ROUTES 恰好 16 个键');
+  assert.equal(Object.keys(ROUTES).length, 15, 'ROUTES 恰好 15 个键');
 
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
-  assert.match(text, /十六条 \*\*exact\*\* 路由/, '§3.3 头注说十六条');
+  assert.match(text, /十五条 \*\*exact\*\* 路由/, '§3.3 头注说十五条');
   assert.match(text, /本地面 7 条/, '§3.3 头注说本地面七条');
   const local = routeNumbersOf(sectionOf(text, '3.3', '3.3.1'));
   const market = routeNumbersOf(sectionOf(marketText, '3.7.1', '3.7.2'));
   assert.deepEqual(local, ['1', '2', '3', '4', '14', '17', '18'], '本地面七条：#1–#4、#14、#17/#18（历史编号不重排、不复用）');
-  assert.deepEqual(market, ['5', '6', '7', '8', '9', '11', '13', '15', '16'], '市场面九条：#10 与 #12 已退役，编号留空；#15/#16 是 U19 的两条');
-  assert.equal(local.length + market.length, 16, '两张表的条数合计就是 16 条');
+  assert.deepEqual(market, ['5', '6', '7', '8', '9', '11', '15', '16'], '市场面八条：#10、#12 与 #13 已退役，编号留空；#15/#16 是 U19 的两条');
+  assert.equal(local.length + market.length, 15, '两张表的条数合计就是 15 条');
   assert.match(text, /\| 14 \| `GET \/api\/dsh-skill-panel\/detail` \|/, '#14 就是 detail（GET + ?name=）');
   assert.match(text, /只收 name，没有任何路径 \/ 目录参数/, '#14 的入参白名单写在表里');
   // U20 的两条写路由（#17 add / #18 remove）与它们的守卫节。
@@ -853,7 +880,7 @@ test('K115 visual-row.md A.5 有整行可点的三条刻度与行底色的现取
   }
 });
 
-test('K115 体积门禁抬到 210000，locale 恰好 205 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 210000，locale 恰好 203 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
   assert.match(bundleTest, /size < 210_000/, '产物上限是 210000 B');
   assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
@@ -870,14 +897,14 @@ test('K115 体积门禁抬到 210000，locale 恰好 205 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 205, `locale 恰好 205 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 203, `locale 恰好 203 键（实际 ${summary[1]}）`);
 
-  // 口径自查：203 个扁平键 + meta 的两项 = 205（嵌套字典会让界面显示原始键名）。
+  // 口径自查：201 个扁平键 + meta 的两项 = 203（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 205, 'zh：203 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 203, 'zh：201 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
@@ -966,33 +993,33 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   const intro = sectionOf(text, '3.7', '3.7.1');
   const claim = /市场面 (\d+) 条/.exec(intro);
   assert.ok(claim !== null, '§3.7 头注里有一个条数');
-  assert.equal(Number(claim[1]), 9, `§3.7 头注说的条数与 §3.7.1 的九行表一致（实际写的是 ${claim[1]}）`);
+  assert.equal(Number(claim[1]), 8, `§3.7 头注说的条数与 §3.7.1 的八行表一致（实际写的是 ${claim[1]}）`);
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：16 条 / 200 键 / 21 码 / 210000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：15 条 / 203 键 / 19 码 / 210000） ---------------------- */
 
-test('K125 门禁同步：16 条路由、205 键、§8.6 二十一个码、产物 ≤ 210000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：15 条路由、203 键、§8.6 十九个码、产物 ≤ 210000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../lib/routes.js');
-  assert.equal(Object.keys(ROUTES).length, 16, '十六条路由（本地面 7 + 市场面 9）');
+  assert.equal(Object.keys(ROUTES).length, 15, '十五条路由（本地面 7 + 市场面 8）');
   assert.deepEqual(
     Object.values(ROUTES).filter((path) => path.includes('/market/')).length,
-    9,
-    '市场面九条',
+    8,
+    '市场面八条',
   );
 
   const i18n = await runGate('check-i18n.mjs');
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 205, `locale 恰好 205 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 203, `locale 恰好 203 键（实际 ${keys[1]}）`);
 
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   const table = marketText.slice(marketText.indexOf('## 8.6'));
   const codes = [...table.matchAll(/^\| `(E_[A-Z_]+)` \| (\d{3}) \|/gm)].map((match) => match[1]);
-  assert.equal(codes.length, 21, `§8.6 有二十一个单码行（实际 ${codes.length}）`);
+  assert.equal(codes.length, 19, `§8.6 有十九个单码行（实际 ${codes.length}）`);
   for (const code of ['E_NOT_MARKET_INSTALLED', 'E_ALREADY_UP_TO_DATE', 'E_UPDATE_RESTORED', 'E_UPDATE_LOST', 'E_UPDATE_UNCONFIRMED', 'E_SKILL_NAME_MISMATCH']) {
     assert.equal(codes.includes(code), true, `§8.6 有 ${code}`);
   }

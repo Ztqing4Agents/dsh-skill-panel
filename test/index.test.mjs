@@ -64,12 +64,12 @@ test('插件自报的名字与必需服务与设计一致', () => {
   assert.deepEqual(inject, ['webServer', 'skills', 'sessions'], '必需服务是 webServer/skills/sessions');
 });
 
-test('首次 apply 注册十六条路由，且扫描的是 config 指定的目录', async () => {
+test('首次 apply 注册十五条路由，且扫描的是 config 指定的目录', async () => {
   const tree = await customTree({ 'configured-skill': skillFile({ name: 'configured-skill' }) });
   try {
     const { ctx, registrations, cleanups } = fakeContext();
     apply(ctx, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
-    assert.equal(registrations.length, 16, '一次 apply 注册十六条路由（本地面 7 + 市场面 9）');
+    assert.equal(registrations.length, 15, '一次 apply 注册十五条路由（本地面 7 + 市场面 8）');
     assert.deepEqual(registrations.map((route) => route.path).sort(), [
       '/api/dsh-skill-panel/add',
       '/api/dsh-skill-panel/detail',
@@ -77,7 +77,6 @@ test('首次 apply 注册十六条路由，且扫描的是 config 指定的目�
       '/api/dsh-skill-panel/list',
       '/api/dsh-skill-panel/market/bootstrap',
       '/api/dsh-skill-panel/market/detail',
-      '/api/dsh-skill-panel/market/favorite',
       '/api/dsh-skill-panel/market/icons',
       '/api/dsh-skill-panel/market/install',
       '/api/dsh-skill-panel/market/installed',
@@ -87,7 +86,7 @@ test('首次 apply 注册十六条路由，且扫描的是 config 指定的目�
       '/api/dsh-skill-panel/provider-toggle',
       '/api/dsh-skill-panel/remove',
       '/api/dsh-skill-panel/toggle',
-    ], '十六条路径与设计一致（routes.md §3.3 + market-routes.md §3.7.1）');
+    ], '十五条路径与设计一致（routes.md §3.3 + market-routes.md §3.7.1）');
     assert.equal(registrations.every((route) => typeof route.handler === 'function'), true, '每条路由都有 handler');
     assert.equal(registrations.every((route) => route.kind === 'exact'), true, '全部是 exact 路由');
 
@@ -116,9 +115,9 @@ test('首次 apply 注册十六条路由，且扫描的是 config 指定的目�
 test('第二次 apply 是空操作（重复注册 exact 路由会让宿主抛错）', () => {
   const { ctx, registrations, cleanups } = fakeContext();
   apply(ctx, {});
-  assert.equal(registrations.length, 16, '本轮第一条 apply 在活跃状态下注册了十六条路由');
+  assert.equal(registrations.length, 15, '本轮第一条 apply 在活跃状态下注册了十五条路由');
   apply(ctx, {});
-  assert.equal(registrations.length, 16, '活跃状态下第二次 apply 不再注册任何路由');
+  assert.equal(registrations.length, 15, '活跃状态下第二次 apply 不再注册任何路由');
   // Hand the guard back to a clean state so the apply-after-dispose case below starts fresh.
   cleanups[0]();
 });
@@ -128,12 +127,12 @@ test('清理后再 apply：同一进程里路由能重新挂载', async () => {
   try {
     const { ctx, registrations, cleanups } = fakeContext();
     apply(ctx, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
-    assert.equal(registrations.length, 16, '第一条 apply 注册十六条路由');
+    assert.equal(registrations.length, 15, '第一条 apply 注册十五条路由');
     cleanups[0]();
     assert.equal(registrations.length, 0, '清理之后宿主的路由表里一条也不剩');
     const again = fakeContext();
     apply({ ...ctx, webServer: again.ctx.webServer, effect: again.ctx.effect }, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
-    assert.equal(again.registrations.length, 16, '清理之后再 apply 重新注册十六条路由');
+    assert.equal(again.registrations.length, 15, '清理之后再 apply 重新注册十五条路由');
     assert.equal(again.registrations.every((route) => route.kind === 'exact'), true, '重新挂载的路由全部是 exact');
     const health = again.registrations.find((route) => route.path === ROUTES.health);
     const response = await callRoute(health, { headers: LOOPBACK_HEADERS });
@@ -147,11 +146,11 @@ test('清理后再 apply：同一进程里路由能重新挂载', async () => {
 test('清理抛错（disposer 失败）也会复位守卫：同进程仍能重新 apply', () => {
   const { ctx, registrations, cleanups } = fakeContext({ throwOnDispose: true });
   apply(ctx, {});
-  assert.equal(registrations.length, 16, '第一条 apply 注册十六条');
+  assert.equal(registrations.length, 15, '第一条 apply 注册十五条');
   assert.throws(() => cleanups[0](), /disposer failed/, 'disposer 抛错原样传出');
   const again = fakeContext();
   apply(again.ctx, {});
-  assert.equal(again.registrations.length, 16, 'disposer 抛错之后守卫仍已复位');
+  assert.equal(again.registrations.length, 15, 'disposer 抛错之后守卫仍已复位');
   again.cleanups[0]();
 });
 

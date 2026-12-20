@@ -174,6 +174,6 @@ sequenceDiagram
 
 - **G3 的 git 环境是白名单，透传两类、拒绝一类**：基础键（`PATH`/`HOME`/`TMPDIR`/`LC_ALL` 与「不问凭据」的 `GIT_TERMINAL_PROMPT=0`、`GIT_ASKPASS=`、`GIT_CONFIG_COUNT=1`+`credential.helper=` 等）；
   **网络可达性**透传 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`（大小写都认，存在才透传）与 `GIT_SSL_CAINFO`/`SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`（企业自签 CA 同理，否则「终端能连、面板连不上」）；
-  **能改传输方向的**一律不进：`GIT_SSH*`、`GIT_PROXY_COMMAND`、`GIT_ALLOW_PROTOCOL`、`GIT_CONFIG*`、`GIT_EXEC_PATH`——那些会把一次元数据读取变成任意执行。代理与 CA 是网络可达性，与凭据泄露无关；写出清单的常量是 `lib/local/git.js` 的 `PASSTHROUGH_ENV`（导出给测试）。
+  **能改传输方向的**一律不进：`GIT_SSH*`、`GIT_PROXY_COMMAND`、`GIT_ALLOW_PROTOCOL`、`GIT_CONFIG*`、`GIT_EXEC_PATH`——那些会把一次元数据读取变成任意执行。代理与 CA 是网络可达性，与凭据泄露无关；写出清单的常量是 `lib/local/git.js` 内的 `PASSTHROUGH_ENV`（模块内常量，不导出）。
 - 添加与卸载：`test/local-routes.test.mjs`（K126–K137）、`test/local-git.test.mjs`（K138–K147）、`test/view-skill-dialogs.test.mjs`（两个弹窗）。
 - 安装与更新：`test/market-install.test.mjs`（K34 / K123 / K124）。

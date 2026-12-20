@@ -666,7 +666,7 @@ test('K118 openDetail 两个入口：带 data 就是 ready、带 error 就是 er
   const snapshot = store.getSnapshot();
   assert.equal('check' in snapshot, false, '旧单槽 check 已从 state 删除（同一件事实不许两个真源）');
   assert.deepEqual(snapshot.checks, {}, 'openDetail 不写检测缓存：答案是按 identity 常驻的，不是详情的属性');
-  assert.deepEqual(snapshot.checkRun, { id: 0, status: 'idle' }, '轮次令牌也不因开关详情而动');
+  assert.equal('checkRun' in snapshot, false, '阶段 A 起 state 里没有 checkRun 轮次令牌');
 });
 
 test('K111 面包屑返回：detail 变 null 且不再请求任何路由', async () => {
@@ -792,7 +792,8 @@ test('K118 有身份但没有本地版本：点开详情零请求，区块自己
   await openViaPage(render, store, 'ui-design');
   assert.deepEqual(calls, ['skillDetail:ui-design'], '没有可比的版本，一个版本请求都不发');
   assert.deepEqual(store.getSnapshot().checks, {}, '不写缓存条目（文案由渲染层按 version === null 给）');
-  assert.equal(store.getSnapshot().checkRun.status, 'idle', '一轮都没开始');
+  assert.equal(store.getSnapshot().refreshProgress, null, '没有刷新轮在跑（refreshProgress === null）');
+  assert.equal('checkRun' in store.getSnapshot(), false, 'state 里也没有 checkRun 轮次令牌');
 });
 
 test('K118 有身份但没有本地版本：「重新检查」也不发请求（installed-detail.md「更新检测与页头」）', async () => {
@@ -842,7 +843,7 @@ test('K118 有身份也有版本：点开详情就查一次 market/versions（�
   const verdict = verdictIn(store, 'skillhub:ake:ui-design');
   assert.ok(verdict !== null, '答案按 identity 落进缓存');
   assert.equal(verdict.phase, 'ready', '答案到手就是 ready');
-  // 宿主没有 `checkRun` 这类轮次令牌：一次检查只写这一个身份的答案（answer 就是全部状态）。
+  // 没有整轮令牌：一次检查只写这一个身份的答案（answer 就是全部状态）。
   assert.equal(verdictOf(verdict, '1.2.4'), 'upToDate', '答案与本地版本相等 ⇒ 最新');
 });
 
@@ -1054,20 +1055,17 @@ function headerPayload() {
 }
 
 /**
- * Render the page over a store that has already run one check round.
- * @param {{verdicts?: object, finish?: boolean, payload?: object}} [setup] - cached answers,
- *   whether the round is over, and the payload to render.
+ * Render the page over a store whose verdict cache is already seeded.
+ * @param {{verdicts?: object, payload?: object}} [setup] - cached answers and the payload
+ *   to render; every verdict is written straight into `checks` with `versionsPatch`.
  * @returns {string} markup.
  */
 function renderHeader(setup = {}) {
   const store = createStore();
   store.actions.ready(setup.payload ?? headerPayload());
-  const entries = Object.entries(setup.verdicts ?? {});
-  if (entries.length > 0) {
-    store.actions.checkStart(entries.map(([key]) => key));
-    store.actions.checkLanded(entries.map(([key, verdict]) => ({ key, ...verdict })));
+  for (const [key, verdict] of Object.entries(setup.verdicts ?? {})) {
+    store.actions.versionsPatch(key, { key, ...verdict });
   }
-  if (setup.finish !== false) store.actions.checkFinish();
   const api = { list: async () => {}, toggle: async () => {}, toggleProvider: async () => {} };
   return renderToStaticMarkup(createElement(modules.page.SkillsPage, { store, api, t }));
 }
@@ -1134,7 +1132,7 @@ test('K119 未查完不渲染：缺一个答案就整句不说（宿主 updatesN
   assert.equal(noteMarkupOf(checking), null, '有一个还在 checking ⇒ 也不说');
 });
 
-/* --------------------- K137 · 状态位两段式（U20 验收后修订：running 期间保持上一句） --------------------- */
+/* --------------------- K137 · 状态位两段式（headerUpdateNote + T-20：checking 期间可见句不渲染；旧的“进行中保留上一句”与 skipped/E_BUDGET 已退役） --------------------- */
 
 /** Two installed identities the check rounds below use. */
 const BEHIND_KEY = 'skillhub:ake:ui-design';
@@ -1144,13 +1142,12 @@ const CURRENT_KEY = 'clawhub:ake:ui-design';
 const ready = (candidate) => ({ phase: 'ready', candidate, at: 1000 });
 
 /**
- * Mount the installed tab so one check round can advance between two renders.
+ * Mount the installed tab so the verdict cache can advance between two renders.
  *
- * The page keeps the previous round's sentence in a ref written by an effect, and this
- * harness cannot run effects - so what is exercised here is the *other* half of the same
- * contract: the sentence is recomputed from the cached verdicts (which are the previous
- * round's until a new answer overwrites one). That is the branch the real machine's
- * refresh hits before the first new answer lands.
+ * `headerUpdateNote` recomputes the sentence from the cached verdicts on every render:
+ * any identity still `checking` silences the whole sentence, and once every identity has
+ * an answer the sentence is replaced in place. There is no round token and no "keep the
+ * previous sentence while running" state.
  * @param {{payload?: object, api?: object}} [setup] - payload and api double.
  * @returns {{store: object, render: Function}} the harness.
  */
@@ -1184,47 +1181,44 @@ function refreshOf(tree) {
     && typeof element.props?.onClick === 'function') ?? null;
 }
 
-test('K137 ① 首轮进行中（没有任何一轮 done）⇒ 状态位不渲染', () => {
+test('K137 ① 首轮有身份 checking 未答完 ⇒ 状态位不渲染；全部答完 ⇒ 出句', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  assert.equal(statusOf(harness.render()), null, '一轮还没结束、也没有上一轮结论 ⇒ 一句话都不说');
+  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { phase: 'checking', busy: true, installed: '1.2.4' });
+  assert.equal(statusOf(harness.render()), null, '首轮有身份还在 checking ⇒ 一句话都不说');
 
-  // 同一份 store 里落地答案并结束这一轮 ⇒ 句子出现（对照组，证明上面不是「永远不渲染」）。
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  // 一条答完、另一条还在 checking：仍未答完，不渲染。
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  assert.equal(statusOf(harness.render()), null, '还差一个身份没答完 ⇒ 也不说');
+
+  // 全部答完 ⇒ 句子出现（对照组，证明上面不是「永远不渲染」）。
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   assert.deepEqual(
     statusOf(harness.render()),
     { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
-    '这一轮结束之后就说话',
+    '全部答完之后就说话',
   );
 });
 
-test('K137 ② 已有上一轮结论 + 新一轮进行中 ⇒ 文本与 data-tone 与上一轮逐字相同', () => {
+test('K137 ② 重新 checking 时可见句消失、答完后换新句（不留旧句）', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   const previous = statusOf(harness.render());
   assert.deepEqual(previous, { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' }, '上一轮的结论');
 
-  // 新一轮开始：缓存仍是上一轮的答案，还没有任何新答案落地。
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  const running = statusOf(harness.render());
-  assert.deepEqual(running, previous, '进行中保持上一轮那一句（文本与 tone 逐字相同）');
-  assert.equal(running.text.includes('检查'), false, '不换成「检查中」这类新句子');
-  assert.deepEqual(statusOf(harness.render()), previous, '连帧渲染都不会消失一帧再回来');
+  // 新一轮重新 checking（生产先为每个身份写一条 checking）：可见句立刻消失，不保留旧句。
+  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { phase: 'checking', busy: true, installed: '1.2.4' });
+  assert.equal(statusOf(harness.render()), null, '重新 checking ⇒ 可见句不渲染、旧句不留幽灵（T-20 已退役“进行中保留上一句”）');
 
-  // 答案一条条落地、但这一轮还没结束：句子仍不许跟着逐条跳（否则数字会一格格往上爬）。
-  harness.store.actions.checkLanded([{ key: BEHIND_KEY, ...ready('2.0.0') }]);
-  assert.deepEqual(statusOf(harness.render()), previous, '新答案落地但这一轮没结束 ⇒ 还是上一轮那一句');
-  harness.store.actions.checkLanded([{ key: CURRENT_KEY, ...ready('1.2.4') }]);
-  assert.deepEqual(statusOf(harness.render()), previous, '第二条答案落地也不改口（只在 done 时换）');
+  // 新答案一条条落地：未答完前仍是静音。
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('1.0.0'), installed: '1.0.0' });
+  assert.equal(statusOf(harness.render()), null, '还差一个身份 ⇒ 新句也不提前出现');
+
+  // 全部答完 ⇒ 换成新一轮的结论（两条都追平 ⇒ 最新），旧句不复现。
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
+  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesNone'), tone: null }, '答完后换成新句');
 });
 
 test('K137 ③ 没有检测对象 ⇒ 不渲染（含「有身份但没版本」）', () => {
@@ -1243,61 +1237,41 @@ test('K137 ③ 没有检测对象 ⇒ 不渲染（含「有身份但没版本」
   });
   assert.equal(noteMarkupOf(noVersion), null, '只有「有身份但没版本」的行 ⇒ 也不算有检测对象');
 
-  // 检查轮正在跑、缓存里还有答案，但屏幕上已经没有可检测的行 ⇒ 槽位静音（不留幽灵）。
+  // 缓存里有一条正在 checking 的结论，但屏幕上已经没有可检测的行 ⇒ 槽位静音（不留幽灵）。
   const harness = mountHeaderRun({ payload: payload() });
-  harness.store.actions.checkStart([BEHIND_KEY]);
-  assert.equal(statusOf(harness.render()), null, '没有可检测行时，进行中也不说话');
+  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
+  assert.equal(statusOf(harness.render()), null, '没有可检测行时，正在 checking 也不说话');
 });
 
-test('K137 ④ 新一轮 done ⇒ 就地替换成新结论（不叠加、不残留）', () => {
+test('K137 ④ 全部 ready 结论更新后就地替换成新结论（不叠加、不残留）', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   assert.deepEqual(statusOf(harness.render()).text, t('status.updatesAvailable', { count: 1 }), '第一轮：1 个可更新');
 
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  assert.equal(statusOf(harness.render()).text, t('status.updatesAvailable', { count: 1 }), '进行中仍是旧句');
-
-  // 新答案：两个都追平 ⇒ 结论变「所有技能均为最新版本」，tone 回到 null。
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('1.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesNone'), tone: null }, '就地替换成新结论');
+  // 新答案用 versionsPatch 整条替换：两个都追平 ⇒ 结论变「所有技能均为最新版本」，tone 回到 null。
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('1.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
+  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesNone'), tone: null }, '就地替换成新结论（旧句不残留）');
 });
 
-test('K137 ⑤ 新一轮结论为空（全部 skipped）⇒ 按「无对象」消失，不留幽灵', () => {
+test('K137 ⑤ 上一句 info 后写成 offline/failed 结论 ⇒ 旧句不留幽灵、就地换成部分失败 error', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
-  assert.notEqual(statusOf(harness.render()), null, '先有一句结论');
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
+  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' }, '先有一句 info');
 
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, phase: 'skipped', at: 2000, reason: 'E_BUDGET' },
-    { key: CURRENT_KEY, phase: 'skipped', at: 2000, reason: 'E_BUDGET' },
-  ]);
-  harness.store.actions.checkFinish();
-  assert.equal(statusOf(harness.render()), null, '结论为空 ⇒ 上一句不许留成幽灵');
+  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'offline', at: 2000 });
+  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesPartial'), tone: 'error' }, 'behind 变 offline ⇒ 就地换成部分失败 error（旧句不留幽灵）');
+
+  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'failed', at: 2000 });
+  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesPartial'), tone: 'error' }, 'failed 与 offline 同等对待');
 });
 
 test('K137 ⑥ 切到市场页签：整行工具条一起消失（状态位 / 刷新 / 添加组都不在）', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   const installed = harness.render();
   assert.notEqual(statusOf(installed), null, '已安装页签里状态位在');
   assert.equal(elementsOf(installed).some((element) => element.props?.className === 'skc_toolbar'), true, '已安装页签里有工具条行');
@@ -1327,7 +1301,7 @@ test('K137 ⑥ 切到市场页签：整行工具条一起消失（状态位 / �
   );
 });
 
-test('K137 ⑦ 刷新按钮的 aria-busy 只跟列表重扫，不因状态位保持而延长', async () => {
+test('K137 ⑦ 刷新按钮的 aria-busy 跟整轮，结束后可见状态位恢复（与之前逐字相同）', async () => {
   const gate = (() => {
     let resolve;
     const promise = new Promise((settle) => { resolve = settle; });
@@ -1341,12 +1315,8 @@ test('K137 ⑦ 刷新按钮的 aria-busy 只跟列表重扫，不因状态位保
     marketVersions: async ({ source }) => ({ versions: [{ version: source === 'skillhub' ? '2.0.0' : '1.2.4' }], total: 1 }),
   };
   const harness = mountHeaderRun({ api });
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   const previous = statusOf(harness.render());
   const payloadNow = harness.store.getSnapshot().payload;
 
@@ -1391,14 +1361,10 @@ const countText = (current, total) => t('page.refreshCount', { current, total })
 
 test('K179 ① checking：按钮只放短计数 n/N，状态位换成隐藏播报（长句），可见那句消失', () => {
   const harness = mountHeaderRun();
-  // 夹具先有一轮**已结束**的结论：没有旧句时可见 span 本来就不渲染，
+  // 夹具先有一份答完的结论：没有旧句时可见 span 本来就不渲染，
   // `statusOf === null` 会无条件成立。
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
     '对照组：上一轮的可见结论在屏上');
 
@@ -1423,14 +1389,14 @@ test('K179 ① checking：按钮只放短计数 n/N，状态位换成隐藏播�
     '可见那句回到静止态的结论');
 });
 
-test('K179 ② 单条检查不进计数：没有 round 标记 ⇒ 按钮与状态位都不动', () => {
+test('K179 ② 单条检查不进计数：写一条 checking 的结论 ⇒ 按钮与隐藏播报都不动', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.checkStart([BEHIND_KEY]);
+  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
   const tree = harness.render();
   assert.equal(refreshLabelOf(tree), t('page.refresh'), '单条（点开某行）不把按钮变成计数');
-  assert.equal(announcementOf(tree), null, '也不播报计数');
-  assert.equal(harness.store.getSnapshot().checkRun.status, 'running', '但那一轮确实是 running（状态位逻辑不受影响）');
+  assert.equal(announcementOf(tree), null, '隐藏播报不出现');
   assert.equal(harness.store.getSnapshot().refreshProgress, null, 'refreshProgress 只属于批量轮');
+  assert.equal(statusOf(tree), null, '未答完的 checking 结论也不渲染可见句');
 });
 
 test('K179 ③ 收尾：progressSet(null) 清空 refreshProgress、按钮回到「刷新」', () => {
@@ -1453,12 +1419,8 @@ test('K179 ④ loading 档：列表重读期间按钮仍是「刷新」，状态
     marketVersions: async ({ source }) => ({ versions: [{ version: source === 'skillhub' ? '2.0.0' : '1.2.4' }], total: 1 }),
   };
   const harness = mountHeaderRun({ api });
-  harness.store.actions.checkStart([BEHIND_KEY, CURRENT_KEY]);
-  harness.store.actions.checkLanded([
-    { key: BEHIND_KEY, ...ready('2.0.0') },
-    { key: CURRENT_KEY, ...ready('1.2.4') },
-  ]);
-  harness.store.actions.checkFinish();
+  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
+  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
   const previous = statusOf(harness.render());
   assert.notEqual(previous, null, '静止态先有一句可见文案（对照组）');
 

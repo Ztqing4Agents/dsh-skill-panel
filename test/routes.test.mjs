@@ -1,5 +1,5 @@
 /**
- * `lib/routes.js` — the sixteen exact routes, one shared guard, one identity check.
+ * `lib/routes.js` — the fifteen exact routes, one shared guard, one identity check.
  *
  * Contracts: docs/contracts/routes.md §3.3 (route table), §3.3.2 (path identity) and §8.1
  * (local codes); docs/contracts/market-routes.md §3.7 (the market routes) and §8.6 (market codes);
@@ -51,7 +51,7 @@ async function mount(options = {}) {
   };
 }
 
-test('路由表就是设计里的十六条 exact 路由（本地面 7 + 市场面 9）', () => {
+test('路由表就是设计里的十五条 exact 路由（本地面 7 + 市场面 8）', () => {
   assert.deepEqual(ROUTES, {
     list: '/api/dsh-skill-panel/list',
     detail: '/api/dsh-skill-panel/detail',
@@ -66,22 +66,21 @@ test('路由表就是设计里的十六条 exact 路由（本地面 7 + 市场�
     marketVersions: '/api/dsh-skill-panel/market/versions',
     marketUpdate: '/api/dsh-skill-panel/market/update',
     marketIcons: '/api/dsh-skill-panel/market/icons',
-    marketFavorite: '/api/dsh-skill-panel/market/favorite',
     add: '/api/dsh-skill-panel/add',
     remove: '/api/dsh-skill-panel/remove',
-  }, '十六条路径与设计逐字一致（本地面 7 条 + 市场面 9 条，见 routes.md §3.3 / market-routes.md §3.7.1）');
+  }, '十五条路径与设计逐字一致（本地面 7 条 + 市场面 8 条，见 routes.md §3.3 / market-routes.md §3.7.1）');
 });
 
 test('路由都是 exact 类型，不用前缀匹配', async () => {
   const mounted = await mount();
   try {
     const routes = Object.values(mounted.byPath);
-    assert.equal(routes.length, 16, '一共注册十六条路由');
-    assert.equal(routes.every((route) => route.kind === 'exact'), true, '十六条都是 exact 路由');
+    assert.equal(routes.length, 15, '一共注册十五条路由');
+    assert.equal(routes.every((route) => route.kind === 'exact'), true, '十五条都是 exact 路由');
     assert.equal(
       routes.filter((route) => route.path.includes('/market/')).length,
-      9,
-      '市场面恰好九条（bootstrap/list/detail/installed/install/versions/update/icons/favorite）',
+      8,
+      '市场面恰好八条（bootstrap/list/detail/installed/install/versions/update/icons）',
     );
   } finally {
     await mounted.close();
@@ -616,7 +615,7 @@ test('K112 detail 在表里，正常行 200：出参形状 + 已去 frontmatter 
   const mounted = await mount({ entries: DETAIL_ENTRIES });
   try {
     assert.equal(ROUTES.detail, '/api/dsh-skill-panel/detail', '路径就是契约里那一条');
-    assert.equal(Object.keys(ROUTES).length, 16, 'route 表恰好 16 条（本地面 7 + 市场面 9）');
+    assert.equal(Object.keys(ROUTES).length, 15, 'route 表恰好 15 条（本地面 7 + 市场面 8）');
 
     const response = await detailOf(mounted, '?name=hand-made');
     assert.equal(response.status, 200, '正常行 200');
@@ -962,7 +961,7 @@ test('K14 asLocalError 只在它认识的那三个 409 上等于表；三个写�
 /* -------------------- 阶段 2 · 结构化失败日志：{route, code}，E_INTERNAL 才附 error -------------------- */
 
 /**
- * Mount the sixteen routes with a spy logger and optional dependency overrides.
+ * Mount the fifteen routes with a spy logger and optional dependency overrides.
  * @param {{registry?: object, sessions?: object, market?: object, logger?: object}} [options]
  * @returns {Promise<{byPath: Record<string, object>, entries: object[], tree: object, close: () => Promise<void>}>}
  */
@@ -1078,7 +1077,6 @@ test('结构化日志：market kind（market/detail）已知码只记 { route, c
       sources: [],
       sourceById: () => undefined,
       store: { installed: async () => ({ items: [], claims: {}, claimsById: {}, readable: true }) },
-      favorites: { favorites: [], readable: true },
       installer: {},
     },
   });

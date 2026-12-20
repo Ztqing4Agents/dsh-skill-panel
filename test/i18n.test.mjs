@@ -162,7 +162,7 @@ test('文案键一个不少：按名字断言，不按数量（键源是 locale/
     'error.E_ALREADY_INSTALLED', 'error.E_PACKAGE_INVALID', 'error.E_DOWNLOAD_FAILED',
     'error.E_INSTALL_IO', 'error.E_INSTALL_BUSY',
     'error.E_NOT_MARKET_INSTALLED', 'error.E_SKILL_NAME_MISMATCH',
-    // 本地面四个新码（routes.md §8.1 只登记在本表，market-routes.md §8.6 仍是二十一个单码行）。
+    // 本地面四个新码（routes.md §8.1 只登记在本表，market-routes.md §8.6 仍是十九个单码行）。
     'error.E_ADD_NOT_FOUND', 'error.E_ADD_NOT_SKILL_DIR', 'error.E_ADD_SHADOWED', 'error.E_DELETE_IO',
   ];
   for (const language of ['zh', 'en']) {

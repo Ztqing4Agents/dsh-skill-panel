@@ -202,8 +202,6 @@
   "error.E_GIT_TIMEOUT": "Fetching the repository timed out; try again later",
   "error.E_GIT_MISSING": "No git on this machine: install git, or enter a local path",
   "error.E_ADD_AMBIGUOUS_SKILL": "This repository has {count} SKILL.md files: add #path: to pick one",
-  "error.E_FAVORITE_FULL": "You have reached the saved-items limit",
-  "error.E_FAVORITE_IO": "Could not save the favourite: {reason}",
   "detail.updateRemoveFailed": "Could not remove {version}",
   "detail.updateKeptDetail": "{from} is still in use and was not removed."
 }

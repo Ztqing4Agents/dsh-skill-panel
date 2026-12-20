@@ -1,9 +1,9 @@
 # 源适配器与市场数据流
 
 > 类型：契约
-> 读者：加改市场源适配器、上游调用、归一化、图标管道、收藏，或改市场页视觉刻度的人
+> 读者：加改市场源适配器、上游调用、归一化、图标管道，或改市场页视觉刻度的人
 > 真源：`lib/market/` 下的模块与 `src/client/` 下 `market-` 前缀文件的实际导出
-> 更新触发：加删源适配器、改上游调用、归一化、图标管道、收藏、版本列表，或改市场刻度时，同步改 §7 / 附录 F
+> 更新触发：加删源适配器、改上游调用、归一化、图标管道、版本列表，或改市场刻度时，同步改 §7 / 附录 F
 > 规模上限：300
 
 2026-11-29 拆分：§7.11（覆盖安装）迁入 `docs/contracts/market-install.md`，附录 G（市场半部文件清单）迁入 `docs/contracts/file-map.md`，编号不变。
@@ -12,7 +12,7 @@
 
 ## 范围
 
-市场面的读侧：源适配器契约与四条铁律（§7.1）、三个 scope 的能力对照（§7.2）、加第三个源要动哪几行（§7.3）、归一化字段表与「缺 = null」不变式（§7.4）、图标管道（§7.5）、收藏（§7.7）、镜像单源（§7.8）、三条轴（§7.9）、版本列表（§7.10），以及市场页的视觉刻度（附录 F）。
+市场面的读侧：源适配器契约与四条铁律（§7.1）、三个 scope 的能力对照（§7.2）、加第三个源要动哪几行（§7.3）、归一化字段表与「缺 = null」不变式（§7.4）、图标管道（§7.5）、已退役的收藏（§7.7 只留标题锚点）、镜像单源（§7.8）、三条轴（§7.9）、版本列表（§7.10），以及市场页的视觉刻度（附录 F）。
 
 市场面只连一个 origin：`https://api.skillhub.cn`。浏览器不直连上游（SkillHub 的列表响应没有 `access-control-allow-origin`），一切网络都在 Host 侧的 `lib/market/upstream.js`。
 
@@ -122,7 +122,7 @@ sort 映射（`sort` 四个值，路由层已白名单化；**默认仍是 `reco
 
 | 字段 | 来源 | 说明 |
 | --- | --- | --- |
-| `sourceId` | 本地算（**按行折叠**） | `community`/`enterprise` → `skillhub`，`clawhub` → `clawhub`，缺/不认识 ⇒ **丢条目**（`fromMirrorRow`）；它是 `marketKeyOf`、图标缓存、收藏与已安装 `_meta.source` 的键，**跨 scope 必须逐字相同**（§7.9） |
+| `sourceId` | 本地算（**按行折叠**） | `community`/`enterprise` → `skillhub`，`clawhub` → `clawhub`，缺/不认识 ⇒ **丢条目**（`fromMirrorRow`）；它是 `marketKeyOf`、图标缓存与已安装 `_meta.source` 的键，**跨 scope 必须逐字相同**（§7.9） |
 | `id` | 本地算 | `${sourceId}:${owner}:${slug}`，去重键与 React key（上游 id 两源不通用） |
 | `owner` | 上游 | SkillHub `namespace.handle`（实测含下划线）／ClawHub **镜像行的 `upstream_owner_login`**（原生 handle；缺则剥 `clawhub_` 前缀，剥不出来整条丢弃，见 §7.8）。这是**当前 handle**，是请求参数、`id` 与三处缓存键的组成部分 |
 | `publisherId` | 上游 | 发布者的**稳定 id**，由 `publisherIdOf(raw)` 一处取值：SkillHub 行取 `namespace.displayName`（`user_…` / `org-…`）；ClawHub 行取 `upstream_owner_login`（原生 login，认领前后都不变），缺才回落 `displayName`；两处都没有 ⇒ `null`。**不进任何键**，只给卡片认领（`claimsById`）与写路径落盘用 |
@@ -133,7 +133,7 @@ sort 映射（`sort` 四个值，路由层已白名单化；**默认仍是 `reco
 | `author` | 上游 | 四级回落，**与站点同一顺序**（站点 `skillAuthor` 取 `publisher?.name`，否则 `ownerName`；详情状态卡取 `publisher?.name`，否则 `owner.displayName`）：`publisher.name`（仅 enterprise 行有 `publisher`）→ 列表 `ownerName` / 详情 `owner.displayName` → `namespace.displayName` → `namespace.handle` |
 | `version` | 上游 | **缺失如实为 `null`**。ClawHub 卡片用列表行的 `version` 过 `versionLike()`（像 id 的串 ⇒ `null`）；**卡片 / 详情 / 安装三处都取镜像口径**，代价是可能滞后上游真最新（`decisions.md` 附录 N 的 N-10） |
 | `downloads` | 上游 | SkillHub `downloads`／ClawHub **镜像 `downloads`**（口径见 §7.8 第 2 条）；缺失 `null` |
-| `saves` | 上游 | SkillHub `stars`（小整数，实测 37 / 99 / 158）／ClawHub **镜像 `stars`**（同一列，不另立字段）。**卡片把它显示成「收藏」**——这是上游的收藏数，与本地书签（§7.7）不是一个东西；缺失 `null`，绝不补 `0`，上游真给 `0` 就显示 `0` |
+| `saves` | 上游 | SkillHub `stars`（小整数，实测 37 / 99 / 158）／ClawHub **镜像 `stars`**（同一列，不另立字段）。**卡片把它显示成「收藏」**——这是上游的收藏数；缺失 `null`，绝不补 `0`，上游真给 `0` 就显示 `0` |
 | `score` | 上游 | SkillHub `score`（0–100000 连续分，实测 `95757.41562195931`）／ClawHub **镜像 `score`**（同口径）。**只作原料**：卡上的 4.0–5.0 是客户端 `ratingOf()` 的折算，Host 不解释、不格式化 |
 | `tags` | 上游 | **`string[]`，≤ 3 条、单条 ≤ 24 字符**；两源都取 `subCategories[].name`（保留大小写，中文分类名照用）；不保证有 ⇒ **`[]`**（列表型字段的缺值是空数组，不是 `null`） |
 | `updatedAt` | 上游 | epoch 毫秒，**只用于排序，不上屏**。详情链是 `latestVersion.createdAt`（版本发布时间，与站点语义一致）→ `skill.updatedAt`；**下划线的 `updated_at` 只存在于列表行**，详情体里没有这一格 |
@@ -142,7 +142,7 @@ sort 映射（`sort` 四个值，路由层已白名单化；**默认仍是 `reco
 
 **`summary` 为什么本地化优先**：站点自己的前端按 `description_zh || description`、`summary_zh || summary` 取值（实测其产物 bundle），本插件跟同一条顺序，不另立一套（两槽位的形状与取值链见 `docs/contracts/market-data.md` §3.8.1 第 2 条）。中文槽位是**始终填满**的那一个：2026-11-21 复算（口径：三 scope 各 200 行、按 `score` 降序、按 `source`+`namespace`+`slug` 去重得 400 行）里 `description_zh` 非空 400、`description` 非空 388（12 行空的全在 community），`description_en` 这个键不存在（0 行）；只读原文会让 `ppt-generator-skill` 这类卡片的描述行整段不渲染，详情路径同一条也是 `summary` 空、`summary_zh` 有值。详情侧的 `summary_zh` 在 enterprise 的样本行里实测会空（那几行的 `summary` 本身已是中文），所以链尾保留 `summary` 不删。代价写明：两槽位措辞不同者 208/400 ≈ 52%，**改序会让这 52% 的卡片显示另一段文字**（中文槽位更短、更接近站点上那一句；连续三次抽样均得 208，同分行在两次请求间的次序会浮动，故百分比只记到「过半」这一档）；反向个案也在（`han-deck-context` 的 `description_zh` 是英文、原文才是中文），这类行只能跟上游走。`MarketItem.summary` 是**单字符串**（形状见 `docs/contracts/market-data.md` §3.8.1 第 2 条），Host 侧也没有 locale——所以上屏用哪一句只由取值链决定，界面语言不参与；要按语言挑字段就得改数据形状（`MarketItem` 加字段），本仓不做这个改动。
 
-**站点读法与本站的未对齐处（逐条记录：①②④⑤ 有意不改，③ 已按用户裁决接上）**：① 卡片那颗 chip 站点取 `category`（分类表的 `name`），本站取 `subCategories[].name`（本表 `tags`）——要对齐是前端的呈现选择，不动取值链；② 来源徽标站点按 `claim_state === 'claimed'`（缺该键时看 `verified`）把 ClawHub 行标成 SkillHub（clawhub 样本 200 行里 3 行），而本站 `sourceId` 同时是去重键、图标与收藏键、安装路由，只改徽标会拆坏身份；③ **概览两条通道都已接（2026-11-27 用户裁决「与上游保持一致」）**：站点原文是 `TabOverview = skill.hasOverview ? CustomOverview : SkillFileOverview`，本站照此——`skill.hasOverview === true` 时先读 `/api/v1/skills/<slug>/overview`，正文不在 `content`（实测恒为空）而在该应答的 `url` 指向的 COS 对象里，**该 `url` 只在过既有 COS 白名单时才跟随**（不放宽）；拿到非空正文即用它，`/overview` 失败、无 `url`、`url` 未过白名单、正文为空时依次回落 `lang=zh` 译本 → 作者原文 → `summary`（见 `MarketDetail` 的 `overview` 与 §7.8 第 5 条），所有失败吸收成回落、不向上抛；④ 徽标与评分站点读 `labels`（`pricing_type` / `requires_api_key`）、`publisher.verified`、`securityReports.keen/sanbu.status`，评分读评测接口（`calcTotalScore` 五维均值）；本站这些键都不读，评分由 `score` 折算。⑤ **分类名：站点自己只读 `name`**（`nameEn` 只写不读，站点 bundle 里连「Office Efficiency」都 0 命中，i18n 词典也没有分类名），**本站英文界面取 `nameEn`**——`en` 走 `nameEn → name → key`，其余语言走 `name → nameEn → key`；上游 13 条分类全带真英文名（`办公效率 → Office Efficiency`、`开发编程 → Development`）。这是**本站有意偏离**（2026-11-27 用户裁决「英文界面分类名要显示英文」），语言取自宿主 `ctx.locale.getLocale().active` 并跟随 `subscribe`，不是按请求或按条目挑字段。另：`installs` 站点只在排序参数里出现，任何界面都不显示（本站不读，不算漏）。这条分界的口径裁决（数据层跟站点、显示层跟产品）见 `docs/contracts/decisions.md` 附录 B 的 AB 组。
+**站点读法与本站的未对齐处（逐条记录：①②④⑤ 有意不改，③ 已按用户裁决接上）**：① 卡片那颗 chip 站点取 `category`（分类表的 `name`），本站取 `subCategories[].name`（本表 `tags`）——要对齐是前端的呈现选择，不动取值链；② 来源徽标站点按 `claim_state === 'claimed'`（缺该键时看 `verified`）把 ClawHub 行标成 SkillHub（clawhub 样本 200 行里 3 行），而本站 `sourceId` 同时是去重键、图标键与安装路由，只改徽标会拆坏身份；③ **概览两条通道都已接（2026-11-27 用户裁决「与上游保持一致」）**：站点原文是 `TabOverview = skill.hasOverview ? CustomOverview : SkillFileOverview`，本站照此——`skill.hasOverview === true` 时先读 `/api/v1/skills/<slug>/overview`，正文不在 `content`（实测恒为空）而在该应答的 `url` 指向的 COS 对象里，**该 `url` 只在过既有 COS 白名单时才跟随**（不放宽）；拿到非空正文即用它，`/overview` 失败、无 `url`、`url` 未过白名单、正文为空时依次回落 `lang=zh` 译本 → 作者原文 → `summary`（见 `MarketDetail` 的 `overview` 与 §7.8 第 5 条），所有失败吸收成回落、不向上抛；④ 徽标与评分站点读 `labels`（`pricing_type` / `requires_api_key`）、`publisher.verified`、`securityReports.keen/sanbu.status`，评分读评测接口（`calcTotalScore` 五维均值）；本站这些键都不读，评分由 `score` 折算。⑤ **分类名：站点自己只读 `name`**（`nameEn` 只写不读，站点 bundle 里连「Office Efficiency」都 0 命中，i18n 词典也没有分类名），**本站英文界面取 `nameEn`**——`en` 走 `nameEn → name → key`，其余语言走 `name → nameEn → key`；上游 13 条分类全带真英文名（`办公效率 → Office Efficiency`、`开发编程 → Development`）。这是**本站有意偏离**（2026-11-27 用户裁决「英文界面分类名要显示英文」），语言取自宿主 `ctx.locale.getLocale().active` 并跟随 `subscribe`，不是按请求或按条目挑字段。另：`installs` 站点只在排序参数里出现，任何界面都不显示（本站不读，不算漏）。这条分界的口径裁决（数据层跟站点、显示层跟产品）见 `docs/contracts/decisions.md` 附录 B 的 AB 组。
 
 `MarketDetail`（`market/detail` 的 `data`）：`item`（上表）、`overview`（`stripFrontmatter` 后的正文，≤ 8000 字符。**取哪一份**：`skill.hasOverview === true` 时先取 `GET /api/v1/skills/<slug>/overview?namespace=` 并按应答的 `url` 取短稿（上段 ③ 的次序与白名单）；短稿拿不到（请求失败 / 无 `url` / `url` 未过白名单 / 正文为空）则回落到 `contentZhAvailable === true` 的 `GET /api/v1/skills/<slug>/file?path=SKILL.md&lang=zh`（302 → `<version>/skill_zh.md`，平台中文译本），再取不到（404 / 空正文）或该标志缺失、不是 boolean 时用作者原文 `SKILL.md`，三份都空时回落 `summary`；`lang` 只是**读数开关**，`declaredName` 恒从作者原文的 frontmatter 读，安装取件（`fetchFile`）永不带 `lang`）、`declaredName`（`parseFrontmatter(<作者原文 SKILL.md>).name`，不合规也原样给出）、`nameValid`（`isSkillName(declaredName)`）、`installTo`（`nameValid ? join(skillsRoot, declaredName) : skillsRoot`，由路由补，适配器不碰磁盘）、`files[{path, size}]`（按清单顺序，`sha256` 不下发）、`filesComplete`（`files` 形态恒 `true`；zip 读不全的 `false` 分支不存在（zip 读取模块已随之一并删除），客户端的既有分支保留不动）。
 
@@ -162,15 +162,9 @@ sort 映射（`sort` 四个值，路由层已白名单化；**默认仍是 `reco
 
 **没有第三段**：两张图标代理路由（`market/lucide` #10 与 `market/clawhub-icon` #12）与它们的上游 `clawhub.ai` 都已不存在——镜像给的是可直连的绝对 `https`，`<img>` 能画，不需要本机转发。
 
-#### 7.7 收藏（本地书签）
+#### 7.7 收藏（已退役）
 
-**身份键与文件**：收藏键 = `MarketItem.id` = `marketId(source, owner, slug)`（与图标缓存、上游标题、安装台账同一个键）。落本插件自己的文件 `$DSH_HOME/dsh-skill-panel/favorites.json`：`{version:1, favorites:[id…]}`，**最新在前**（将来「我的收藏」列表天然是收藏时间倒序）。数组而不是对象键，理由同 `provider-toggles.json`：id 里含 `:`，用它当对象键会把分隔符歧义写进文件格式。**不碰** `~/.dsh/skills-manager/state.json`、其他市场插件的 `skill-market/*`、`.skills-lock.json`（AGENTS.md 硬约束 10）。
-
-**读侧只有一处**：`market/bootstrap` 的 `favorites` 与 `favoritesOk`。**不新增 GET**——收藏是全局集合，而 `bootstrap` 正是「全局一次」的那条，同一往返拿齐、首帧书签就对；新开一条只读端点，等于为「bootstrap 挂了还能读收藏」这一个代价多一份 `guard()` / 错误码 / 测试，却不减少任何一次往返。`bootstrap` 失败时书签态未知，由 #13 的权威回包自愈（点一下无论方向，响应里的 `favorites` 就是真值，且 `toggle` 幂等）。`bootstrap?refresh=1` **不清**收藏（收藏不是缓存）。
-
-**两条同名不同源**：卡片上的「收藏 N」是上游 `stars`（别人收藏了多少），你自己的书签（**卡片上没有入口**，见 `docs/contracts/decisions.md` 附录 L；这份集合与写路由原样保留）。界面**不合并、不互相修正**，数字段的 `aria-label` 说清它是上游收藏数——否则「我收藏了它为什么显示 0」是一定的投诉。
-
-**降级 / 上限 / 幂等 / 并发**：文件**缺失** ⇒ 空集 + `readable:true`（全新安装没写过这个文件，**缺失 ≠ 损坏**，`favoritesOk` 的唯一语义是「书签可能丢了」）；**只有**解析失败或不可读（非 JSON、顶层非对象、`favorites` 非数组、EACCES/EISDIR…）才 `readable:false`，此时 `bootstrap` 照常 `200`（`favoritesOk:false`），**绝不让市场页失败**；读侧逐条丢弃「不是 `sourceId:owner:slug` 三元组或超过 200 字符」的条目与重复项，手改坏了只丢坏行；上限 **500**，满时新增 `409 E_FAVORITE_FULL`，取消永远允许；与现状一致的写入不落盘（幂等）；写盘复用 `store.js` 的 `writeAtomic`（临时文件 + fsync + rename，临时名带 `favorites` 前缀），进程内一条 Promise 链把读-改-写串行化。跨进程并发不处理：与 `install.js` 一样按「本机单宿主」设计。路由细节见 `docs/contracts/market-routes.md` §3.7.6。
+本标题只作历史锚点。本地收藏曾由自有文件 `$DSH_HOME/dsh-skill-panel/favorites.json` 承载；2026-12-20（阶段 A）正式全链路退役：收藏存储、写路由、`bootstrap` 的 `favorites` / `favoritesOk` 两键、两个 `error.E_FAVORITE_*` 码与文案、前端状态一并删除（决策见 `docs/contracts/decisions.md` 附录 L 的 L-5）。卡片上的「收藏 N」仍是上游 `saves`（§7.4），与本功能无关。
 
 #### 7.8 ClawHub 全部走 SkillHub 镜像（单源）
 
@@ -201,7 +195,7 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 | 轴 | 取值 | 出现在哪 | 谁决定 |
 | --- | --- | --- | --- |
 | **范围** scope | `all`（默认，= 站点「所有来源」）/ `skillhub` / `clawhub` | `market/list`、`market/bootstrap` 的 `?source=` | 用户的下拉选择 |
-| **身份** `sourceId` | `skillhub` / `clawhub`（**两个，不含 `all`**） | `MarketItem.sourceId`、`marketKeyOf`、图标/收藏键、`market/detail`、`market/install` | **上游每一行的 `source` 字段**（按行折叠） |
+| **身份** `sourceId` | `skillhub` / `clawhub`（**两个，不含 `all`**） | `MarketItem.sourceId`、`marketKeyOf`、图标键、`market/detail`、`market/install` | **上游每一行的 `source` 字段**（按行折叠） |
 | **目录查询** `sourceParam` | 不传 / `community` / `clawhub` | 只出现在上游 URL 里 | scope 映射 |
 
 四条规矩：
@@ -267,7 +261,7 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 | `.skc_marketTags` / `Tag` | `flex-wrap:wrap; gap:6px; min-width:0; margin:0; padding:0; display:flex; list-style:none` / `border:.5px solid var(--dsw-alias-border-l2); border-radius:var(--dsw-radius-sm); color:var(--dsw-alias-label-tertiary); max-width:100%; padding:1px 6px; font-size:11px; line-height:16px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden` | **新刻度** ⑫（`0.5px` 描边 chip：**19（DPR 2）/ 20（DPR 1）**，见下面的量取口径；与 `.skc_roTag` 同档字号、不同材质） |
 | `.skc_marketSkeletonTag` | `border-radius:var(--dsw-radius-sm); width:48px; height:19px`；底色复用既有 `.skc_skeletonFill` | **新刻度** ⑬（声明固定高 48×19：Retina（DPR 2）与真件同盒，DPR 1 下真件 20、骨架 19 差 1px——骨架是声明高、不随 DPR 走，取舍见量取口径） |
 
-**新刻度共十二条在用**（编号只增不复用；**⑨ 空缺不复用**——卡片上没有收藏按钮（按用户决定撤除），见 `docs/contracts/decisions.md` 附录 L）：① 网格 `minmax(280px, 1fr)` + `gap:12px`（960px 内容宽正好 3 列、<600px 一行 1 列）；② 卡片竖向排布、`padding` 8 → 14、`align-items:stretch`（column 下 `flex-start` 会让骨架条形段与描述收缩包裹）；**③ 头部行 `.skc_marketHead`**（`align-items:center; gap:12px`，`nowrap` 是 flex 默认——动作位文案变宽（安装 → 已是最新版本）只让标题收缩成省略号，动作位永不换行；原「动作靠右下」随底行作废）；④ 骨架占位 `SkeletonChip` 64×26；⑤ 骨架占位 `SkeletonAction` 64×24（④⑤ 都对齐 `Button size="sm"`，骨架与真件同宽同高）；⑥ 安装 toast 副行 `ToastHint` 12/18 secondary（与元信息行同刻度）；⑦ 三段 `marketStats`：三格轨道恒为 `repeat(3, minmax(0,72px))`、左对齐、`tabular-nums`、**槽位顺序 评分·下载·收藏**，缺值的格留空——**三格固定宽度是三段在任何两张卡上落到同一 x 的唯一办法**，`tabular-nums` 让 `1` 与 `8` 同宽；⑧`.skc_marketSourceMark` 16×16 品牌位图 + `radius-sm`（与标题 14/20 同一视觉重量，再大就抢标题）；⑩`.skc_marketSkeletonStat` 56×12 + `radius-xs`（与真件三段同节奏）；**⑪** `.skc_marketBody` 的 `gap` 是 **8px**，与 `.skc_marketCard` 的 `gap` 同值：卡内三处间距因此**全为 8px**，且各只有一个来源——**① 头→描述** 来自卡片 `gap`，**② 描述→标签**、**③ 标签→三段** 来自正文 `gap`；与 ② 的卡片 `padding` 14px 是不同用途的值，别互相套。描述自身是 **13/20**（20 本来就在字阶上——标题 14/20），三行描述盒 **60px**，`margin: 0`（UA `1em` 必须归零）。实测口径（真机 `getBoundingClientRect`）：`head.bottom → body.top` = 8、`desc.bottom → tags.top` = 8、`tags.bottom → stats.top` = 8，卡高 **198（DPR 2）/ 200（DPR 1）**（旧值 197 / 198；2026-11-28 图标盒由 `border-box` 改回 content-box 后各 +1 / +2）；**⑫** `.skc_marketTags`/`Tag` 是 `0.5px` 描边 chip（`border-l2` 令牌，零色值；单条 `max-width:100%` + 省略，长 topic 撑不宽卡片），盒高随 DPR 走 19 / 20；**⑬** `.skc_marketSkeletonTag` 48×19（固定高：Retina 与真件同盒，DPR 1 下矮 1px）。骨架/副行/图形/标签类只在市场页出现，**不碰已安装页签的任何既有类**；`.skc_marketDesc` 由 1 行改 3 行是**改值**（见上表那一行），不算新刻度。
+**新刻度共十二条在用**（编号只增不复用；**⑨ 空缺不复用**——卡片上没有收藏按钮，本地收藏已全链路退役，见 `docs/contracts/decisions.md` 附录 L 的 L-5）：① 网格 `minmax(280px, 1fr)` + `gap:12px`（960px 内容宽正好 3 列、<600px 一行 1 列）；② 卡片竖向排布、`padding` 8 → 14、`align-items:stretch`（column 下 `flex-start` 会让骨架条形段与描述收缩包裹）；**③ 头部行 `.skc_marketHead`**（`align-items:center; gap:12px`，`nowrap` 是 flex 默认——动作位文案变宽（安装 → 已是最新版本）只让标题收缩成省略号，动作位永不换行；原「动作靠右下」随底行作废）；④ 骨架占位 `SkeletonChip` 64×26；⑤ 骨架占位 `SkeletonAction` 64×24（④⑤ 都对齐 `Button size="sm"`，骨架与真件同宽同高）；⑥ 安装 toast 副行 `ToastHint` 12/18 secondary（与元信息行同刻度）；⑦ 三段 `marketStats`：三格轨道恒为 `repeat(3, minmax(0,72px))`、左对齐、`tabular-nums`、**槽位顺序 评分·下载·收藏**，缺值的格留空——**三格固定宽度是三段在任何两张卡上落到同一 x 的唯一办法**，`tabular-nums` 让 `1` 与 `8` 同宽；⑧`.skc_marketSourceMark` 16×16 品牌位图 + `radius-sm`（与标题 14/20 同一视觉重量，再大就抢标题）；⑩`.skc_marketSkeletonStat` 56×12 + `radius-xs`（与真件三段同节奏）；**⑪** `.skc_marketBody` 的 `gap` 是 **8px**，与 `.skc_marketCard` 的 `gap` 同值：卡内三处间距因此**全为 8px**，且各只有一个来源——**① 头→描述** 来自卡片 `gap`，**② 描述→标签**、**③ 标签→三段** 来自正文 `gap`；与 ② 的卡片 `padding` 14px 是不同用途的值，别互相套。描述自身是 **13/20**（20 本来就在字阶上——标题 14/20），三行描述盒 **60px**，`margin: 0`（UA `1em` 必须归零）。实测口径（真机 `getBoundingClientRect`）：`head.bottom → body.top` = 8、`desc.bottom → tags.top` = 8、`tags.bottom → stats.top` = 8，卡高 **198（DPR 2）/ 200（DPR 1）**（旧值 197 / 198；2026-11-28 图标盒由 `border-box` 改回 content-box 后各 +1 / +2）；**⑫** `.skc_marketTags`/`Tag` 是 `0.5px` 描边 chip（`border-l2` 令牌，零色值；单条 `max-width:100%` + 省略，长 topic 撑不宽卡片），盒高随 DPR 走 19 / 20；**⑬** `.skc_marketSkeletonTag` 48×19（固定高：Retina 与真件同盒，DPR 1 下矮 1px）。骨架/副行/图形/标签类只在市场页出现，**不碰已安装页签的任何既有类**；`.skc_marketDesc` 由 1 行改 3 行是**改值**（见上表那一行），不算新刻度。
 
 **0.5px 描边的量取口径**：`border: .5px` 是「一个设备像素」的写法——浏览器把边框取整到整设备像素，所以 computed 宽 = **1 / DPR**（2026-11-27 在 Chromium 152 逐档实测：DPR 1 → 1px、1.5 → 0.667px、2 → 0.5px、3 → 0.333px）。因此「0.5px 描边参与盒尺寸」的读数必须连同 DPR 一起记，跨 DPR 天然差 1px；把上下两条 `0.5px` 手算成 1px 得到的正是 **DPR 2** 的答案（Retina 下 0.5 CSS px 就是 1 个设备像素），所以旧读数 19 / 197 / 47 不是推算错，而是「只在 DPR 2 成立」，到 DPR 1 三处各 +1。已知三处成对读数：真件 tag **19（DPR 2）/ 20（DPR 1）**、卡高 **198 / 200**、`.skc_cardIcon` 外框 **49 / 50**（内容盒恒 48，绘画区 48）——后两项比旧读数大，是因为 2026-11-28 把图标盒从 `border-box` 改回宿主原样的 content-box（卡片头与详情头同理：**行高 65（DPR 2）/ 66（DPR 1）**）。**量取手法**：取整跟着实例的**基线 DPR**（`--force-device-scale-factor` 设的那个，headless 默认 1）走，`Emulation.setDeviceMetricsOverride` 只改 `devicePixelRatio` 与视觉缩放、不参与取整——基线 1 的实例设 1 / 2 / 3，computed 恒 1px、盒高恒 20；基线 2 的实例设 1 / 2 / 3，仍恒 0.5px、恒 19。所以量 Retina 读数必须 `--force-device-scale-factor=2` 起实例，拿 `Emulation` 判 DPR 只会得到假的一致值。反过来，`.5px` 只出现在 `border-radius: calc(… - .5px)` 的圆角修正或绝对定位的装饰线里时它不参与任何盒尺寸，读数照旧（`.skc_marketFacts` 的 60.5 就是量出来的值）。
 

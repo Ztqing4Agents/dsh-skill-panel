@@ -25,11 +25,11 @@ const caseRow = (id) => `**${id}** | 某事 | 断言 | L1`;
  * exemption is stale and must go), and no test title may land on it. Since 2026-11-29 the
  * rule scans the whole `docs/contracts/` tree instead of `acceptance.md` alone, so the
  * baseline tree has to carry these rows itself — otherwise every case that mounts
- * `BASELINE` inherits seven "豁免集里的 Kn 没有用例行" reds that say nothing about it.
+ * `BASELINE` inherits eleven "豁免集里的 Kn 没有用例行" reds that say nothing about it.
  * They live in the example contract here purely because that is the one contract the
  * baseline owns; in the repository they sit in `acceptance-cases.md`.
  */
-const EXEMPT_ROWS = ['K33', 'K58', 'K60', 'K80', 'K50', 'K51', 'K109'].map((id) => caseRow(id));
+const EXEMPT_ROWS = ['K33', 'K58', 'K60', 'K80', 'K75', 'K76', 'K77', 'K85', 'K50', 'K51', 'K109'].map((id) => caseRow(id));
 
 const CONTRACT = `# 示例契约
 
