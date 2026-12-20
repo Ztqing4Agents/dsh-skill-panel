@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chmod, lstat, mkdir, readFile, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, readFile, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { WRITE_STATUS, ROUTES, makeRoutes, statusOf } from '../lib/routes.js';
@@ -1107,8 +1107,21 @@ test('结构化日志：看板的日志入参从不带路径/关键词等用户�
   }
 });
 
-test('结构化日志：lib/routes.js 没有裸 logger.warn(error)；所有 logger.warn 都是结构化对象', async () => {
-  const source = await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8');
+test('结构化日志：lib/routes/** 没有裸 logger.warn(error)；所有 logger.warn 都是结构化对象', async () => {
+  // The route table is split into lib/routes.js plus lib/routes/** domain modules: scan the
+  // whole aggregate, not just the entry file. Reading a missing directory/file throws on
+  // purpose - a silently empty set would make every regex below vacuously pass.
+  const parts = [await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8')];
+  const collect = async (dir) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) await collect(full);
+      else if (entry.name.endsWith('.js')) parts.push(await readFile(full, 'utf8'));
+    }
+  };
+  await collect(join(ROOT, 'lib', 'routes'));
+  const source = parts.join('\n');
+  assert.equal(parts.length >= 2, true, `lib/routes.js 与 lib/routes/ 下的文件都被读到（实际 ${parts.length} 个）`);
   assert.equal(/logger\.warn\(error\)/.test(source), false, '不得出现裸 logger.warn(error)');
   const warns = source.match(/logger\.warn\(/g) ?? [];
   const structured = source.match(/logger\.warn\(\{/g) ?? [];

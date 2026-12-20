@@ -1944,10 +1944,14 @@ test('K176 回写是「响应先落盘、写盘再完成」：`market/versions` 
   // 本文件里 K176 的反向用例（不覆盖 / 不写 / icons 不写）都在 `callRoute` 返回后立刻断言，
   // 依据是「handler 返回即写完」。这条把那个依据钉在源码上：一旦回写改回 fire-and-forget，
   // 那几条会安静地变成假绿，这里先红。
-  const source = await readFile(new URL('../lib/routes.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../lib/routes/market.js', import.meta.url), 'utf8');
   const versionsStart = source.indexOf("path: ROUTES.marketVersions,");
   assert.notEqual(versionsStart, -1, '找得到 versions 路由');
-  const body = source.slice(versionsStart, source.indexOf("path: ROUTES.marketUpdate,"));
+  const versionsEnd = source.indexOf("path: ROUTES.marketUpdate,");
+  assert.notEqual(versionsEnd, -1, '找得到 update 路由（切片终点）');
+  assert.equal(versionsEnd > versionsStart, true, 'versions 在 update 之前');
+  const body = source.slice(versionsStart, versionsEnd);
+  assert.notEqual(body.length, 0, '切片非空（versions 与 update 之间的路由体）');
   const writeAt = body.indexOf('writeJson(response, 200, ok({');
   const awaitAt = body.indexOf('await backfillPublisherId({');
   assert.notEqual(writeAt, -1, '先写出响应');

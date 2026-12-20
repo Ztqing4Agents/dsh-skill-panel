@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createBoundedCache } from '../lib/shared/bounded-cache.js';
@@ -236,6 +236,143 @@ test('依赖方向门禁：lib/local 与 lib/market 互不 import（含 JSDoc）
     }
   }
   assert.deepEqual(sharedBad, [], `lib/shared 只允许 import node:*：\n${sharedBad.join('\n')}`);
+});
+
+
+/**
+ * Build the relative-import graph of a closed file set. Only edges whose specifier
+ * resolves to another file in `files` are kept; imports outside the set are ignored.
+ * @param {Map<string, string>} files - path relative to `lib/` -> source text.
+ * @returns {Map<string, string[]>} adjacency list.
+ */
+function graphOf(files) {
+  const graph = new Map();
+  for (const [from, text] of files) {
+    const edges = [];
+    for (const spec of specifiersOf(text)) {
+      const target = relative(LIB, resolve(LIB, dirname(from), spec)).split('\\').join('/');
+      if (files.has(target) && !edges.includes(target)) edges.push(target);
+    }
+    graph.set(from, edges);
+  }
+  return graph;
+}
+
+/**
+ * Find one directed cycle in a graph, or null when it is acyclic.
+ * @param {Map<string, string[]>} graph - adjacency list.
+ * @returns {string[]|null} the cycle path with its first node repeated at the end.
+ */
+function cycleOf(graph) {
+  const state = new Map();
+  const stack = [];
+  const visit = (node) => {
+    state.set(node, 1);
+    stack.push(node);
+    for (const next of graph.get(node) ?? []) {
+      if (state.get(next) === 1) return [...stack.slice(stack.indexOf(next)), next];
+      if ((state.get(next) ?? 0) === 0) {
+        const found = visit(next);
+        if (found !== null) return found;
+      }
+    }
+    stack.pop();
+    state.set(node, 2);
+    return null;
+  };
+  for (const node of graph.keys()) {
+    if ((state.get(node) ?? 0) === 0) {
+      const found = visit(node);
+      if (found !== null) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Read `lib/routes.js` plus every `.js` under `lib/routes/` into one map keyed from `lib/`.
+ * A missing entry file or directory throws on purpose (never a silent empty set).
+ * @returns {Promise<Map<string, string>>} the route module set.
+ */
+async function routeFiles() {
+  const files = new Map([['routes.js', await readFile(join(LIB, 'routes.js'), 'utf8')]]);
+  for (const [name, text] of await jsFiles(join(LIB, 'routes'))) files.set(`routes/${name}`, text);
+  return files;
+}
+
+test('依赖环门禁：lib/routes.js 与 lib/routes/** 的模块图无环，域模块不回指入口、context/wrapper 不依赖域', async () => {
+  const files = await routeFiles();
+  for (const name of ['routes.js', 'routes/context.js', 'routes/wrapper.js', 'routes/skills.js', 'routes/local.js', 'routes/market.js']) {
+    assert.equal(files.has(name), true, `图里有 ${name}`);
+  }
+  const graph = graphOf(files);
+  const cycle = cycleOf(graph);
+  assert.equal(cycle, null, `路由层不得有相对 import 环：${cycle === null ? '' : cycle.join(' → ')}`);
+
+  const domains = ['skills', 'local', 'market'].map((name) => `routes/${name}.js`);
+  const bad = [];
+  const targetOf = (from, spec) => relative(LIB, resolve(LIB, dirname(from), spec)).split('\\').join('/');
+  for (const domain of domains) {
+    for (const spec of specifiersOf(files.get(domain))) {
+      const target = targetOf(domain, spec);
+      if (target === 'routes.js') bad.push(`${domain} → ${spec}（域模块不得回指入口 routes.js）`);
+      else if (domains.includes(target) && target !== domain) bad.push(`${domain} → ${spec}（域模块之间不得互相 import）`);
+    }
+  }
+  for (const shared of ['routes/context.js', 'routes/wrapper.js']) {
+    for (const spec of specifiersOf(files.get(shared))) {
+      const target = targetOf(shared, spec);
+      if (domains.includes(target)) bad.push(`${shared} → ${spec}（context/wrapper 不得 import 三个域模块）`);
+    }
+  }
+  assert.deepEqual(bad, [], `路由层依赖约束被破坏：\n${bad.join('\n')}`);
+});
+
+test('依赖环门禁：mirror.js 与三个 mirror-* 子模块无环，子模块不回指 mirror.js、互不 import', async () => {
+  const names = ['mirror.js', 'mirror-drift.js', 'mirror-icons.js', 'mirror-counts.js'];
+  const files = new Map();
+  for (const name of names) {
+    files.set(`market/sources/${name}`, await readFile(join(LIB, 'market', 'sources', name), 'utf8'));
+  }
+  const graph = graphOf(files);
+  const cycle = cycleOf(graph);
+  assert.equal(cycle, null, `镜像层不得有相对 import 环：${cycle === null ? '' : cycle.join(' → ')}`);
+
+  const children = names.filter((name) => name !== 'mirror.js').map((name) => `market/sources/${name}`);
+  const bad = [];
+  for (const child of children) {
+    for (const spec of specifiersOf(files.get(child))) {
+      const target = relative(LIB, resolve(LIB, dirname(child), spec)).split('\\').join('/');
+      if (target === 'market/sources/mirror.js') bad.push(`${child} → ${spec}（子模块不得回指 mirror.js）`);
+      else if (children.includes(target) && target !== child) bad.push(`${child} → ${spec}（mirror-* 子模块之间不得互相 import）`);
+    }
+  }
+  assert.deepEqual(bad, [], `镜像层依赖约束被破坏：\n${bad.join('\n')}`);
+});
+
+test('依赖环检测器自测：合成环被检出、无环图通过、图外相对引用不成边', () => {
+  const cycleStatic = graphOf(new Map([
+    ['a.js', "import { b } from './b.js';"],
+    ['b.js', "export * from './c.js';"],
+    ['c.js', "import './a.js';"],
+  ]));
+  const found = cycleOf(cycleStatic);
+  assert.notEqual(found, null, '静态 import / export-from 构成的环被检出');
+  assert.equal(found.includes('a.js') && found.includes('b.js') && found.includes('c.js'), true,
+    `环路径列出三个节点：${found.join(' → ')}`);
+
+  const cycleDynamic = graphOf(new Map([
+    ['d.js', "const m = await import('./e.js');"],
+    ['e.js', "/** @type {import('./d.js').Thing} */\nexport const x = 1;"],
+  ]));
+  assert.notEqual(cycleOf(cycleDynamic), null, '动态 import 与 JSDoc import(...) 构成的环也被检出');
+
+  const acyclic = graphOf(new Map([
+    ['top.js', "import './mid.js';"],
+    ['mid.js', "import '../outside.js';\nimport './leaf.js';"],
+    ['leaf.js', 'export const leaf = 1;'],
+  ]));
+  assert.equal(cycleOf(acyclic), null, '无环图通过（指向图外文件的相对引用不成边）');
 });
 
 test('依赖方向门禁的探针：旧式 local→market import 会被检测器判红（防止检测逻辑空转）', () => {

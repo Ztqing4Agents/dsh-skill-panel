@@ -591,7 +591,7 @@ test('K89 图标管道与分类开关不回归：market/icons、icons()、caps�
   assert.equal(SCOPES.some((scope) => scope.adapterId === 'all'), false, 'all 没有自己的适配器');
 
   // Bootstrap counts one scope at a time, and maps the scope to its adapter.
-  const routesText = await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8');
+  const routesText = await readFile(join(ROOT, 'lib', 'routes', 'market.js'), 'utf8');
   assert.match(routesText, /scopeById/, 'bootstrap 用 scope 解析适配器');
   assert.match(routesText, /sourceParam: scope\.sourceParam/, '计数的 source 参数来自 scope（不串号）');
   assert.match(routesText, /sources: scopesFor\(\)/, 'bootstrap 回三个 scope 描述符');
@@ -648,9 +648,20 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，契约里没有�
   }
   assert.equal(existsSync(join(libDir, 'market', 'zip.js')), false, 'zip 读取模块已删除');
 
-  // Routes: fifteen, and neither proxy is among them.
+  // Routes: fifteen, and neither proxy is among them. The table is lib/routes.js plus
+  // lib/routes/** - the aggregate is what is checked, never the entry file alone.
   const indexText = await readFile(join(ROOT, 'index.js'), 'utf8');
-  const routesText = await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8');
+  const routesParts = [await readFile(join(ROOT, 'lib', 'routes.js'), 'utf8')];
+  const collectRoutes = async (dir) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) await collectRoutes(full);
+      else if (entry.name.endsWith('.js')) routesParts.push(await readFile(full, 'utf8'));
+    }
+  };
+  await collectRoutes(join(ROOT, 'lib', 'routes'));
+  const routesText = routesParts.join('\n');
+  assert.equal(routesParts.length >= 2, true, `lib/routes.js 与 lib/routes/ 下的文件都被读到（实际 ${routesParts.length} 个）`);
   assert.equal(routesText.includes('market/lucide'), false, '路由表里没有 lucide 代理');
   assert.equal(routesText.includes('market/clawhub-icon'), false, '路由表里没有 clawhub-icon 代理');
   assert.match(indexText, /eight market routes/, 'index.js 的头注说的是八条市场路由');

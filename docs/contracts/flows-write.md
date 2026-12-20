@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：要跟一次「市场安装 / 覆盖安装 / 加本机目录或 GitHub / 卸载」的完整路径，或改失败回滚的人
-> 真源：`lib/market/install.js`、`lib/local/index.js`、`lib/routes.js` 的实际调用顺序
+> 真源：`lib/market/install.js`、`lib/local/index.js`、`lib/routes.js` 与 `lib/routes/{context,wrapper,skills,market,local}.js` 的实际调用顺序
 > 更新触发：改写侧调用顺序、阶段划分、失败回滚或确认弹窗时机时，同步改 §4.6–§4.9
 > 规模上限：300
 

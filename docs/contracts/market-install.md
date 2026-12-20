@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：改安装阶段顺序、覆盖安装算法、回滚条件或市场写侧失败分支的人
-> 真源：`lib/market/install.js`、`lib/market/store.js` 与 `test/market-install.test.mjs`
+> 真源：`lib/market/install.js`（`installLocked` / `updateLocked` 与共享的私有 `stagePackage()`）、`lib/market/store.js` 与 `test/market-install.test.mjs`
 > 更新触发：改十四阶段的顺序与失败码、覆盖安装的搬运算法或回滚条件时，同步改 §3.7.4 与 §7.11
 > 规模上限：300
 
@@ -51,7 +51,7 @@ fail(k) ⇔ ∄ skillsRoot/<name>
         ∧ readdir(skillsRoot) 的条目集合 === 安装前集合
 ```
 
-三条实现约束保证上式成立：`install.js` 只有一个 `try/finally`（`finally` 里删临时目录，失败路径不得绕过它）；落位之前磁盘上唯一的痕迹是点开头目录（扫描层跳过，已安装页签看不到半成品）；台账写失败时保留已落位的目录并返回 `500 E_INSTALL_IO`，`message` 说明「技能已落位、台账未写」。
+三条实现约束保证上式成立：暂存阶段收口在一个私有 `stagePackage()` 里（失败时自清临时目录），`installLocked` / `updateLocked` 的 `finally` 继续兜底删除，失败路径不得绕过清理；落位之前磁盘上唯一的痕迹是点开头目录（扫描层跳过，已安装页签看不到半成品）；台账写失败时保留已落位的目录并返回 `500 E_INSTALL_IO`，`message` 说明「技能已落位、台账未写」。
 
 `_meta.json` 的形状必须**同时**满足两处读取器（最容易写错的地方）：
 
@@ -65,7 +65,7 @@ fail(k) ⇔ ∄ skillsRoot/<name>
 
 ### 7.11 覆盖安装：启用状态搬运、原子交换与回滚
 
-实现在 `lib/market/install.js` 的 **`update(ref, target)`**：与 `install()` 同文件、**同一张锁表**（`source:owner:slug` 的 `Set` + `MAX_CONCURRENT_INSTALLS = 2`），复用 `writePackageFile` / `writeMeta` / `verifyLanded` / `fetchVerified` / `syncDirectory` 与 `pathExists`。**不新建模块**——少一个文件就少一处会漂移的实现。路由层的前置校验 P0–P7 见 `docs/contracts/market-routes.md` §3.7.7。
+实现在 `lib/market/install.js` 的 **`update(ref, target)`**：与 `install()` 同文件、**同一张锁表**（`source:owner:slug` 的 `Set` + `MAX_CONCURRENT_INSTALLS = 2`），`installLocked` / `updateLocked` 复用同一个私有 `stagePackage()` 完成暂存阶段（plan / 清单 / 首文件声明名校验 / 临时目录写入 / `writeMeta`；更新另做启用状态搬运与 `verifyStaged`），落位、交换、回滚与台账仍各自留在原函数。**不新建模块**——少一个文件就少一处会漂移的实现。路由层的前置校验 P0–P7 见 `docs/contracts/market-routes.md` §3.7.7。
 
 | 阶段 | 动作 | 失败 → 码 |
 | --- | --- | --- |

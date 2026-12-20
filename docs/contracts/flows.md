@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：要跟一次「打开面板 / 点开关 / 启动初始化 / 市场浏览」的完整路径，或要判断哪些行为还没定的人
-> 真源：`lib/routes.js` + `lib/scan.js` + `src/client/state.js` 的实际调用顺序
+> 真源：`lib/routes.js`（装配入口）+ `lib/routes/{context,wrapper,skills,market,local}.js` + `lib/scan.js` + `src/client/state.js` 的实际调用顺序
 > 更新触发：改读侧调用顺序、缓存策略、初始化时机，或某个未定事项有了结论时，同步改 §4 / §5；写侧在 `docs/contracts/flows-write.md`
 > 规模上限：300
 

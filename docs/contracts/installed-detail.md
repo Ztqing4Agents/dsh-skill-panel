@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`）、它的第 12 条路由、更新检测 / 覆盖安装的前端口径或它那 37 个文案键的人
-> 真源：`src/client/installed-detail.jsx`、`src/client/state.js` 的 `detail`、`lib/routes.js` 的 detail 路由与 `lib/scan.js` 的 `readSkillContent`
+> 真源：`src/client/installed-detail.jsx`、`src/client/state.js` 的 `detail`、`lib/routes/skills.js` 的 detail 路由（由 `lib/routes.js` 装配）与 `lib/scan.js` 的 `readSkillContent`
 > 更新触发：区块顺序、检测状态机、返回口径、更新动作或这 37 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 

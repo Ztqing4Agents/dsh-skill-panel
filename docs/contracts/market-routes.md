@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：加改市场路由、参数白名单或市场错误码的人
-> 真源：`lib/routes.js`（市场八条）、`lib/market/**` 与 `test/market-routes.test.mjs` / `test/market-errors.test.mjs`
+> 真源：`lib/routes/market.js` 的 `createMarketRoutes(context)`（市场八条，由 `lib/routes.js` 装配）、`lib/routes/context.js`、`lib/routes/wrapper.js`、`lib/market/**` 与 `test/market-routes.test.mjs` / `test/market-errors.test.mjs`
 > 更新触发：改市场八条路由、参数白名单或 §8.6 错误码时，同步改本文件的 §3.7 与 §8.6
 > 规模上限：300
 
