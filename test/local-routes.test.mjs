@@ -455,7 +455,7 @@ test('K128 S7 影子：rank 250 / 300 的同名注册表行 ⇒ 409 + data.provi
 
 /* ------------------------------------------------------------------- K129 · 落盘 */
 
-test('K129 成功落盘：目录 + 台账一条 + R5 + 没有临时目录', async () => {
+test('K129 成功落盘：目录 + 无台账 + 不命中 R5 + 没有临时目录', async () => {
   const mounted = await mount();
   try {
     const src = await sourceDir(mounted.tree.dshHome, 'probe', {
@@ -469,7 +469,7 @@ test('K129 成功落盘：目录 + 台账一条 + R5 + 没有临时目录', asyn
     const landed = join(mounted.tree.skillsRoot, 'qa-probe');
     assert.equal(data.name, 'qa-probe', '落位名取声明名');
     assert.equal(data.path, landed, 'path 是落位后的目录');
-    assert.equal(data.files, 2, 'files 是落盘的去重路径数（SKILL.md + docs/guide.md，跳过 node_modules 与点文件）');
+    assert.equal(data.files, 2, 'files 是落盘的去重路径数（SKILL.md + docs/guide.md）');
     assert.equal(
       data.bytes,
       (await stat(join(landed, 'SKILL.md'))).size + (await stat(join(landed, 'docs', 'guide.md'))).size,
@@ -481,22 +481,141 @@ test('K129 成功落盘：目录 + 台账一条 + R5 + 没有临时目录', asyn
     assert.deepEqual(await leftovers(mounted.tree.skillsRoot), [], '没有 .skc-install-* 残留');
 
     const records = (await mounted.market.store.read()).doc.installs;
-    assert.equal(records.length, 1, '台账多了一条');
-    assert.deepEqual(
-      { source: records[0].source, name: records[0].name, dirName: records[0].dirName, fromPath: records[0].fromPath },
-      { source: 'local', name: 'qa-probe', dirName: 'qa-probe', fromPath: await realpath(src) },
-      '台账记录带 source/name/dirName/fromPath（S7 的四个新字段）',
-    );
+    assert.equal(records.length, 0, '本机目录路径不写自有台账');
+    assert.equal(await ledgerBytes(mounted.tree.dshHome), null, '台账文件没有新建');
 
-    // lib/ledger.js 认得这条记录 ⇒ 分类走 R5（own-record）⇒ 分区 installed。
+    // 台账不再给 local 记录当 R5 证据 ⇒ 分类落 local / R9。
     const facts = await readLedger(mounted.tree.dshHome, mounted.tree.skillsRoot);
-    assert.equal(facts.entries.has('qa-probe'), true, 'ledger.js 读出了这个名字');
+    assert.equal(facts.entries.has('qa-probe'), false, 'ledger.js 不把本机添加读成已安装');
     const listed = await callRoute(mounted.byPath[ROUTES.list], { headers: LOOPBACK_HEADERS });
     const row = listed.json.data.groups.flatMap((group) => group.skills).find((entry) => entry.name === 'qa-probe');
     assert.ok(row !== undefined, 'list 里有这一行');
-    assert.equal(row.partition, 'installed', '台账命中 ⇒ 分区 installed');
-    assert.equal(row.rule, 'R5', '判据是 R5（own-record）');
+    assert.equal(row.partition, 'local', '本机目录添加归入本地组');
+    assert.equal(row.rule, 'R9', '判据是 R9（没有台账/元数据）');
+    assert.equal(row.upstream, null, '没有上游身份');
   } finally {
+    await mounted.close();
+  }
+});
+
+/* --------------------------------------------------- K183 · 路径形态不带安装元数据 */
+
+test('K183 本地绝对路径带顶层安装元数据：顶层两文件不落位、嵌套保留、台账不写、list 归 local/R9/upstream=null', async () => {
+  const tree = await customTree({});
+  const base = makeMarketDeps({ dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
+  let appends = 0;
+  const store = {
+    ...base.store,
+    file: base.store.file,
+    read: base.store.read,
+    remove: base.store.remove,
+    installed: base.store.installed,
+    append: async (record) => { appends += 1; return base.store.append(record); },
+  };
+  const mounted = await mount({ tree, market: { ...base, store } });
+  try {
+    const meta = JSON.stringify({
+      source: 'skillhub', publisherId: 'user_probe', ownerHandle: 'ake', slug: 'probe',
+      version: '1.0.0', name: 'probe',
+    });
+    const skillhub = JSON.stringify({ source: 'skillhub', slug: 'probe' });
+    const src = await sourceDir(mounted.tree.dshHome, 'probe', {
+      declared: 'qa-probe',
+      files: {
+        '_meta.json': meta,
+        '_skillhub_meta.json': skillhub,
+        'nested/_meta.json': meta,
+        'nested/_skillhub_meta.json': skillhub,
+        'docs/guide.md': '# guide\n',
+      },
+    });
+    const response = await mounted.call('add', { spec: src });
+    assert.equal(response.status, 200, '成功 ⇒ 200');
+    const data = response.json.data;
+    const landed = join(mounted.tree.skillsRoot, 'qa-probe');
+    assert.equal(data.path, landed, '落位到声明名目录');
+
+    assert.deepEqual(
+      await entriesOf(landed),
+      ['SKILL.md', 'docs', 'nested'],
+      '顶层 _meta.json / _skillhub_meta.json 不落位，正文结构仍在',
+    );
+    assert.equal(existsSync(join(landed, '_meta.json')), false, '顶层 _meta.json 没有复制');
+    assert.equal(existsSync(join(landed, '_skillhub_meta.json')), false, '顶层 _skillhub_meta.json 没有复制');
+    assert.equal(await readFile(join(landed, 'nested', '_meta.json'), 'utf8'), meta, '嵌套 _meta.json 原样复制');
+    assert.equal(await readFile(join(landed, 'nested', '_skillhub_meta.json'), 'utf8'), skillhub, '嵌套 _skillhub_meta.json 原样复制');
+
+    const copiedFiles = [
+      join(landed, 'SKILL.md'),
+      join(landed, 'docs', 'guide.md'),
+      join(landed, 'nested', '_meta.json'),
+      join(landed, 'nested', '_skillhub_meta.json'),
+    ];
+    let copiedBytes = 0;
+    for (const file of copiedFiles) copiedBytes += (await stat(file)).size;
+    assert.equal(data.files, 4, 'files 是 SKILL.md + docs/guide.md + 两个嵌套元数据文件（共 4 个）');
+    assert.equal(data.bytes, copiedBytes, 'bytes 与实际复制字节合计一致');
+    assert.equal(appends, 0, 'store.append 一次都没有被调用');
+    assert.equal(await ledgerBytes(mounted.tree.dshHome), null, '台账文件没有新建');
+
+    const listed = await callRoute(mounted.byPath[ROUTES.list], { headers: LOOPBACK_HEADERS });
+    const row = listed.json.data.groups.flatMap((group) => group.skills).find((entry) => entry.name === 'qa-probe');
+    assert.ok(row !== undefined, 'list 里有这一行');
+    assert.equal(row.partition, 'local', '归入本地组');
+    assert.equal(row.rule, 'R9', '没有台账/元数据 ⇒ R9');
+    assert.equal(row.upstream, null, '顶层 _meta 没落位 ⇒ 没有上游身份');
+    assert.deepEqual(await leftovers(mounted.tree.skillsRoot), [], '无临时目录残留');
+  } finally {
+    base.dispose?.();
+    await mounted.close();
+  }
+});
+
+/* ------------------------------------ K184 · 旧 local 记录归位与元数据边界 */
+
+test('K184 存量旧 local 记录的 list 归位：无元数据落 local/R9，磁盘自带元数据仍 R6/R7 落 installed', async () => {
+  const tree = await customTree({
+    'legacy-plain': skillFile({ name: 'legacy-plain' }),
+    'legacy-meta': skillFile({ name: 'legacy-meta' }),
+    'legacy-skillhub': skillFile({ name: 'legacy-skillhub' }),
+    'legacy-release': skillFile({ name: 'legacy-release' }),
+  });
+  const base = makeMarketDeps({ dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
+  await mkdir(join(tree.dshHome, 'dsh-skill-panel'), { recursive: true });
+  await writeFile(storeFile(tree.dshHome), JSON.stringify({
+    version: 2,
+    installs: [
+      { source: 'local', name: 'legacy-plain', dirName: 'legacy-plain', fromPath: '/old/plain' },
+      { source: 'local', name: 'legacy-meta', dirName: 'legacy-meta', fromPath: '/old/meta' },
+      { source: 'local', name: 'legacy-skillhub', dirName: 'legacy-skillhub', fromPath: '/old/skillhub' },
+      { source: 'local', name: 'legacy-release', dirName: 'legacy-release', fromPath: '/old/release' },
+    ],
+  }), 'utf8');
+  await writeFile(join(tree.skillsRoot, 'legacy-meta', '_meta.json'), JSON.stringify({
+    source: 'skillhub', publisherId: 'user_legacy', ownerHandle: 'ake', slug: 'legacy-meta', version: '1.0.0',
+  }), 'utf8');
+  await writeFile(join(tree.skillsRoot, 'legacy-skillhub', '_skillhub_meta.json'), JSON.stringify({
+    source: 'skillhub', slug: 'legacy-skillhub',
+  }), 'utf8');
+  await writeFile(join(tree.skillsRoot, 'legacy-release', '_meta.json'), JSON.stringify({
+    publisherId: 'user_release', slug: 'legacy-release',
+  }), 'utf8');
+  const mounted = await mount({ tree, market: base });
+  try {
+    const listed = await callRoute(mounted.byPath[ROUTES.list], { headers: LOOPBACK_HEADERS });
+    const rows = new Map(listed.json.data.groups.flatMap((group) => group.skills).map((entry) => [entry.name, entry]));
+    assert.equal(rows.get('legacy-plain')?.partition, 'local', '旧 local 记录不再抬成 R5 ⇒ 落本地组');
+    assert.equal(rows.get('legacy-plain')?.rule, 'R9', '无元数据 ⇒ R9');
+    assert.equal(rows.get('legacy-meta')?.partition, 'installed', '目录自带 _meta.json（source）仍走 R6');
+    assert.equal(rows.get('legacy-meta')?.rule, 'R6', '_meta.json 的 source ⇒ R6');
+    assert.equal(rows.get('legacy-skillhub')?.partition, 'installed', '目录自带 _skillhub_meta.json 仍走 R6');
+    assert.equal(rows.get('legacy-skillhub')?.rule, 'R6', '_skillhub_meta.json 的 source ⇒ R6');
+    assert.equal(rows.get('legacy-release')?.partition, 'installed', '目录自带 _meta.json（publisherId + slug）仍走 R7');
+    assert.equal(rows.get('legacy-release')?.rule, 'R7', 'publisherId + slug ⇒ R7');
+    const facts = await readLedger(tree.dshHome, tree.skillsRoot);
+    assert.equal(facts.entries.has('legacy-plain'), false, '旧 local 记录不再供 R5');
+  } finally {
+    base.dispose?.();
     await mounted.close();
   }
 });
@@ -538,18 +657,19 @@ test('K129 不变式：每条失败路径之后 ∄ 目录 ∧ ∄ .skc-install-
   }
 });
 
-test('K129 台账写失败 ⇒ 500 E_INSTALL_IO，但目录保留（唯一允许的半状态）', async () => {
+test('K129 本地路径不依赖台账：注入会抛的 append 也 200，目录在、台账未建', async () => {
   const tree = await customTree({});
   const base = makeMarketDeps({ dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
   const mounted = await mount({ tree, market: { ...base, store: failingStore(base.store, 'append') } });
   try {
     const src = await sourceDir(mounted.tree.dshHome, 'probe', {});
     const response = await mounted.call('add', { spec: src });
-    assert.equal(response.status, 500, '台账写失败 ⇒ 500');
-    assert.equal(response.json.code, 'E_INSTALL_IO', '码是 E_INSTALL_IO（§3.7.4 I13 的同一处例外）');
+    assert.equal(response.status, 200, '路径形态根本不调 append ⇒ 注入的失败碰不到它');
+    assert.equal(response.json.code, 'OK', '信封 code 是 OK');
     assert.equal((await lstat(join(mounted.tree.skillsRoot, 'probe', 'SKILL.md'))).isFile(), true,
-      '目录**没有**回滚（用户能看见一次装好的技能胜过静默丢弃）');
-    assert.deepEqual(await leftovers(mounted.tree.skillsRoot), [], '临时目录还是清掉了');
+      '目录在（正常落盘）');
+    assert.equal(await ledgerBytes(mounted.tree.dshHome), null, '台账没有新建（append 一次都没走到）');
+    assert.deepEqual(await leftovers(mounted.tree.skillsRoot), [], '临时目录清干净');
   } finally {
     base.dispose?.();
     await mounted.close();
@@ -569,7 +689,7 @@ test('K129 并发同名两次 ⇒ 一次 200、一次 429 E_INSTALL_BUSY（只�
     const busy = first.status === 429 ? first : second;
     assert.equal(busy.json.code, 'E_INSTALL_BUSY', '被挡的那一次是 E_INSTALL_BUSY（S8，不是 S6）');
     assert.deepEqual(await entriesOf(mounted.tree.skillsRoot), ['probe'], '只落了一份');
-    assert.equal((await mounted.market.store.read()).doc.installs.length, 1, '台账也只有一条');
+    assert.equal((await mounted.market.store.read()).doc.installs.length, 0, '路径形态不产生台账记录');
     assert.deepEqual(await leftovers(mounted.tree.skillsRoot), [], '没有临时目录残留');
   } finally {
     await mounted.close();
@@ -1007,7 +1127,7 @@ test('K129 反证：注入缝不改变成功路径——真实 copy（不传）�
     assert.equal(added.json.data.name, 'qa-probe', '名字取声明名');
     assert.deepEqual(await entriesOf(join(root, 'qa-probe')), ['SKILL.md', 'docs'], '文件照旧按清单复制');
     assert.deepEqual(await leftovers(root), [], '成功路径不留临时目录');
-    assert.equal((await mounted.market.store.read()).doc.installs.length, 1, '台账写了一条');
+    assert.equal((await mounted.market.store.read()).doc.installs.length, 0, '本地路径不写台账（没有那条记录）');
 
     // 面板删的时候发的是 list 里那一行的 path（不是 add 回给它的），照原样学一遍：
     // /var 与 /private/var 这种别名差异在真机上就是 D5 的 E_STALE_PATH。

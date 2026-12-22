@@ -1384,3 +1384,37 @@ test('K161 一道闸三处调用：两个 start 与确认弹窗，在两种在�
   );
   assert.ok(Number.isInteger(installSeq) && installSeq > 0, 'start 会给这一次请求一个代次');
 });
+
+test('dropStaleVersions 读真实 payload.groups：有效缓存保留，离开行与版本不符丢弃，checking 与 installed==null 保留', () => {
+  const store = createStore();
+  store.actions.ready({
+    groups: [{
+      key: 'installed',
+      skills: [
+        { name: 'ui', provider: 'filesystem', upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'ui' }, version: '2.0.0' },
+        { name: 'changed', provider: 'filesystem', upstream: { sourceId: 'clawhub', owner: 'guipi', slug: 'changed' }, version: '2.0.0' },
+        { name: 'checking', provider: 'filesystem', upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'checking' }, version: '1.0.0' },
+        { name: 'legacy', provider: 'filesystem', upstream: { sourceId: 'clawhub', owner: 'guipi', slug: 'legacy' }, version: '2.0.0' },
+      ],
+    }],
+    counts: { total: 4, disabled: 0, excluded: 0 },
+    complete: true,
+    diagnostics: [],
+    cwd: '/work',
+  });
+  store.actions.versionsPatch('skillhub:ake:ui', { key: 'skillhub:ake:ui', phase: 'ready', installed: '2.0.0', candidate: '2.1.0' });
+  store.actions.versionsPatch('skillhub:ake:gone', { key: 'skillhub:ake:gone', phase: 'ready', installed: '1.0.0', candidate: '2.0.0' });
+  store.actions.versionsPatch('clawhub:guipi:changed', { key: 'clawhub:guipi:changed', phase: 'ready', installed: '1.0.0', candidate: '2.1.0' });
+  store.actions.versionsPatch('skillhub:ake:checking', { key: 'skillhub:ake:checking', phase: 'checking', busy: true, installed: '1.0.0' });
+  store.actions.versionsPatch('clawhub:guipi:legacy', { key: 'clawhub:guipi:legacy', phase: 'ready', installed: null, candidate: '2.1.0' });
+
+  store.actions.dropStaleVersions();
+  const checks = store.getSnapshot().checks;
+  assert.deepEqual(Object.keys(checks).sort(), ['clawhub:guipi:legacy', 'skillhub:ake:checking', 'skillhub:ake:ui'].sort(),
+    '只保留答对版本的有效行、仍在 checking 的行、没记已装版本的旧结论');
+  assert.equal(checks['skillhub:ake:ui'].candidate, '2.1.0', '有效缓存没有被误清（修复前 payload.rows 为 undefined，这里全空）');
+  assert.equal(Object.hasOwn(checks, 'skillhub:ake:gone'), false, '离开列表的 identity 被丢弃');
+  assert.equal(Object.hasOwn(checks, 'clawhub:guipi:changed'), false, '答的是旧已装版本（1.0.0 ≠ 2.0.0）被丢弃');
+  assert.equal(checks['skillhub:ake:checking'].phase, 'checking', '在飞的检查保留');
+  assert.equal(checks['clawhub:guipi:legacy'].installed, null, 'installed==null 的结论保留');
+});

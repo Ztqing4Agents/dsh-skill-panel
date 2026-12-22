@@ -23,6 +23,7 @@ import {
   checkPlan,
   expandHome,
   isSkippedEntry,
+  isSkippedTopLevelMeta,
   shadowOf,
   skillNameOf,
 } from '../lib/local/rules.js';
@@ -197,4 +198,15 @@ test('K126 isSkippedEntry：node_modules 与点开头条目跳过，其余照拷
   assert.equal(isSkippedEntry('a.node_modules'), false, '点在中间不跳过（只认开头）');
   assert.equal(isSkippedEntry(null), false, '非字符串不跳过');
   assert.equal(isSkippedEntry(undefined), false, 'undefined 不跳过');
+});
+
+
+test('K126 isSkippedTopLevelMeta：只认顶层两个安装元数据文件名，不改变 isSkippedEntry 原语义', () => {
+  assert.equal(isSkippedTopLevelMeta('_meta.json'), true, '顶层 _meta.json 是安装元数据');
+  assert.equal(isSkippedTopLevelMeta('_skillhub_meta.json'), true, '顶层 _skillhub_meta.json 是安装元数据');
+  for (const name of ['_meta.json.bak', '_skillhub_meta.jsonc', '_meta.jsonx', 'sub/_meta.json', 'sub/_skillhub_meta.json', 'meta.json', 'SKILL.md', '', null, undefined]) {
+    assert.equal(isSkippedTopLevelMeta(name), false, `${String(name)} 不是顶层安装元数据文件名`);
+  }
+  assert.equal(isSkippedEntry('_meta.json'), false, '通用跳过规则不单独认 _meta.json（只有 path 形态传 skipTopLevelMeta 时才跳）');
+  assert.equal(isSkippedEntry('_skillhub_meta.json'), false, '通用跳过规则不单独认 _skillhub_meta.json');
 });

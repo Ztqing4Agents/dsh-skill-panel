@@ -112,6 +112,12 @@ test('K139 接受面：host 的几种链接形状、简写、`.git`、尾斜杠�
     // 首尾空白 trim（粘贴常带换行）。
     ['  https://github.com/anthropics/skills \n', { owner: 'anthropics', repo: 'skills', ref: null, subdir: null }],
     ['  github:anthropics/skills  ', { owner: 'anthropics', repo: 'skills', ref: null, subdir: null }],
+    // 真实浏览器复制出来的 GitHub 链接常带 ?tab=… 查询串：http(s) 形态剥掉 query 再解析（fragment 仍生效）。
+    ['https://github.com/anthropics/skills?tab=readme-ov-file', { owner: 'anthropics', repo: 'skills', ref: null, subdir: null }],
+    ['https://github.com/anthropics/skills/?tab=x', { owner: 'anthropics', repo: 'skills', ref: null, subdir: null }],
+    ['https://github.com/anthropics/skills.git?tab=x', { owner: 'anthropics', repo: 'skills', ref: null, subdir: null }],
+    ['https://github.com/anthropics/skills/tree/main/skills/pdf?plain=1', { owner: 'anthropics', repo: 'skills', ref: 'main', subdir: 'skills/pdf' }],
+    ['https://github.com/anthropics/skills?tab=readme-ov-file#path:skills/foo', { owner: 'anthropics', repo: 'skills', ref: null, subdir: 'skills/foo' }],
   ];
   for (const [spec, expected] of cases) {
     assert.deepEqual(repoOf(spec), expected, `${spec} ⇒ ${JSON.stringify(expected)}`);
@@ -137,6 +143,8 @@ test('K140 认不出的 12 种 ⇒ 400 E_GIT_SPEC_INVALID，且一个子进程�
     ['段数不足（只有 owner）', 'https://github.com/anthropics'],
     ['空段（只有域名斜杠）', 'https://github.com/'],
     ['超 2048 字符的 git 形态', `github:${'a'.repeat(MAX_SPEC_CHARS)}`],
+    ['github: 简写不剥 query（? 不是合法 repo 字符）', 'github:anthropics/skills?tab=1'],
+    ['issue 链接带 query 也仍是 issue 链接', 'https://github.com/anthropics/skills/issues/1?x=1'],
   ];
   for (const [label, spec] of rejected) {
     const failure = failureOf(spec);
@@ -198,6 +206,8 @@ test('K141 形态对但不在支持面 ⇒ 400 E_GIT_NOT_SUPPORTED（自己的�
     ['git+ssh scheme', 'git+ssh://git@github.com/anthropics/skills'],
     ['tarball 附件', 'https://github.com/anthropics/skills/releases/download/v1/x.tgz'],
     ['tar.gz 附件', 'https://github.com/anthropics/skills/releases/download/v1/x.tar.gz'],
+    ['tarball 附件带下载 query（剥 query 后仍认作 tarball）', 'https://github.com/anthropics/skills/releases/download/v1/x.tgz?download=1'],
+    ['tar.gz 附件带 query', 'https://github.com/anthropics/skills/releases/download/v1/x.tar.gz?x=1'],
     ['URL 带凭据', 'https://user:tok@github.com/anthropics/skills'],
     ['URL 带端口', 'https://github.com:8443/anthropics/skills'],
   ];
@@ -219,6 +229,7 @@ test('K141 空段的 `#path:` 与 `..` 越界属于形状问题（E_GIT_SPEC_INV
     ['#path: 里上跳', 'github:anthropics/skills#path:../x'],
     ['#path: 里有 .', 'github:anthropics/skills#path:./x'],
     ['fragment 不是 path:', 'https://github.com/anthropics/skills#readme'],
+    ['fragment 不是 path: 且带问号', 'https://github.com/anthropics/skills#readme?x'],
     ['ref 里有空格', 'https://github.com/anthropics/skills/tree/ma in/x'],
     ['tree 后面再加一个空的 #path:', 'https://github.com/anthropics/skills/tree/main#path:'],
   ]) {

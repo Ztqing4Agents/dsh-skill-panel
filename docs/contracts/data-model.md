@@ -232,7 +232,7 @@ rankOf(level: string): number       // 1.4.3 表；未知 → 600（不是 Infin
 | 软链 + 有来源元数据 | `classifySkill({symlink:true, metaRelease:true, …}).partition === 'local'`，`rule === 'R4'` |
 | 内置 + 用户根同名 | 由 `mergeCatalog` 的 rank 裁决：bundled(600) 与 user-dsh(400) 同名时 **400 胜**，显示为本地/已安装行；runtime(250) 与 user-dsh(400) 同名时 250 胜，显示为内置行 |
 | 「内置判定永远胜出」与「rank 小者胜」互斥 | **以 rank 为准**。理由：G1 的承诺是「面板显示的必须就是模型实际拿到的那一条」；若强制内置胜出，bundled(600) 会盖掉 rank 更小、模型真正拿到的 user-dsh(400) 条目，直接违背 G1。runtime(250) 的存在使两句在多数场景一致，只有 bundled 会冲突。已作为待用户拍板项 Q-B 登记 |
-| R5 与 R8 相悖（有前缀但台账记为 local） | `ledgerHit` 在序 5 先命中 ⇒ `installed` |
+| R5 与 R8 相悖（有前缀但台账记为 local） | `ledgerHit` 在序 5 先命中 ⇒ `installed`。**自有台账的 `source:'local'` 记录自本版起不提供 R5 证据**（`own-record` 忽略它们，见 `docs/contracts/decisions.md` S-7）；只有其它台账或没有 `source` 的旧记录仍可让这一条成立 |
 | 同名只显示一次 | `mergeCatalog` 的 `groups` 内每个 `name` 出现一次。「影子」判据不问这里：`excluded` 的赢家根本不在 `groups` 里，所以添加侧改用 `lib/local/rules.js` 的 `shadowOf`（见 §3.2.6） |
 
 #### 3.2.3 `lib/classify.js` 的合并函数
@@ -269,7 +269,7 @@ setDisableModelInvocation(original: Buffer, disabled: boolean): Rewrite
 | BOM（`EF BB BF`） / 行尾风格 | 有则保留在输出开头、位置不变；行尾逐行保留（CRLF 文件写完仍是 CRLF，混排文件逐行不变） |
 | 其它 frontmatter 行 / 目标键已存在 | 其余字节不变（含空行、缩进、折叠/块标量、注释行）；目标键只替换该行的**值**，保留原前缀空白与行尾注释 |
 | 目标键不存在 / 正文与结尾分隔符之后 | 追加为 frontmatter 块内**最后一个顶层键之后**的新行（行尾跟随块内风格）；正文与结尾分隔符之后完全不变（`match[2]` 的原字节切片） |
-| 幂等 / 无 frontmatter | `f(f(x,true),true) === f(x,true)`（`changed === false`）；无 frontmatter 时抛 `NO_FRONTMATTER`（路由映射成 409 `E_NOT_WRITABLE`，绝不新建块） |
+| 幂等 / 无 frontmatter | `f(f(x,true),true) === f(x,true)`（`changed === false`）；无 frontmatter 时抛 `NO_FRONTMATTER`（路由映射成 409 `E_NOT_WRITABLE`，绝不新建块）；写侧 `scanBlock` 校验首行（去可选 CR 后）严格为 `---`，正文里的 Markdown `---` 分隔线不算块（`...` 仍可作闭合符） |
 
 **读侧契约（`parseFrontmatter` / `stripFrontmatter`）**——写入器与解析器解耦：写入器只替换 `disable-model-invocation` 那一行，本节的解析规则只影响**读出什么值**，不影响写回什么字节。
 ```js
@@ -279,7 +279,7 @@ parseFrontmatter(text: string): Frontmatter
 
 | 值类型 | 规则（与宿主 `yaml` 的 `parse` 对齐，宿主即用它读 frontmatter） |
 | --- | --- |
-| 普通标量 | 去一层引号、去行尾 `#` 注释后 trim（现行为不变）；**`displayName` 顶层 `display-name` 优先，缺失时取 `metadata:` 块内的 `displayName`**（行级、只认缩进键；块内其它键与嵌套块标量正文都跳过；带引号/不带引号都收） |
+| 普通标量 | 先 trim；首字符为引号且找到成对闭合引号（双引号按 `\"` 识别转义、单引号按 `''` 识别转义）且其后仅空白或 `#` 注释 ⇒ 返回引号内原值（**不解码转义**；引号内的 `#` 不剥）；否则按旧规则剥引号外行尾 `#` 注释再 trim（无引号 `C# / #1` 仍在 `#` 前截断）；**`displayName` 顶层 `display-name` 优先，缺失时取 `metadata:` 块内的 `displayName`**（行级、只认缩进键；块内其它键与嵌套块标量正文都跳过；带引号/不带引号都收） |
 | 折叠块标量 `>` | 指示符本身**不是值**；正文行之间以**一个空格**连接；`n` 个连续空行折成 `n-1` 个 `\n`（空行成段） |
 | 字面块标量 `\|` | 正文行之间保留 `\n`，空行保留为空行 |
 | 缩进更深的续行 | 缩进**深于**正文公共缩进的行按字面保留（其换行不被折叠），行内额外缩进原样保留——这是行内列表/代码块不被压平的唯一规则 |

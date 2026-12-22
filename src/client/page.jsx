@@ -75,6 +75,26 @@ const idleAdd = (open) => ({
   data: null,
 });
 
+/**
+ * Run the list read one dropped `load()` was waiting for, after the round that held the
+ * slot has released it. Every waiter resolves with that read's answer (or null if the
+ * read could not run), so a caller chaining work after `load()` stays behind the actual
+ * re-read. Clearing the slot first makes the drained round the new owner and lets a
+ * later dropped call queue itself for that round's own drain.
+ * @param {{current: {mode: 'initial'|'refresh', waiters: Function[]}|null}} pendingReload - the queue ref.
+ * @param {Function} load - the page's own load function.
+ * @returns {void}
+ */
+function drainPendingReload(pendingReload, load) {
+  const pending = pendingReload.current;
+  if (pending === null) return;
+  pendingReload.current = null;
+  const settle = (result) => {
+    for (const resolve of pending.waiters) resolve(result);
+  };
+  void load(pending.mode).then(settle, () => settle(null));
+}
+
 /** Writes land before the frame paints; a string render has no DOM to write to. */
 const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -189,7 +209,7 @@ function IconSync({ store, api }) {
         iconsInFlight.current = false;
       }
     })();
-  }, [api, sync.payload, sync.market.icons, sync.market.iconsTried, sync.market.names, store]);
+  }, [api, sync.payload, sync.market.items, sync.market.icons, sync.market.iconsTried, sync.market.names, store]);
   return null;
 }
 
@@ -204,6 +224,18 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const tabsId = useId();
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
+  /**
+   * Reloads requested while `busy` was held, coalesced into one follow-up read. `mode` is
+   * sticky to `'refresh'` (a post-write reload must not downgrade to blanking on failure),
+   * and `waiters` resolve once that read finishes.
+   * @type {{current: {mode: 'initial'|'refresh', waiters: Function[]}|null}}
+   */
+  const pendingReload = useRef(null);
+  /**
+   * Sequence of the row-open intent. A late 150ms fallback or a slow detail response from
+   * an earlier row must not replace the detail the user opened since.
+   */
+  const detailSeqRef = useRef(0);
   const disposeHeader = useRef(null);
   /** The page's scroll container: the detail view reads and restores its offset. */
   const bodyRef = useRef(null);
@@ -216,6 +248,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const addSlowTimer = useRef(null);
 
   useEffect(() => () => {
+    detailSeqRef.current += 1;
     disposeHeader.current?.();
     disposeHeader.current = null;
     if (addSlowTimer.current !== null) clearTimeout(addSlowTimer.current);
@@ -263,10 +296,17 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    * Re-read the list on its own: the post-write paths (install, delete, a stale row) use
    * this. The user's refresh is `refreshAll` below - a different, longer operation.
    * @param {'initial'|'refresh'} mode - see `readList`.
+   * When another round holds the slot, the request joins the pending reload instead of
+   * being dropped; the returned promise resolves after that follow-up read finishes.
    * @returns {Promise<{code: string, message: string}|null>} the failure, or null.
    */
   const load = useCallback(async (mode) => {
-    if (busy.current) return null;
+    if (busy.current) {
+      const pending = pendingReload.current ?? { mode, waiters: [] };
+      if (mode === 'refresh') pending.mode = 'refresh';
+      pendingReload.current = pending;
+      return new Promise((resolve) => { pending.waiters.push(resolve); });
+    }
     busy.current = true;
     const startedAt = Date.now();
     if (mode === 'refresh') setRefreshing(true);
@@ -281,6 +321,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
         setRefreshing(false);
       }
       busy.current = false;
+      drainPendingReload(pendingReload, load);
     }
   }, [readList]);
 
@@ -382,6 +423,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    * @returns {void}
    */
   const openRow = useCallback(async (row) => {
+    const seq = detailSeqRef.current + 1;
+    detailSeqRef.current = seq;
     const body = bodyRef.current;
     const top = body === null ? 0 : body.scrollTop;
     // Two levels remember two offsets: a row opened from a provider page has to come back to
@@ -397,6 +440,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     );
     const late = new Promise((resolve) => { setTimeout(() => resolve(null), 150); });
     const first = await Promise.race([settled, late]);
+    if (detailSeqRef.current !== seq) return;
     if (first === null) {
       // Too slow to wait for: show the list's own loading state, reusing the request.
       store.actions.openDetail(row);
@@ -411,10 +455,12 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   }, [api, ensureVersions, loadDetail, store]);
 
   const closeDetail = useCallback(() => {
+    detailSeqRef.current += 1;
     store.actions.closeDetail();
   }, [store]);
 
   const openPlugin = useCallback((key) => {
+    detailSeqRef.current += 1;
     const body = bodyRef.current;
     store.actions.rememberDetailScroll(body === null ? 0 : body.scrollTop);
     store.actions.openPlugin(key);
@@ -475,12 +521,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     result: null,
     /** The request has outlived the fast path: the busy label moves on to the clone. */
     slow: false,
-    /** Subdirectories a repository offered when it held more than one SKILL.md. */
-    candidates: [],
-    candidateTotal: 0,
-    /** The repository those candidates came from, for rewriting the spec on a pick. */
-    owner: '',
-    repo: '',
   });
   /**
    * Request sequence of the add dialog. Closing or reopening the dialog advances it, so a
@@ -694,6 +734,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     store.actions.pending(key);
     try {
       await api.removeSkill({ name: row.name, path });
+      detailSeqRef.current += 1;
       store.actions.closeDetail();
       store.actions.fail(key, '');
       store.actions.marketInstalledStale();
@@ -799,6 +840,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   // restores offsets; only leaving and re-entering resets.
   const entered = useRef(false);
   useEffect(() => {
+    detailSeqRef.current += 1;
     if (state.tab !== TAB_INSTALLED) {
       entered.current = false;
       return;
@@ -809,6 +851,12 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     const body = bodyRef.current;
     if (body !== null) body.scrollTop = 0;
   }, [state.tab, store]);
+
+  /** Switch the visible tab; any pending row open belongs to the page just left. */
+  const selectTab = useCallback((next) => {
+    detailSeqRef.current += 1;
+    store.actions.setTab(next);
+  }, [store]);
 
   // The add menu's anchor lives in the toolbar, and the toolbar is not on screen whenever
   // the installed list is not: the market tab replaces the whole header row, and the
@@ -847,6 +895,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     setRefreshing(true);
     const startedAt = Date.now();
     try {
+      detailSeqRef.current += 1;
       store.actions.closeDetail();
       store.actions.progressSet({ phase: 'loading' });
       const failed = await readList('refresh');
@@ -868,8 +917,9 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       }
       setRefreshing(false);
       busy.current = false;
+      drainPendingReload(pendingReload, load);
     }
-  }, [checkAllVersions, readList, store]);
+  }, [checkAllVersions, load, readList, store]);
   // The host replaces the whole page header when a plugin's detail opens, and the installed
   // detail follows it: breadcrumb first, nothing above it. The market keeps its header and
   // swaps only the grid - that difference is deliberate (host parity is per page).
@@ -1147,7 +1197,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                     className={cn('pageTabList')}
                     label={t('tabs.label')}
                     value={state.tab}
-                    onChange={(next) => store.actions.setTab(next)}
+                    onChange={selectTab}
                     items={[
                       {
                         value: TAB_INSTALLED,

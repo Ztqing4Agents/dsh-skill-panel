@@ -86,6 +86,7 @@ sequenceDiagram
     PG->>API: marketUpdate({source, owner, slug, version, name, path}) → MV: POST market/update
     MV->>MV: P0–P7 前置校验（重新扫描 / 软链 / path / 身份三件套 / 同版本 / 加锁）
     MV->>IN: update(ref, target)
+    IN->>IN: 加锁 local:<name>（writeLockKeyOf(name)，与 remove/backfill/migrate 同一目录键；全局上限 2）
     IN->>T: 暂存全量文件 + 新 _meta.json + 搬运启用状态 + 交换前回读
     IN->>T: rename(target → .skc-backup-*) → rename(temp → target) → syncDirectory
     IN->>IN: verifyLanded → store.append
@@ -97,7 +98,7 @@ sequenceDiagram
     Note over IN,T: 失败 → R1 暂存失败（旧版本逐字节未动）/ R3·R5 回滚成功（E_UPDATE_RESTORED）/<br/>R4 回滚也失败（E_UPDATE_LOST）/ R6 台账未写（E_UPDATE_UNCONFIRMED）
 ```
 
-四条回滚路径、十个阶段与三条不变式见 `docs/contracts/market-install.md` §7.11；前置校验的顺序与失败码见 `docs/contracts/market-routes.md` §3.7.7；两个页面的落点见 `docs/contracts/installed-detail.md`。与安装（§4.6）的关系：**同一张锁表**（`source:owner:slug` + 全局最多 2 个），所以同一个技能不可能同时在装和在更新。
+四条回滚路径、十个阶段与三条不变式见 `docs/contracts/market-install.md` §7.11；前置校验的顺序与失败码见 `docs/contracts/market-routes.md` §3.7.7；两个页面的落点见 `docs/contracts/installed-detail.md`。与安装（§4.6）的关系：**同一张锁表（全局最多 2 个）但键不同**——install 持市场身份 `source:owner:slug`，update 持目录键 `local:<name>`，所以 update 与 remove/backfill/migrate 对同一目录互斥；install 与 update 不再按市场身份互斥（不同目录名可并行，同名冲突由 S6/`mkdir` claim 与目录锁兜住）。
 
 ### 4.8 添加技能（本机目录 → 用户技能根）
 
@@ -118,24 +119,28 @@ sequenceDiagram
     RT->>LS: add({spec})
     alt spec 是 GitHub 链接（G1 分类器判出 path 以外的形态）
         LS->>LS: G1 分类 → G2 仓库级锁 github:<owner>/<repo> → G3 浅克隆（`--no-recurse-submodules`，env 自建、**只白名单透传**，60s / SIGKILL；透传清单见下）→ G4 定位（多候选 ⇒ 422 + candidates）→ G5 lstat SKILL.md
-        Note over LS,T: 之后就是下面的 S5–S12（清点对象＝要复制的那个子目录）；finally 删 <skillsRoot>/.skc-clone-* 与 .skc-install-*
+        Note over LS,T: 之后就是下面的 S5–S12（清点对象＝要复制的那个子目录；S12 台账仍写）；finally 删 <skillsRoot>/.skc-clone-* 与 .skc-install-*
     end
     LS->>LS: S2–S4 lstat：存在 / 是目录 / SKILL.md 是普通文件（**仅 path 形态**；git 形态由 G4/G5 顶替）
     LS->>LS: S5 声明名 trim（空则目录名）→ isSkillName
     LS->>LS: S6 lstat(skillsRoot/<name>) 存在即拒
     LS->>RT: S7 rescan() 取同一次新扫描 + 注册表快照 → shadowOf(rank < 400) 命中即拒
-    LS->>LS: S8 withWriteLock('local:<name>')（与市场安装同一张锁表）
-    LS->>LS: S9 清点（≤2000 条 / 单文件 ≤8 MiB / 总 ≤64 MiB / 内部软链即拒）
+    LS->>LS: S8 withWriteLock('local:<name>')（与市场写入同一张锁表）
+    LS->>LS: S9 清点（≤2000 条 / 单文件 ≤8 MiB / 总 ≤64 MiB / 内部软链即拒；**仅 path 形态**另跳顶层 _meta.json 与 _skillhub_meta.json，嵌套同名照拷）
     LS->>T: S10 临时目录 → 复制 → 目录 fsync → 占位 mkdir + rename
     LS->>LS: S11 回读 SKILL.md 断言 name 一致（不一致 ⇒ 删目录 + 500）
-    LS->>L: S12 store.append({source:'local', name, dirName, fromPath, installedAt=epoch 毫秒})
+    alt GitHub 形态
+        LS->>L: S12 store.append({source:'github', name, repo, ref, commit, installedAt=epoch 毫秒})
+    else path 形态
+        LS->>L: 到 S11 结束：不写自有台账（copy 不调用 store.append）
+    end
     LS-->>RT: {name, path, files, bytes}
     RT-->>API: 200 OK
     API-->>PG: 结局屏「已添加」+ 副行给落位路径 + toast「已安装 <name> · 新会话生效」+ 一次 load('refresh')
     Note over LS,T: 任一步失败 → finally 删临时目录 → 不写台账 → skillsRoot 条目集合与添加前逐字节相同
 ```
 
-唯一的例外窗口与市场安装同款：台账写失败时目录保留、返回 `500 E_INSTALL_IO`（这一行会落「本地」组而不是「已安装」组，下次同名添加被 S6 拦下，不产生坏数据）。守卫顺序、四个新码与不变式见 `docs/contracts/routes.md` §3.3.4 §8.1；弹窗三态见 `docs/contracts/client.md` §3.9.7。
+唯一的例外窗口只属 **GitHub 形态的 S12**：台账写失败时目录保留、返回 `500 E_INSTALL_IO`（下次同名添加被 S6 拦下，不产生坏数据）；path 形态不写自有台账，不存在这个例外。path 形态的副本已跳过顶层 `_meta.json`/`_skillhub_meta.json`，无上游元数据时由扫描判 `local/R9` 落「本地技能」组；GitHub 形态仍原样复制仓库自带文件并写 `source:'github'` 台账。守卫顺序、四个新码与不变式见 `docs/contracts/routes.md` §3.3.4 §8.1；弹窗三态见 `docs/contracts/client.md` §3.9.7。
 
 ### 4.9 卸载技能（详情页头 → 用户技能根下的真目录）
 
@@ -161,7 +166,7 @@ sequenceDiagram
     LS->>LS: D6 目标目录的父目录逐字等于 skillsRoot 且本身不是软链
     LS->>LS: D7 withWriteLock('local:<name>')
     LS->>D: D8 rm -r（递归）
-    LS->>L: D9 store.remove(name)（临时文件 + fsync + rename；失败仍 200 + ledger:'kept'）
+    LS->>L: D9 store.remove(name)（临时文件 + fsync + rename；无本地记录/无台账文件时幂等 no-op，仍 cleared；失败仍 200 + ledger:'kept'）
     LS-->>RT: {name, dir, ledger}
     RT-->>API: 200 OK
     API-->>PG: closeDetail() 回列表 + load('refresh') + marketInstalledStale()，**没有成功 toast**

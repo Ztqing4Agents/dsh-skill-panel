@@ -457,7 +457,8 @@ export function createStore() {
      */
     dropStaleVersions: () => {
       const checks = state.checks ?? {};
-      const rows = state.payload?.rows ?? [];
+      const groups = Array.isArray(state.payload?.groups) ? state.payload.groups : [];
+      const rows = groups.flatMap((group) => (Array.isArray(group?.skills) ? group.skills : []));
       const versions = new Map();
       for (const row of rows) {
         const key = identityOf(row?.upstream);

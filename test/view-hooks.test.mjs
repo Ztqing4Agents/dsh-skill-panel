@@ -10,7 +10,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { useMenuScrollGuard } from '../src/client/hooks.js';
-import { dispatcherHolder } from './helpers/hooks.mjs';
+import { createStore } from '../src/client/state.js';
+import { dispatcherHolder, mountHooks } from './helpers/hooks.mjs';
+import { loadClientModules } from './helpers/ssr.mjs';
 
 /** Whether two effect dependency arrays are the same (Object.is per slot). */
 function sameDeps(left, right) {
@@ -33,6 +35,8 @@ function mountEffectHooks(component, initialProps) {
   const refs = [];
   const callbacks = [];
   const effects = [];
+  const states = [];
+  const ids = [];
   let props = initialProps;
 
   /**
@@ -44,8 +48,28 @@ function mountEffectHooks(component, initialProps) {
     if (nextProps !== undefined) props = nextProps;
     let refIndex = 0;
     let callbackIndex = 0;
+    let stateIndex = 0;
+    let idIndex = 0;
     const pending = [];
     holder.current = {
+      useState(initial) {
+        const at = stateIndex;
+        stateIndex += 1;
+        if (!(at in states)) states[at] = typeof initial === 'function' ? initial() : initial;
+        const set = (next) => {
+          states[at] = typeof next === 'function' ? next(states[at]) : next;
+        };
+        return [states[at], set];
+      },
+      useId() {
+        const at = idIndex;
+        idIndex += 1;
+        if (!(at in ids)) ids[at] = `:skc-effect-test-${at}:`;
+        return ids[at];
+      },
+      useMemo(factory) {
+        return factory();
+      },
       useRef(initial) {
         const at = refIndex;
         refIndex += 1;
@@ -279,4 +303,111 @@ test('useMenuScrollGuard 在补偿窗口内重新打开：旧监听与计时器�
   t.mock.timers.tick(150);
   assert.equal(body.listeners.size, 0, '旧计时器到期也不留下监听');
   t.mock.timers.reset();
+});
+
+/* ------------------------------- IconSync effect: market.items must wake the icon loop */
+
+/** Depth-first search for the first element accepted by `match`. */
+function findElement(node, match) {
+  if (node === null || node === undefined || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, match);
+      if (found !== null) return found;
+    }
+    return null;
+  }
+  if (match(node)) return node;
+  return findElement(node?.props?.children, match);
+}
+
+/** A ready ListPayload with no installed rows. */
+function emptyPayload() {
+  return { groups: [
+    { key: 'builtin', skills: [] },
+    { key: 'local', skills: [] },
+    { key: 'installed', skills: [] },
+  ], counts: { total: 0, disabled: 0, excluded: 0 }, complete: true, diagnostics: [], cwd: '/work' };
+}
+
+/** Mount the real IconSync out of the real SkillsPage tree with effects enabled. */
+async function mountIconSync(store, api) {
+  const modules = await loadClientModules(['page']);
+  const pageMounted = mountHooks(modules.page.SkillsPage, { store, api });
+  const tree = pageMounted.render();
+  const iconSync = findElement(tree, (element) => typeof element.type === 'function' && element.type.name === 'IconSync');
+  assert.ok(iconSync !== null, 'SkillsPage 的树里有真实的 IconSync 组件');
+  return mountEffectHooks(iconSync.type, iconSync.props);
+}
+
+test('IconSync 行为级：初始 market.items 为空，随后 items 带 iconUrl/displayName 到达 ⇒ 触发图标与标题播种', async () => {
+  const modules = await loadClientModules(['page']);
+  assert.ok(modules.page.SkillsPage !== undefined, 'page 模块可装载');
+  const calls = [];
+  const store = createStore();
+  store.actions.ready(emptyPayload());
+  const api = { marketIcons: async (body) => { calls.push(body); return { icons: {}, names: {} }; } };
+  const mounted = await mountIconSync(store, api);
+
+  mounted.render();
+  assert.deepEqual(store.getSnapshot().market.items, [], '初始没有任何市场条目');
+  assert.deepEqual(store.getSnapshot().market.icons, {}, '初始没有缓存图标');
+  assert.equal(calls.length, 0, '没有条目时不发 marketIcons');
+
+  // 列表到达：这一条带内联 iconUrl 与 displayName（SkillHub 形状），不需要网络。
+  store.actions.marketPageAppended({
+    pages: [],
+    merged: [{
+      sourceId: 'skillhub', owner: 'ake', slug: 'dev-god',
+      iconUrl: 'https://cdn.example/dev-god.png', displayName: 'Dev God',
+    }],
+  });
+  mounted.render();
+  const seeded = store.getSnapshot().market;
+  assert.deepEqual(seeded.icons, { 'skillhub:ake:dev-god': 'https://cdn.example/dev-god.png' },
+    '新的 items 触发 iconSeeds ⇒ marketIconsSeeded');
+  assert.deepEqual(seeded.names, { 'skillhub:ake:dev-god': 'Dev God' },
+    '新的 items 触发 nameSeeds ⇒ marketNamesSeeded');
+  assert.equal(calls.length, 0, '内联图标与标题是已知答案，不发 marketIcons');
+  mounted.unmount();
+});
+
+test('IconSync 行为级：items 从空变到 ClawHub 无图条目 ⇒ 依赖变化后触发 api.marketIcons 拉取并落缓存', async () => {
+  const calls = [];
+  const store = createStore();
+  store.actions.ready(emptyPayload());
+  const api = {
+    marketIcons: async (body) => {
+      calls.push(body);
+      return {
+        icons: { 'clawhub:guipi888:find-skills': 'https://cdn.example/find-skills.png' },
+        names: { 'clawhub:guipi888:find-skills': 'Find Skills' },
+      };
+    },
+  };
+  const mounted = await mountIconSync(store, api);
+
+  mounted.render();
+  assert.equal(calls.length, 0, '空列表不拉图标');
+
+  // ClawHub 行列表不带图标：没有 iconUrl/displayName，播种为空；只有 iconBatch 能发现它。
+  store.actions.marketPageAppended({
+    pages: [],
+    merged: [{
+      sourceId: 'clawhub', owner: 'guipi888', slug: 'find-skills',
+      iconUrl: null, displayName: '',
+    }],
+  });
+  mounted.render();
+  assert.equal(calls.length, 1, 'market.items 变化使 effect 重跑 ⇒ 发出一次 marketIcons（缺 items 依赖时这里不会发生）');
+  assert.deepEqual(calls[0].items, [{ source: 'clawhub', owner: 'guipi888', publisherId: '', slug: 'find-skills' }],
+    '批次带正确的来源三元组');
+
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  const after = store.getSnapshot().market;
+  assert.equal(after.icons['clawhub:guipi888:find-skills'], 'https://cdn.example/find-skills.png', '图标落到缓存');
+  assert.equal(after.names['clawhub:guipi888:find-skills'], 'Find Skills', '标题落到缓存');
+  assert.equal(after.iconsTried['clawhub:guipi888:find-skills'], true, '问过⇒记账');
+  mounted.unmount();
 });

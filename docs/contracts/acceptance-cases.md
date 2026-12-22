@@ -1,4 +1,4 @@
-# 各轮用例编号（K28–K181）
+# 各轮用例编号（K28–K184）
 
 > 类型：契约
 > 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
@@ -12,10 +12,9 @@
 
 ## 条款
 
-### 附录 D 用例族（K28–K181）
+### 附录 D 用例族（K28–K184）
 
 #### D.5 市场轮用例编号（K28–K61）
-
 技能市场（双源发现 / 跨源搜索 / 筛选 / 排序 / 懒加载 / 内嵌详情 / 一键安装）的验收编号。K28 接 D.3 的 K27 往后排，全仓库唯一；每一行的「落点」就是跑它的测试文件（或真机），编号也写在该文件的头注里。
 
 | ID | 目标 | 夹具 | 断言要点 | 层 / 落点 |
@@ -159,8 +158,7 @@
 | **K73** | 嵌套 `metadata.displayName` | 块内带引号/不带引号都读；**顶层 `display-name` 优先**（谁在前都算）；`metadata` 块里没有该键 ⇒ `undefined`；`metadata.summary: >` 块标量正文里的 `displayName:` 行**不得**被当成真键；BOM+CRLF 文件照读（读侧接字符串）；完全没有 `metadata` 块 ⇒ `undefined`；同一文件跑 `setDisableModelInvocation` 后仍只改开关那一行、行尾仍是纯 CRLF、嵌套标题与块标量原样 | L1 · `test/frontmatter.test.mjs` |
 | **K74** | 行标题渲染 | 传 `title` ⇒ 可见文字是 `title`，**不带任何 tooltip**；**不传 `title` 时可见文字是 `row.name`**，本地 `displayName` 既不进可见文字也不进 `title`（输出只由 `row.name` 决定）；长标题整串渲染、单行省略（`nowrap`/`ellipsis`/`hidden`），`.skc_cardTitle` 的字号/行高逐字未变、没有多行截断一类新声明；标题里的 HTML 元字符被转义 | L3 · `test/view-row.test.mjs` |
 
-#### D.8 添加/卸载技能用例编号（K126–K137、K169）
-
+#### D.8 添加/卸载技能用例编号（K126–K137、K169、K183–K184）
 「已安装」页签的「添加技能」（只吃本机目录路径）与「卸载技能」（只删用户技能根下的真目录 + 清自有台账）。规范见 `docs/contracts/routes.md` §3.3.4 §8.1、`docs/contracts/client.md` §3.9.7 与 `docs/contracts/installed-detail.md` 的「卸载技能」一节；实现时的取舍与偏离见 `docs/contracts/decisions.md` 附录 S。K126 接 K125 往后排、全仓库唯一；**K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役、号不复用**。
 
 | 编号 | 目标 | 断言 | 层 |
@@ -168,18 +166,20 @@
 | **K126** | 添加侧的纯判据（`lib/local/rules.js`） | `expandHome('~')` / `'~/a'` 按 `homedir()` 展开、绝对路径原样、相对路径与 `http://…` 与含 NUL 的串 ⇒ `null`；`skillNameOf(declaredName, dirName)` 声明名优先、空则目录名、两者都不合规 ⇒ `null`；清点上限常量恰为 `2000 / 8 MiB / 64 MiB`；`shadowOf(summaries, name)` 只在存在 `rank < rankOf('user-dsh')` 的同名摘要时给出 `{rank, provider}`（`rank === 400` 与 `rank === 600` 都返回 `null`） | L1 · test/local-rules.test.mjs |
 | **K127** | 添加路由 S0–S5 | body 非对象 / `path` 不是非空字符串（含空串与全空白）⇒ 400 `E_BAD_REQUEST`；相对路径、点开头、URL、含 NUL、超 1024 ⇒ 400 `E_BAD_PATH`（`~` / `~/…` 前缀**不**报此码，展开后继续走 S2 之后）；不存在的路径 ⇒ 404 `E_ADD_NOT_FOUND`；普通文件 / 空目录 / `SKILL.md` 是软链 ⇒ 422 `E_ADD_NOT_SKILL_DIR`；声明名 `Design` 且目录名 `Bad` ⇒ 422 `E_SKILL_NAME_INVALID` 且 `data.declaredName === 'Design'`；非 loopback ⇒ 403 且**零磁盘改动**；`GET` ⇒ 405 | L2 · test/local-routes.test.mjs |
 | **K128** | 同名与影子 | 目标名已有目录 / 普通文件 / 软链占位 ⇒ 409 `E_ALREADY_INSTALLED` 且 `data.path` 是那个占位路径，源目录与台账零改动；台账有记录但目录不存在 ⇒ **允许**（照装）；同名已有 `rank 250`（runtime）或 `rank 300`（custom，会被 R3 排除）的注册表行 ⇒ 409 `E_ADD_SHADOWED` 且 `data.provider` 是那条的 provider；同名只有 `rank 600`（bundled）或 `rank 400`（user-dsh）⇒ 照装成功（扫描行 400 在同名裁决里不输） | L2 · test/local-routes.test.mjs |
-| **K129** | 添加落盘与不变式 | 成功 ⇒ `<skillsRoot>/<name>/SKILL.md` 存在、`files`/`bytes` 与实际复制数一致、台账多一条 `{source:'local', name, dirName, fromPath}`、`lib/ledger.js` 把该目录读成 R5（`partition === 'installed'`）、`∄ .skc-install-*`；**每条失败路径后**（S4/S5/S6/S7/S9/S10/S11 各造一次；其中 **S10 落位失败**与 **S11 回读名不一致**由 `createLocalSkills` 的可选 `copy` 依赖注入造失败点——`planCopy` / `copyPlan` / `landSkill` / `tempDirOf` 四个注入点，缺省走真实实现，注入不改变守卫顺序与错误码，所以这两条**由 L2 覆盖、不再算只能真机**〔QA 同轮落〕）⇒ `∄ <skillsRoot>/<name>`、`∄ .skc-install-*`、台账逐字节未变；台账写失败 ⇒ 500 `E_INSTALL_IO` 但目录**保留**；并发同名两次 ⇒ 一次 200 一次 429 `E_INSTALL_BUSY` | L2 · test/local-routes.test.mjs |
+| **K129** | 添加落盘与不变式 | 成功（本机目录路径）⇒ `<skillsRoot>/<name>/SKILL.md` 存在、`files`/`bytes` 与实际复制数一致、**不写自有台账**（`installs` 无新增、`lib/ledger.js` 不把它读成 R5）、`∄ .skc-install-*`；**每条失败路径后**（S4/S5/S6/S7/S9/S10/S11 各造一次；其中 **S10 落位失败**与 **S11 回读名不一致**由 `createLocalSkills` 的可选 `copy` 依赖注入造失败点——`planCopy` / `copyPlan` / `landSkill` / `tempDirOf` 四个注入点，缺省走真实实现，注入不改变守卫顺序与错误码，所以这两条**由 L2 覆盖、不再算只能真机**〔QA 同轮落〕）⇒ `∄ <skillsRoot>/<name>`、`∄ .skc-install-*`、台账逐字节未变；台账写失败例外（500 `E_INSTALL_IO` 且目录保留）只属 GitHub 形态，移交 K145；并发同名两次 ⇒ 一次 200 一次 429 `E_INSTALL_BUSY`（路径形态不再产生台账记录） | L2 · test/local-routes.test.mjs |
 | **K130** | 源目录清点与包内软链 | 2001 条目 ⇒ 422 `E_PACKAGE_INVALID`；单个 9 MiB 文件 ⇒ 同码；总计 >64 MiB ⇒ 同码；源目录**内部**任一软链（文件或目录）⇒ 整次拒绝且**不静默丢文件**；`node_modules/` 与 `.gitignore` 这类点开头条目**不复制**但不算失败；源目录**顶层**是软链（指向真目录）⇒ 照装，落位的是真实目录（`lstat(skillsRoot/<name>).isSymbolicLink() === false`） | L2 · test/local-routes.test.mjs |
 | **K131** | 卸载路由 D0–D7 | body 非对象 ⇒ 400 `E_BAD_REQUEST`；坏名 ⇒ 400 `E_BAD_NAME`（且**不触盘**）；未知名 ⇒ 404 `E_NOT_FOUND`；软链行 ⇒ 409 `E_SYMLINK_READONLY`（三层拦截的第三层，且目标目录零改动）；`path` 与重扫结果不等 ⇒ 409 `E_STALE_PATH`；内置行（`path === null`）⇒ 409 `E_NOT_WRITABLE`；`path` 指向 `skillsRoot` 直接子目录之外的层级（手工构造 `<skillsRoot>/a/b/SKILL.md` 的行）⇒ 409 `E_NOT_WRITABLE`；非 loopback ⇒ 403 且目录仍在；`GET` ⇒ 405 | L2 · test/local-routes.test.mjs |
-| **K132** | 卸载成功与台账 | 200 ⇒ 目录整体不存在、`data.dir` 是那个目录、`data.ledger === 'cleared'`、台账里没有该 name；台账写失败 ⇒ **仍是 200** 且 `data.ledger === 'kept'`、`message` 提到台账（目录已删）；删完之后同名再装 ⇒ 成功（残留不拦）；软链指向的**源仓库**在任何一条卸载路径上都不被触碰（比对 `realpath` 目标的 mtime 与内容） | L2 · test/local-routes.test.mjs |
+| **K132** | 卸载成功与台账 | 200（自有台账可无本地记录）⇒ 目录整体不存在、`data.dir` 是那个目录、`data.ledger === 'cleared'`、台账里没有该 name；台账写失败 ⇒ **仍是 200** 且 `data.ledger === 'kept'`、`message` 提到台账（目录已删）；删完之后同名再装 ⇒ 成功（残留不拦）；软链指向的**源仓库**在任何一条卸载路径上都不被触碰（比对 `realpath` 目标的 mtime 与内容） | L2 · test/local-routes.test.mjs |
 | **K133** | `deletable` 与详情头动作组 | `deletable(row)` 四条件逐条（`builtin` / `symlink` / `path===null` / `readonlyReason!==null` 各造一行 → false；普通已安装行 → true）；`InstalledDetail` 的 `.skc_detailActions` 顺序 更新 → 卸载 → 开关；`deletable` 为 false 时**整枚不渲染**（软链行仍是 `roTag`、内置行没有卸载位）；卸载请求在飞（`deleting`）⇒ 三枚一起 `disabled`、文案不变、无 `StateDot`；行内与卡片上**零新增可点元素**（仍是标题 `::after` + `.skc_cardEnd`） | L3 · `test/view-installed-detail.test.mjs` + `test/view-row.test.mjs` |
 | **K134** | 添加弹窗三态 | 工具条：主按钮 + chevron 都渲染、`payload === null` 时两枚 `disabled`；点主按钮与点菜单项都打开同一个弹窗（`Menu` 只有一项 `add.fromPath`）；`idle` ⇒ 输入可编辑 + `add.run`；空输入时主按钮 `disabled`；提交后 `busy` ⇒ 输入 `readOnly`、按钮 `add.busy`、整块 `aria-busy`；失败回 `idle` ⇒ 字段下一行 `role="alert"` 显示 `error.E_*`、**输入内容保留**；成功 ⇒ `done` 屏（`add.done` + `market.installOkHint` + `add.close`）；IME 组字期间回车不提交（`keyCode 229` 同）；关闭并重开后旧请求的成功回调只记 toast 并刷新列表、不改写新弹窗（仍 `idle`），旧失败回调不写新弹窗；800 ms 慢速定时器关闭/重开后重新计时；源码级断言卸载 cleanup 清 `addSlowTimer`、`checkVersions` 依赖不含 `updatingKey` | L3 · test/view-skill-dialogs.test.mjs |
 | **K135** | 卸载确认与结局 | 确认弹窗 `role="dialog"` + `aria-modal`、标题 `delete.title`「卸载「{name}」？」、正文 `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」、事实区**一行**（`delete.factDir`「目录」 + 目录、等宽；不复用 `market.factInstallTo`）、两枚按钮 `market.confirmCancel` / `delete.confirm`「卸载」；**没有勾选框**；取消 ⇒ **零请求**且回详情；点卸载 ⇒ **先关弹窗再发请求**（记录调用顺序）；成功 ⇒ `detail === null`（回列表）+ 一次 `load('refresh')` + `marketInstalledStale()` + **notice 仍是原来那一条/无新 toast**；失败 ⇒ `detail` 仍在、`.skc_reason` 有 `reasonKeyOf(code)` 的文案、`E_NOT_FOUND`/`E_STALE_PATH` 触发重扫 | L3/L1 · `test/view-installed-detail.test.mjs` + `test/state.test.mjs` |
 | **K136** | 门禁同步 | `Object.keys(ROUTES).length === 15`；§3.3 说十五条、本地面七条（#1–#4 #14 #17 #18）、市场面八条；§8.1 四个新码在表、§8.6 是十九个单码行；`check:i18n` 报 **203**；产物 ≤ **210000** B（**当前实测以 `npm run check:client` 输出为准**）；`styles.js` U26 **只新增插件位的一条规则**（`.skc_pluginIconImg`：插件位框内 36，列表块与页头共用；`.skc_cardIcon`（含 48 框）与 `.skc_marketIconImg` 的声明都不动）——四个挂点仍各有规则，条数逐点钉死：`.skc_addGroup` **1** / `.skc_addPrimary` **3** / `.skc_addMore` **2** / `.skc_detailDanger` **2**——`.skc_addPrimary` 本来就有三条〔基础形状 / 圆角修正 / 页头内修正〕，所以**不要求「每挂点只出现一次」**；`.skc_` 类名总数 **139**（138 + 行内标的 `.skc_statusTag`；那 138 含添加菜单那 3 个与插件位那 1 个，见 K148），多一个就是有人顺手加了新类；弹窗复用 `.skc_marketDialog` / `.skc_marketConfirmBody` / `.skc_detailActions`）；`check:docs`/`check:board` 0 warn | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` + `test/styles.test.mjs` |
 | **K137** | 页头状态位两段式 | `headerUpdateNote` 纯函数语义不动；`done` 且无检测目标 ⇒ 不渲染 `.skc_status`；**首轮进行中**（没有任何一轮 `done`）⇒ 不渲染；**已有上一轮结论 + 新一轮进行中** ⇒ `.skc_status` 里那一句的**文本与 `data-tone` 与上一轮逐字相同**（不回退成空白、不换成「检查中」）；新一轮 `done` ⇒ **就地替换**成新结论（可更新 / 部分失败 / 全部最新三态按优先级）；新一轮结论为空 ⇒ 按「无对象」消失；刷新按钮的 `aria-busy` 只跟列表重扫，不因状态位保持而延长（列表重扫结束即恢复）；**列表重读期间可见那句让位给隐藏的 `t(page.loading)` 播报**（同一个 span 换 class，K179 ④），回到静止态后逐字回来；**按钮的可见文案不在这条判据的范围内**——检查期间它按进度多次更新（K179），「恰好换一次、缺帧不缺、按钮自己恢复」说的是状态位那句与 busy 态，不是按钮文字；**页头工具条整行只在「已安装」页签渲染**——切到「技能市场」后 `.skc_toolbar`（状态位 + 刷新 + 添加组）**整行不渲染**，市场页签只有它自己的工具栏（搜索 / 范围 / 排序 / 分类）与整页错误态的「重试」 | L3 · test/view-page.test.mjs + L1 · test/model.test.mjs |
 | **K169** | `.skc_detailDanger` 与宿主 danger 等价（几何交给 primitive） | ① 规则体恰好两条声明：`--dsh-button-outline-color` 的 30% 环色（`color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent)`）与 `color: var(--dsw-alias-state-error-primary)`；**没有** `border`（`border-radius` 不算）、也没有 `--dsh-hairline-width` / `height` / `padding` / `line-height` / `font-size` / `border-radius` / `gap` 这七条几何—— 重复声明一次就与 primitive 的 `sm` 脱钩（旧写法正是红环比宿主厚一倍的原因）；② `:disabled` 仍只有 `opacity: .4`；③ hover 红雾在 `@media (hover: hover)` 之内，选择器逐字 `.skc_detailDanger.skc_detailDanger:hover:not(:disabled)`，`background` 是 `color-mix(` + `8%` + `--dsw-alias-state-error-primary`（宿主靠绑定 `--dsw-alias-interactive-bg-hover`，本仓不声明 `--dsw-*`，改用真实 background 复刻同一档）；④ 整个样式表 `--dsw-*:` 声明仍 0 命中（沿用既有机检口径）；⑤ `.skc_detailDanger` 出现次数 6（三条规则 × 双类，与 K136 同一读数） | L1 · `test/styles.test.mjs` + `test/view-installed-detail.test.mjs` |
+| **K183** | 绝对路径添加落入 local 组 | 本地绝对路径 add 成功（源目录带顶层 `_meta.json`（含 `source`/`publisherId`/`slug` 市场元数据）与 `_skillhub_meta.json`、子目录另有同名文件）⇒ 落位目录不含这两个顶层文件、嵌套同名文件仍复制、`files`/`bytes` 与计划一致；自有台账无本地记录（`store.append` 不被调用）；`list` 行 `partition === 'local'`、`rule === 'R9'`、`upstream === null`；GitHub 形态（K145）仍写 `source:'github'` 台账且原样复制仓库自带 `_meta.json` | L2 · `test/local-routes.test.mjs` + `test/local-git.test.mjs` |
+| **K184** | 存量 `source:'local'` 归位与已安装视图去污 | 手写旧自有台账含 `source:'local'`、`source:'github'`、市场源与无 `source` 旧记录 ⇒ `lib/ledger.js` 的 `own-record` 只忽略 local（github、市场源、无 source 旧记录仍入 entries；旧 `skills{}` map 照读；仅 local 时 `sources` 不含 own-record）；`market/installed` 的 `items`/`claims`/`claimsById` 跳过 local 与 github 记录（无 `local::`/`github:*`、两条 local 不再互相覆盖、`readable` 不变），市场记录三表照旧；`list` 中旧 local 技能无元数据时落 `local/R9`，目录自带 `_meta.json`/`_skillhub_meta.json` 者仍按 R6/R7 落 `installed`（登记边界） | L1 + L2 · `test/ledger.test.mjs` + `test/market-routes.test.mjs` + `test/local-routes.test.mjs` |
 
-**红绿口径**：K126–K137、K169 全部进 `npm test`（含 L3 的字符串渲染半边）；真机项是上面清单的第 9、10 两条，不进 `npm test`。
+**红绿口径**：K126–K137、K169、K183–K184 全部进 `npm test`（含 L3 的字符串渲染半边）；真机项是上面清单的第 9、10 两条，不进 `npm test`。
 
 #### D.9 GitHub 添加用例编号（K138–K147）
 

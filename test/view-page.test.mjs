@@ -1556,3 +1556,299 @@ test('K119 状态位是一个元素：.skc_status 是 12/18 tertiary，tone 直�
   assert.match(styles, /\.skc_status\[data-tone="error"\]\{[^}]*error-primary/, 'error 用 error-primary');
   assert.equal(styles.includes('skc_statusNote'), false, '第二个类已退役（一个元素一个类）');
 });
+
+/* ---------------------------- pendingReload: 写后 load 遇忙排队，轮末补读 ---------------------------- */
+
+/** A small ListPayload carrying one local row, so snapshots can be told apart. */
+function quietPayload(localName) {
+  return {
+    groups: [
+      { key: 'builtin', skills: [] },
+      { key: 'local', skills: [row({ name: localName })] },
+      { key: 'installed', skills: [] },
+    ],
+    counts: { total: 1, disabled: 0, excluded: 0 },
+    complete: true,
+    diagnostics: [],
+    cwd: '/work',
+  };
+}
+
+/** Flush timers/microtasks for a short while. */
+const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** First element whose type function has the requested name. */
+function elementByTypeName(tree, name) {
+  return elementsOf(tree).find((element) => typeof element.type === 'function' && element.type.name === name) ?? null;
+}
+
+/** The toolbar's primary add button. */
+function addButtonOf(tree) {
+  return elementsOf(tree).find((element) => element.props?.['aria-label'] === t('add.label')
+    && typeof element.props?.onClick === 'function') ?? null;
+}
+
+/** The first local row's name in a ListPayload. */
+function localNameOf(listPayload) {
+  return listPayload.groups.flatMap((group) => group.skills).find((entry) => entry.partition === 'local')?.name ?? null;
+}
+
+/** Fill and submit the add dialog; `api.addSkill` is expected to resolve. */
+async function submitAdd(harness, spec) {
+  let tree = harness.render();
+  addButtonOf(tree).props.onClick();
+  tree = harness.render();
+  let dialog = elementByTypeName(tree, 'AddSkillDialog');
+  assert.ok(dialog !== null, '添加弹窗已打开');
+  dialog.props.onChange(spec);
+  tree = harness.render();
+  dialog = elementByTypeName(tree, 'AddSkillDialog');
+  dialog.props.onSubmit();
+  await tick(10);
+  tree = harness.render();
+  return elementByTypeName(tree, 'AddSkillDialog');
+}
+
+test('K180 pendingReload：refreshAll 挂起时 add 成功的 load 不另起读；整轮结束后自动补拉一次，payload 换成第二次结果', async () => {
+  const listResolvers = [];
+  const api = {
+    list: () => new Promise((resolve) => { listResolvers.push(resolve); }),
+    toggle: async () => {},
+    toggleProvider: async () => {},
+    addSkill: async () => ({ name: 'qa-probe', path: '/skills/qa-probe', files: 1, bytes: 10, source: 'local', repo: null, ref: null, commit: null }),
+  };
+  const harness = mountHeaderRun({ payload: quietPayload('first'), api });
+  let tree = harness.render();
+  refreshOf(tree).props.onClick();
+  await tick(30);
+  assert.equal(listResolvers.length, 1, '刷新轮已持有 busy 并发出第一次 list');
+  refreshOf(tree).props.onClick();
+  await tick(10);
+  assert.equal(listResolvers.length, 1, '进行中再点刷新：early return，不排第二轮，也不排 pending');
+
+  const dialog = await submitAdd(harness, '/abs/qa-probe');
+  assert.equal(dialog?.props?.status, 'done', '添加成功');
+  assert.equal(listResolvers.length, 1, '写后 load 遇 busy：只入队，不另发 list');
+
+  listResolvers[0](quietPayload('first'));
+  await tick(480);
+  assert.equal(listResolvers.length, 2, '整轮结束释放 busy 后自动补拉一次 readList');
+  assert.equal(localNameOf(harness.store.getSnapshot().payload), 'first', '第二次结果还没到，列表仍是第一轮那份');
+
+  listResolvers[1](quietPayload('second'));
+  await tick(30);
+  assert.equal(localNameOf(harness.store.getSnapshot().payload), 'second', '补拉结果成为最终 payload');
+  assert.equal(listResolvers.length, 2, '只补拉一次');
+});
+
+test('K180 pendingReload：load 自身持 busy 时多次写后 load 合并成一次补读', async () => {
+  const listResolvers = [];
+  let added = 0;
+  const api = {
+    list: () => new Promise((resolve) => { listResolvers.push(resolve); }),
+    toggle: async () => {},
+    toggleProvider: async () => {},
+    addSkill: async () => {
+      added += 1;
+      return { name: `qa-probe-${added}`, path: `/skills/qa-probe-${added}`, files: 1, bytes: 10, source: 'local', repo: null, ref: null, commit: null };
+    },
+  };
+  const harness = mountHeaderRun({ payload: quietPayload('first'), api });
+
+  const firstDialog = await submitAdd(harness, '/abs/qa-probe-1');
+  assert.equal(firstDialog?.props?.status, 'done', '第一次添加成功');
+  await tick(10);
+  assert.equal(listResolvers.length, 1, '第一次写后 load 真正开读（它自己持 busy）');
+
+  const secondDialog = await submitAdd(harness, '/abs/qa-probe-2');
+  assert.equal(secondDialog?.props?.status, 'done', '第二次添加成功');
+  const thirdDialog = await submitAdd(harness, '/abs/qa-probe-3');
+  assert.equal(thirdDialog?.props?.status, 'done', '第三次添加成功');
+  assert.equal(listResolvers.length, 1, 'load 自身 busy 时第二、三次写后 load 都只入队合并，不发 list');
+
+  listResolvers[0](quietPayload('first'));
+  await tick(480);
+  assert.equal(listResolvers.length, 2, '第一轮 load 的 400 ms 下限走完后 drain 出恰好一次补读');
+  assert.equal(localNameOf(harness.store.getSnapshot().payload), 'first', '补读还没答：仍是第一轮结果');
+
+  listResolvers[1](quietPayload('second'));
+  await tick(30);
+  assert.equal(localNameOf(harness.store.getSnapshot().payload), 'second', '合并后的补读把列表换成最新结果');
+  assert.equal(listResolvers.length, 2, '两次排队合并成一次补读，没有第三次 list');
+});
+
+/* ---------------------------- detailSeqRef: 迟到的详情结果不得覆盖当前视图 ---------------------------- */
+
+/** Two installed rows so A/B can be opened in either order. */
+function twoRowPayload() {
+  return {
+    groups: [
+      { key: 'installed', skills: [
+        row({ name: 'alpha', partition: 'installed', rule: 'R7', path: '/skills/alpha/SKILL.md' }),
+        row({ name: 'beta', partition: 'installed', rule: 'R7', path: '/skills/beta/SKILL.md' }),
+      ] },
+    ],
+    counts: { total: 2, disabled: 0, excluded: 0 },
+    complete: true,
+    diagnostics: [],
+    cwd: '/work',
+  };
+}
+
+/** Mount SkillsPage over two rows with deferred skillDetail responses keyed by name. */
+function mountTwoRows() {
+  const store = createStore();
+  store.actions.ready(twoRowPayload());
+  const resolvers = {};
+  const calls = [];
+  const api = {
+    list: async () => twoRowPayload(),
+    toggle: async () => {},
+    toggleProvider: async () => {},
+    skillDetail: (arg) => {
+      calls.push(arg.name);
+      return new Promise((resolve) => { resolvers[arg.name] = resolve; });
+    },
+  };
+  const mounted = mountHooks(modules.page.SkillsPage, { store, api, t });
+  const rowOf = (tree, name) => {
+    const element = elementsOf(tree).find((candidate) => candidate.type === modules.row.SkillRow && candidate.props.row.name === name);
+    assert.ok(element !== undefined, `页面渲染了 ${name} 这一行`);
+    return { ...element.props.row, onOpen: () => element.props.onOpen(element.props.row) };
+  };
+  return { store, render: mounted.render, resolvers, calls, rowOf };
+}
+
+const bodyOf = (label) => ({ body: `${label} 正文`, files: [], filesTruncated: false });
+
+test('K111 detailSeq：A 慢 B 快 ⇒ 最终 detail 是 B，A 迟到不覆盖；A 的 150 ms fallback 也不把 B 顶掉', async () => {
+  const harness = mountTwoRows();
+  let tree = harness.render();
+  const pendingA = harness.rowOf(tree, 'alpha').onOpen(harness.rowOf(tree, 'alpha'));
+  const pendingB = harness.rowOf(tree, 'beta').onOpen(harness.rowOf(tree, 'beta'));
+  harness.resolvers.beta(bodyOf('B'));
+  await pendingB;
+  assert.equal(harness.store.getSnapshot().detail.key, 'filesystem#beta', 'B 先到 ⇒ 详情是 B');
+  assert.equal(harness.store.getSnapshot().detail.data.body, 'B 正文', 'B 的正文');
+
+  // A 在 150ms 窗口内迟到：settled 路径也必须被序号挡下。
+  harness.resolvers.alpha(bodyOf('A'));
+  await pendingA;
+  await tick(10);
+  assert.equal(harness.store.getSnapshot().detail.key, 'filesystem#beta', 'A 迟到不覆盖 B');
+  assert.equal(harness.store.getSnapshot().detail.data.body, 'B 正文', '正文仍是 B 的');
+
+  // 另一轮：A 先被点、B 紧接着被点，B 立即答；A 在 150ms 后才慢悠悠 settle/fallback。
+  harness.store.actions.closeDetail();
+  harness.resolvers.alpha = undefined;
+  harness.resolvers.beta = undefined;
+  const pendingA2 = harness.rowOf(harness.render(), 'alpha').onOpen(harness.rowOf(harness.render(), 'alpha'));
+  const pendingB2 = harness.rowOf(harness.render(), 'beta').onOpen(harness.rowOf(harness.render(), 'beta'));
+  harness.resolvers.beta(bodyOf('B2'));
+  await pendingB2;
+  assert.equal(harness.store.getSnapshot().detail.key, 'filesystem#beta', 'B 先开');
+  await tick(180);
+  assert.equal(harness.store.getSnapshot().detail.key, 'filesystem#beta', 'A 的 150ms fallback 不得重开 A 覆盖 B');
+  harness.resolvers.alpha(bodyOf('A2'));
+  await pendingA2;
+  await tick(10);
+  assert.equal(harness.store.getSnapshot().detail.key, 'filesystem#beta', 'A 的迟到正文同样不得覆盖 B');
+  assert.equal(harness.store.getSnapshot().detail.data.body, 'B2 正文', '最终正文属于 B');
+});
+
+test('K111 detailSeq：打开 A 后在 loading 期返回 ⇒ detail 保持 null；A 的迟到正文不重开', async () => {
+  const harness = mountTwoRows();
+  const pendingA = harness.rowOf(harness.render(), 'alpha').onOpen(harness.rowOf(harness.render(), 'alpha'));
+  await tick(170);
+  let snapshot = harness.store.getSnapshot();
+  assert.equal(snapshot.detail?.key, 'filesystem#alpha', '150 ms 未答 ⇒ 已进入 loading 详情（A 挂着）');
+  assert.equal(snapshot.detail.status, 'loading', 'loading 态');
+  const detail = elementsOf(harness.render()).find((element) => element.type === modules.installedDetail.InstalledDetail);
+  assert.ok(detail !== undefined, '详情组件在树上');
+  assert.equal(typeof detail.props.onBack, 'function', '面包屑返回可用');
+  detail.props.onBack();
+  assert.equal(harness.store.getSnapshot().detail, null, '返回后详情关闭');
+  harness.resolvers.alpha(bodyOf('A'));
+  await pendingA;
+  await tick(10);
+  assert.equal(harness.store.getSnapshot().detail, null, 'A 的正文迟到也不重新打开详情');
+});
+
+test('K111 detailSeq：打开 A 后切到技能市场页签 ⇒ A 的 fallback/正文都不得重开详情', async () => {
+  const harness = mountTwoRows();
+  const pendingA = harness.rowOf(harness.render(), 'alpha').onOpen(harness.rowOf(harness.render(), 'alpha'));
+  const tree = harness.render();
+  const tabs = elementsOf(tree).find((element) => typeof element.type === 'function' && element.type.name === 'SegmentedTabs');
+  assert.ok(tabs !== undefined, '页签组件在树上');
+  tabs.props.onChange('market');
+  assert.equal(harness.store.getSnapshot().tab, 'market', '已切到技能市场');
+  await tick(180);
+  assert.equal(harness.store.getSnapshot().detail, null, '离开页签后 A 的 150ms fallback 不重开详情');
+  harness.resolvers.alpha(bodyOf('A'));
+  await pendingA;
+  await tick(10);
+  assert.equal(harness.store.getSnapshot().detail, null, 'A 的迟到正文也不重开详情');
+});
+
+test('K111 detailSeq：打开 A 后用户刷新 ⇒ refreshAll 开头使 A 的迟到结果作废', async () => {
+  const harness = mountTwoRows();
+  const pendingA = harness.rowOf(harness.render(), 'alpha').onOpen(harness.rowOf(harness.render(), 'alpha'));
+  refreshOf(harness.render()).props.onClick();
+  await tick(180);
+  assert.equal(harness.store.getSnapshot().detail, null, '刷新关详情后 A 的 fallback 不重开');
+  harness.resolvers.alpha(bodyOf('A'));
+  await pendingA;
+  await tick(10);
+  assert.equal(harness.store.getSnapshot().detail, null, 'A 的迟到正文也不重开');
+  await tick(300);
+});
+
+test('K180 pendingReload：update 成功后的 load().then(dropStaleVersions) 等补拉完成才 resolve，旧结论按新 payload 清理', async () => {
+  const listResolvers = [];
+  const updatePayload = (version) => ({
+    groups: [{ key: 'installed', skills: [upstreamRow({
+      name: 'ui-design', version, path: '/skills/ui-design/SKILL.md',
+      upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'ui-design' },
+    })] }],
+    counts: { total: 1, disabled: 0, excluded: 0 },
+    complete: true,
+    diagnostics: [],
+    cwd: '/work',
+  });
+  const api = {
+    list: () => new Promise((resolve) => { listResolvers.push(resolve); }),
+    toggle: async () => {},
+    toggleProvider: async () => {},
+    addSkill: async () => ({ name: 'qa-probe', path: '/skills/qa-probe', files: 1, bytes: 10, source: 'local', repo: null, ref: null, commit: null }),
+    marketUpdate: async () => ({ version: '2.0.0' }),
+    skillDetail: async () => ({ body: '正文', files: [], filesTruncated: false }),
+  };
+  const harness = mountHeaderRun({ payload: updatePayload('1.0.0'), api });
+  harness.store.actions.versionsPatch('skillhub:old:gone', { key: 'skillhub:old:gone', phase: 'ready', installed: '1.0.0' });
+
+  // 一次写后 load 正在飞（持 busy；它的 list 用 d1 卡住）。
+  const dialog = await submitAdd(harness, '/abs/qa-probe');
+  assert.equal(dialog?.props?.status, 'done', '添加成功');
+  assert.equal(listResolvers.length, 1, '写后 load 持 busy 等 list');
+
+  // 打开详情并触发 update 成功；update 的 load('initial').then(dropStaleVersions) 遇忙排队。
+  const rowData = harness.store.getSnapshot().payload.groups.find((group) => group.key === 'installed').skills[0];
+  harness.store.actions.openDetail(rowData);
+  const detail = elementsOf(harness.render()).find((element) => element.type === modules.installedDetail.InstalledDetail);
+  assert.ok(detail !== undefined, '详情组件在树上');
+  await detail.props.onUpdate(rowData, '2.0.0');
+  await tick(10);
+  assert.equal(harness.store.getSnapshot().checks['skillhub:old:gone']?.installed, '1.0.0', '补拉还没完成：.then(dropStaleVersions) 尚未执行');
+
+  // d1 回来：第一轮 load 走完 400ms 下限后 drain 出 update 的补拉（mode initial）。
+  listResolvers[0](updatePayload('1.0.0'));
+  await tick(480);
+  assert.equal(listResolvers.length, 2, '排队中的 load(initial) 被 drain 发出第二次 list');
+  assert.equal(harness.store.getSnapshot().checks['skillhub:old:gone']?.installed, '1.0.0', '第二次 list 未答：旧结论仍在，waiter 还没 resolve');
+
+  listResolvers[1](updatePayload('2.0.0'));
+  await tick(40);
+  const checks = harness.store.getSnapshot().checks;
+  assert.equal(Object.hasOwn(checks, 'skillhub:old:gone'), false, '补拉完成后 .then(dropStaleVersions) 才执行：离开列表的旧结论被清掉');
+  assert.equal(checks['skillhub:ake:ui-design']?.installed, '2.0.0', '当前行 2.0.0 的结论保留');
+});

@@ -592,6 +592,48 @@ test('K36 installed：每项恰好 {name,version,path,skillFile,exists}——pat
   }
 });
 
+test('K184 market/installed 去污：items/claims/claimsById 跳过 local 与 github，两条 local 不互相覆盖，市场记录照旧', async () => {
+  const mounted = await mount();
+  try {
+    await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
+    await writeFile(mounted.storeFile, JSON.stringify({
+      version: 2,
+      installs: [
+        { source: 'local', name: 'local-one', dirName: 'local-one', fromPath: '/old/one' },
+        { source: 'local', name: 'local-two', dirName: 'local-two', fromPath: '/old/two' },
+        { source: 'github', ownerHandle: 'anthropics', slug: 'skills', repo: 'github.com/anthropics/skills', name: 'github-one', version: null },
+        { source: 'skillhub', publisherId: 'user_a', ownerHandle: 'ake', slug: 'dev-god', name: 'dev-god', version: '1.0.0' },
+        { source: 'clawhub', publisherId: 'user_b', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0' },
+      ],
+    }), 'utf8');
+
+    const answer = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
+    assert.equal(answer.status, 200, 'installed 200');
+    const { items, claims, claimsById, readable } = answer.json.data;
+    assert.equal(readable, true, '台账可读性不变');
+    assert.deepEqual(Object.keys(items).sort(), ['clawhub:guipi888:find-skills', 'skillhub:ake:dev-god'],
+      'items 只剩两条市场键：没有 local::、没有 github:*');
+    assert.equal(Object.hasOwn(items, 'local::'), false, '两条 local 不再互相覆盖成一条 local:: 死条目');
+    assert.equal(Object.hasOwn(items, 'local:local-one:'), false, 'local 记录的键不出现在 items');
+    assert.equal(Object.hasOwn(items, 'github:anthropics:skills'), false, 'github 记录不进 items');
+    assert.deepEqual(Object.keys(claims).sort(), ['clawhub:find-skills', 'skillhub:dev-god'],
+      'claims 只由市场记录组成');
+    assert.equal(Object.hasOwn(claims, 'github:skills'), false, 'github 记录不进 claims');
+    assert.deepEqual(Object.keys(claimsById).sort(), ['user_a:dev-god', 'user_b:find-skills'],
+      'claimsById 只由市场记录组成');
+    assert.equal(claims['skillhub:dev-god'].owner, 'ake', '市场 claims 照旧带 handle');
+    assert.equal(claimsById['user_b:find-skills'].owner, 'guipi888', '市场 claimsById 照旧带 publisherId:slug');
+
+    // 同一个过滤也在 store.installed() 本体上成立（路由只是转发）。
+    const store = createStore({ dshHome: mounted.dshHome, skillsRoot: mounted.skillsRoot, now: NOW });
+    const direct = await store.installed();
+    assert.deepEqual(Object.keys(direct.items).sort(), ['clawhub:guipi888:find-skills', 'skillhub:ake:dev-god'],
+      '直接调用 store.installed() 同样跳过 local/github');
+  } finally {
+    await mounted.close();
+  }
+});
+
 test('K36 install：body 超 64 KiB 是 400 E_BAD_REQUEST，且没有发起安装', async () => {
   const mounted = await mount();
   try {
@@ -1486,28 +1528,92 @@ test('K164 判据反向：slug / source 不等时磁盘一格都不动（含台�
   }
 });
 
-test('K124 P7：同一身份正在写盘时 429 E_INSTALL_BUSY（update 与 install 共用一张锁表）', async () => {
+test('K124 P7：update 占 local:<name> 目录槽——同槽占用 ⇒ 429，释放后 200；同身份 install 槽不再挡 update', async () => {
+  // ① 目录槽被占（remove / backfill / migrate 或另一个 update 持 local:dev-god）⇒ update 429。
   let release = () => {};
   const gate = new Promise((resolve) => { release = resolve; });
-  // 占住锁的 install 声明另一个名字：ident 相同（source:owner:slug）就够了，不会撞 E_ALREADY_INSTALLED。
-  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', gate, declaredName: 'other-skill', planVersion: '2.0.0' }) });
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
   try {
     const skillPath = await writeInstalledSkill(mounted);
-    const busy = mounted.installer.install({ sourceId: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0' });
-    // 等到 install 真的进了 fetchFile（锁已拿到），再打 update。
+    const held = mounted.installer.withWriteLock('local:dev-god', () => gate);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const blocked = await updateRoute(mounted, {
+      source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+    });
+    assert.equal(blocked.status, 429, '同目录槽的第二个写操作 ⇒ 429');
+    assert.equal(blocked.json.code, 'E_INSTALL_BUSY', '429 E_INSTALL_BUSY');
+    assert.equal((await readFile(skillPath, 'utf8')).includes('disable-model-invocation'), false, '被挡的 update 没动目录');
+
+    release();
+    await held;
+    const retry = await updateRoute(mounted, {
+      source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+    });
+    assert.equal(retry.status, 200, '释放后同一请求成功');
+    assert.equal(retry.json.data.version, '2.0.0', '目录已换到 2.0.0');
+  } finally {
+    release();
+    await mounted.close();
+  }
+
+  // ② 市场身份槽（install 持 source:owner:slug）与 update 的 local:<name> 是两把键：
+  //    占住身份槽不会挡 update（新语义；二者仍共用同一张锁表与全局上限 2）。
+  let releaseIdent = () => {};
+  const identGate = new Promise((resolve) => { releaseIdent = resolve; });
+  const other = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(other);
+    const held = other.installer.withWriteLock('skillhub:ake:dev-god', () => identGate);
+    await new Promise((resolve) => setImmediate(resolve));
+    const response = await updateRoute(other, {
+      source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+    });
+    assert.equal(response.status, 200, '身份槽被占不再挡 update（update 持目录槽）');
+    releaseIdent();
+    await held;
+  } finally {
+    releaseIdent();
+    await other.close();
+  }
+});
+
+test('K124 P7b：update 持 local:dev-god 在飞时，同名 remove ⇒ 429 且目录未删；update 结束后 remove 成功', async () => {
+  let release = () => {};
+  const gate = new Promise((resolve) => { release = resolve; });
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', gate, planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const updating = updateRoute(mounted, {
+      source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+    });
+    // 等 update 真进了 fetchFile（local:dev-god 已拿到）。
     for (let attempt = 0; attempt < 200 && !mounted.sources[0].calls.includes('fetch:SKILL.md'); attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
-    assert.equal(mounted.sources[0].calls.includes('fetch:SKILL.md'), true, 'install 正卡在写盘阶段（锁在手上）');
+    assert.equal(mounted.sources[0].calls.includes('fetch:SKILL.md'), true, 'update 正卡在暂存阶段（锁在手上）');
 
-    const response = await updateRoute(mounted, {
-      source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: skillPath,
+    const blocked = await callRoute(mounted.byPath[ROUTES.remove], {
+      method: 'POST',
+      headers: LOOPBACK_HEADERS,
+      body: JSON.stringify({ name: 'dev-god', path: skillPath }),
     });
-    assert.equal(response.status, 429, '同 identity 的第二个写操作 ⇒ 429');
-    assert.equal(response.json.code, 'E_INSTALL_BUSY', '429 E_INSTALL_BUSY');
+    assert.equal(blocked.status, 429, 'update 在飞时 remove ⇒ 429');
+    assert.equal(blocked.json.code, 'E_INSTALL_BUSY', '429 E_INSTALL_BUSY');
+    assert.equal((await stat(skillPath)).isFile(), true, '被挡的 remove 没删目录');
 
     release();
-    await busy.catch(() => {});
+    const updated = await updating;
+    assert.equal(updated.status, 200, 'update 完成后 200');
+    assert.equal(updated.json.data.version, '2.0.0', '已换到新版本');
+
+    const removed = await callRoute(mounted.byPath[ROUTES.remove], {
+      method: 'POST',
+      headers: LOOPBACK_HEADERS,
+      body: JSON.stringify({ name: 'dev-god', path: skillPath }),
+    });
+    assert.equal(removed.status, 200, 'update 释放目录槽后 remove 成功');
+    assert.equal(removed.json.data.ledger, 'cleared', '台账清空（清掉的是 update 写的市场记录）');
   } finally {
     release();
     await mounted.close();

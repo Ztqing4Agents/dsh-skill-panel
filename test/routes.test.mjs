@@ -435,6 +435,39 @@ test('provider-toggle 对内建行写面板存储，随后的 list 反映停用'
   }
 });
 
+test('K21 health 的 counts.disabled 计入面板停用的内置行，与 list 口径一致', async () => {
+  const registry = {
+    snapshot: async () => ({
+      complete: true,
+      skills: [{ name: 'office', provider: 'runtime', source: 'runtime', description: 'Built-in office skill.' }],
+    }),
+  };
+  const mounted = await mount({ registry });
+  try {
+    const before = await callRoute(mounted.byPath[ROUTES.health], { headers: LOOPBACK_HEADERS });
+    assert.equal(before.status, 200, 'health 200');
+    assert.equal(before.json.data.providerToggles.disabled, 0, '初始没有停用项');
+    const baseline = before.json.data.counts.disabled;
+    assert.equal(typeof baseline, 'number', '初始 counts.disabled 是数字');
+
+    const toggle = await callRoute(mounted.byPath[ROUTES.providerToggle], {
+      method: 'POST',
+      headers: LOOPBACK_HEADERS,
+      body: JSON.stringify({ provider: 'runtime', name: 'office', enabled: false }),
+    });
+    assert.equal(toggle.status, 200, '停用内置行成功');
+
+    const health = await callRoute(mounted.byPath[ROUTES.health], { headers: LOOPBACK_HEADERS });
+    const list = await callRoute(mounted.byPath[ROUTES.list], { headers: LOOPBACK_HEADERS });
+    assert.equal(health.json.data.providerToggles.disabled, 1, 'providerToggles 报出一条停用');
+    assert.equal(health.json.data.counts.disabled, baseline + 1, 'health 的行计数也把内置停用行算进去（mergeCatalog 收到 providerDisabled）');
+    assert.equal(health.json.data.counts.disabled, list.json.data.counts.disabled, 'health 与 list 的 counts.disabled 一致');
+    assert.equal(health.json.data.counts.total, list.json.data.counts.total, '总行数也一致（同一棵目录树）');
+  } finally {
+    await mounted.close();
+  }
+});
+
 test('provider-toggle 用另一个 provider 冒名内建行返回 404', async () => {
   const registry = {
     snapshot: async () => ({ complete: true, skills: [{ name: 'office', provider: 'runtime', source: 'runtime' }] }),

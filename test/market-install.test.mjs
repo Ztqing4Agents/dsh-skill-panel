@@ -959,6 +959,24 @@ test('K124 E_UPDATE_RESTORED / E_UPDATE_LOST 只做代码级断言（rename 失�
   assert.equal(MARKET_STATUS.E_UPDATE_UNCONFIRMED, 500, '码表里 E_UPDATE_UNCONFIRMED ⇒ 500');
 });
 
+test('K34 / K124 落位 rename 失败只回收空 claim 目录（源码级：rmdir 不递归、吞错、仍映射 E_ALREADY_INSTALLED）', async () => {
+  // rename 在 mkdir(target) 与它之间没有注入点，rename 分支无法稳定做行为级注入；
+  // 同 K124 的代码级断言：钉死 catch 里的清理动作与错误映射没有被改回递归 rm。
+  const source = await readFile(new URL('../lib/market/install.js', import.meta.url), 'utf8');
+  assert.match(source, /import \{[^}]*\brmdir\b[^}]*\} from 'node:fs\/promises'/, 'rmdir 已导入');
+  const at = source.indexOf('await rename(temp, target);');
+  assert.notEqual(at, -1, '找得到 installLocked 的落位 rename');
+  const tail = source.slice(at);
+  const end = tail.indexOf("if (cause?.code === 'EEXIST'");
+  assert.notEqual(end, -1, '找得到 rename 失败后的 EEXIST 分支');
+  const block = tail.slice(0, end);
+  assert.match(block, /try \{\s*await rmdir\(target\);\s*\} catch \{/, '只尝试 rmdir(target)，并吞掉非空/已消失的错');
+  assert.equal(/\brm\(target\b/.test(block), false, 'rename 失败分支不得再出现递归 rm(target, …)');
+  assert.match(tail.slice(end, end + 400), /existing: \{ name: declaredName, version: await existingVersion\(target\) \}/,
+    'EEXIST/ENOTEMPTY 仍映射到 E_ALREADY_INSTALLED 并带 existingVersion');
+  assert.match(tail.slice(end, end + 400), /E_ALREADY_INSTALLED/, '错误码仍是 E_ALREADY_INSTALLED');
+});
+
 /* ------------- K171 · 两字段落盘与「一次更新即自愈」 ------------- */
 
 test('K171 writeMeta 恒写两键：`publisherId` 来自 plan（可为空串），`ownerHandle` 是这一次的 handle', async () => {

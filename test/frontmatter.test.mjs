@@ -406,3 +406,68 @@ test('K73 CRLF + BOM 的 metadata 也照读；写侧一个字节都不动', () =
   assert.ok(text.includes('disable-model-invocation: true\r\n'), '开关改成 true');
   assert.equal(parseFrontmatter(rewrite.next.toString('utf8')).displayName, '编程专家 Pro', '写完再读，标题还是同一个');
 });
+
+test('K73 标量引号：成对引号内 # 保留，只在闭引号后剥注释，转义只扫描不解码；无引号旧行为不变', () => {
+  const parsed = parseFrontmatter([
+    '---',
+    'name: "a # b"',
+    'description: "C# / #1 tool"',
+    'metadata:',
+    '  displayName: "Title #1"',
+    '---',
+    '',
+  ].join('\n'));
+  assert.equal(parsed.name, 'a # b', '双引号内的 # 不被当注释');
+  assert.equal(parsed.description, 'C# / #1 tool', 'C# / #1 完整保留');
+  assert.equal(parsed.displayName, 'Title #1', '嵌套 metadata.displayName 走同一个标量读法');
+
+  const single = parseFrontmatter([
+    '---',
+    "name: 'a # b'",
+    "description: 'C# / #1 tool'",
+    '---',
+    '',
+  ].join('\n'));
+  assert.equal(single.name, 'a # b', '单引号内的 # 也保留');
+  assert.equal(single.description, 'C# / #1 tool', '单引号内 C# / #1 完整保留');
+
+  const stripTail = (description) => parseFrontmatter(['---', 'name: x', `description: ${description}`, '---', ''].join('\n')).description;
+  assert.equal(stripTail('"foo" # note'), 'foo', '闭引号后的 # 注释仍被剥掉');
+  assert.equal(stripTail("'a # b' # tail"), 'a # b', '单引号闭引号后的注释剥掉，引号内 # 保留');
+  assert.equal(stripTail('"  spaced # inside  "'), '  spaced # inside  ', '成对引号内首尾空格原样保留');
+  assert.equal(stripTail('""'), '', '空引号 ⇒ 空串');
+  assert.equal(stripTail("''"), '', '空单引号 ⇒ 空串');
+  assert.equal(stripTail('dev#1'), 'dev#1', '无引号时 # 前无空白不是注释（旧规则）');
+  assert.equal(stripTail('plain text # note'), 'plain text', '无引号时行尾空白+# 仍是注释（旧规则）');
+  assert.equal(stripTail('"escaped \\" # still inside" # tail'), 'escaped \\" # still inside', '转义引号只用于找闭引号、不解码，\\" 后的 # 仍在引号内');
+  assert.equal(stripTail("'it''s # ok' # tail"), "it''s # ok", '单引号双写只用于找闭引号、不解码');
+  assert.equal(stripTail('"unterminated # x'), '"unterminated', '未闭合引号不假定成对，回退旧规则（不崩、不剥引号）');
+});
+
+test('K10 正文里的 Markdown --- / ... 不是 frontmatter：抛 NO_FRONTMATTER 且字节不变', () => {
+  const invalid = [
+    ['正文水平线 --', '# Title\n\n---\n\nbody\n---\n'],
+    ['首行是 ... 终止符 --', '...\nname: x\n---\n'],
+    ['首行围栏前有空格 --', ' ---\nname: x\n---\n'],
+    ['BOM 后首行不是围栏 --', '\ufeff# Title\n\n---\nbody\n---\n'],
+  ];
+  for (const [label, text] of invalid) {
+    const bytes = Buffer.from(text, 'utf8');
+    const before = Buffer.from(bytes);
+    assert.throws(
+      () => setDisableModelInvocation(bytes, true),
+      (error) => isNoFrontmatterError(error),
+      `${label}：不得把正文里的 --- 当闭合围栏，必须抛 NO_FRONTMATTER`,
+    );
+    assert.equal(bytes.equals(before), true, `${label}：原 Buffer 一个字节不动`);
+    assert.equal(parseFrontmatter(text).present, false, `${label}：读侧同样不认它是 frontmatter`);
+  }
+
+  // 正常样本保持：BOM + 合法块照写，`...` 闭合照写，CRLF 仍是纯 CRLF。
+  const bomNext = setDisableModelInvocation(WITH_BOM, true).next.toString('utf8');
+  assert.ok(bomNext.includes('disable-model-invocation: true'), 'BOM + 合法 frontmatter 仍可写');
+  const dotsNext = setDisableModelInvocation(Buffer.from('---\nname: x\n...\nbody\n', 'utf8'), true).next.toString('utf8');
+  assert.ok(dotsNext.includes('disable-model-invocation: true\n...\nbody\n'), '... 闭合符仍被接受，字段写在它之前');
+  const crlf = setDisableModelInvocation(CRLF, true).next.toString('utf8');
+  assert.equal(/[^\r]\n/.test(crlf), false, 'CRLF 合法样本仍无裸 LF');
+});

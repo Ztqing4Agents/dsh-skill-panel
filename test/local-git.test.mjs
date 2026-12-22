@@ -534,6 +534,7 @@ test('K145 成功：副本没有 .git、台账三字段可读回、克隆与 sta
       ...DEFAULT_CONFIG,
       tree: [
         { path: 'SKILL.md', text: '---\nname: cloned-skill\ndescription: A cloned skill.\n---\n\n# cloned\n' },
+        { path: '_meta.json', text: '{"source":"skillhub","publisherId":"user_repo","ownerHandle":"anthropics","slug":"cloned-skill","version":"1.0.0"}' },
         { path: 'docs/guide.md', text: '# guide\n' },
         { path: '.git/config', text: '[core]\n' },
         { path: 'node_modules/x/index.js', text: 'nope\n' },
@@ -545,7 +546,13 @@ test('K145 成功：副本没有 .git、台账三字段可读回、克隆与 sta
     const landed = join(bench.skillsRoot, 'cloned-skill');
     assert.equal(added.path, landed, '落位路径');
     assert.equal(await lstat(join(landed, 'SKILL.md')).then((entry) => entry.isFile()), true, 'SKILL.md 在');
-    assert.deepEqual((await readdir(landed)).sort(), ['SKILL.md', 'docs'], '只复制清单内的文件（.git 与 node_modules 不在）');
+    assert.deepEqual((await readdir(landed)).sort(), ['SKILL.md', '_meta.json', 'docs'],
+      '只复制清单内的文件（.git 与 node_modules 不在）；仓库自带的顶层 _meta.json 对 GitHub 形态照原样复制');
+    assert.equal(
+      await readFile(join(landed, '_meta.json'), 'utf8'),
+      '{"source":"skillhub","publisherId":"user_repo","ownerHandle":"anthropics","slug":"cloned-skill","version":"1.0.0"}',
+      '仓库自带的 _meta.json 逐字保留（skipTopLevelMeta 只限本地绝对路径形态）',
+    );
     await assert.rejects(lstat(join(landed, '.git')), /ENOENT/, '副本里没有 .git（这是拷贝，不是 checkout）');
 
     const records = await bench.records();

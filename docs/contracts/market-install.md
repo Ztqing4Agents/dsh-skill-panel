@@ -21,7 +21,7 @@
 | 阶段 | 动作 | 失败 → 错误码 |
 | --- | --- | --- |
 | I0 入参 | `source/owner/slug/version` 过 §3.7.3 白名单；`source` 必须在注册表 | `400 E_BAD_QUERY` |
-| I1 互斥 | 先按 `source:owner:slug` 加锁（进程内 `Set`），全局在跑的超 2 个即拒 | `429 E_INSTALL_BUSY` |
+| I1 互斥 | **仅 install** 先按市场身份 `source:owner:slug` 加锁（进程内 `Set` + 全局上限 2，超 2 个即拒）；update 用目录键 `local:<name>`（见 §7.11） | `429 E_INSTALL_BUSY` |
 | I2 解析 | `plan()`：拿版本 + 包形态 + 文件清单；包里自带 `_meta.json` 的版本与请求版本不符即拒 | `502/503/504` 透传 / `422 E_PACKAGE_INVALID` |
 | I3 清单 | 两源同一套：`GET …/files` 取清单（只有 `files` 一种包形态，没有 zip 读取链路） | `502 E_DOWNLOAD_FAILED` / `422 E_PACKAGE_INVALID`（空清单） |
 | I4 取 `SKILL.md` | 只下这一个文件，按清单比 `size` 与 `sha256`（镜像的 `sha256` 为 `null` 时只比 `size`） | `502 E_DOWNLOAD_FAILED`（网络）/ `422 E_PACKAGE_INVALID`（校验不符、清单没列 `SKILL.md`） |
@@ -31,7 +31,7 @@
 | I8 写其余文件 | 4 路并发，逐文件：`isSafeRelativePath` → 父目录 `mkdir -p` → `open(path,'wx')` → 写 → `fsync` → 逐文件比 `sha256`/CRC 与 `size` | `422 E_PACKAGE_INVALID`（不符/重名条目）/ `500 E_INSTALL_IO` |
 | I9 来源元数据 | 写 `_meta.json`：**一层平铺，我们只写自己的八个键** —— `{…existing 里我们八个键以外的所有键原样…, schemaVersion, source, publisherId, ownerHandle, slug, version, name, installedAt}`（例：包自带上游文档时上游的 `ownerId`/`publishedAt` 与我们的键同层共存）。八键 = `schemaVersion`/`source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`，其余键**一个都不动**（值逐字保留）；**`schemaVersion` 恒为 `2`**，启动迁移据此判断文件是哪个年代写的，而不是靠「存在哪些键」去猜（迁移口径见 `docs/contracts/data-model.md` §3.2.1）。`slug`/`version` 是与上游重叠的两个键，按「以本机实际装的为准」写我们的值（正常两者相同；上游规定 slug 首次发布后不可变）。`ownerId`/`publishedAt` 永不写，`_skc` 永不写（R9 那一轮的嵌套形态只作为读侧兼容：读到就先拍平、不写回）。**`publisherId` 是发布者的稳定 id**（SkillHub：`namespace.displayName`；ClawHub：`upstream_owner_login`；上游没给就写 `""`，由下一次检查更新补齐）。写侧 `plan()` 与读侧 `market/versions` 用**同一个钩子** `publisherIdOf(ref, fromBody)` 取值：plan 取清单响应里的、versions 取版本列表响应里的（ClawHub 两个都回落到原生 login），同一份技能不会有两个 id。**它与上游的 `ownerId` 是两个 id 空间**：后者是 ClawHub CLI 写的数值账号 id（如 `820028`），本插件解析不了、只读不动——这也是我们的字段不叫 `ownerId` 的原因；**`ownerHandle` 是安装那一刻的公开 handle**；`ownerHandle` 缺失 ⇔ 更早写的记录（那时平铺的 `ownerId` 里装的是 handle，读侧据此判定，见 `docs/contracts/data-model.md` §3.2.1）；**`installedAt` 是 epoch 毫秒数字**，与上游 `publishedAt` 同形，读侧兼容旧的 ISO 字符串。**不再创建 `_meta.upstream.json`**：上游键已原样保留，那个备份与它逐字重复；旧目录里遗留的那份不开保留例外，随整目录替换消失。**唯一例外是一条窄规则（`dropStaleOwnOwnerId`）**：文档带我们的标记（`source` 非空 **且** `installedAt` 是数字或非空字符串）时，顶层 `ownerId` 若**不是纯数字**就丢弃——那是我们 R7/R8 写在 id 槽里的 handle（如 `indiv-ztqing`、`guipi888`），留下它会让文件里并列两个 id 形状的键；纯数字（`820028` 或 `"820028"`）是上游账号 id，**原样保留**；没有我们标记的纯上游文档**整条规则不参与**。| `500 E_INSTALL_IO` |
 | I10 fsync | 目录 fsync（best-effort，同 `lib/write-skill.js` 的做法） | —— |
-| I11 原子落位 | `mkdir(skillsRoot/<name>)` **占位 claim**（`EEXIST` → 409）→ `rename(tmp, target)` → `fsync(skillsRoot)` | `409 E_ALREADY_INSTALLED` / `500 E_INSTALL_IO`（rename 失败会删掉 claim 空目录） |
+| I11 原子落位 | `mkdir(skillsRoot/<name>)` **占位 claim**（`EEXIST` → 409）→ `rename(tmp, target)` → `fsync(skillsRoot)` | `409 E_ALREADY_INSTALLED` / `500 E_INSTALL_IO`（rename 失败只 `rmdir` 空 claim 目录；已被别人填了内容就保留，与 `landSkill` 同规则） |
 | I12 回读 | 读 `<name>/SKILL.md` 重新 `parseFrontmatter` 断言 `name` 一致；读 `_meta.json` 断言 `source` 存在且等于来源 id | `500 E_INSTALL_IO`（此时把刚落位的目录删掉，保证「要么全有、要么全无」） |
 | I13 台账 | `store.append({source,publisherId,ownerHandle,slug,name,version,installedAt,files,bytes})`（临时文件 + fsync + rename；同名只保留一条）。**`installedAt` 也是 epoch 毫秒数字**，与 `_skc` 同一个形状 | `500 E_INSTALL_IO`（**目录不回滚**：见下） |
 
@@ -65,7 +65,7 @@ fail(k) ⇔ ∄ skillsRoot/<name>
 
 ### 7.11 覆盖安装：启用状态搬运、原子交换与回滚
 
-实现在 `lib/market/install.js` 的 **`update(ref, target)`**：与 `install()` 同文件、**同一张锁表**（`source:owner:slug` 的 `Set` + `MAX_CONCURRENT_INSTALLS = 2`），`installLocked` / `updateLocked` 复用同一个私有 `stagePackage()` 完成暂存阶段（plan / 清单 / 首文件声明名校验 / 临时目录写入 / `writeMeta`；更新另做启用状态搬运与 `verifyStaged`），落位、交换、回滚与台账仍各自留在原函数。**不新建模块**——少一个文件就少一处会漂移的实现。路由层的前置校验 P0–P7 见 `docs/contracts/market-routes.md` §3.7.7。
+实现在 `lib/market/install.js` 的 **`update(ref, target)`**：与 `install()` 同文件、**同一张锁表**（进程内 `Set` + `MAX_CONCURRENT_INSTALLS = 2`），但 update 取的是目录键 **`local:<name>`（`writeLockKeyOf(ref.name)`）**，与 remove/backfill/migrate 共享同一目录槽；install 仍持市场身份键 `source:owner:slug`，因此 install 与 update 不再按身份互斥（目录名相同由 claim/目录锁兜住）。`installLocked` / `updateLocked` 复用同一个私有 `stagePackage()` 完成暂存阶段（plan / 清单 / 首文件声明名校验 / 临时目录写入 / `writeMeta`；更新另做启用状态搬运与 `verifyStaged`），落位、交换、回滚与台账仍各自留在原函数。**不新建模块**——少一个文件就少一处会漂移的实现。路由层的前置校验 P0–P7 见 `docs/contracts/market-routes.md` §3.7.7。
 
 | 阶段 | 动作 | 失败 → 码 |
 | --- | --- | --- |
