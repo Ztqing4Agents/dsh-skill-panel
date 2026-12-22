@@ -30,6 +30,7 @@ export const supportedHosts = Object.freeze([
   '0.3.0-rc.1',
   '0.3.0-rc.2',
   '0.3.0-rc.3',
+  '0.3.0-rc.4',
 ]);
 
 /**
@@ -43,7 +44,7 @@ export const supportedHosts = Object.freeze([
 export const peerRange = '>=0.3.0-0 <0.4.0-0';
 
 /** 开发基线：本机 `app.asar` 里那份宿主，`scripts/test-compat.mjs` 默认与它比对。 */
-export const developmentHost = '0.3.0-rc.3';
+export const developmentHost = '0.3.0-rc.4';
 
 /** 必须随包声明的宿主 peer，一个不多、一个不少。 */
 export const requiredHostPeers = Object.freeze([
