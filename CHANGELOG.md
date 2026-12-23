@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-23
+
 ### Changed
 
 - **本地收藏后端正式退役**：市场卡片早已不再提供收藏入口，本轮把休眠的收藏存储、写路由与 `bootstrap` 回传字段一并移除；「技能市场」排序与卡片上的「收藏」数字仍指上游 saves，不受影响。
@@ -14,6 +16,13 @@
 - **更新失败时说明旧版本仍在使用**：旧目录搬不走导致更新没开始时，提示改为「无法移除 {版本}」并说明该技能仍在使用原版本，不再笼统地说「写入技能目录失败」。
 - **兼容 DSH `0.3.0-rc.3`**：面板在该版宿主上跑完完整真机冒烟（挂载、十五条接口、控制台、模块表判据全部通过），行为与 `0.3.0-rc.2` 一致；宿主支持区间不变，无需改配置或重装。
 - **兼容 DSH `0.3.0-rc.4`**：面板在该版宿主上跑通完整真机冒烟（挂载、十五条接口、控制台、模块表判据全部通过），行为与 `0.3.0-rc.3` 一致；宿主支持区间不变，无需改配置或重装。
+
+### Fixed
+
+- **绝对路径添加的本地技能归入「本地技能」组**：本地目录添加不再写入远程安装账本，也不再复制顶层 `_meta.json` / `_skillhub_meta.json`；老版本通过绝对路径添加的存量记录自动归位，且不再污染「技能市场」已安装视图。
+- **技能市场翻页与搜索后图标、标题正常同步**：修复 `IconSync` 依赖遗漏，切换分类、搜索或加载下一页后新卡片会自动注入或拉取图标与标题。
+- **刷新与版本缓存稳定性**：修复刷新期间添加/删除/更新技能后列表重载被丢弃、快速切换详情串页，以及 `dropStaleVersions` 误清有效版本检查缓存的问题；同步修正 `/health` 停用计数、市场安装 `rename` 失败防误删与更新锁键对齐。
+- **输入与 Frontmatter 解析边界**：支持直接粘贴带 `?query` 查询参数的 GitHub 链接；修复 `SKILL.md` 带引号值中的 `#` 被误当注释截断及无 frontmatter 文件含 `---` 分隔线时的误判。
 
 ## [1.2.1] - 2026-12-15
 
@@ -165,7 +174,8 @@
 - **字节保真写入**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 的 `disable-model-invocation` 字段，完整保留原有换行符（CRLF/LF）、BOM 与行序。
 - **软链只读保护与边界提示**：符号链接引入的技能标记为「软链·只读」并禁用写操作；页脚统计并提示位于项目级或其他未扫描目录中的技能数量。
 
-[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.1.5...v1.2.0
 [1.1.5]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.1.4...v1.1.5
