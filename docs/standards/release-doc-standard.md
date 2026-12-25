@@ -111,7 +111,7 @@
 2. **`.docs-standards.json`**：将 `"docs/releases/**"` 加入 `exclude`，vendored 的标准门禁只把逐版正文当产品内容排除，契约与根文件仍全量受检。
 3. **发布身份与 OIDC**：提交身份统一 GitHub noreply `76529765+Ztqing@users.noreply.github.com`（整仓重写历史会让 `BOARD*.md` 的短 sha 失效，需浅克隆后按 `rev-list --reverse` 逐行配对替换）；workflow 的 Secrets 禁写 `NODE_AUTH_TOKEN`（会让 npm 绕开 OIDC 报 `ENEEDAUTH`）、`setup-node` 不加 `registry-url`（会 404），Trusted Publisher 绑 `Ztqing4Agents/dsh-skill-panel` + `publish.yml`。
 4. **registry 可见性有延迟**：`dist-tags` 约 3 分钟、tarball 约 10 分钟才查得到。终验用 `npm pack`，或用 `%40scope%2Fname` 直查、jsDelivr / unpkg 交叉验证；别据 404 重发（`E403` / `E409`）。`npm deprecate` 在 CLI 侧**可用**（2026-12-15 实测：本机既有 granular token 带 bypass 2FA，一条命令覆盖整个版本区间）；若换成不带 bypass 的 token 才会 403，那时逐版本去 npmjs.com 点 Deprecate。注意：换宿主代际**不再**对旧代际版本执行 `npm deprecate`（Z-14 已于 2026-12-25 废止；旧宿主用户需继续安装对应旧代际最终版），该命令仅作应急或坏版本说明使用——仅在某个版本存在严重安全或功能缺陷时单独废弃。
-5. **发布链只能在干净副本里验证**：Linux 容器 `npm ci` 冷装跑 `check` + `test`，本机 `node_modules` 沿用旧代际，冷装才暴露 peer 过期、目录参数与「没有 `.agents/work` 时看板门禁跳过」这类假红。
+5. **发布链只能在干净副本里验证**：Linux 容器 `npm ci` 冷装跑 `check` + `test`，本机 `node_modules` 沿用旧代际，冷装才暴露 peer 过期、目录参数与「干净克隆里没有本地工作区时看板门禁跳过」这类假红。
 6. **`scripts/release-body.mjs`**：去掉首行 `# vX.Y.Z` 标题与紧随空行后原样输出正文（正文里本就没有仓库侧头注要剥），**不追加任何收尾句**——仓库文件与线上 Release 正文 1:1 一致（2026-11-28 用户裁决，取代此前「末尾缺收尾句才补一句」的兜底）。
 
 ## 9.7 验收

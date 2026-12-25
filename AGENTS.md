@@ -36,7 +36,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 | 宿主支持面（区间、验证面、换代纪律、历次移动） | `docs/contracts/host-support.md` | §12（Z-1–Z-19 的编号在这张表里保留，Z-14 已废止） |
 | 宿主「插件」页长什么样（外部形状、稳定钩子、几何） | `docs/reference/host-plugin-page.md` | 带采集日期；宿主升级后整份重采（例外：能用字节级 diff 证明某节形状未变时只重采指针，须在正文 1.2 写明依据），不在旧值上打补丁 |
 | 使用者能感知什么、升级要注意什么 | `README.md`、`README.en.md`、`CHANGELOG.md`、`docs/releases/` | 只写使用者视角；README 由用户本人维护、改写先问；体例分别见 `docs/standards/readme-standard.md`、`docs/standards/changelog-standard.md`、`docs/standards/release-doc-standard.md`（tag ↔ 文档硬闸登记在 `docs/contracts/decisions.md` 附录 W-4） |
-| 过去是什么、为什么这么定；现在卡在哪 | `git log`（`git log -S`）；`.agents/work/BOARD.md` | 仓库里没有 `archive/`，历史交 git；看板列约定在文件头，过程产物在 wip/ 与 scratch/，不入库 |
+| 过去是什么、为什么这么定；现在卡在哪 | `git log`（`git log -S`）；本地看板（见 `scripts/check-board.mjs`） | 仓库里没有 `archive/`，历史交 git；看板列约定在文件头，过程产物在 wip/ 与 scratch/，不入库 |
 
 编号分区：**契约文档**里 `§x.y` 与 `附录 X.n` 在全仓库唯一，正文里看到编号就按上表定位；三份写作体例另用 `§9–§11` 的独立编号，契约续编从 `§12` 起（`docs/contracts/host-support.md`）。编号同时是 `test/*.test.mjs` 头注的锚点（K 号只增不复用），**不许重排或复用**（K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役，号不复用）。
 
