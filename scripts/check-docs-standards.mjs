@@ -6,8 +6,7 @@
  * 取用时上游那份的 sha256 = bf33949d36b9a0c775db082f4710f847e06fe96a6cf0606b9d681990946f38db（135903 B）。
  * 升级方式＝从新版规范里**整份重新复制覆盖**，本文件只允许改这段说明。
  * 本仓的特殊约定（豁免清单 / 白名单 / 行数阈值）一律写仓库根的 `.docs-standards.json`，不写进判据。
- * 它不进 `npm run check`：项目自建的是 `scripts/check-docs.mjs`；
- * 这一份是「交付前第二意见」，单独跑 `npm run check:docs:standards`。
+ * 这一份是标准门禁第二意见，已并入 `npm run check`（G14 清零后启用），也可单独跑 `npm run check:docs:standards`。
  */
 /**
  * check-docs.mjs —— dev-docs-standards 的文档门禁参考实现（G1–G14）。

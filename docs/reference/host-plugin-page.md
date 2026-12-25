@@ -78,7 +78,7 @@ ASCII 探针（`grep -ac` 于整包 asar，仅作「组件仍在」的存在性�
 | 页头单行高 | 工作区形态 `--plugin-header-compact-height: 52px`；`.pageHead` `min-height:52px; padding-block:8px` |
 | 吸顶页头 | `position:sticky; top:0; z-index:5`；底色 `var(--dsw-alias-bg-base)`；底边 `.5px solid var(--dsw-alias-border-l3)` |
 | 工作区侧栏宽 | `MINE_SIDEBAR_MIN = 228`、`MINE_SIDEBAR_MAX = 320`（`navigation-store.ts`）；CSS 默认计算 `calc(212px + 6px + 10px) = 228px`；拖拽手柄 8px 命中带 |
-| 侧栏条目（紧凑） | 图标槽 24×24，内图 22×22 `object-fit:contain`；条目 `min-height:34px`、`padding:5px 6px`、`font-size:13px; line-height:22px`、圆角 `radius-md`；触屏 `min-height:44px`；大于 10 条折叠，选中项占末位槽 |
+| 侧栏条目（紧凑） | 图标槽 24×24，内图 22×22 `object-fit:contain`；条目 `min-height:34px`、`padding:5px 6px`、`font-size:13px; line-height:22px`、圆角 `radius-md`；触屏 `min-height:44px`；大于 10 项折叠，选中项占末位槽 |
 | 已安装工作区（0.4 现役） | `.myWorkspace` 双栏 grid（`--mine-sidebar-width` + `minmax(0,1fr)`），左 `.navigationShell` 内 `.entryRow` 普通按钮条目，右 `.detailPane` 统一详情。PM CSS 里仍保留 `.cards/.card/.cardHead/.cardBody/.cardEnd` 等旧规则，但 `PluginManagerPage.tsx` 对它们零引用，不能当作 0.4 已安装布局；`.cardIcon` 仍被 `DetailTop` 引用 |
 | 图标盒 | `--card-icon-size:48px`；`.cardIcon` 宽高 48px content-box、`.5px solid border-l3`、圆角 `radius-lg`；宿主 `CARD_ARTWORK_SIZE=36` 表示图内容尺寸 36×36（现役引用在 `DetailTop`） |
 | 统一详情 Hero | `.hero{display:grid;grid-template-columns:minmax(260px,0.9fr) minmax(0,1.6fr);align-items:start;gap:32px 64px}`；`.icon{width:48px;height:48px;margin-bottom:14px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-2)}`，`::after` 为 `.5px solid var(--dsw-alias-border-l2)`；标题 22px/1.35/500、描述 14px/1.7 secondary |

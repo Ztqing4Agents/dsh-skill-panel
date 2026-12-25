@@ -12,11 +12,11 @@ npm run check:docs   # 文档门禁 R1–R14：白名单/头注/章节/锚点/�
 npm run check:board  # 看板格式与依据锚点（无 .agents/work/ 时跳过）
 npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx 由 check:client 的 esbuild 守）
 npm run check:types  # tsc -p jsconfig.json（checkJs 第一波：lib/shared/ + local/market 的 errors.js；0 error）
-npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，交付前当第二意见；不进 npm run check，升级方式见脚本头注
-npm run check        # 共七门：i18n / client / docs / hosts / board / syntax / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
+npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，已并入 npm run check（G14 清零后启用），升级方式见脚本头注
+npm run check        # 共八门：i18n / client / docs / docs:standards / hosts / board / syntax / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
 npm test             # node scripts/run-tests.mjs 显式枚举 test/*.test.mjs（Node 20/22/24 与跨平台稳定；测试由 QA 维护）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁
 npm run test:coverage # 同一入口 + Node 原生 --experimental-test-coverage（只出报告、不设阈值、不进 check）
-git tag v<version> && git push origin v<version>   # 正式发布只有这条路：push v* tag 触发 .github/workflows/publish.yml（npm 可信发布 / OIDC，无长期 token；prepublishOnly 自带 check+test+check-version，CI 里别重复跑；末尾一步顺带用 `scripts/release-body.mjs` 从 `docs/releases/` 下与 tag 同名的正文生成建 GitHub Release——漏了就用同一条命令手工补 `gh release create`，正文体例见 `docs/standards/release-doc-standard.md`）；本地 `npm publish` 降为应急且不受支持（仍需一次性 bypass token：2FA 绑通行密钥、CLI 的 --otp 只吃 TOTP，token 不进仓库、不进对话）；抬宿主代际的那次发版，同轮人工跑一次 npm deprecate 旧代际版本（模板与理由见 docs/contracts/host-support.md §12.4 的 Z-14）
+git tag v<version> && git push origin v<version>   # 正式发布只有这条路：push v* tag 触发 .github/workflows/publish.yml（npm 可信发布 / OIDC，无长期 token；prepublishOnly 自带 check+test+check-version，CI 里别重复跑；末尾一步顺带用 `scripts/release-body.mjs` 从 `docs/releases/` 下与 tag 同名的正文生成建 GitHub Release——漏了就用同一条命令手工补 `gh release create`，正文体例见 `docs/standards/release-doc-standard.md`）；本地 `npm publish` 降为应急且不受支持（仍需一次性 bypass token：2FA 绑通行密钥、CLI 的 --otp 只吃 TOTP，token 不进仓库、不进对话）；换宿主代际不再对旧代际版本执行 `npm deprecate`（Z-14 已废止）：代际隔离由 `engines.dsh` 与 `peerDependencies` 硬闸 + README / CHANGELOG / Release 的旧宿主安装指引承担，`npm deprecate` 仅保留给存在严重缺陷或完全不可用的特定版本
 ```
 
 ## 文档地图
@@ -32,8 +32,8 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 | 调用流程（读侧 / 写侧）与未定事项 | `docs/contracts/flows.md`、`docs/contracts/flows-write.md` | §4 §5 / §4.6–§4.9 |
 | 视觉刻度（页面级 / 行级） | `docs/contracts/visual.md`、`docs/contracts/visual-row.md` | A.1–A.4 A.7–A.9 / A.5 A.6 |
 | 验收（分层与编号规则 / 各轮用例族，K1 起只增不复用） | `docs/contracts/acceptance.md`、`docs/contracts/acceptance-cases.md` | D.1–D.4 与真机项 / D.5–D.16 |
-| 决策登记（偏离 / 更正 / 假设） | `docs/contracts/decisions.md` | 附录 B–AA |
-| 宿主支持面（区间、验证面、换代纪律、历次移动） | `docs/contracts/host-support.md` | §12（Z-1–Z-18 的编号在这张表里保留） |
+| 决策登记（偏离 / 更正 / 假设；头注为「类型：规范」，因被源码与测试大量引用而留在本目录） | `docs/contracts/decisions.md` | 附录 B–AA |
+| 宿主支持面（区间、验证面、换代纪律、历次移动） | `docs/contracts/host-support.md` | §12（Z-1–Z-19 的编号在这张表里保留，Z-14 已废止） |
 | 宿主「插件」页长什么样（外部形状、稳定钩子、几何） | `docs/reference/host-plugin-page.md` | 带采集日期；宿主升级后整份重采（例外：能用字节级 diff 证明某节形状未变时只重采指针，须在正文 1.2 写明依据），不在旧值上打补丁 |
 | 使用者能感知什么、升级要注意什么 | `README.md`、`README.en.md`、`CHANGELOG.md`、`docs/releases/` | 只写使用者视角；README 由用户本人维护、改写先问；体例分别见 `docs/standards/readme-standard.md`、`docs/standards/changelog-standard.md`、`docs/standards/release-doc-standard.md`（tag ↔ 文档硬闸登记在 `docs/contracts/decisions.md` 附录 W-4） |
 | 过去是什么、为什么这么定；现在卡在哪 | `git log`（`git log -S`）；`.agents/work/BOARD.md` | 仓库里没有 `archive/`，历史交 git；看板列约定在文件头，过程产物在 wip/ 与 scratch/，不入库 |
@@ -58,7 +58,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 7. **frontmatter 改写只能走 `lib/frontmatter.js`**：现成实现（含 skill-explorer 的
    `setFrontmatterField`）会把 CRLF 洗成 LF。本机 `indiv-guipi--find-skills/SKILL.md` 就是 CRLF 样本。
 8. **`exports["./client"]` 必须是字符串 `"./client.js"`**：宿主 `clientExportOf()` 硬契约。
-9. **点击边界按页签划（阶段 3 起）**：「已安装」工作区的侧栏条目 `.skc_entry` 是普通 `<button>`（`aria-current="page"` 选中，行内没有开关、没有 `<a>`、没有 `::after` 覆盖层），点击只负责选中并打开右侧统一详情；详情里的更新 / 启用停用（`Button role=switch`）/ 更多菜单 / 卸载都是普通按钮，**没有第二可点区、没有复制入口**；「技能市场」默认 `list`（可选 `grid`）同样以标题按钮 `.skc_marketCardOpen::after{inset:0}` 铺满条目 + 唯一动作位 `.skc_marketCardEnd{z-index:1}`（已安装 / 已是最新为可点 `ghost/sm`，点击切回已安装并定位详情）；两页都不许用 JS 拦冒泡代替层级，行 hover 只出现在有悬停媒体查询下。
+9. **点击边界按页签划**：「我的」工作区的侧栏条目 `.skc_entry` 是普通 `<button>`（`aria-current="page"` 选中，行内没有开关、没有 `<a>`、没有 `::after` 覆盖层），点击只负责选中并打开右侧统一详情；详情里的更新 / 启用停用（`Button role=switch`）/ 更多菜单 / 卸载都是普通按钮，**没有第二可点区、没有复制入口**；「发现」默认 `list`（可选 `grid`）同样以标题按钮 `.skc_marketCardOpen::after{inset:0}` 铺满条目 + 唯一动作位 `.skc_marketCardEnd{z-index:1}`（已安装 / 已是最新为可点 `ghost/sm`，点击切回「我的」并定位详情）；两页都不许用 JS 拦冒泡代替层级，行 hover 只出现在有悬停媒体查询下。
 10. **不写别人的存储**：`~/.dsh/skills-manager/state.json`、`skill-market/*`、`.skills-lock.json` 只读。
 11. **Client 半部 `inject` 与 `ctx.*` 严格对齐**：读到未声明的服务会抛 `cannot get property "X" without inject`，
     后果是**整页 web boot 失败**（不是单个面板不显示），宿主还会把 entry 打成 `disabled: true`。`ctx.effect` 是核心能力、不要写进 inject；
@@ -70,7 +70,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 15. **验收用例行只在契约里发号，且与测试标题双向绑**：用例族在 `docs/contracts/acceptance-cases.md`（`acceptance.md` 只留分层与口径），`check-docs` 的 R14 扫整个 `docs/contracts/`。K115 还钉死 `installed-detail.md`(3 处)、`client.md`(2 处 `detail.*`)、`routes.md` §3.3「十五条 exact 路由」与 `market-routes.md` §3.7「市场面 N 条」——改措辞或改键数须与 `locale/`、`ROUTES` 同轮改，否则红。
 16. **契约文档 300 行满档**：`check-docs` 的 R11 比 `wc -l` 多 1，要 0 warn 就 ≤299；超线先按容器拆文件（每份一个读者任务），别删边缘条件。引用「尚未创建」的仓库路径不能加反引号（R8 会校验存在）；文档里不许引 `.agents/work/` 下的瞬态产物（R13；不入库，必然腐化）——工作现场入口 `BOARD.md` 与 `BOARD-archive.md` 除外。不写装饰性 `---` 分隔线，块起始行（`#` 标题、`|` 表格）前留空行（`check-docs` 不校验空行，紧贴会渲染坏而门禁全绿）；拆或搬契约小节要同轮改测试头注与 `sectionOf` 的切片源，否则 R7 成批红。
 17. **npm 包名（scoped `@ztqing4agents/dsh-skill-panel`）≠ 插件内部 id（短名 `dsh-skill-panel`）**：cordis `name`、15 条 `/api/dsh-skill-panel/*`、`NS`/`PANEL_ID`/`STYLE_ID`、`$DSH_HOME/dsh-skill-panel/`、patch 的 `insert[].id` 一律不动，只有 `client.js` 的装载 id 跟包名（宿主强制，`check-client` 守 `id == pkg.name`）——别「顺手统一」成一处。
-18. **宿主区间只有一个写法：`>=0.4.0-0 <0.5.0-0`**，`engines.dsh` 与七条 `@deepseek-ai/dsh-*` peer 同串，`-0` 不许省（省了预发布判 false）；改区间只改 `scripts/hosts.mjs` 一处（`check:hosts` 守声明一致）。**宿主与 npm 是两套规则**：宿主走 `includePrerelease`、npm/pnpm 的 peer 解析不纳入预发布，同一条区间两侧可给相反结论，别拿一侧推另一侧；宿主包不进 `devDependencies`，本地验版本靠锁文件钉住、`npm ci` 冷装。逐条实测与换代纪律见 `docs/contracts/host-support.md` §12（Z-1–Z-18）。
+18. **宿主区间只有一个写法：`>=0.4.0-0 <0.5.0-0`**，`engines.dsh` 与七条 `@deepseek-ai/dsh-*` peer 同串，`-0` 不许省（省了预发布判 false）；改区间只改 `scripts/hosts.mjs` 一处（`check:hosts` 守声明一致）。**宿主与 npm 是两套规则**：宿主走 `includePrerelease`、npm/pnpm 的 peer 解析不纳入预发布，同一条区间两侧可给相反结论，别拿一侧推另一侧；宿主包不进 `devDependencies`，本地验版本靠锁文件钉住、`npm ci` 冷装。逐条实测与换代纪律见 `docs/contracts/host-support.md` §12（Z-1–Z-19，Z-14 已废止）。
 19. **身份两个字段不许混写**：`_meta.json` / 自有台账 / `scan.upstream` / `MarketItem` 里，`publisherId` 装发布者的**稳定 id**（`publisherIdOf`：SkillHub 取 `namespace.displayName`，ClawHub 取 `upstream_owner_login`），`ownerHandle`（浏览器侧仍叫 `owner`）装**装载那一刻的 handle**；**`ownerHandle` 缺失 ⇔ 本轮之前写的记录**，那种记录的 id 槽里装的是 handle，`scan.upstream.publisherId` 必须给 `null`、不许冒充 id。**我们的字段叫 `publisherId`，不叫 `ownerId`**——后者是上游包顶层那个数值账号 id（`820028`），两个 id 空间不许混写；读侧为兼容仍接受旧拼法 `ownerId`，但只当别名、绝不写回。`publisherId` 只由 `plan()` 从清单响应里取，浏览器不许送（硬约束 6），`id` / `identityOf` / 图标与名称缓存键 / `withLock` 键的公式一律不动。**`_meta.json` 只有一层**：我们只写自己的八个键（`schemaVersion`（恒 `2`）/`source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`），其余键——上游的数值 `ownerId`、`publishedAt`、任何未知键——原样保留、只读不改；`slug`/`version` 与上游重叠时以本机实际装的为准。写盘只补不改，也不再生成 `_meta.upstream.json`；R9 那轮的 `_skc` 嵌套只作读侧兼容（先拍平再读，不写回）。**唯一例外**：文档是我们写的（有 `source` + `installedAt`）而顶层 `ownerId` **不是纯数字**时丢掉它——那是 R7/R8 塞在 id 槽里的 handle，留着会和 `publisherId` 并列出两个 id 形状的键；纯数字是上游账号 id，照留。**启动迁移只改形态、不补身份**（`lib/market/migrate.js`：拍平 `_skc`、搬旧 id、补 `schemaVersion`、ISO 时间戳转毫秒；纯上游文档一个字节都不动，幂等、原子、单条失败只记日志）；身份缺失由 `market/versions` 解析后顺手补空值（`lib/market/backfill.js`），不联网、不改版本。口径与三态见 `docs/contracts/decisions.md` 附录 AD。
 
 ## 四处容易踩的真机坑

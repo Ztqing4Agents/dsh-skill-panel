@@ -120,7 +120,7 @@
 
 ### A.4 页签内容容器
 
-- 已安装页签渲染 `.skc_workspace`（A.10）；市场页签渲染 `.skc_tabPanel`：`width:100%; max-width:1000px; margin:0 auto; box-sizing:border-box; padding:20px 20px 48px; display:flex; flex-direction:column; align-items:center; gap:16px`，直接子元素 `max-width:960px; width:100%`。市场默认 list 对齐 0.4 Discover，grid 保留原网格（A.11，刻度见 `market.md` 附录 F）。
+- 「我的」页签渲染 `.skc_workspace`（A.10）；「发现」页签渲染 `.skc_tabPanel`：`width:100%; max-width:1000px; margin:0 auto; box-sizing:border-box; padding:20px 20px 48px; display:flex; flex-direction:column; align-items:center; gap:16px`，直接子元素 `max-width:960px; width:100%`。市场默认 list 对齐 0.4 Discover，grid 保留原网格（A.11，刻度见 `market.md` 附录 F）。
 
 ### A.7 欢迎态 / 错误态 / 行内原因 / 页脚
 
@@ -162,7 +162,7 @@
 | 页签交互 | `focus-visible` 2px outline（offset 2px）与 `prefers-reduced-motion` 关闭颜色过渡 | `.skc_pageTabList.skc_pageTabList [role='tab']` |
 | 区标题 | 侧栏组标题 12/18/400 tertiary；详情轨标题 14/20/500（`.skc_detailVersionHead .skc_detailRailTitle` margin 0，配 `margin-bottom:12px`） | `.skc_groupTitle` / `.skc_detailRailTitle` |
 | 侧栏条目 | 高 **34px**（coarse 44）、padding 5 6、13/22、`radius-md`；图标槽 24（内图 22×22 `contain`、`radius-sm`、`PluginArtworkDefault size=22`、首字母 `22×22/11px`）、行内 gap 6；更新点 6×6 `state-business-primary` | `.skc_entry` / `.skc_entryIcon` / `.skc_updateDot`（A.5） |
-| 图标瓦片 | `.skc_iconTile` 48 内容盒（content-box，无 `box-sizing`）、`.5px border-l3`、radius-lg、17/700；`.skc_marketIconImg` 100% `contain`；插件位 `.skc_pluginIconImg` 36×36 | `docs/contracts/visual-row.md` A.6 |
+| 图标瓦片 | `.skc_iconTile` 48 内容盒（content-box，无 `box-sizing`）、`.5px border-l3`、radius-lg、17/700；`.skc_marketIconImg` / `.skc_pluginIconImg` 均 100% `cover` | `docs/contracts/visual-row.md` A.6 |
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
 | 骨架动画 | 2s `cubic-bezier(.36,0,.64,1)` infinite，1 → .6 → 1 | `@keyframes skc-skeleton` |
 | **市场页** | 容器 / 工具栏 / list 行 / grid 保留 / 详情原语化的刻度 | 见 `docs/contracts/market.md` 附录 F（本表不重复维护市场行） |

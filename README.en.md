@@ -8,7 +8,7 @@ Skill panel for the DSH GUI: a two-column workspace for built-in, local and mark
 
 It adds a **Skills** entry to the sidebar with a **My skills** two-column workspace for **built-in skills**, **local skills**, and **market-installed skills**, plus a **Discover** skill market powered by the [SkillHub](https://skillhub.cn) mirror supporting list/grid views, search, installation, in-place updates, and lossless on/off control.
 
-![My skills workspace: a left sidebar grouped into Installed / Local / Built-in, and a unified detail pane with Enable / Disable actions on the right](docs/assets/installed-page.png)
+![My skills two-column workspace: a left sidebar grouped into Local / Built-in, and a unified detail pane with a Disable skill action on the right](docs/assets/installed-page.png)
 
 ## Features
 

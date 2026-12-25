@@ -74,13 +74,13 @@
 | `src/client/sidebar-list.jsx` | `SidebarList` / `buildSidebarGroups` / `SidebarResizeHandle`：已安装→本地→内置分组、搜索、折叠、34px 紧凑条目、更新蓝点、拖拽 / 键盘宽度手柄 |
 | `src/client/welcome-pane.jsx` | `WelcomePane`：120×120 图标 + 16/24 主标题 + 14/20 提示，有技能未选中 / 暂无技能两态 |
 | `src/client/detail-controls.jsx` | `EnableControl`（`Button role=switch`，启用/停用图标与 busy StateDot）、`ReadonlyTag`（软链只读标记） |
-| `src/client/header.jsx` | `PageHeader`：0.4.0-alpha.1 的 52px 单行 sticky 页头（标题 / 下划线页签 / 已安装页签工具条：刷新与添加组）；纯 props，无 DOM 量测 |
+| `src/client/header.jsx` | `PageHeader`：0.4.0-alpha.1 的 52px 单行 sticky 页头（标题 / 下划线页签 / 「我的」页签工具条：刷新与添加组）；纯 props，无 DOM 量测 |
 | `src/client/styles.js` | 单一 CSS 字符串（`docs/contracts/visual.md` 的全文）+ `injectStyles()`（按 `data-plugin-css` 去重） |
 | `src/client/toast.jsx` | `shell.overlay` 占位者：渲染刷新失败 toast（primitives `Toast`），离开页面后仍可见 |
 | `src/client/icon-tile.jsx` | `IconTile` / `tileElement()` / `useIconState()`：头像槽唯一画法；`baseClass` / `imageClass` 参数化（市场卡 `.skc_iconTile`、详情 Hero `.skc_detailHeroIcon`、插件行 `.skc_callIcon`），远程图 `referrerPolicy="no-referrer"`；旧 `.skc_cardIcon` 已改名 `.skc_iconTile` |
 | `src/client/installed-detail.jsx` | `InstalledDetail`：统一详情（Hero / 动作区 / `DetailDocument` 正文 / 右轨事实与版本 / 窄容器页签 / 更新与删除弹窗） |
 | `src/client/plugin-detail.jsx` | `PluginDetail({block, t, rows, onToggle})`：内置包统一详情（Hero + 技能行 `EnableControl` + 元数据右轨），无面包屑 / 旧卡片 |
-| `src/client/skill-dialogs.jsx` | 已安装页签的两个弹窗：`AddSkillDialog`（一条路径输入 + 三态 + 就地报因）与 `DeleteConfirm`（标题 + 正文 + 一行路径事实）；座位与 `market-confirm.jsx` 同一套 `Modal`，规范见 `docs/contracts/client.md` §3.9.7 |
+| `src/client/skill-dialogs.jsx` | 「我的」页签的两个弹窗：`AddSkillDialog`（一条路径输入 + 三态 + 就地报因）与 `DeleteConfirm`（标题 + 正文 + 一行路径事实）；座位与 `market-confirm.jsx` 同一套 `Modal`，规范见 `docs/contracts/client.md` §3.9.7 |
 | `src/client/` 下的 `market-*` 文件 | 市场页的纯函数模块与 6 个组件（列表 / 筛选 / 卡片 / 详情 / 骨架 / 确认）加图形单元（品牌位图与三段字形）；职责见 `docs/contracts/file-map.md` 附录 G。`src/client/installed-detail.jsx`（已安装详情页）与 `src/client/markdown.jsx`（两页共用的正文渲染 + 兜底）见 `docs/contracts/installed-detail.md` |
 
 #### 2.4 构建与门禁脚本（`scripts/`）
@@ -162,7 +162,7 @@ Client 半部（`src/client/`，纯逻辑模块 node 可直接 import）：
 | `src/client/market-model.js` | **纯函数**：`marketKeyOf` / `marketQueryKeyOf` / `mergeBatches` / `metaSegments` / `visibleCategories` / `chipList` / `installViewOf` / `updateFailKeyOf` / `emptyKindOf` / `detailFacts` / `reasonKeyOf` |
 | `src/client/market-panel.jsx` | `MarketPanel`：默认 list / 可选 grid 双视图、工具栏（刷新 + 视图切换）、分类 chips、骨架 / 尾部（重试 / 到底）、整页态、`DetailDocument` 详情切换、确认弹窗、触底预取、市场滚动保存与已安装跨页签回调 |
 | `src/client/market-filters.jsx` | 搜索框（250ms 防抖 + 回车立即 + 清空复位）、来源菜单（ghost/sm）、排序菜单、手动刷新（ghost/sm）、list/grid 切换（aria-pressed + Tooltip）、分类 chips、分类作用域说明 |
-| `src/client/market-card.jsx` | 一个市场条目：list 行（`skc_marketRow`：48 图标槽内图 36 + 标题/单行描述/单行版本·来源·统计 + 动作位）与 grid 卡（描述 3 行 + 标签 + 三段数字）共用；`MarketIcon` / `InstallAction` 七态（已安装/已是最新可点跨页签） |
+| `src/client/market-card.jsx` | 一个市场条目：list 行（`skc_marketRow`：48×48 全幅圆角图标 + 标题/单行描述/单行版本·来源·统计 + 动作位）与 grid 卡（描述 3 行 + 标签 + 三段数字）共用；`MarketIcon` / `InstallAction` 七态（已安装/已是最新可点跨页签） |
 | `src/client/market-detail.jsx` | 内嵌详情：面包屑返回 + 头（头像/标题/版本 Tag/动作）+ 事实表 + `DetailDocument` 正文（`MarkdownBoundary` 兜底；加载骨架 / `FailureNotice` + `useRetryNotice`）+ 文件清单 |
 | `src/client/market-skeleton.jsx` | list 4 行 / grid 6 卡首屏骨架、分类 chips 占位；list 2 行 / grid 3 卡尾部骨架 |
 | `src/client/market-confirm.jsx` | 安装确认（primitives `Modal` + 头像 + 名称 + 版本 + 事实表 + 第三方提示） |

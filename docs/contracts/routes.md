@@ -10,9 +10,9 @@
 
 ## 范围
 
-本地面 7 条路由与它们的围栏、入参与出错（§3.3）、开关写入的三条路径与原子落盘（§3.4）、统一信封与错误码（§8.1），以及 add/remove 的分类与定位判据（§3.2.6）。
+本地面 7 个路由端点与它们的围栏、入参与出错（§3.3）、开关写入的三条路径与原子落盘（§3.4）、统一信封与错误码（§8.1），以及 add/remove 的分类与定位判据（§3.2.6）。
 
-不覆盖：市场面 8 条路由与市场错误码（`docs/contracts/market-routes.md` §3.7 / §8.6）、写侧调用顺序（`docs/contracts/flows-write.md`）。
+不覆盖：市场面 8 个路由端点与市场错误码（`docs/contracts/market-routes.md` §3.7 / §8.6）、写侧调用顺序（`docs/contracts/flows-write.md`）。
 
 ## 条款
 
@@ -34,7 +34,7 @@ locateSkillDir(root: string, subdir: string|null): {dir: string}   // ① 给了
 
 ### 3.3 Host 路由清单
 
-十五条 **exact** 路由（`kind:'exact'`，`ctx.webServer.register(route)` 返回 disposer；重复注册同路径会抛错，见 `EX/dsh-host-webserver/README.md`「Registering routes」）。本地面 7 条（下表 #1–#4、#14、#17、#18；`#` 是历史编号，不重排也不复用，两条退役的图片端点不回收），市场面 8 条见 `docs/contracts/market-routes.md` §3.7。
+十五条 **exact** 路由（`kind:'exact'`，`ctx.webServer.register(route)` 返回 disposer；重复注册同路径会抛错，见 `EX/dsh-host-webserver/README.md`「Registering routes」）。本地面 7 条（下表 #1–#4、#14、#17、#18；`#` 是历史编号，不重排也不复用，两条退役的图片端点不回收），市场面 8 个端点见 `docs/contracts/market-routes.md` §3.7。
 
 统一信封（§8.1）：成功 `200 {code:'OK', data, message:''}`；失败 `4xx/5xx {code:'E_…', data:null, message}`。**没有例外**：市场面的两条图片代理路由（`market/lucide` 与 `market/clawhub-icon`）已随 `clawhub.ai` 一起退场，图标改为上游绝对 `https` 直连（`decisions.md` 附录 N 的 N-11），所以每条路由都回信封。
 
@@ -150,7 +150,7 @@ const st = await lstat(file)                                           // ⑤ �
 
 #### 3.3.5 访问策略：十五条路由逐条显式 `auth: 'anonymous'`
 
-宿主 `0.2.3` 起 `ctx.webServer.register` 的路由对象新增 `auth?: WebAuthenticationRule`（`WebAuthPolicy = 'anonymous' | 'required' | 'deny'`，也可以是「按请求返回策略」的函数），**缺省值是 `required`**：宿主会索要一个活着的 Peer，请求未带凭据时由鉴权层回 `401`（宿主里没有任何鉴权提供方时回 `503`）。十五条路由（本地面 7 条见上表，市场面 8 条见 `docs/contracts/market-routes.md` §3.7）因此逐条写 `auth: 'anonymous'`——把 `1.1.3` 的事实行为写下来，既不放宽也不收紧。
+宿主 `0.2.3` 起 `ctx.webServer.register` 的路由对象新增 `auth?: WebAuthenticationRule`（`WebAuthPolicy = 'anonymous' | 'required' | 'deny'`，也可以是「按请求返回策略」的函数），**缺省值是 `required`**：宿主会索要一个活着的 Peer，请求未带凭据时由鉴权层回 `401`（宿主里没有任何鉴权提供方时回 `503`）。十五条路由（本地面 7 个端点见上表，市场面 8 个端点见 `docs/contracts/market-routes.md` §3.7）因此逐条写 `auth: 'anonymous'`——把 `1.1.3` 的事实行为写下来，既不放宽也不收紧。
 
 - **不是放行，是把旧行为写清**：`anonymous` 只表示「本路由自己管授权」，宿主不再额外索要 Peer。真正的闸仍是两道，且都在业务代码之前：① `guard()` 的 loopback 围栏（`lib/loopback.js`：socket 回环、无转发头、`Host` 回环、`Sec-Fetch-Site` 非 `cross-site`、`Origin` 与 `Host` 同源），② 宿主自 `0.2.3` 起由 `dsh-client-connection` 注册的 `webserver/authorize` 监听器——它**先**判来源（`Host` 属本机／绑定地址／已声明可信，浏览器标记同源），来源不可信直接 `403`，**然后**才读这条策略。`anonymous` 拿到的仍是「来源可信 + 本机」这一层，不是「谁都行」。
 - **旧宿主上该字段被忽略**：`0.2.2` 的 `WebRoute` 没有这个成员，多出来的属性不读也不校验，行为与 `1.1.3` 逐字相同。换代际前后接口的可达性没有变化，这条由 `scripts/test-compat.mjs` 的 H7 在隔离实例上按「无凭据请求逐条回 4xx／2xx 而不是 401／403／503」守着。
@@ -213,7 +213,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 - 降级（`PRD` A5）：文件缺失 / 非法 JSON / 顶层不是对象 / `version !== 1` / `disabled` 不是数组 / 单条不合规格 / 文件 > 64 KiB / `stat` 非 `ENOENT` 错误（如 EACCES）⇒ 视为 **`{version:1, disabled:[]}`（全部启用）**，并在 `diagnostics` 里留一条（`stat` 非 `ENOENT` 与其他不可读情形同样留 `provider-toggles:unreadable`），**绝不让 list 失败**。
 - 写：进程内按存储路径分 key 的写串行（同台账的队列语义）；临时文件 `fsync` + `rename` + 目录 fsync；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
 
-市场面的 8 条 `market/*` 路由、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 条。
+市场面的 8 个 `market/*` 路由端点、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 个端点。
 
 ### 8.1 响应格式与错误码
 

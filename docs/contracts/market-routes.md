@@ -6,7 +6,7 @@
 > 更新触发：改市场八条路由、参数白名单或 §8.6 错误码时，同步改本文件的 §3.7 与 §8.6
 > 规模上限：300
 
-本文件是市场面的路由契约：8 条 `/api/dsh-skill-panel/market/*` 路由（§3.7.1 的表 + §3.7.2–§3.7.7 的细则）与它们的错误码全集（§8.6）。2026-11-29 安装链路十四阶段迁入 `docs/contracts/market-install.md` §3.7.4，编号不变。本地面 7 条路由、写盘实现与 §8.1 的统一信封见 `docs/contracts/routes.md` §3.3 / §3.4。
+本文件是市场面的路由契约：`8` 个 `/api/dsh-skill-panel/market/*` 路由端点（§3.7.1 的表 + §3.7.2–§3.7.7 的细则）与它们的错误码全集（§8.6）。2026-11-29 安装链路十四阶段迁入 `docs/contracts/market-install.md` §3.7.4，编号不变。本地面 `7` 个路由端点、写盘实现与 §8.1 的统一信封见 `docs/contracts/routes.md` §3.3 / §3.4。
 
 ## 范围
 
@@ -47,7 +47,7 @@ install 出参里两个数字的口径**不一样，别混**：`files` 是**落�
 
 #### 3.7.2 `market/list` 的语义细则
 
-1. **`source` 是可缺省的 scope，不是身份 id。** 取值 `all`（缺省）/`skillhub`/`clawhub`；`all` 与缺省都不给上游传 `source`（站点「所有来源」就是这个意思，224,219 条已混排），`skillhub` 传 `community`、`clawhub` 传 `clawhub`。**`all` 只在 `list`/`bootstrap` 合法**：`detail`/`install`/`icons` 的白名单只有两个身份 id，传 `all` ⇒ `400 E_BAD_QUERY`。三者共用 `{page}` 游标，一次请求一页。
+1. **`source` 是可缺省的 scope，不是身份 id。** 取值 `all`（缺省）/`skillhub`/`clawhub`；`all` 与缺省都不给上游传 `source`（站点「所有来源」就是这个意思，站点总量 `224,219` 个条目已混排），`skillhub` 传 `community`、`clawhub` 传 `clawhub`。**`all` 只在 `list`/`bootstrap` 合法**：`detail`/`install`/`icons` 的白名单只有两个身份 id，传 `all` ⇒ `400 E_BAD_QUERY`。三者共用 `{page}` 游标，一次请求一页。
 2. `limit` 是**这一页**条数（默认 12）。`1..24` 之外**夹取不报错**；非数字才是 `400 E_BAD_QUERY`。
 3. `cursor` 是该 scope 自己的不透明游标：不传 = 第一页；传了但解码失败（或不是本插件签发的形状）→ `400 E_BAD_QUERY`，不是 500。客户端只负责原样回传，**不解析、不拼接**；**scope / category / sort / keyword 任一变化都必须清游标**（游标只有页码，不带筛选签名）。
 4. 关键词非空**自动走 `source.search`**，为空走 `source.list`；`keyword` 与 `category` 可同时给。5. 上游失败**用 HTTP 状态码表达**（502/503/504 + `E_*`），不塞进 200 的响应体：一次请求就是一个 scope 的一页，失败即整页失败（可重试）。6. `total` 三个 scope 都给（`data.total`），是**该 scope 的**总数，`all` 是两源之和，末页判定沿用 `page*limit >= total`；**服务端不合并、不交错、不排序跨源项**（返回的就是「这一档的一页」，混排顺序由上游给；追加与去重在 `src/client/market-model.js` 的 `mergeBatches`，见 §3.8.2）。
@@ -99,7 +99,7 @@ const SORTS     = new Set(['recommended', 'updated', 'downloads']);
 一条端点覆盖两个源：已安装行只有身份、没有市场列表载荷，而两源查图标的方式差一次请求（SkillHub 的 owner 就是 namespace，一次 detail；ClawHub 先按 `keyword=<slug>` 找那一行，见 `docs/contracts/market.md` §7.8 第 2 条）。`MarketSource.icons?(refs, io, {now})` 是**可选能力**（今天两源都有）：有它的源按自己的并发/预算/缓存实现，没有它的源整批条目 `null`（不进错误分支）。
 
 - **分发与出参**：路由按 `source` 分组、**各组并行**（两源各 6s ⇒ 混合批次 ≈ `max(两源耗时)`，不是相加）；`data` 是 `{icons, names}` 两张同键图，`names[key]` 是**上游标题**（SkillHub 的 `data.skill.displayName`、ClawHub 列表行的 `name`），与图标同一条请求带出、**零额外请求**，归一规则一致（非空字符串才收，否则 `null`），**键序列由同一个循环产出、逐键相同**（缺名是 `null` 不是缺键）。
-- **回填与失败隔离**：各源结果先收进一张 `Map`，再按 `items` **原序**写入两张图（并发完成顺序不影响出参顺序，两次相同请求逐字节可比）；一个源整体失败只让**该源**的条目 `null`（图标与标题一起），另一个源照常、`200` 不变——**任何图标失败都不升级成路由错误**（标题缺失只是显示 slug）。- **`source` 优先级与额度**：每条的 `source` 优先、缺省用顶层 `source`（**兼容默认值**，旧页面握旧 `client.js` 只会发 `{source:'clawhub', items:[{owner,slug}]}`，保留它等于「永不为此 400」），两者都缺 ⇒ `400 E_BAD_QUERY`；**每源每批 12 是客户端的选批口径**，服务端只认合计 ≤ 24（24 条的旧批次依然被接受）；`market/installed`（#7）不返回图标、也不为图标加请求。
+- **回填与失败隔离**：各源结果先收进一张 `Map`，再按 `items` **原序**写入两张图（并发完成顺序不影响出参顺序，两次相同请求逐字节可比）；一个源整体失败只让**该源**的条目 `null`（图标与标题一起），另一个源照常、`200` 不变——**任何图标失败都不升级成路由错误**（标题缺失只是显示 slug）。- **`source` 优先级与额度**：每条的 `source` 优先、缺省用顶层 `source`（**兼容默认值**，旧页面握旧 `client.js` 只会发 `{source:'clawhub', items:[{owner,slug}]}`，保留它等于「永不为此 400」），两者都缺 ⇒ `400 E_BAD_QUERY`；**每源每批 12 是客户端的选批口径**，服务端只认合计 ≤ 24（24 项的旧批次依然被接受）；`market/installed`（#7）不返回图标、也不为图标加请求。
 
 #### 3.7.6 `market/favorite`（已退役）
 
@@ -113,7 +113,7 @@ const SORTS     = new Set(['recommended', 'updated', 'downloads']);
 
 ### 8.6 市场错误码
 
-市场面 8 条路由的 `E_*` 全集。HTTP status 与 `code` 双写，规则同 §8.1；`message` 仍是给开发者看的英文短句，界面文案由客户端按 `code` 取 i18n 键。#11 用 `E_BAD_REQUEST` 表示「形状不对」，用 `E_BAD_QUERY` 表示「这个源没有图标可补」。
+市场面 8 个路由端点的 `E_*` 全集。HTTP status 与 `code` 双写，规则同 §8.1；`message` 仍是给开发者看的英文短句，界面文案由客户端按 `code` 取 i18n 键。#11 用 `E_BAD_REQUEST` 表示「形状不对」，用 `E_BAD_QUERY` 表示「这个源没有图标可补」。
 
 | code | HTTP | 含义 | 前端表现 |
 | --- | --- | --- | --- |

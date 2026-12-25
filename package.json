@@ -2,7 +2,7 @@
   "name": "@ztqing4agents/dsh-skill-panel",
   "version": "1.3.0",
   "type": "module",
-  "description": "Skill panel for the DSH GUI: built-in, local and market-installed skills in one list, each with its own switch.",
+  "description": "Skill panel for the DSH GUI: a two-column workspace for built-in, local and market-installed skills, plus a Discover market with list and grid views.",
   "icon": "assets/icon.svg",
   "license": "MIT",
   "author": {
@@ -54,7 +54,7 @@
     "check:syntax": "node scripts/check-syntax.mjs",
     "check:types": "tsc -p jsconfig.json",
     "check:docs:standards": "node scripts/check-docs-standards.mjs",
-    "check": "npm run check:i18n && npm run check:client && npm run check:docs && npm run check:hosts && npm run check:board && npm run check:syntax && npm run check:types",
+    "check": "npm run check:i18n && npm run check:client && npm run check:docs && npm run check:docs:standards && npm run check:hosts && npm run check:board && npm run check:syntax && npm run check:types",
     "test": "node scripts/run-tests.mjs",
     "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage",
     "test:compat": "node scripts/test-compat.mjs",

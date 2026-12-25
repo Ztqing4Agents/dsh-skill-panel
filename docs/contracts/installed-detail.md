@@ -1,16 +1,16 @@
-# 已安装详情页：统一详情、版本轨与动作
+# 「我的」详情页：统一详情、版本轨与动作
 
 > 类型：契约
-> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
+> 读者：改「我的」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
 > 真源：`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/styles.js`、`locale/{zh,en}.json`
 > 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 45 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 
 ## 范围
 
-已安装页签在阶段 2 改为「左侧技能列表 + 右侧统一详情」工作区（`docs/contracts/visual.md` A.10）。本页规定右侧详情（技能详情 `InstalledDetail` 与内置包详情 `PluginDetail`）：Hero、动作区、正文、右轨元数据 / 版本、窄容器页签、删除与更新口径。左侧列表、搜索、分组折叠、宽度拖拽与欢迎态见 `docs/contracts/visual-row.md` 与 `docs/contracts/client.md` §3.9.2。
+「我的」页签是「左侧技能列表 + 右侧统一详情」工作区（`docs/contracts/visual.md` A.10）。本页规定右侧详情（技能详情 `InstalledDetail` 与内置包详情 `PluginDetail`）：Hero、动作区、正文、右轨元数据 / 版本、窄容器页签、删除与更新口径。左侧列表、搜索、分组折叠、宽度拖拽与欢迎态见 `docs/contracts/visual-row.md` 与 `docs/contracts/client.md` §3.9.2。
 
-不覆盖：技能市场的 list/grid 双视图、工具栏刷新、市场详情的 `DetailDocument` 复用与跨页签返回（见 `docs/contracts/client.md` §3.9 与 `docs/contracts/market.md` 附录 F）；服务端版本路由与写路由（`routes.md` / `market-routes.md`）。
+不覆盖：「发现」的 list/grid 双视图、工具栏刷新、市场详情的 `DetailDocument` 复用与跨页签返回（见 `docs/contracts/client.md` §3.9 与 `docs/contracts/market.md` 附录 F）；服务端版本路由与写路由（`routes.md` / `market-routes.md`）。
 
 ## 条款
 
@@ -18,12 +18,12 @@
 
 - 内容容器 `.skc_workspaceContent`：padding **44px 40px 40px**，窄屏（≤767）**20px 20px 40px**；直接子元素 `max-width: 960px; margin-inline: auto`。
 - Hero（`.skc_detailHero`）：48×48 图标盒 `.skc_detailHeroIcon`（`radius: var(--dsw-radius-md)`、`background: var(--dsw-alias-bg-layer-2)`、`::after` 内描边 `.5px solid var(--dsw-alias-border-l2)`）；标题 `.skc_detailTitle` 22px/500（≤767 降 20px），描述 `.skc_detailDescription` 14px/1.7 secondary；调用名 `.skc_detailCallName` 为可选中 `<code>{row.name}</code>`，**没有复制入口**。
-- 动作区 `.skc_detailActions` 横排 `gap:10px`；按钮 `.skc_detailActionButton` 高 **36px**（`@media (pointer: coarse)` 44px），圆角与配色交给宿主 `Button`。
+- 动作区 `.skc_detailActions` 横排 `gap:10px`；按钮 `.skc_detailActionButton` 高 **36px**（`@media (pointer: coarse)` 44px），圆角与配色交给宿主 `Button`；启用 / 停用文案为 `detail.enableAction`「启用技能」/ `detail.disableAction`「停用技能」（已启用态为描边按钮，仅未启用且无更新时为黑色主按钮）。
 - 整行最多**一个 primary**：可更新时「更新到 {version}」是 primary、启用/停用退 outline；否则启用/停用是 primary。`Update > Enable`。
 
 ### 启用 / 停用与删除
 
-- `EnableControl`（`detail-controls.jsx`）：`Button size="md" role="switch" aria-checked aria-label="启用/停用 {name}"`；已启用显示 `IconDisableOutlineRegular` + 「停用」，未启用显示 `IconEnableFillMedium` + 「启用」，进行中用 `StateDot ongoing`；禁用态 `aria-busy`。软链行不渲染按钮，只渲染 `.skc_roTag` 只读标记（硬约束 5）。
+- `EnableControl`（`detail-controls.jsx`）：`Button size="md" role="switch" aria-checked aria-label="启用/停用 {name}"`；已启用显示 `IconDisableOutlineRegular` + `detail.disableAction`「停用技能」，未启用显示 `IconEnableFillMedium` + `detail.enableAction`「启用技能」，进行中用 `StateDot ongoing`；禁用态 `aria-busy`。软链行不渲染按钮，只渲染 `.skc_roTag` 只读标记（硬约束 5）。
 - 删除 / 卸载默认收进 **36×36 outline** 的 `…` 更多菜单：`Menu` + `MenuItemButton danger` + `IconTrashOutlineRegular`，锚点 `aria-haspopup="menu"` / `aria-expanded`，`ArrowDown` 可打开；按钮 `disabled` 只在删除 / 更新 / 检查进行中。**异常态**（该行有失败原因 `reason`）才在动作区直接外露 `.skc_detailDanger` 危险卸载按钮。
 - 卸载确认复用 `DeleteConfirm`（`delete.{title,body,confirm,factDir}`）；确认后先关弹窗再请求；成功后清空选中退欢迎态（窄屏退列表）、`detailSeqRef++` 防旧正文回写、不推成功 toast、台账映射标过期并重扫列表。失败留在详情，`.skc_reason` 行内报因；`E_STALE_PATH` 额外重扫。
 
@@ -31,15 +31,15 @@
 
 - 左列 `.skc_detailMain` **直接显示技能说明正文**，不造空的设置页签；正文复用 primitives `/client` 的 `DetailDocument`、`detailDocumentState`、`useDetailDocumentLabels` 三件套，外层保留 `MarkdownBoundary` 抛错兜底（同文本纯段落）。**删除旧外层 `.skc_detailBodyBox` 滚动框与上下发丝线**；`DetailDocument` 内部滚动区在详情里摊平（`max-height:none; overflow:visible; border:0; padding:0`）。
 - `detail` 状态：`loading` 用 `DetailDocument` 骨架（`role="status"`，aria-label=「正在读取技能正文…」）；`ready` 且正文为空显示 `detail.noBody`；`error` 改 `FailureNotice` + `useRetryNotice`（alert + 重试按钮，点它重新发 `skillDetail`）。
-- 右轨 `.skc_detailRail` 是**普通流、不 sticky**，宽 **260px**；宽 >740 时 `.skc_detailColumns` 为 `grid-template-columns: minmax(0,1fr) 260px; gap: 32px 64px`。窄容器由 `ResizeObserver` 测得 `width>0 && width<=740`：显示下划线 `SegmentedTabs`（`detail.tabOverview` 概述 / `detail.sectionVersion` 版本信息），选「版本信息」隐藏正文显示右轨，拉宽自动恢复正文与右轨并排。
+- 右轨 `.skc_detailRail` 是**普通流、不 sticky**，宽 **260px**；宽 >740 时 `.skc_detailColumns` 为 `grid-template-columns: minmax(0,1fr) 260px; gap: 32px 64px`。窄容器由 `ResizeObserver` 测得 `width>0 && width<=740`：显示下划线 `SegmentedTabs`（`detail.tabOverview` 概述 / 第二页签在 `showVersion` 时为 `detail.sectionVersion`「版本信息」，否则为 `detail.sectionInfo`「信息」），选第二页签隐藏正文显示右轨，拉宽自动恢复正文与右轨并排；`showVersion = upstream !== null && row.symlink !== true`，为 `false` 时右轨顶部显示无分割线的 `detail.sectionInfo`「信息」标题。
 - 右轨含版本检查 / 更新信息（见下节）与**无分割线**的 `dl.skc_detailFacts`：当前版本（`detail.factVersion`）、来源（`detail.factSource`）、代码来源（`detail.factCodeSource`，上游身份时）、安装路径（`detail.factInstallPath`）、代码仓库（`detail.factRepo`，有合法 `repoUrl` 时）。代码用等宽回退 `var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)`。仓库链接 `<a class="skc_detailRepoLink">` 显示完整 `repoUrl` 文本并附 `IconLinkOutlineRegular size={12}`（`aria-hidden`），只在 `repoUrl` 是绝对 `http`/`https` 时渲染（`safeExternalUrl`），`target="_blank" rel="noopener noreferrer"`；其它协议不渲染。
-- 版本区块头 `.skc_detailVersionHead` 是 flex 两端对齐（`gap:12px; margin-bottom:12px`，标题 `margin:0`），「重新检查」按钮带 `.skc_detailRecheck`（`margin-inline-end:-8px`），右缘与 `.skc_detailVersionCard` 对齐。
+- 版本区块头 `.skc_detailVersionHead` 是 flex 两端对齐（`gap:12px; margin-bottom:12px`，标题 `margin:0`），「重新检查」按钮带 `.skc_detailRecheck`（`margin-inline-end:-8px`），右缘与 `.skc_detailVersionCard` 对齐；空闲态画 `IconRefreshOutlineRegular size={13}`、忙碌态画 `StateDot ongoing`；「上次检查于」独立为 `.skc_detailCheckedAt`（12/18 tertiary），不用版本卡 settings tokens。
 
 ### 内置包详情（`PluginDetail`）
 
 - 与技能详情共用 `.skc_detail` / `.skc_detailHero` / `.skc_detailColumns` / `.skc_detailRail` / `.skc_detailFacts`；Hero 画宿主 `PluginArtworkDefault`（36 在 48 盒内，不挂粉彩底）与包名、版本 Tag、包描述。
-- 主列是「包含的技能」`sectionHead`（标题 + `plugin.countRunning` 计数）与 `callRow` 行（41px 图标、两行裁切描述、状态点 + `EnableControl`）；右轨事实表为包名（`detail.factPackage`）、版本（`detail.factVersion`，有时）、来源=内置。
-- 旧 `DetailCrumb` 与旧单栏卡片详情退役；市场详情仍用 `.skc_marketCrumb`。从市场「已安装」动作进入的已安装详情新增 `.skc_detailBack`（桌面详情顶部返回市场），≤767 由 `.skc_mobileBar` 的返回按钮承担（文案 `market.detailBack`）；普通进入不显示返回市场。
+- 主列是「包含的技能」`sectionHead`（标题 + `plugin.countRunning` 计数）与 `callRow` 行（41px 图标、两行裁切描述、状态点 + 宿主原语 `Switch` 拨动开关，每条技能独立启停）；右轨事实表为包名（`detail.factPackage`）、版本（`detail.factVersion`，有时）、来源=内置。
+- 旧 `DetailCrumb` 与旧单栏卡片详情退役；市场详情仍用 `.skc_marketCrumb`。从「发现」的已安装 / 已是最新动作进入的「我的」详情新增 `.skc_detailBack`（桌面详情顶部返回「发现」），≤767 由 `.skc_mobileBar` 的返回按钮承担（文案 `market.detailBack`）；普通进入不显示返回「发现」。
 - **跨页签**：市场卡/详情的已安装、已是最新动作调用 `openDetailFromMarket(row)`，原子写入 `tab='installed'`、`detailOrigin='market'`、`detail` loading 与 `pluginDetail=null`；页面进入已安装 effect 遇到 `detailOrigin==='market'` 不执行 `resetPage`。`detailOrigin` 只在内存、不持久化；返回市场 `closeDetail()` + `setTab('market')` 清掉 origin，市场搜索 / 筛选 / 排序 / 已加载页 / `scrollTop` 原样保留。
 
 ### 更新检测与页头
@@ -74,6 +74,7 @@
 | offline | `detail.checkOffline` | —— | 不画更新按钮 |
 | failed | `detail.checkFailed`（含 `version` 为 null 的本地行） | —— | 不画更新按钮 |
 
+- `detail.checkedAt` 文案为「上次检查于 {time}」，独立为 `.skc_detailCheckedAt`（12/18 tertiary），版本卡主体使用宿主设置卡（settings）样式。
 - **只比相等、不排序**：候选 = 路由返回的第一个版本；与 `row.version` 相等即 upToDate，不等即 available；不比较大小、不筛预发布。
 - **不串台**：`check.key` 必须等于 `row` 的 identity，否则按无答案（checking）处理；同一答案对不同 `row.version` 可分别得到 upToDate / available。
 - **展开列表**：`newerVersions(versions, current, total)` 最多 5 行（`VERSION_ROWS`），`current` 行挂 `market.installed` Tag、候选行给「更新到 {version}」按钮、其余仅展示版本与 `YYYY-MM-DD`；超出显示 `detail.moreNewVersions`。`expanded` 是页面局部状态，切行复位。

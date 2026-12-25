@@ -18,7 +18,7 @@
 | --- | --- | --- | --- |
 | B-1 | §3.3.1 状态文案 = `.status`，13px/20px | 页头状态文案在宿主是 `.updatesNote`：`color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px`；`.status` 只用于页内状态段（`partsEmpty` / `installChecking` / `unavailable`） | 采用 `.updatesNote` 的 12/18。**2026-11-12 U19 更正**：早期那句「按队长决策改计数（`共 N 个技能`）」作废——更新提示落地后，宿主同位只有一句更新提示、没有计数，故计数整句退场（`status.count`/`status.offSuffix` 一并删除），状态位与宿主 1:1 |
 | B-2 | §3.3.1 刷新中「14px 旋转指示」 | 宿主是 `StateDot state="ongoing" size={13}` 放在按钮 `icon` 位；14px 是 `.toggleProgress` 的**开关**占位（`--bundle-progress-size:14px`） | 刷新用 `StateDot`；开关 pending 用 14px 占位 + `StateDot`。保留 PRD 的「≥400ms、重复点击忽略」行为 |
-| B-3 | PRD §3.3.5 错误态文字 = `state-error-primary` | 宿主 `.failure{color:error}` 但内部 `<p>` 被 `.failure p` 覆盖成 `label-tertiary`；错误信号由 `StateDot state="error"` 承担，`role="alert"` | 照宿主：容器 error 色 + 文字 tertiary + 红色 StateDot。若用户要求文字也变红，改 1 条规则即可 |
+| B-3 | PRD §3.3.5 错误态文字 = `state-error-primary` | 宿主 `.failure{color:error}` 但内部 `<p>` 被 `.failure p` 覆盖成 `label-tertiary`；错误信号由 `StateDot state="error"` 承担，`role="alert"` | 照宿主：容器 error 色 + 文字 tertiary + 红色 StateDot。若用户要求文字也变红，改 1 处规则即可 |
 | B-4 | PRD §3.3.4 行 hover/active 底色 | 宿主行是链接（`.cardLink:hover` / `:active` 有底色反馈）；我们的行在 2026-11-09 前**不可点击**（Q6 + 队长决策） | **已安装行 U1 起可点**（进本地详情页，见 `docs/contracts/installed-detail.md`）：补 hover / `:active` / `:focus-visible` 三处可点证据，开关仍是行内**唯一独立动作位**；宿主 `.cardLink:hover` 的色值已于 2026-11-15 采到：令牌 `--dsw-alias-interactive-bg-hover`（亮 `rgba(38, 49, 72, .06)` / 暗 `rgba(255, 255, 255, .08)`），我们用的就是同一个令牌；宿主 `:active` 另用 `--dsw-alias-interactive-bg-active`（亮 `.1` / 暗 `.14`）；我们 2026-11-15 按用户裁决跟改，按下也深一档（同见附录 Q-5） |
 | B-5 | PRD §3.3.2 / PRD §3.3.5 把分段控件与开关当「规格」手写 | 两者都是 primitives 导出组件（`SegmentedTabs` / `Switch`），PRD 抄的正是它们的 CSS | **直接用组件**，不手写；`className` 只调容器（`skc_pageTabList`） |
 | B-6 | §3.3.1 页签位置「`order:3`，`flex:100%`」 | 正确，但仅在「无 container query」时成立；`<600px` 时改 `flex:none; order:2`，`toolbar` 变 `order:3` | `docs/contracts/visual.md` A.8 已逐字包含 |
@@ -62,7 +62,7 @@
 | E-1 | PRD §7.2「卡面：`radius-xl`、`.5px` 描边（`border-l3`）、padding 14px」 | 宿主市场卡片 **没有边框**：`border-radius:var(--dsw-radius-xl); align-items:center; gap:14px; margin:0 -8px; padding:8px; display:flex; position:relative`；可点性由 hover 底色 `interactive-bg-hover` 与 `cardOpen::after{inset:0}` 铺满整卡提供，描边只出现在 `.icon` 上 | **不自造描边**：卡面照宿主（无边框 + `radius-xl` + hover 底色），描边只留在头像框（复用既有 `.skc_cardIcon`，其声明一字不改）。竖向排布与 `padding:14px` 属新刻度，登记在 `docs/contracts/market.md` 附录 F |
 | E-2 | PRD §7.5「详情含概览」＋ 旧记忆「ClawHub 详情只给 summary、SkillHub 用 `overviewMd`」 | ClawHub `GET /api/v1/skills/<slug>?ownerHandle=` 的 `skill.description` 就是**整份 `SKILL.md` 原文**（实测 7068 / 39618 字节，均以 `---` 开头）；SkillHub 的 `overviewMd` 恒为 `''`（实测多个技能） | 两源的「概述」都从 `SKILL.md` 派生：`stripFrontmatter()` 取正文当概览、`parseFrontmatter()` 取声明 `name`。**两个既有纯函数直接复用**，不新写解析器；正文为空时回落 `summary` |
 | E-3 | PRD §9.1「`<name>` = 包内 `SKILL.md` 的 `name`，必须符合 kebab-case」＋ 待拍板项「不合规时是否用 slug 顶替」 | 真实包确实会声明不合规的名字：`ivangdavila/design` 声明 `Design`（大写），SkillHub 的展示名是 `编程大神.Skill` | **硬失败**：`422 E_SKILL_NAME_INVALID`，`data.declaredName` 回显原文，**不改名、不用 slug 顶替**（判名文法 `^[a-z0-9]+(?:-[a-z0-9]+)*$` 就是宿主加载器的 `SKILL_NAME`，声明 `Design` 的包装进去宿主也不会加载，所以这是对齐宿主而非保守）。安装顺序改为「先取 `SKILL.md` 再取其余」，这类失败只花 1 次文件请求；详情页在装前就用 `installTo` 给出「会装到哪」，名字不合规时显示不能安装的说明 |
-| E-4 | 「市场刻度与适配器契约写进现有契约」 | `architecture.md` 已 393 行、`visual.md` 已 317 行；`类型：规范` 的 400 行上限由门禁钉死，改头注绕不过去 | **新开 `docs/contracts/market.md`**（`类型：规范`、上限 400）承载 §7 适配器与数据流 + 附录 F 视觉刻度 + 附录 G 文件清单；两份旧文件只加指针（`architecture.md` +4 行 → 397，守住 400）。`visual.md` 的 `A.10` 编号**弃用不占号**，市场刻度只在附录 F 维护，两处不重复。**2026-11-18 续**：同一手法再用一次——市场面的 9 条路由、安装链路与 §8.6 错误码从 `routes.md` 整体搬进 `docs/contracts/market-routes.md`（`类型：规范`、上限 400），编号 `§3.7` / `§8.6` 原样跟随、不重排；`routes.md` 只留本地面 7 条与一行指针，`K40` 的「`§3.7` / `§8.6` 全仓库恰好一处」因此仍成立 |
+| E-4 | 「市场刻度与适配器契约写进现有契约」 | `architecture.md` 已 393 行、`visual.md` 已 317 行；`类型：规范` 的 400 行上限由门禁钉死，改头注绕不过去 | **新开 `docs/contracts/market.md`**（`类型：规范`、上限 400）承载 §7 适配器与数据流 + 附录 F 视觉刻度 + 附录 G 文件清单；两份旧文件只加指针（`architecture.md` +4 行 → 397，守住 400）。`visual.md` 的 `A.10` 编号**弃用不占号**，市场刻度只在附录 F 维护，两处不重复。**2026-11-18 续**：同一手法再用一次——市场面的 9 个路由端点、安装链路与 §8.6 错误码从 `routes.md` 整体搬进 `docs/contracts/market-routes.md`（`类型：规范`、上限 400），编号 `§3.7` / `§8.6` 原样跟随、不重排；`routes.md` 只留本地面 7 个端点与一行指针，`K40` 的「`§3.7` / `§8.6` 全仓库恰好一处」因此仍成立 |
 
 ## 附录 H 首字母瓦片对齐 skillhub.cn
 
@@ -153,7 +153,7 @@
 | --- | --- | --- | --- |
 | N-1 | ClawHub 的数字从哪来 | 镜像 `api/skills?source=clawhub` 每条带 `downloads` / `stars` / `score`；`clawhub.ai` 列表三样都没有 | **list / search 走镜像**，`detail` / `plan` / `fetchFile` 仍走 `clawhub.ai`（混合适配器，按方法切） |
 | N-2 | 两套下载量口径取哪个 | `agent-browser` 镜像 1,258,479 vs `clawhub.ai` 详情 4,347（≈290 倍） | 取**镜像**（用户参照的是 skillhub.cn），并在 `detail()` 里用一次镜像**列表**查询（`keyword=<slug>`，按 `slug` + `upstream_owner_login` 双匹配）覆盖五个字段，保证**卡片与详情同数**；零命中或失败退回 `clawhub.ai` 的数、不抛。**不按 `namespace` 查镜像 detail**：认领过的 namespace 没有 `clawhub_` 前缀（实测 `find-skills` → `indiv-guipi`），猜前缀会漏 5% |
-| ~~N-3~~ | 安装能不能走镜像 | 曾经「不能」：`buzzmark` 当时查到 0 个文件 | **推翻（U7）**：那批 0 文件是查了镜像里不存在的 slug（80/80 抽样 manifest 完整且含 `SKILL.md`）⇒ 现在**只走镜像**；12 文件差的是元数据（见 ~~N-9~~），不影响运行 |
+| ~~N-3~~ | 安装能不能走镜像 | 曾经「不能」：`buzzmark` 当时查到 0 个清单文件 | **推翻（U7）**：那批 0 文件是查了镜像里不存在的 slug（80/80 抽样 manifest 完整且含 `SKILL.md`）⇒ 现在**只走镜像**；12 文件差的是元数据（见 ~~N-9~~），不影响运行 |
 | N-4 | identity 用什么 | 镜像给 `upstream_owner_login`（100/100 有值）与 `namespace.handle`（`clawhub_<owner>`，95/100 带前缀） | 用 `upstream_owner_login`（原生 handle，`clawhub.ai` 的 `ownerHandle=` 认它，已安装行与图标缓存键零迁移）；缺则剥前缀，剥不出就丢条目 |
 | ~~N-5~~ | `caps.categories` 翻不翻 | 当时分类表与 13 个计数写死取自 SkillHub 本体 | **推翻（U8）**：`caps.categories` 翻成 `true`，计数按 scope 各算各的、缓存 key 用 `sourceParam`（附录 O-3） |
 | ~~N-6~~ | 图标管道全留还是删两条代理 | 曾经「全留」 | **部分推翻（U7）**：`market/lucide` 与 `market/clawhub-icon` 的**唯一**上游是 `clawhub.ai` 的两种图标形态，随它一起退场；`icons()` 与 `market/icons` **留下**（服务已安装行，见 N-11） |
@@ -380,6 +380,8 @@
 
 | # | 事项 | 依据 / 取舍 |
 | --- | --- | --- |
+> AF 为历史登记，保留当时读数；现行刻度以 `docs/contracts/visual.md` / `docs/contracts/market.md` 为准。
+
 | AF-1 | **市场双视图**：默认 `list`（0.4 Discover 行式刻度：48 槽内图 36、标题/单行描述/单行版本·来源·统计、右侧 z1 动作位），`grid` 保留原 `repeat(auto-fill,minmax(280px,1fr))` 3 列网格；两视图共享 `market-model.js`、筛选/分页/详情/确认和 `MarketCard`/`InstallAction`，只切 `data-view` 与行布局 | 视图偏好独立键 `dsh.skill-panel.market-view`（仅 `'list'\|'grid'`，默认 list，读写全 try/catch，非法回退 list）；不复制业务组件；样式刻度见 `market.md` 附录 F 与 `visual.md` A.11 |
 | AF-2 | **市场工具栏对齐 0.4 Discover + 手动刷新**：`MarketFilters` 顺序为来源菜单（ghost/sm）→ 搜索框（flex1 min120，高 32）→ 排序菜单 → 刷新图标按钮（ghost/sm，aria-label + Tooltip）→ list/grid 切换（aria-pressed + Tooltip，右对齐）；分类 Pill gap 6 | 刷新由面板回调执行 `loadFirst(true)`（`marketListLoading(true)` 把 pages 归 0）+ `loadInstalled()`，不新增 store action、不删 `marketReload` 的既有裁决；保留 keyword/filters/sort，切走再回 `pages>0` 仍不自动重取 |
 | AF-3 | **市场已安装 / 已是最新动作跨页签**：`InstallAction` 在有 `onOpenInstalled` 时渲染可点 `ghost/sm`，`aria-label` 为 `market.openInstalled`；点击切到已安装并打开同技能详情（桌面右侧直接加载，≤767 进详情屏）；原子 action `openDetailFromMarket(row)` 写 `tab/detailOrigin/detail/pluginDetail`，`detailOrigin` 非持久 | 返回市场用 `closeDetail()` + `setTab('market')`，保留市场 keyword/filters/items/pages/cursors/scrollTop；桌面已安装详情顶部 `.skc_detailBack`，紧凑态 `.skc_mobileBar` 文案改 `market.detailBack`；普通进入/切页签/删除清 origin |

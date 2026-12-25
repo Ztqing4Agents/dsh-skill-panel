@@ -55,7 +55,7 @@ sequenceDiagram
     IN-->>RT: {name, path, version, source, owner, slug, files, bytes}
     RT-->>API: 200 OK
     API-->>MP: 结果
-    MP-->>U: toast「已安装 name · 新会话生效」+ 卡片转「已安装」+ 已安装页签标脏
+    MP-->>U: toast「已安装 name · 新会话生效」+ 卡片转「已安装」+ 「我的」页签标脏
     Note over IN,T: 任一步失败 → finally 删临时目录 → 不写台账 →<br/>skillsRoot 条目集合与安装前逐字节相同
 ```
 
@@ -75,7 +75,7 @@ sequenceDiagram
     participant T as skillsRoot/.skc-update-* / .skc-backup-*
     participant L as market/store.js
 
-    Note over PG: 进「已安装」页签 / 打开详情 / 点刷新 / 点「重新检查」<br/>目标 = upstream 非空 ∧ 非软链 ∧ version 非空
+    Note over PG: 打开详情（会话内 5 分钟 TTL）/ 桌面「我的」自动 ensure 点亮蓝点 / 点刷新 / 点「重新检查」（强制重查）<br/>目标 = upstream 非空 ∧ 非软链 ∧ version 非空
     loop 按 identity 串行（2s/行、8s/轮）
         PG->>API: marketVersions({source, owner, slug}) → DV: GET market/versions
         DV-->>API: {namespace, latest, versions[], total}

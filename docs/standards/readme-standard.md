@@ -28,7 +28,7 @@ README 是项目的**对外门面与上手入口**，读者是准备评估、安
 | 1 | `# dsh-skill-panel` + 语言切换 + 徽标 + 简介 + 头图 | 同构 | 顶部导航栏为 **简体中文** \| [English](README.en.md) \| [Changelog](CHANGELOG.md)（英文版对称）；简介 1–2 段说清定位与核心价值 |
 | 2 | `## 核心特性` | `## Features` | 4–5 条，统一 `- **核心主题**：一句话说明用户价值` |
 | 3 | `## 安装指南` | `## Installation` | 顶部醒目提示「装完需重启 DSH」；区分「桌面 App（推荐）」与「CLI / 自定义 Profile」两种方式 |
-| 4 | `## 使用说明` | `## Usage` | 分 `1. 已安装技能管理` 与 `2. 技能市场` 两节，配市场截图与关键操作说明 |
+| 4 | `## 使用说明` | `## Usage` | 分 `1. 「我的」双栏工作区` 与 `2. 「发现」技能市场` 两节，配截图与关键操作说明 |
 | 5 | `## 机制与已知限制` | `## How it works and known limits` | 用用户可理解的语言说明分类逻辑与真正会遇到的使用边界，避免堆砌内部字段名或极低概率边缘故障 |
 | 6 | `## 本地开发` | `## Local development` | 说明已有预构建 `client.js`、常用开发命令及本地挂载调试方式（包名使用最新作用域包名） |
 | 7 | `## 推荐技能`（可选） | `## Recommended skills` | 精简列出关联推荐技能与链接 |
@@ -45,7 +45,7 @@ README 是项目的**对外门面与上手入口**，读者是准备评估、安
 
 | 约束项 | 规范要求 | 对应门禁 |
 | ----- | ----- | ----- |
-| 体量上限 | `README.md` 与 `README.en.md` 均不超过 **160 行**（推荐控制在 110–140 行） | `check:docs` R12 |
+| 体量上限 | `README.md` 与 `README.en.md` 均不超过 **120 行**（与 `dev-docs-standards` 的 G13 一致；两版目前各 120 行，任何新增行须先精简） | `check:docs` R12 |
 | DSH 徽标锚点 | 两版必须**恰好包含一处** `![DSH](https://img.shields.io/badge/DSH-<encoded>-<hex>)`，版本号真源为 `scripts/hosts.mjs`，升级宿主区间后通过 `node scripts/sync-hosts.mjs --write` 同步，严禁手改 | `check:hosts` |
 | 许可徽标出处 | 必须使用 `github/license/Ztqing4Agents/dsh-skill-panel`（读取仓库 `LICENSE`），不得使用 `npm/l`（已发包元数据不可变） | 约定（`docs/contracts/decisions.md` 附录 W-3） |
 | 真实可验证徽标 | 仅放置有真实来源的徽标（npm 版本、下载量、DSH / Node 要求、开源协议），不放自造数字或夸大断言 | 人工评审 |
@@ -68,7 +68,7 @@ README 是项目的**对外门面与上手入口**，读者是准备评估、安
 
 ## 11.7 验收
 
-- **体量（自动）**：`node scripts/check-docs.mjs` 的 R12 对两条 README 各判一次，超过 160 行即 warn 并点名是哪一版。
+- **体量（自动）**：`node scripts/check-docs.mjs` 的 R12 对两条 README 各判一次，超过 120 行即 warn 并点名是哪一版。
 - **DSH 徽标（自动）**：`node scripts/sync-hosts.mjs`（七门里的 `check:hosts`，默认只读）要求每条 README **恰好一处** `![DSH](https://img.shields.io/badge/DSH-…)`，且编码值与 `scripts/hosts.mjs` 的当前宿主下限一致；可选兼容行存在时也必须同值。真正回写只走 `--write`，严禁手改徽标。
 - **双语同构（review）**：两版章节数与列表条目数相等、语言切换格式对称，目前没有自动断言——`scripts/sync-hosts.mjs` 的注释点名了这一条，但代码只校验徽标与兼容行，所以「条目数相等」靠提交前自检与评审核对，别当成门禁绿灯。
 - **链接与零行号（自动）**：`check:docs` 的 R8 校验 README 里的相对链接（截图、`LICENSE`、`README.en.md`、`CHANGELOG.md`）必须可达，R9 禁止任何 `file:line` 写法。

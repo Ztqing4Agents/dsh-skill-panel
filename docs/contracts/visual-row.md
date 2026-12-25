@@ -66,7 +66,7 @@
   font-size: 17px; font-weight: 700; line-height: 1; text-transform: uppercase; user-select: none;
   justify-content: center; align-items: center; display: inline-flex;
 }
-.skc_marketIconImg{ border-radius: calc(var(--dsw-radius-lg) - .5px); width: 100%; height: 100%; object-fit: contain; display: block }
+.skc_marketIconImg{ border-radius: calc(var(--dsw-radius-lg) - .5px); width: 100%; height: 100%; object-fit: cover; display: block }
 .skc_pluginIconImg{ width: 100%; height: 100%; object-fit: cover }
 .skc_skeletonFill{ background: var(--dsw-alias-bg-skeleton); animation: 2s cubic-bezier(.36, 0, .64, 1) infinite skc-skeleton }
 .skc_skeletonIcon{ border-color: #0000; background: var(--dsw-alias-bg-skeleton); background-clip: padding-box }

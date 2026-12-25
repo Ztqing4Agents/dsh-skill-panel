@@ -30,7 +30,7 @@
 | 2 | 侧栏入口要打开**全局页**（不属于任何会话），而不是设置页/抽屉 | 用 shell 自己的两座位：`sidebar.panellist`（行）+ `main`（keyed 页面）。shell 会接管行盒子、标签、选中高亮、折叠轨、页面切换 | `EX/dsh-client-ui-plugin-manager/lib/client.js` 的 `slots.inject("sidebar.panellist", …)` 与 `slots.inject("main", …)`（`PANEL_ID = "plugins"`）；`EX/dsh-client-ui-layout/README.md`「Global panels occupy the root-scoped `main` keyed slot … `ctx.layout.selectPanel(id)`」 |
 | 3 | 「打开任意会话即回到会话正文」 | **不需要我们实现**：workspace 打开会话走 `openSession → replaceMain(…, "reveal")` → `ctx.layout.selectPanel(null)` | `PROF` 外的宿主包 `EX/dsh-client-ui-workspace/lib/client.js`（`openSession(target)` / `replaceMain` 内 `if (panel === "reveal") this.ctx.layout.selectPanel(null)`） |
 | 4 | 分区判据必须可单测、可复现 | 判定与合并全部收敛成**纯函数**（`classify.js`：`rankOf` / `classifySkill` / `mergeCatalog`），I/O 全部在边界模块 | `PRD` 的 3.1.2 与 3.5 节（A1/A2 可直接喂 fixture） |
-| 5 | frontmatter 改写必须**逐字节保真**，且本机真的存在 CRLF 技能文件 | 自写字节级改写器（保留 BOM、保留每行原行尾），不复用现成实现 | 本机实测：`~/.dsh/skills/indiv-guipi--find-skills/SKILL.md` 首字节为 `---\r\n`（CRLF），其余 4 条为 LF。`PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `setFrontmatterField` 用 `` `---\n${next.join("\n")}\n---${match[2]}` `` **会把 CRLF 与 BOM 一起洗掉**，因此不可移植 |
+| 5 | frontmatter 改写必须**逐字节保真**，且本机真的存在 CRLF 技能文件 | 自写字节级改写器（保留 BOM、保留每行原行尾），不复用现成实现 | 本机实测：`~/.dsh/skills/indiv-guipi--find-skills/SKILL.md` 首字节为 `---\r\n`（CRLF），其余 4 个为 LF。`PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `setFrontmatterField` 用 `` `---\n${next.join("\n")}\n---${match[2]}` `` **会把 CRLF 与 BOM 一起洗掉**，因此不可移植 |
 | 6 | 写入要能判定「拒绝过期同名回退」 | 写路由**不接受信任的路径**：先按 name 重新扫描，再要求 `resolved.path === submitted.path`，不等即 409 | `PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `resolveScannedSkill`（同一模式，含 404/409 语义） |
 | 7 | 软链技能只读（队长决策 2） | 三层同时拦：扫描层给 `symlink` 事实 → 展示层渲染静态标记不渲染开关 → **写路由拒绝并发错误码** | 队长消息（2026-11-08）；`PRD` 的 3.1.1 节 R4（`lstat().isSymbolicLink()`，不是 `stat`） |
 | 8 | 已安装详情页的正文从哪来 | **本地读盘**（`lib/scan.js` 的 `readSkillContent`，第 12 条路由当场读一次），**不借** `market/detail` | 已安装详情答的是「我磁盘上这一份」，与上游那份允许不一致（`upstream === null` 是常态，见 `docs/contracts/decisions.md` 附录 I）；只有当场读盘才能反映手改 |
@@ -157,7 +157,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 | | 方案 A 零构建手写单文件 | 方案 B（**选定**）esbuild + 模块化源码 |
 | --- | --- | --- |
 | 可维护性 | `PROF/dsh-hidder/client.js` 已 259 KB / 约 6000 行，其 `AGENTS.md` 明文写「不要整文件重写…一次改动不该让 diff 变成整个文件」——这就是单文件的代价 | 10 个源文件，每个 ≤ 300 行，改一个函数只 diff 一个文件 |
-| 可测试性 | 纯函数被关在 `window.__ModuleLoader__` 的 factory 闭包里，node 无法 import；测它只能造假 `window`（hidder 的 `HIDDER/test/smoke.mjs` 就是这条路，168 条用例全跑在假 DOM 上，其 `AGENTS.md` 明确记录「证明不了那个选择器选中的是对的」） | 纯函数放在**普通 ESM 文件**里，`node --test` 直接 import，无需浏览器、无需构建 |
+| 可测试性 | 纯函数被关在 `window.__ModuleLoader__` 的 factory 闭包里，node 无法 import；测它只能造假 `window`（hidder 的 `HIDDER/test/smoke.mjs` 就是这条路，`168` 个用例全跑在假 DOM 上，其 `AGENTS.md` 明确记录「证明不了那个选择器选中的是对的」） | 纯函数放在**普通 ESM 文件**里，`node --test` 直接 import，无需浏览器、无需构建 |
 | 「1:1」风险 | JSX 手写成 `createElement`，易错 | JSX 交给 esbuild，组件树与宿主同形 |
 
 **决定**：
@@ -192,7 +192,7 @@ const result = await esbuild.build({
 
 | 源 | 提供什么 | 谁提供 | 依据 |
 | --- | --- | --- | --- |
-| **A. 自扫描** `$DSH_HOME/skills` | 目录条目、**是否软链**、realpath、`SKILL.md` 的 `name`/`description`/`disable-model-invocation`、`_meta.json` / `_skillhub_meta.json` | 我们自己 `lib/scan.js` | `PRD` 的 3.1.1 节 R3/R4/R6/R7/R9；本机 5 条实测（`PRD` 的 3.1.3 节） |
+| **A. 自扫描** `$DSH_HOME/skills` | 目录条目、**是否软链**、realpath、`SKILL.md` 的 `name`/`description`/`disable-model-invocation`、`_meta.json` / `_skillhub_meta.json` | 我们自己 `lib/scan.js` | `PRD` 的 3.1.1 节 R3/R4/R6/R7/R9；本机 5 个实测（`PRD` 的 3.1.3 节） |
 | **B. `ctx.skills` 注册表** | `{name, path?, description, whenToUse?, invocation, source, provider, resourceBase?}`，以及 bundled / runtime / provider 条目 | `ctx.skills.snapshot({cwd})` | `EX/dsh-skill/lib/index.js` 的 `toSummary()`（字段就是这 8 个）；README「A consumer asks for the current catalog of a workspace and receives every winning skill summary」 |
 
 关键事实：**`SkillSummary` 不暴露 `rank`**（`toSummary` 只搬 `source`/`provider`），所以 rank 必须由 `source`/`provider` 反推（见 1.4.3）。这是本设计的**已知近似**，写进 §5。
@@ -220,7 +220,7 @@ ledger.readAll() ─────────────────┘   （R5�
 
 性能（对 `PRD` G3 的 P95 ≤ 800ms）：
 
-- 每次 `list` 都做一次**新鲜扫描**（`readdir` + 每个条目一次 `SKILL.md` 读取 + 一次 `lstat`）。本机 5 条样本的量级是「十几次 `fs` 调用」，不需要缓存；缓存反而会让「手改了文件」变成看得见的过期数据。
+- 每次 `list` 都做一次**新鲜扫描**（`readdir` + 每个条目一次 `SKILL.md` 读取 + 一次 `lstat`）。本机 5 个样本的量级是「十几次 `fs` 调用」，不需要缓存；缓存反而会让「手改了文件」变成看得见的过期数据。
 - 唯一可能慢的是 `ctx.skills.snapshot({cwd})`（要等 provider 的 `list()`）。它 `complete: false` 时我们仍返回已收集项（`complete` 透给客户端），不阻塞首屏。
 - 客户端只发**一个**请求；骨架在请求前就已上屏，因此首屏可交互时间与扫描耗时解耦（≤ 1 帧）。
 

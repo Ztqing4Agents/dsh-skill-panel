@@ -161,7 +161,7 @@ sequenceDiagram
     participant NH as normalize.js
     participant MM as market-model.js
 
-    U->>MP: 切到「技能市场」页签
+    U->>MP: 切到「发现」页签
     MP->>ST: 记 boot=loading
     MP->>API: marketBootstrap()
     API->>RT: GET market/bootstrap
@@ -193,7 +193,7 @@ sequenceDiagram
         MP->>ST: nameSeeds(market) 同步播种标题：列表 displayName 非空、names 还没有该键<br/>（marketNamesSeeded，同样不写 iconsTried）；两者任一非空 ⇒ 播完 return，等下一轮
         Note over MP: 播种是本地动作，写完缓存会再触发一轮 effect，那一轮才走网络<br/>所以「从市场装 SkillHub 技能 → 切已安装」是 0 次请求
         Note over MP: 候选 = iconBatch(payload, market)：市场半边是 ClawHub 无图条目，<br/>已安装半边是 row.upstream 有身份却还没问过的行；坏 owner/slug 跳过；每源 ≤12、总 ≤24
-        alt 已安装页签（默认页签，市场面板根本没挂）
+        alt 「我的」页签（默认页签，市场面板根本没挂）
             MP->>API: marketIcons({items:[{source,owner,slug}…]})
             API->>RT: POST market/icons（混源，Host 分组分发）
             RT-->>API: { icons: { "source:owner:slug": url|null }, names: { …: title|null } }
