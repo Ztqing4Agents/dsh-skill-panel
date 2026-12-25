@@ -20,14 +20,15 @@
 
 ```css
 /* [PM-CSS 0.4.0-alpha.1] .page —— 页面根；变量换成 --skc-*，container 名改 skc-page，其余逐字。
-   --skc-page-top-inset 只留给安装详情的拖动条，0.4 页头条不再用它作顶部留白 */
+   --skc-page-top-inset 只留给安装详情的拖动条，0.4 页头条不再用它作顶部留白；
+   精修批 2 起 padding:0 满宽贴合窗口左右边缘（与官方插件页一致） */
 .skc_page{
   --skc-page-inset: clamp(24px, 4vw, 48px);
   --skc-page-top-inset: 28px;
   --skc-progress-size: 14px;
   --skc-toggle-gap: 8px;
   container: skc-page / size;
-  box-sizing: border-box; height: 100%; padding: 0 var(--skc-page-inset);
+  box-sizing: border-box; height: 100%; padding: 0;
   color: var(--dsw-alias-label-primary);
   display: flex; flex-direction: column; align-items: center;
 }
@@ -42,24 +43,24 @@
    本页阶段2起进入工作区形态：align-items:flex-start; gap:0; padding:0；跟随 0.4 不留 scrollbar-gutter。 */
 .skc_pageBody{
   --skc-mine-top-offset: calc(52px + 1px);
-  min-height: 0; width: calc(100% + 2 * var(--skc-page-inset));
-  max-width: none; margin-inline: calc(-1 * var(--skc-page-inset));
+  min-height: 0; width: 100%; max-width: none; margin-inline: 0;
   box-sizing: border-box; padding: 0;
   display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0;
   position: relative; overflow: hidden auto;
 }
 .skc_pageBody > *{ flex: none; width: 100%; max-width: none; min-width: 0 }
+.skc_pageBody[data-workspace-desktop]{ overflow: hidden }
 
 /* [PM-CSS 0.4.0-alpha.1] 宿主 .pageBody > .pageBar.pageBarWorkspace 的页头条 + 基础 .pageBar 的
-   container/display/align-self。margin-inline 是本页适配：本页仍有 --skc-page-inset 内边距，取 -inset。 */
+   container/display/align-self；精修批 2 满宽后 padding-inline 改 16px 16px、去通栏灰线，
+   配 .skc_pageTabList 的 margin-inline:-6px 0 与 [role='tab'] 的 padding:0 6px 左缘对齐。 */
 .skc_pageBar{
   container: plugin-page-bar / inline-size;
   position: sticky; top: 0; z-index: 5;
-  width: calc(100cqw + 2 * var(--skc-page-inset));
-  max-width: none; margin-inline: calc(-1 * var(--skc-page-inset));
-  box-sizing: border-box; padding-inline: 20px 16px;
+  width: 100%; max-width: none; margin-inline: 0;
+  box-sizing: border-box; padding-inline: 16px 16px;
   background: var(--dsw-alias-bg-base);
-  border-bottom: .5px solid var(--dsw-alias-border-l3);
+  border-bottom: 0;
   display: flex; flex-direction: column; align-self: flex-start;
 }
 .skc_pageBar > .skc_pageHead{ align-self: center; width: 100%; max-width: none }
@@ -122,7 +123,7 @@
 
 ### A.7 欢迎态 / 错误态 / 行内原因 / 页脚
 
-- 欢迎态 `.skc_welcome`：居中竖排；`.skc_welcomeArtwork` 120×120、`margin-bottom:12px`；`.skc_welcomeTitle` 16/24/500 primary；`.skc_welcomeHint` 14/20 tertiary、`margin:8px 0 0`。两态（有技能未选中 / 暂无技能）只换文案。`.skc_workspaceContent[data-empty]` 以 `--skc-mine-available-height` 垂直居中。
+- 欢迎态 `.skc_welcome`：居中竖排；`.skc_welcomeArtwork` 96×96 无框浅灰蓝叠层静态 SVG 插画（仅宿主 token、`margin-bottom:12px`、无边框与方形底盒）；`.skc_welcomeTitle` 16/24/500 primary；`.skc_welcomeHint` 14/20 tertiary、`margin:8px 0 0`。两态（有技能未选中 / 暂无技能）只换文案。`.skc_workspaceContent[data-empty]` 以 `--skc-mine-available-height` 垂直居中。
 - 页面级失败卡片 `.skc_failure` 保留 0.3.0 形状（`role=alert` + 重试按钮），只用于整页首次读取失败；详情正文失败改用 primitives `FailureNotice` + `useRetryNotice`（`docs/contracts/installed-detail.md`）。
 - 行内失败原因 `.skc_reason` 12/18 error 色 `pre-wrap`；侧栏页脚 `.skc_footer` 13/20 tertiary（`margin:16px 6px 0`）。
 
@@ -148,9 +149,9 @@
 
 | 元素 | 值 | 来源 |
 | --- | --- | --- |
-| 页内边距 | `clamp(24px,4vw,48px)`；≤767px 时 20px | `.skc_page` |
+| 页内边距 | `padding:0` 满宽；`--skc-page-inset` 仍为 `clamp(24px,4vw,48px)`（≤767px 时 20px），供市场页签等居中内容使用 | `.skc_page` |
 | 内容最大宽 | 工作区内容 960px（`.skc_workspaceContent > *`）；市场 `.skc_tabPanel` 外盒上限 1000px，直接子元素 960px | `.skc_workspaceContent>*` / `.skc_tabPanel` |
-| 页头条 | 52px 单行；`sticky top:0 z-index:5`、`bg-base`、底线 `.5px solid border-l3`、`padding-inline: 20px 16px`、`container: plugin-page-bar / inline-size`；darwin 收起侧栏左内距 `calc(var(--dsh-frame-leading-clearance,0px)+8px)`；页头行 `min-height:52px;padding-block:8px;grid minmax(0,1fr) auto;gap:12px` | `.skc_pageBar` / `.skc_pageHead` |
+| 页头条 | 52px 单行；`sticky top:0 z-index:5`、`bg-base`、`border-bottom:0`（仅激活 Tab 底部 2px 指示条）、`padding-inline: 16px 16px`、`container: plugin-page-bar / inline-size`；darwin 收起侧栏左内距 `calc(var(--dsh-frame-leading-clearance,0px)+8px)`；页头行 `min-height:52px;padding-block:8px;grid minmax(0,1fr) auto;gap:12px` | `.skc_pageBar` / `.skc_pageHead` |
 | 标题 | **16px / 24px / 500**，占 36px；有页签时 `clip-path: inset(50%)` 视觉隐藏（h1 仍留给读屏） | `.skc_pageTitle` / `.skc_pageBarWithTabs .skc_pageHeading` |
 | 副标题 / ⓘ | 0.4 页头已移除（`.skc_pageIntro` / `.skc_infoButton` 与 `page.intro` / `page.info*` 文案键一并退场） | —— |
 | 状态播报 | 静止态**不渲染**任何可见 `updatesNote`（旧 `.skc_status` / `status.updates*` 键退役）；仅刷新两档有视觉隐藏 `.skc_progressAnnouncement`（`role="status"`，`loading` 说 `page.loading`、`checking` 说 `page.refreshChecking`），轮次结束即退出 | `.skc_progressAnnouncement` |
@@ -158,8 +159,8 @@
 | 添加组菜单 | 宽 **320px**（`max-width: calc(100vw - 48px)`）；菜单项高 **72px**（`box-sizing:border-box`、`gap:10px`、`padding:6px 12px`）；副行 12/18 `label-secondary` 两行截断；chevron 12px；`align="end"`；两项 | `.skc_addMenu` / `.skc_addMenuItem` / `.skc_addMenuDescription` |
 | 页签总高 | **36px**；gap **22px**（≤767px gap 18）；宿主滑块隐藏；选中态 2px 下划线 `inset: auto 0 -8px`；文字 15/20（选中 500 primary / 未选 400 tertiary），min-width 44、padding 0 6px、整条 `margin-inline: -6px 0` | `.skc_pageTabList`（双类）与 `[role='tab']` |
 | 页签交互 | `focus-visible` 2px outline（offset 2px）与 `prefers-reduced-motion` 关闭颜色过渡 | `.skc_pageTabList.skc_pageTabList [role='tab']` |
-| 区标题 | 侧栏组标题 14/20/400 tertiary；详情轨标题 15/20/500 | `.skc_groupTitle` / `.skc_detailRailTitle` |
-| 侧栏条目 | 高 **34px**（coarse 44）、padding 5 6、13/22、`radius-md`；图标槽 24（内图 22×22 `contain`、radius-sm）；更新点 6×6 `state-business-primary` | `.skc_entry` / `.skc_entryIcon` / `.skc_updateDot`（A.5） |
+| 区标题 | 侧栏组标题 12/18/400 tertiary；详情轨标题 14/20/500（`.skc_detailVersionHead .skc_detailRailTitle` margin 0，配 `margin-bottom:12px`） | `.skc_groupTitle` / `.skc_detailRailTitle` |
+| 侧栏条目 | 高 **34px**（coarse 44）、padding 5 6、13/22、`radius-md`；图标槽 20（内图 18×18 `contain`、radius 4、`PluginArtworkDefault size=18`、首字母 `18×18/10px`）；更新点 6×6 `state-business-primary` | `.skc_entry` / `.skc_entryIcon` / `.skc_updateDot`（A.5） |
 | 图标瓦片 | `.skc_iconTile` 48 内容盒（content-box，无 `box-sizing`）、`.5px border-l3`、radius-lg、17/700；`.skc_marketIconImg` 100% `contain`；插件位 `.skc_pluginIconImg` 36×36 | `docs/contracts/visual-row.md` A.6 |
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
 | 骨架动画 | 2s `cubic-bezier(.36,0,.64,1)` infinite，1 → .6 → 1 | `@keyframes skc-skeleton` |
@@ -176,11 +177,12 @@
   display: grid; grid-template-columns: var(--skc-mine-sidebar-width, 228px) minmax(0, 1fr);
   align-items: start; gap: 0; min-width: 0; width: 100%;
 }
-.skc_navigationShell{ position: sticky; top: var(--skc-mine-top-offset); box-sizing: border-box;
-  padding-inline: 10px; min-width: 0; border-inline-end: .5px solid var(--skc-mine-divider) }
+.skc_workspace:not([data-compact]){ height: var(--skc-mine-available-height) }
+.skc_navigationShell{ position: sticky; top: var(--skc-mine-top-offset); height: var(--skc-mine-available-height); box-sizing: border-box;
+  padding-inline: var(--skc-mine-start-inset); min-width: 0; border-inline-end: .5px solid var(--skc-mine-divider) }
 .skc_resizeHandle{ position: absolute; top: 0; bottom: 0; inset-inline-end: -4px; width: 8px; cursor: col-resize; z-index: 2; touch-action: none }
 .skc_navigation{ position: relative; display: flex; flex-direction: column; height: var(--skc-mine-available-height); min-width: 0 }
-.skc_searchHeader{ flex: none; padding-block: 14px }
+.skc_searchHeader{ flex: none; padding-block: 10px 12px }
 .skc_searchField{ display: flex; align-items: center; flex: none; box-sizing: border-box; height: 32px;
   margin-inline: 4px; width: calc(100% - 8px); padding: 0 4px 0 0;
   border: .5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-caption) }
@@ -191,10 +193,10 @@
 .skc_searchClear{ display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;
   border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer }
 .skc_scrollList{ flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px;
-  margin-inline-end: calc(2px - 10px); padding-inline-end: calc(10px - 2px); padding-block: 10px 24px }
-.skc_group + .skc_group{ margin-block-start: 24px }
-.skc_groupHeader{ display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 8px }
-.skc_groupTitle{ margin: 0; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--dsw-alias-label-tertiary) }
+  margin-inline-end: calc(2px - var(--skc-mine-start-inset)); padding-inline-end: calc(var(--skc-mine-start-inset) - 2px); padding-block: 8px 24px }
+.skc_group + .skc_group{ margin-block-start: 20px }
+.skc_groupHeader{ display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 6px }
+.skc_groupTitle{ margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--dsw-alias-label-tertiary) }
 .skc_entries{ display: flex; flex-direction: column; gap: 2px }
 .skc_mobileBar{ display: flex; align-items: center; position: sticky; top: var(--skc-mine-top-offset); z-index: 2; padding: 8px 20px;
   background: var(--dsw-alias-bg-base); border-bottom: .5px solid var(--skc-mine-divider) }
@@ -204,11 +206,15 @@
 .skc_workspaceContent{ box-sizing: border-box; padding: 44px 40px 40px; display: flex; flex-direction: column; gap: 20px; min-width: 0; width: 100% }
 .skc_workspaceContent > *{ width: 100%; max-width: 960px; margin-inline: auto; min-width: 0 }
 .skc_workspace[data-compact] .skc_workspaceContent{ padding: 20px 20px 40px }
+.skc_workspace:not([data-compact]) .skc_detailPane{
+  height: var(--skc-mine-available-height); overflow-y: auto;
+  scrollbar-gutter: stable; overscroll-behavior: contain;
+}
 ```
 
-- **双栏**：桌面 `>=768` 网格 `var(--skc-mine-sidebar-width, 228px) minmax(0,1fr)`，gap 0；默认 228，范围 228–320（`workspace.js` 的 `clampSidebarWidth`、`readSidebarWidth` / `writeSidebarWidth`，键 `dsh.skill-panel.sidebar-width`，全 try/catch、`Number.isFinite → Math.round → clamp`）。拖拽手柄 `role=separator tabIndex=0 aria-orientation=vertical aria-valuemin=228 aria-valuemax=320 aria-valuenow`，左键 `setPointerCapture` + `requestAnimationFrame` 节流；键盘 Arrow±16 / Home 228 / End 320；只在桌面非 compact 渲染。**只有左侧 `.skc_scrollList` 独立滚动**，右侧详情共用外层 `[data-skc-body]`。
-- **侧栏搜索**：`padding-block:14px`、高 32、`radius-md`、`.5px border-l4`、`IconSearchOutlineRegular 11`、13/18（coarse 16/24）、实时无防抖、Escape 清空、有值显示 24×24 清除按钮（`onMouseDown preventDefault` 保持焦点）；小写归一化子串匹配名称 / 描述 / 来源 / 插件名，**零 `new RegExp`**。
-- **分组**：已安装 → 本地 → 内置；组距 24、条目 gap 2；单组 >10 默认折叠（选中不在前 10 则占末位槽），展开按钮高 28（coarse 44）带 `aria-expanded`；搜索临时展开全部命中、隐藏展开按钮、仅留有命中的组；**搜索过滤掉当前选中项时右侧详情保持**。默认不自动选中首项，未选中显示欢迎态（`.skc_welcome`）。
+- **双栏**：桌面 `>=768` 网格 `var(--skc-mine-sidebar-width, 228px) minmax(0,1fr)`，gap 0；默认 228，范围 228–320（`workspace.js` 的 `clampSidebarWidth`、`readSidebarWidth` / `writeSidebarWidth`，键 `dsh.skill-panel.sidebar-width`，全 try/catch、`Number.isFinite → Math.round → clamp`）。拖拽手柄 `role=separator tabIndex=0 aria-orientation=vertical aria-valuemin=228 aria-valuemax=320 aria-valuenow`，左键 `setPointerCapture` + `requestAnimationFrame` 节流；键盘 Arrow±16 / Home 228 / End 320；只在桌面非 compact 渲染。**精修批 2 起桌面 `.skc_pageBody[data-workspace-desktop]` 锁外层 `overflow:hidden`，`.skc_workspace:not([data-compact])` 与 `.skc_navigationShell` 定高 `--skc-mine-available-height`，左 `.skc_scrollList` 与右 `.skc_detailPane` 各自独立滚动**（右轨 `scrollbar-gutter:stable; overscroll-behavior:contain`；`detailPaneRef` 在 `openRow`/`openPlugin`/跨 Tab 进入时回顶）；compact 态仍由外层 `[data-skc-body]` 滚动并走 `bodyRef` 逻辑。
+- **侧栏搜索**：`padding-block:10px 12px`、高 32、`radius-md`、`.5px border-l4`、`IconSearchOutlineRegular 11`、13/18（coarse 16/24）、实时无防抖、Escape 清空、有值显示 24×24 清除按钮（`onMouseDown preventDefault` 保持焦点）；小写归一化子串匹配名称 / 描述 / 来源 / 插件名，**零 `new RegExp`**；滚动 >0 时搜索头底部显示 `.skc_searchDivider`（.5px border-l3）。
+- **分组**：已安装 → 本地 → 内置；组距 20、条目 gap 2；单组 >10 默认折叠（选中不在前 10 则占末位槽），展开按钮高 28（coarse 44）带 `aria-expanded`；搜索临时展开全部命中、隐藏展开按钮、仅留有命中的组（非搜索态也过滤 0 项空分组）；**搜索过滤掉当前选中项时右侧详情保持**。默认不自动选中首项，未选中显示欢迎态（`.skc_welcome`）。
 - **紧凑 ≤767**：单列；未选中只显侧栏；选中隐藏侧栏 + 详情屏 + `.skc_mobileBar`（sticky top 53 z2、padding 8 20、底线 `.5px border-l3`、返回按钮高 32 / coarse 44 + `IconChevronLeftOutlineMedium 18`）。返回恢复列表滚动；跨 768 缩窄/拉宽按选中态切列，已选中保留详情。
 - **统一详情**：`.skc_detailHeroIcon` 48×48 `radius-md` `bg-layer-2` 内描边 `.5px border-l2`；标题 22/500（≤767 20）、描述 14/1.7；动作区 gap 10、按钮高 36（coarse 44）；`.skc_detailColumns` 宽 >740 为 `minmax(0,1fr) 260px` gap `32px 64px`，右轨普通流不 sticky；≤740 由 `ResizeObserver` 切「概述 / 版本信息」下划线页签（高 38、gap 28、2px 选中下划线），选版本信息隐藏正文显示右轨。`dl.skc_detailFacts` 无分割线，代码等宽回退 `var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)`。详见 `docs/contracts/installed-detail.md`。
 

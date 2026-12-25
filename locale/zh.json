@@ -113,6 +113,7 @@
   "detail.sourceBuiltin": "内置",
   "detail.factVersion": "当前版本",
   "detail.viewRepo": "查看仓库",
+  "detail.factRepo": "代码仓库",
   "detail.loading": "正在读取技能正文…",
   "detail.error": "读不到这个技能的正文",
   "detail.retry": "重试",

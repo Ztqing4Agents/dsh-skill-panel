@@ -48,7 +48,7 @@ const CSS = `
 --skc-progress-size: 14px;
 --skc-toggle-gap: 8px;
 container: skc-page / size;
-box-sizing: border-box; height: 100%; padding: 0 var(--skc-page-inset);
+box-sizing: border-box; height: 100%; padding: 0;
 color: var(--dsw-alias-label-primary);
 display: flex; flex-direction: column; align-items: center;
 }
@@ -64,6 +64,8 @@ display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0;
 position: relative; overflow: hidden auto;
 }
 .skc_pageBody > *{ flex: none; width: 100%; max-width: none; min-width: 0 }
+/* Desktop two-column workspace locks the outer body; the detail pane is its own scroller. */
+.skc_pageBody[data-workspace-desktop]{ overflow: hidden }
 /* [PM-CSS 0.4.0-alpha.1] host workspace page bar: the single-row sticky bar.
    It shares the window chrome row with the traffic lights and keeps its own 52px height
    in flow, so the list's scroll range never depends on the scroll offset. */
@@ -71,9 +73,9 @@ position: relative; overflow: hidden auto;
 container: plugin-page-bar / inline-size;
 position: sticky; top: 0; z-index: 5;
 width: 100%; max-width: none; margin-inline: 0;
-box-sizing: border-box; padding-inline: 20px 16px;
+box-sizing: border-box; padding-inline: 16px 16px;
 background: var(--dsw-alias-bg-base);
-border-bottom: .5px solid var(--dsw-alias-border-l3);
+border-bottom: 0;
 display: flex; flex-direction: column; align-self: flex-start;
 }
 .skc_pageBar > .skc_pageHead{ align-self: center; width: 100%; max-width: none }
@@ -180,10 +182,11 @@ width: 32px; min-width: 32px; padding-inline: 0;
 display: grid; grid-template-columns: var(--skc-mine-sidebar-width, 228px) minmax(0, 1fr);
 align-items: start; gap: 0; min-width: 0; width: 100%;
 }
+.skc_workspace:not([data-compact]){ height: var(--skc-mine-available-height) }
 .skc_navigationShell{
 --skc-entry-icon-size: 24px;
 --skc-search-edge-inset: 4px;
-position: sticky; top: var(--skc-mine-top-offset); box-sizing: border-box;
+position: sticky; top: var(--skc-mine-top-offset); height: var(--skc-mine-available-height); box-sizing: border-box;
 padding-inline: var(--skc-mine-start-inset); min-width: 0;
 border-inline-end: .5px solid var(--skc-mine-divider);
 }
@@ -193,7 +196,7 @@ cursor: col-resize; z-index: 2; touch-action: none;
 }
 .skc_resizeHandle:focus-visible{ outline: none }
 .skc_navigation{ position: relative; display: flex; flex-direction: column; height: var(--skc-mine-available-height); min-width: 0 }
-.skc_searchHeader{ flex: none; padding-block: 14px }
+.skc_searchHeader{ flex: none; padding-block: 10px 12px }
 .skc_searchDivider{ height: .5px; margin-inline: 4px; background: var(--dsw-alias-border-l3) }
 .skc_searchField{
 display: flex; align-items: center; flex: none; box-sizing: border-box;
@@ -220,12 +223,12 @@ background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointe
 flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px;
 margin-inline-end: calc(2px - var(--skc-mine-start-inset));
 padding-inline-end: calc(var(--skc-mine-start-inset) - 2px);
-padding-block: calc(24px - 14px) 24px;
+padding-block: 8px 24px;
 }
 .skc_group{ min-width: 0; width: 100% }
-.skc_group + .skc_group{ margin-block-start: 24px }
-.skc_groupHeader{ display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 8px }
-.skc_groupTitle{ margin: 0; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--dsw-alias-label-tertiary) }
+.skc_group + .skc_group{ margin-block-start: 20px }
+.skc_groupHeader{ display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 6px }
+.skc_groupTitle{ margin: 0; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--dsw-alias-label-tertiary) }
 .skc_entries{ display: flex; flex-direction: column; gap: 2px }
 .skc_entryRow{ position: relative; display: flex; align-items: center }
 .skc_entryRow[data-enabled='false'] .skc_entryLabel{ color: var(--dsw-alias-label-tertiary) }
@@ -244,12 +247,12 @@ padding: 5px 6px; min-height: 34px; cursor: pointer;
 .skc_entry > svg{ flex: none; color: var(--dsw-alias-label-tertiary) }
 .skc_entryTitle{ display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0 }
 .skc_entryLabel{ min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.skc_entryIcon{ position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px }
-.skc_entryIconImg{ display: block; width: 22px; height: 22px; object-fit: contain; border-radius: var(--dsw-radius-sm) }
+.skc_entryIcon{ position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px }
+.skc_entryIconImg{ display: block; width: 18px; height: 18px; object-fit: contain; border-radius: 4px }
 .skc_entryLetter{
-display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
-border-radius: var(--dsw-radius-sm); background: var(--skc-avatar-bg, transparent);
-color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary)); font-size: 11px; font-weight: 700; line-height: 1; text-transform: uppercase;
+display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+border-radius: 4px; background: var(--skc-avatar-bg, transparent);
+color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary)); font-size: 10px; font-weight: 700; line-height: 1; text-transform: uppercase;
 }
 .skc_updateDot{ flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-business-primary) }
 .skc_expand{
@@ -267,6 +270,10 @@ font: inherit; font-size: 12px; line-height: 20px; text-align: start; cursor: po
 .skc_navigation[data-mobile] .skc_searchHeader{ position: sticky; inset-block-start: var(--skc-mine-top-offset); z-index: 1; background: var(--dsw-alias-bg-base) }
 .skc_navigationShell[hidden], .skc_navigation[hidden], .skc_detailPane[hidden], .skc_detailMain[hidden], .skc_detailRail[hidden]{ display: none }
 .skc_detailPane{ min-width: 0; width: 100% }
+.skc_workspace:not([data-compact]) .skc_detailPane{
+height: var(--skc-mine-available-height); overflow-y: auto;
+scrollbar-gutter: stable; overscroll-behavior: contain;
+}
 .skc_workspaceContent{ box-sizing: border-box; padding: 44px 40px 40px; display: flex; flex-direction: column; gap: 20px; min-width: 0; width: 100% }
 .skc_workspaceContent > *{ width: 100%; max-width: 960px; margin-inline: auto; min-width: 0 }
 .skc_workspace[data-compact] .skc_workspaceContent{ padding: 20px 20px 40px }
@@ -286,11 +293,10 @@ color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-heig
 @media (hover: hover){ .skc_back:hover{ background: var(--dsw-alias-interactive-bg-hover) } }
 .skc_welcome{ display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--dsw-alias-label-tertiary) }
 .skc_welcomeArtwork{
-flex: none; width: 76px; height: 76px; margin-bottom: 12px; display: flex;
-align-items: center; justify-content: center;
-border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-xl);
-background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-tertiary);
+flex: none; width: 96px; height: 96px; margin-bottom: 12px; display: flex;
+align-items: center; justify-content: center; color: var(--dsw-alias-label-tertiary);
 }
+.skc_welcomeArtwork > svg{ display: block; width: 96px; height: 96px }
 .skc_welcomeTitle{ margin: 0; color: var(--dsw-alias-label-primary); font-size: 16px; line-height: 24px; font-weight: 500 }
 .skc_welcomeHint{ margin: 8px 0 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere }
 
@@ -578,7 +584,7 @@ content: ''; position: absolute; inset: 0; border: .5px solid var(--dsw-alias-bo
 border-radius: inherit; pointer-events: none;
 }
 .skc_detailHeroIcon > img, .skc_detailHeroIcon > svg{ display: block }
-.skc_detailHeroImg{ width: 36px; height: 36px; object-fit: cover; border-radius: var(--dsw-radius-sm) }
+.skc_detailHeroImg{ width: 100%; height: 100%; object-fit: cover; border-radius: inherit }
 .skc_detailIdentity{ min-width: 0; width: 100% }
 .skc_detailHeadingRow{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px }
 .skc_detailTitle{
@@ -648,7 +654,9 @@ max-height: none; overflow: visible; border: 0; padding: 0; scrollbar-gutter: au
 padding: 0; border-radius: 0; background: none;
 font-family: var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: inherit;
 }
-.skc_detailVersionHead{ display: flex; align-items: center; justify-content: space-between; gap: 12px }
+.skc_detailVersionHead{ display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px }
+.skc_detailVersionHead .skc_detailRailTitle{ margin: 0 }
+.skc_detailRecheck.skc_detailRecheck{ margin-inline-end: -8px }
 .skc_detailVersionCard{
 border: .5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l3));
 background: var(--dsw-alias-settings-card-fill, transparent);
@@ -661,8 +669,14 @@ display: flex; align-items: flex-start;
 .skc_detailVersionTitle{ margin: 0; font-size: 14px; line-height: 22px }
 .skc_detailVersionList{ display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; list-style: none }
 .skc_detailVersionItem{ display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: .5px solid var(--dsw-alias-border-l2); padding: 6px 0; font-size: 13px; line-height: 20px }
-.skc_detailRepoLink{ display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 20px; text-decoration: none }
-@media (hover: hover){ .skc_detailRepoLink:hover{ color: var(--dsw-alias-label-primary) } }
+.skc_detailRepoLink{
+display: inline; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 20px;
+text-decoration: none; overflow-wrap: anywhere;
+}
+.skc_detailRepoLink > svg{ vertical-align: -1.5px; margin-inline-start: 4px }
+@media (hover: hover){
+.skc_detailRepoLink:hover{ color: var(--dsw-alias-label-primary); text-decoration: underline }
+}
 .skc_sectionHead{ align-items: baseline; gap: 8px; display: flex }
 .skc_pluginCount{ color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px }
 .skc_callList{ display: flex; flex-direction: column }

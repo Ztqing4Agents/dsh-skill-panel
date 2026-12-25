@@ -35,15 +35,21 @@ function capturedCss() {
 
 const render = (hasSkills) => renderToStaticMarkup(createElement(modules.welcomePane.WelcomePane, { hasSkills, t }));
 
-test('欢迎态（有技能未选中）：76×76 柔和底板 + 38px 图标 + 16/24 主标题 + 14/20 提示', () => {
+test('欢迎态（有技能未选中）：96×96 无框柔和插画 + 16/24 主标题 + 14/20 提示', () => {
   const html = render(true);
   assert.match(html, /data-skc-welcome="select"/);
-  assert.match(html, /<svg[^>]*width="38"[^>]*height="38"/, '38px 图标');
+  assert.match(html, /<svg[^>]*viewBox="0 0 96 96"/, '96×96 静态插画');
+  assert.match(html, /var\(--dsw-alias-bg-layer-2\)/, '插画用宿主层次令牌');
+  assert.match(html, /var\(--dsw-alias-border-l3\)/, '插画用宿主描边令牌');
+  assert.match(html, /var\(--dsw-alias-label-tertiary\)/, '插画用宿主文字令牌');
+  assert.equal(/<button|<a\b/.test(html), false, '纯静态插画，没有交互元素');
   assert.ok(html.includes(t('welcome.selectTitle')));
   assert.ok(html.includes(t('welcome.selectHint')));
   const css = capturedCss();
-  assert.match(css, /\.skc_welcomeArtwork\{[^}]*width: 76px; height: 76px/);
-  assert.match(css, /\.skc_welcomeArtwork\{[^}]*background: var\(--dsw-alias-bg-layer-2\)/);
+  const artwork = /\.skc_welcomeArtwork\{([^}]*)\}/.exec(css)?.[1] ?? '';
+  assert.match(artwork, /width: 96px; height: 96px/);
+  assert.equal(/border\s*:|background\s*:/.test(artwork), false, '无框、无方形底盒');
+  assert.match(css, /\.skc_welcomeArtwork > svg\{ display: block; width: 96px; height: 96px \}/);
   assert.match(css, /\.skc_welcomeTitle\{[^}]*font-size: 16px; line-height: 24px/);
   assert.match(css, /\.skc_welcomeHint\{[^}]*font-size: 14px; line-height: 20px/);
 });

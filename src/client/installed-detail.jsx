@@ -202,6 +202,7 @@ export function InstalledDetail({
         <Button
           variant="ghost"
           size="sm"
+          className={cn('detailRecheck')}
           disabled={busy || updating}
           onClick={() => onCheck?.(row)}
           icon={busy || updating ? <StateDot state="ongoing" size={13} /> : null}
@@ -299,10 +300,10 @@ export function InstalledDetail({
           )}
           {repoUrl === null ? null : (
             <div>
-              <dt>{t('detail.viewRepo')}</dt>
+              <dt>{t('detail.factRepo')}</dt>
               <dd>
                 <a className={cn('detailRepoLink')} href={repoUrl} target="_blank" rel="noopener noreferrer">
-                  {t('detail.viewRepo')}
+                  {repoUrl}
                   <IconLinkOutlineRegular size={12} aria-hidden="true" />
                 </a>
               </dd>

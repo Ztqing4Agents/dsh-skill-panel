@@ -1,9 +1,9 @@
 # 已安装详情页：统一详情、版本轨与动作
 
 > 类型：契约
-> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
+> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 46 个文案键的人
 > 真源：`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/styles.js`、`locale/{zh,en}.json`
-> 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 45 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
+> 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 46 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 
 ## 范围
@@ -32,7 +32,8 @@
 - 左列 `.skc_detailMain` **直接显示技能说明正文**，不造空的设置页签；正文复用 primitives `/client` 的 `DetailDocument`、`detailDocumentState`、`useDetailDocumentLabels` 三件套，外层保留 `MarkdownBoundary` 抛错兜底（同文本纯段落）。**删除旧外层 `.skc_detailBodyBox` 滚动框与上下发丝线**；`DetailDocument` 内部滚动区在详情里摊平（`max-height:none; overflow:visible; border:0; padding:0`）。
 - `detail` 状态：`loading` 用 `DetailDocument` 骨架（`role="status"`，aria-label=「正在读取技能正文…」）；`ready` 且正文为空显示 `detail.noBody`；`error` 改 `FailureNotice` + `useRetryNotice`（alert + 重试按钮，点它重新发 `skillDetail`）。
 - 右轨 `.skc_detailRail` 是**普通流、不 sticky**，宽 **260px**；宽 >740 时 `.skc_detailColumns` 为 `grid-template-columns: minmax(0,1fr) 260px; gap: 32px 64px`。窄容器由 `ResizeObserver` 测得 `width>0 && width<=740`：显示下划线 `SegmentedTabs`（`detail.tabOverview` 概述 / `detail.sectionVersion` 版本信息），选「版本信息」隐藏正文显示右轨，拉宽自动恢复正文与右轨并排。
-- 右轨含版本检查 / 更新信息（见下节）与**无分割线**的 `dl.skc_detailFacts`：当前版本（`detail.factVersion`）、来源（`detail.factSource`）、代码来源（`detail.factCodeSource`，上游身份时）、安装路径（`detail.factInstallPath`）。代码用等宽回退 `var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)`。仓库链接只在 `repoUrl` 是绝对 `http`/`https` 时渲染（`safeExternalUrl`），`target="_blank" rel="noopener noreferrer"`；其它协议不渲染。
+- 右轨含版本检查 / 更新信息（见下节）与**无分割线**的 `dl.skc_detailFacts`：当前版本（`detail.factVersion`）、来源（`detail.factSource`）、代码来源（`detail.factCodeSource`，上游身份时）、安装路径（`detail.factInstallPath`）、代码仓库（`detail.factRepo`，有合法 `repoUrl` 时）。代码用等宽回退 `var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)`。仓库链接 `<a class="skc_detailRepoLink">` 显示完整 `repoUrl` 文本并附 `IconLinkOutlineRegular size={12}`（`aria-hidden`），只在 `repoUrl` 是绝对 `http`/`https` 时渲染（`safeExternalUrl`），`target="_blank" rel="noopener noreferrer"`；其它协议不渲染。
+- 版本区块头 `.skc_detailVersionHead` 是 flex 两端对齐（`gap:12px; margin-bottom:12px`，标题 `margin:0`），「重新检查」按钮带 `.skc_detailRecheck`（`margin-inline-end:-8px`），右缘与 `.skc_detailVersionCard` 对齐。
 
 ### 内置包详情（`PluginDetail`）
 
@@ -91,9 +92,9 @@
 
 `detail` 为 `null | {key, status:'loading'|'ready'|'error', data, code}`；`openDetail(row)` 只写 key+loading，`detailReady(key,data)` / `detailFailed(key,error)` 只在 key 仍相等时落地（旧请求晚到不覆盖新选中）。`openPlugin(provider)` 写 `pluginDetail`；选中另一技能或插件时先清掉另一层。刷新列表后若选中行 / 包不存在，effect 清空选中退欢迎态。
 
-### 文案（`locale/*.json`，单层扁平点号键，本页 45 个）
+### 文案（`locale/*.json`，单层扁平点号键，本页 46 个）
 
-本页 `detail.*` 共 **45** 个键（`checkAgain`、`checking`、`upToDate`、`checkedAt`、`newerVersion`、`checkFailed`、`checkOffline`、`sectionVersion`、`sectionInfo`、`factVersion`、`factSource`、`factCodeSource`、`factInstallPath`、`factPackage`、`sourceBuiltin`、`sourceLocal`、`viewRepo`、`retry`、`error`、`loading`、`noBody`、`truncated`、`uninstall`、`update`、`updating`、`updateTitle`、`updateBody`、`updateOk`、`updateFailed`、`updateRolledBack`、`updateLost`、`updateUnknown`、`updateRemoveFailed`、`updateKeptDetail`、`updateTo`、`publishedAt`、`newVersionCount`、`collapse`、`moreNewVersions`、`enableAction`、`disableAction`、`moreActions`、`documentTitle`、`tabsLabel`、`tabOverview`）。另有 4 个 `delete.{title,body,confirm,factDir}` 与 `markdown.*` 六个 chrome 键（见 `client.md` §8.3），不计入这 45 个。全字典键数以 `check:i18n` 输出为准（217 键；阶段 3 新增 `market.refresh` / `market.viewList` / `market.viewGrid` / `market.openInstalled`）。退役键：`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.uninstallSoon`、`status.count`、`status.offSuffix`、`status.updates*`、`page.intro`、`page.info*`——都不会再回来。
+本页 `detail.*` 共 **46** 个键（`checkAgain`、`checking`、`upToDate`、`checkedAt`、`newerVersion`、`checkFailed`、`checkOffline`、`sectionVersion`、`sectionInfo`、`factVersion`、`factSource`、`factCodeSource`、`factInstallPath`、`factPackage`、`factRepo`、`sourceBuiltin`、`sourceLocal`、`viewRepo`、`retry`、`error`、`loading`、`noBody`、`truncated`、`uninstall`、`update`、`updating`、`updateTitle`、`updateBody`、`updateOk`、`updateFailed`、`updateRolledBack`、`updateLost`、`updateUnknown`、`updateRemoveFailed`、`updateKeptDetail`、`updateTo`、`publishedAt`、`newVersionCount`、`collapse`、`moreNewVersions`、`enableAction`、`disableAction`、`moreActions`、`documentTitle`、`tabsLabel`、`tabOverview`）。另有 4 个 `delete.{title,body,confirm,factDir}` 与 `markdown.*` 六个 chrome 键（见 `client.md` §8.3），不计入这 46 个。全字典键数以 `check:i18n` 输出为准（218 键；精修批 2 新增 `detail.factRepo`）。退役键：`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.uninstallSoon`、`status.count`、`status.offSuffix`、`status.updates*`、`page.intro`、`page.info*`——都不会再回来。
 
 ### 点击边界
 

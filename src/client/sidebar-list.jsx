@@ -3,7 +3,7 @@
  * in-place folding and a draggable width handle.
  *
  * Layout and metrics follow the host 0.4 plugin workspace sidebar; the rows are compact
- * entries (24px icon slot, no per-row switch) because the controls live on the detail.
+ * entries (20px icon slot, 18px artwork, no per-row switch) because controls live on the detail.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
@@ -102,7 +102,7 @@ export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }) {
 }
 
 /**
- * One 24px entry icon: upstream image (22px, contain, no-referrer), package artwork or
+ * One 20px entry icon: upstream image (18px, contain, no-referrer), package artwork or
  * the skill's letter tile.
  * @param {{entry: object}} props - the entry.
  * @returns {import('react').ReactElement} the icon slot.
@@ -127,7 +127,7 @@ function EntryIcon({ entry }) {
     );
   }
   if (entry.kind === 'plugin') {
-    return <span className={cn('entryIcon')}><PluginArtworkDefault size={22} /></span>;
+    return <span className={cn('entryIcon')}><PluginArtworkDefault size={18} /></span>;
   }
   const avatar = avatarOf(entry.title ?? entry.label ?? '');
   return (

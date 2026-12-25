@@ -248,6 +248,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const detailSeqRef = useRef(0);
   /** The page's scroll container: the detail view reads and restores its offset. */
   const bodyRef = useRef(null);
+  /** Desktop's independent right-pane scroller; compact mode keeps using `bodyRef`. */
+  const detailPaneRef = useRef(null);
   /**
    * Compact layout scrolls the outer page body (the sidebar's inner list is overflow:visible
    * there). Remember the list offset before selecting a row so returning/deleting/removing
@@ -446,6 +448,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (!compact) {
       const body = bodyRef.current;
       if (body !== null && body !== undefined) body.scrollTop = 0;
+      const pane = detailPaneRef.current;
+      if (pane !== null && pane !== undefined) pane.scrollTop = 0;
     }
   }, [compact, ensureVersions, loadDetail, store]);
 
@@ -453,7 +457,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     detailSeqRef.current += 1;
     if (store.getSnapshot().detail !== null) store.actions.closeDetail();
     store.actions.openPlugin(key);
-  }, [store]);
+    if (!compact) {
+      const pane = detailPaneRef.current;
+      if (pane !== null && pane !== undefined) pane.scrollTop = 0;
+    }
+  }, [compact, store]);
 
   const selectEntry = useCallback((entry) => {
     if (compact) {
@@ -900,6 +908,10 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (store.getSnapshot().detailOrigin === 'market' && store.getSnapshot().detail !== null) {
       const body = bodyRef.current;
       if (body !== null) body.scrollTop = 0;
+      if (!compact) {
+        const pane = detailPaneRef.current;
+        if (pane !== null) pane.scrollTop = 0;
+      }
       return;
     }
     store.actions.resetPage();
@@ -1010,7 +1022,12 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   return (
     <section className={cn('page')} data-skc-panel="" aria-busy={state.status === 'loading' || refreshing}>
       <IconSync store={store} api={api} />
-      <div className={cn('pageBody')} data-skc-body="" ref={bodyRef}>
+      <div
+        className={cn('pageBody')}
+        data-skc-body=""
+        data-workspace-desktop={showsInstalled && !compact ? '' : undefined}
+        ref={bodyRef}
+      >
         <PageHeader
           t={t}
           tab={state.tab}
@@ -1051,7 +1068,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
               onResizeSidebar={resizeSidebar}
               footer={excluded > 0 ? t('footer.excluded', { count: excluded }) : null}
             />
-            <div className={cn('detailPane')} hidden={compact && !hasSelection}>
+            <div className={cn('detailPane')} ref={detailPaneRef} hidden={compact && !hasSelection}>
               {compact && hasSelection ? (
                 <div className={cn('mobileBar')}>
                   <button

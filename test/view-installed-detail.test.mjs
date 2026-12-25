@@ -330,18 +330,19 @@ test('K122 更新按钮只在 available 且非软链渲染；确认弹窗与更�
   assert.ok(dialog.includes('将从 1.2.3 更新到 2.0.0'));
 });
 
-test('右轨：普通流事实表（无分割线）、来源/路径/版本等宽代码；外链只认 http/https + noopener noreferrer', () => {
+test('右轨：普通流事实表（无分割线）、来源/路径/版本等宽代码；仓库全文本+图标，外链只认 http/https + noopener noreferrer', () => {
   const html = render({ row: verdictRow(), data: content({ repoUrl: 'https://example.com/repo' }) });
   assert.ok(html.includes('class="skc_detailRail"'));
   assert.ok(html.includes('class="skc_detailFacts"'));
   assert.ok(html.includes(`<dt>${t('detail.factVersion')}</dt><dd><code>1.2.3</code></dd>`));
   assert.ok(html.includes(`<dt>${t('detail.factSource')}</dt><dd>SkillHub</dd>`));
   assert.ok(html.includes(`<dt>${t('detail.factInstallPath')}</dt><dd><code>/skills/ui-design</code></dd>`));
-  assert.ok(html.includes(`<dt>${t('detail.viewRepo')}</dt>`), '查看仓库收进事实表');
+  assert.ok(html.includes(`<dt>${t('detail.factRepo')}</dt>`), '代码仓库标签来自 detail.factRepo');
   assert.equal(html.includes(`<h3 class="skc_detailRailTitle">${t('detail.sectionInfo')}</h3>`), false, '没有多余的「信息」二级标题');
-  assert.match(html, /<a class="skc_detailRepoLink" href="https:\/\/example.com\/repo" target="_blank" rel="noopener noreferrer">/);
+  assert.match(html, /<a class="skc_detailRepoLink" href="https:\/\/example.com\/repo" target="_blank" rel="noopener noreferrer">https:\/\/example\.com\/repo<svg[^>]*width="12"[^>]*height="12"/, '仓库链接显示完整 repoUrl 并附 12px 外链图标');
   const bad = render({ row: verdictRow(), data: content({ repoUrl: 'javascript:alert(1)' }) });
   assert.equal(bad.includes('skc_detailRepoLink'), false, '非 http/https 外链不渲染');
+  assert.equal(bad.includes(`<dt>${t('detail.factRepo')}</dt>`), false, '非法仓库 URL 不渲染事实行');
 });
 
 test('精修：加载态有稳定高度、缓存详情不闪骨架；标题等于调用名时不重复显示调用名', () => {
@@ -357,6 +358,7 @@ test('精修：加载态有稳定高度、缓存详情不闪骨架；标题等�
   const checkTree = mountHooks(modules.installedDetail.InstalledDetail, props({ row: verdictRow(), check: withFace('upToDate') })).render();
   const recheck = elementsOf(checkTree).find((element) => element.props?.variant === 'ghost' && element.props?.size === 'sm');
   assert.ok(recheck !== undefined, '重新检查按钮是 ghost/sm');
+  assert.equal(recheck.props.className, 'skc_detailRecheck', '重新检查按钮带 detailRecheck 对齐类');
   assert.equal(recheck.props.icon, null, '重新检查按钮不带刷新图标');
 });
 

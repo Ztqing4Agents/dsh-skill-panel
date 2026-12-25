@@ -80,10 +80,10 @@ function renderSidebar(setup = {}) {
   }));
 }
 
-test('K22 侧栏条目：24px 图标槽 + 名称 + 更新圆点，没有逐行开关', () => {
+test('K22 侧栏条目：20px 图标槽（18px 图标）+ 名称 + 更新圆点，没有逐行开关', () => {
   const html = renderSidebar({ checks: { 'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', at: Date.now() } } });
   assert.ok(html.includes('class="skc_entry"'), '条目是紧凑按钮');
-  assert.ok(html.includes('class="skc_entryIcon"'), '24px 图标槽在');
+  assert.ok(html.includes('class="skc_entryIcon"'), '20px 图标槽在');
   assert.ok(html.includes('class="skc_entryLetter"'), '无图时画首字母');
   assert.ok(html.includes('>ui-design<'), '可见名称');
   assert.equal(html.includes('role="switch"'), false, '行内没有启用开关');

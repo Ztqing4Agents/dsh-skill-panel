@@ -113,6 +113,7 @@
   "detail.sourceBuiltin": "Built-in",
   "detail.factVersion": "Current version",
   "detail.viewRepo": "View repository",
+  "detail.factRepo": "Repository",
   "detail.loading": "Reading the skill text...",
   "detail.error": "Could not read this skill's text",
   "detail.retry": "Retry",

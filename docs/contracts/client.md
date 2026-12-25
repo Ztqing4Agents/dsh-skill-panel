@@ -237,7 +237,7 @@ MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（Icon
 - **刷新按钮的 `aria-busy` 跟整轮（0.4 页头同形）**：`refreshing` 从点击一直覆盖「列表重读 → 逐版检查 → 补足 400ms 下限」，`disabled` / `aria-busy` / 图标 / tooltip 都跟整轮，进行中再点直接返回（不排第二轮）。`refreshProgress` **只由这一轮写**（`progressSet`）：`loading` 是列表重读、`checking` 是版本轮询（`{ phase: 'checking', current, total }`，1-based）。`load(mode)` 遇 `busy` 不再丢弃：并入 `pendingReload`（refresh 优先，waiters 等补拉完成），本轮 `finally` 在 `busy=false` 后 drain 补拉一次 `readList`（`refreshAll` 在整轮含版本检查与 400ms 下限后才 drain；其入口忙时早退不排 pending，保 K180）；`dropStaleVersions` 从 `payload.groups[].skills` 扁平收集行（旧 `payload.rows` 无效）。**文案分两把键**：按钮里只放短计数 `page.refreshCount`（`{current}/{total}`，`.skc_refreshCount` 的 `tabular-nums`），长句 `page.refreshChecking` 只进视觉隐藏的 `.skc_progressAnnouncement`（`role="status"`，仅 `loading` / `checking` 两档渲染，轮次结束消失；容器 `<600px` 时 `.skc_toolbarLabel` 连同计数一起隐藏，按钮退成 32px 纯图标）。按钮 `disabled = !loaded || refreshing`；添加组的 chevron **不随「添加中」禁用**。行标题按钮带可访问名 `row.open`（「打开 {name}」）+ `aria-describedby`。判据见 `docs/contracts/acceptance-cases.md` 的 K118 / K179 / K180。
 
 ### 3.10 已安装详情页
-组件树、`detail` 三态、返回与失败口径、五个更新结局与 45 个文案键见 `docs/contracts/installed-detail.md`（本节只留指针）。「已安装」工作区的**版本检查**（`ensureVersions` 按会话内 5 分钟 TTL 复用答案、桌面侧栏自动触发点亮蓝点、`checkVersions` 按身份在飞去重、手动刷新串行走全量并 1-based 上报、更新在飞跳过该身份、失败在 TTL 内也视为答案且不持久化）同在 `docs/contracts/installed-detail.md` §「更新检测与页头」；0.4 页头不再显示可见更新提示，结论只在行内标与详情版本区块；键数口径见 §8.3。
+组件树、`detail` 三态、返回与失败口径、五个更新结局与 46 个文案键见 `docs/contracts/installed-detail.md`（本节只留指针）。「已安装」工作区的**版本检查**（`ensureVersions` 按会话内 5 分钟 TTL 复用答案、桌面侧栏自动触发点亮蓝点、`checkVersions` 按身份在飞去重、手动刷新串行走全量并 1-based 上报、更新在飞跳过该身份、失败在 TTL 内也视为答案且不持久化）同在 `docs/contracts/installed-detail.md` §「更新检测与页头」；0.4 页头不再显示可见更新提示，结论只在行内标与详情版本区块；键数口径见 §8.3。
 
 ### 8.2 命名约定
 
@@ -262,7 +262,7 @@ MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（Icon
 - `client/src/**` 与 `lib/**` **不得出现 CJK 字面量**（`check:i18n` 强制）；界面文案一律 `t('key')`。
 - 占位符用 `{name}`（宿主同款：`t('partToggle', { name: title })`）。
 - 入口名与插件名是两个键，**职责不同、可各自独立取值**：`panel.label` = 侧栏行标题（`label: () => t('panel.label')`），`meta.title` = 宿主插件列表里的插件名（`PROF/*/locale/zh.json` 四家都是 `{meta:{title,description}}`）。自 2026-11-17 起二者取值不同：侧栏 `技能` / `Skills`，插件名 `技能面板` / `Skill Panel`；两者都必须在 `locale/*.json` 里存在（`check:i18n` 校验）、都随 DSH 显示语言自适应，改文案只改 `locale/*.json`，代码零改动。
-- 市场面沿用两族键：`market.*` 与 `error.E_*`（码表见 `docs/contracts/routes.md` §8.1 与 `docs/contracts/market-routes.md` §8.6）；已安装详情页另有 45 个 `detail.*`（键表见 `docs/contracts/installed-detail.md` 的「文案」一节，K115 逐处核这个数），外加 6 个 `markdown.*`（宿主 `MarkdownText` 的代码围栏与脚注 chrome，缺了它就整段回落成纯文本）。
+- 市场面沿用两族键：`market.*` 与 `error.E_*`（码表见 `docs/contracts/routes.md` §8.1 与 `docs/contracts/market-routes.md` §8.6）；已安装详情页另有 46 个 `detail.*`（键表见 `docs/contracts/installed-detail.md` 的「文案」一节，K115 逐处核这个数），外加 6 个 `markdown.*`（宿主 `MarkdownText` 的代码围栏与脚注 chrome，缺了它就整段回落成纯文本）。
 - **键与值不在本文件维护**：真源是 `locale/{zh,en}.json`（`zh` 值逐字来自 `PRD` 的 3.3.5 节 与本设计），全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项），新增键必须 zh/en 同轮加、由 `test/i18n.test.mjs` 的按名断言兜住。
 - 已退役的键不会再回来：`add.comingSoon`、`detail.uninstallSoon`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.copy`、`detail.copied`、`plugin.copyCommand`、`status.count`、`status.offSuffix`、`status.updatesAvailable`、`status.updatesPartial`、`status.updatesNone`、`page.intro`、`page.infoLabel`、`page.infoDescription`、`group.builtinEmpty`、`group.localEmpty`、`group.installedEmpty`、`row.applying`、`row.open`、`plugin.skillsCount`、`market.placeholder`（缘由散见 `docs/contracts/decisions.md` 各附录）。
 
