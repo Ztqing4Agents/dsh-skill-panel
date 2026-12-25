@@ -180,8 +180,8 @@ test('selectSkillsView 只含已安装视图字段：市场浏览动作不改变
 
   assert.deepEqual(
     Object.keys(baseline),
-    ['tab', 'status', 'payload', 'rows', 'detail', 'pluginDetail', 'checks', 'refreshProgress', 'visuals'],
-    'slice 恰好是已安装视图的九个字段',
+    ['tab', 'status', 'payload', 'rows', 'detail', 'pluginDetail', 'checks', 'refreshProgress', 'sidebar', 'visuals'],
+    'slice 恰好是已安装视图的十个字段',
   );
   for (const field of [
     'keyword', 'input', 'filters', 'items', 'listStatus', 'page', 'pages', 'cursors', 'exhausted',

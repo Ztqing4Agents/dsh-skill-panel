@@ -100,7 +100,7 @@ test('A.6 骨架图标：.skc_skeletonIcon 覆盖底色并排在 .skc_iconTile �
   assert.equal(body.includes('avatar'), false);
 });
 
-test('A.5 详情 Hero 图标：48×48、radius12、与侧栏一致的头像底色、实图铺满 48 框、内描边 .5px border-l2；标题 22/20、描述 14', () => {
+test('A.5 详情 Hero 图标：48×48、radius-md、与侧栏一致的头像底色、实图铺满 48 框、内描边 .5px border-l2；标题 22/20、描述 14', () => {
   const css = capturedCss();
   const icon = ruleBody(css, '.skc_detailHeroIcon');
   for (const declaration of ['width: 48px', 'height: 48px', 'border-radius: var(--dsw-radius-md)', 'background: var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))']) {
@@ -138,16 +138,18 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.equal(body.includes('overflow-y: scroll'), false);
   const page = ruleBody(css, '.skc_page');
   assert.match(page, /container:\s*skc-page \/ size/);
-  assert.match(page, /padding:\s*0/, '页面外壳零左右白边');
+  assert.match(page, /padding:\s*0 var\(--skc-page-inset\)/, '页面外壳左右内缩对齐宿主 0.4');
   const bar = ruleBody(css, '.skc_pageBar');
   assert.match(bar, /container:\s*plugin-page-bar \/ inline-size/);
   assert.match(bar, /position:\s*sticky; top:\s*0; z-index:\s*5/);
   assert.match(bar, /background:\s*var\(--dsw-alias-bg-base\)/);
-  assert.match(bar, /padding-inline:\s*16px 16px/);
-  assert.match(bar, /border-bottom:\s*0/, '顶栏无通栏灰线，仅保留激活页签底部 2px 指示条');
+  assert.match(bar, /padding-inline:\s*20px 16px/, '顶栏左 20 / 右 16');
+  assert.match(bar, /border-bottom:\s*\.5px solid var\(--dsw-alias-border-l3\)/, '顶栏底线与侧栏右竖线形成 T 字交角');
   assert.match(bar, /width:\s*100%; max-width:\s*none; margin-inline:\s*0/);
-  assert.match(ruleBody(css, '.skc_pageBody'), /width:\s*100%; max-width:\s*none; margin-inline:\s*0/);
+  assert.match(ruleBody(css, '.skc_pageBody'), /width:\s*calc\(100% \+ 2 \* var\(--skc-page-inset\)\); max-width:\s*none/);
+  assert.match(ruleBody(css, '.skc_pageBody'), /margin-inline:\s*calc\(-1 \* var\(--skc-page-inset\)\)/);
   assert.match(ruleBody(css, '.skc_pageBody[data-workspace-desktop]'), /overflow:\s*hidden/);
+  assert.match(ruleBody(css, '.skc_toolbar'), /gap:\s*12px/);
   assert.match(ruleBody(css, '.skc_workspace:not([data-compact])'), /height:\s*var\(--skc-mine-available-height\)/);
   const pane = ruleBody(css, '.skc_workspace:not([data-compact]) .skc_detailPane');
   for (const declaration of ['height: var(--skc-mine-available-height)', 'overflow-y: auto', 'scrollbar-gutter: stable', 'overscroll-behavior: contain']) {
@@ -156,15 +158,26 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.match(ruleBody(css, '.skc_navigationShell'), /height:\s*var\(--skc-mine-available-height\)/);
   assert.match(ruleBody(css, '.skc_pageTabList.skc_pageTabList'), /margin-inline:\s*-6px 0/);
   assert.match(ruleBody(css, ".skc_pageTabList.skc_pageTabList [role='tab']"), /padding:\s*0 6px/);
+  assert.match(ruleBody(css, '.skc_searchHeader'), /border-bottom:\s*\.5px solid transparent/);
+  assert.match(ruleBody(css, '.skc_searchHeader\[data-scrolled\]'), /border-bottom-color:\s*var\(--dsw-alias-border-l3\)/);
+  assert.equal(css.includes('skc_searchDivider'), false, '滚动分割线不再动态插删 DOM');
+  assert.equal(css.includes('skc_marketSourceSelect'), true, '来源下拉带独立对齐类');
   assert.match(ruleBody(css, '.skc_tabPanel'), /max-width:\s*1000px; margin:\s*0 auto; box-sizing:\s*border-box; padding:\s*20px 20px 48px/);
   assert.match(ruleBody(css, '.skc_tabPanel > *'), /max-width:\s*960px/);
-  assert.match(ruleBody(css, '.skc_marketSelect'), /margin-left:\s*-8px/);
+  assert.equal(/margin-left:\s*-8px/.test(ruleBody(css, '.skc_marketSelect')), false, '排序下拉不带负左边距');
+  assert.match(ruleBody(css, '.skc_marketSourceSelect'), /margin-left:\s*-8px/);
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /border:\s*\.5px solid var\(--dsw-alias-settings-card-stroke, var\(--dsw-alias-border-l3\)\)/);
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /background:\s*var\(--dsw-alias-settings-card-fill, transparent\)/);
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /border-radius:\s*var\(--dsw-radius-xl\); padding:\s*12px 16px/);
+  assert.equal(ruleBody(css, '.skc_detailColumns').includes('border-top'), false, '宿主宽屏详情列不画顶部横线');
   assert.match(ruleBody(css, '.skc_detailVersionHead'), /gap:\s*12px; margin-bottom:\s*12px/);
   assert.match(ruleBody(css, '.skc_detailVersionHead .skc_detailRailTitle'), /margin:\s*0/);
   assert.match(ruleBody(css, '.skc_detailRecheck.skc_detailRecheck'), /margin-inline-end:\s*-8px/);
+  assert.match(ruleBody(css, '.skc_detailVersionTitle'), /font-weight:\s*500/);
+  assert.match(ruleBody(css, '.skc_detailCheckedAt'), /font-size:\s*12px; line-height:\s*18px/);
+  assert.match(ruleBody(css, '.skc_sectionHead .skc_detailRailTitle'), /margin:\s*0/);
+  assert.match(ruleBody(css, '.skc_detailCallEnd'), /gap:\s*12px/);
+  assert.match(ruleBody(css, ".skc_pluginState[data-enabled='false']"), /color:\s*var\(--dsw-alias-label-tertiary\)/);
   const repo = ruleBody(css, '.skc_detailRepoLink');
   for (const declaration of ['display: inline', 'color: var(--dsw-alias-label-secondary)', 'font-size: 12px', 'line-height: 20px', 'text-decoration: none', 'overflow-wrap: anywhere']) {
     assert.ok(repo.includes(declaration), `仓库链接写了 ${declaration}`);
@@ -207,10 +220,11 @@ test('A.9 统一 48 框内全幅铺满：.skc_pluginIconImg / .skc_marketIconImg
   assert.match(ruleBody(css, '.skc_marketRowIconImg'), /width:\s*100%; height:\s*100%; object-fit:\s*cover/);
 });
 
-test('K136 类名总数与既有挂点的规则条数（精修批 2 实测）', async () => {
+test('K136 类名总数与既有挂点的规则条数（终版精修实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 190, `skc_ 类名总数 190（实际 ${classes.length}）`);
+  assert.equal(classes.length, 192, `skc_ 类名总数 192（实际 ${classes.length}）`);
+  assert.equal(css.includes('--skc-entry-icon-size'), false, '废弃变量 --skc-entry-icon-size 已删');
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
   assert.equal(counts('skc_addPrimary'), 5);
@@ -276,21 +290,21 @@ test('K136 工作区双栏、侧栏宽度/搜索/行/详情列的阶段2刻度�
   assert.match(ws, /grid-template-columns:\s*var\(--skc-mine-sidebar-width, 228px\) minmax\(0, 1fr\)/);
   assert.match(ws, /gap:\s*0/);
   assert.match(ws, /--skc-mine-top-offset:\s*calc\(52px \+ 1px\)/);
-  assert.match(ruleBody(css, '.skc_searchHeader'), /padding-block:\s*10px 12px/);
+  assert.match(ruleBody(css, '.skc_searchHeader'), /padding-block:\s*14px/);
   const field = ruleBody(css, '.skc_searchField');
   for (const declaration of ['height: 32px', 'border: .5px solid var(--dsw-alias-border-l4)', 'border-radius: var(--dsw-radius-md)']) assert.ok(field.includes(declaration), declaration);
   assert.match(ruleBody(css, '.skc_searchInput'), /font-size:\s*13px; line-height:\s*18px/);
   assert.match(css.slice(css.indexOf('@media (pointer: coarse){ .skc_searchInput')), /font-size:\s*16px; line-height:\s*24px/);
   assert.match(ruleBody(css, '.skc_searchClear'), /width:\s*24px; height:\s*24px/);
-  assert.match(ruleBody(css, '.skc_groupTitle'), /font-size:\s*12px; line-height:\s*18px; font-weight:\s*400/);
-  assert.match(ruleBody(css, '.skc_groupHeader'), /margin:\s*0 6px 6px/);
-  assert.match(ruleBody(css, '.skc_group + .skc_group'), /margin-block-start:\s*20px/);
-  assert.match(ruleBody(css, '.skc_scrollList'), /padding-block:\s*8px 24px/);
+  assert.match(ruleBody(css, '.skc_groupTitle'), /font-size:\s*14px; line-height:\s*20px; font-weight:\s*400/);
+  assert.match(ruleBody(css, '.skc_groupHeader'), /margin:\s*0 6px 8px/);
+  assert.match(ruleBody(css, '.skc_group + .skc_group'), /margin-block-start:\s*24px/);
+  assert.match(ruleBody(css, '.skc_scrollList'), /padding-block:\s*10px 24px/);
   assert.match(ruleBody(css, '.skc_entries'), /gap:\s*2px/);
-  assert.match(ruleBody(css, '\n.skc_entryIcon'), /width:\s*20px; height:\s*20px/);
-  assert.match(ruleBody(css, '.skc_entryIconImg'), /width:\s*18px; height:\s*18px; object-fit:\s*contain; border-radius:\s*4px/);
-  assert.match(ruleBody(css, '.skc_entryLetter'), /width:\s*18px; height:\s*18px/);
-  assert.match(ruleBody(css, '.skc_entryLetter'), /font-size:\s*10px/);
+  assert.match(ruleBody(css, '\n.skc_entryIcon'), /width:\s*24px; height:\s*24px/);
+  assert.match(ruleBody(css, '.skc_entryIconImg'), /width:\s*22px; height:\s*22px; object-fit:\s*contain; border-radius:\s*var\(--dsw-radius-sm\)/);
+  assert.match(ruleBody(css, '.skc_entryLetter'), /width:\s*22px; height:\s*22px/);
+  assert.match(ruleBody(css, '.skc_entryLetter'), /font-size:\s*11px/);
   assert.match(ruleBody(css, '.skc_detailColumns'), /grid-template-columns:\s*minmax\(0, 1fr\) 260px/);
   assert.match(ruleBody(css, '.skc_detailColumns'), /gap:\s*32px 64px/);
   assert.match(ruleBody(css, '.skc_detailRail'), /position:\s*static/);
@@ -318,10 +332,10 @@ test('A.3 窄窗（<600px）：@container plugin-page-bar 隐藏 toolbarLabel（
   assert.equal(css.includes('@container skc-page-bar'), false);
 });
 
-test('0.4 页头：52px sticky 单行、无通栏灰线、下划线页签、旧滚动停靠规则零残留', () => {
+test('0.4 页头：52px sticky 单行、底线 T 字交角、下划线页签、旧滚动停靠规则零残留', () => {
   const css = capturedCss();
   const bar = ruleBody(css, '.skc_pageBar');
-  for (const declaration of ['position: sticky', 'top: 0', 'z-index: 5', 'background: var(--dsw-alias-bg-base)', 'border-bottom: 0', 'container: plugin-page-bar / inline-size']) {
+  for (const declaration of ['position: sticky', 'top: 0', 'z-index: 5', 'background: var(--dsw-alias-bg-base)', 'border-bottom: .5px solid var(--dsw-alias-border-l3)', 'container: plugin-page-bar / inline-size']) {
     assert.ok(bar.includes(declaration), `页头条写了 ${declaration}`);
   }
   const head = ruleBody(css, '\n.skc_pageHead');

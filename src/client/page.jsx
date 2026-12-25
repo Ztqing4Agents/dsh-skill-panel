@@ -250,6 +250,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const bodyRef = useRef(null);
   /** Desktop's independent right-pane scroller; compact mode keeps using `bodyRef`. */
   const detailPaneRef = useRef(null);
+  /** The sidebar's own scroll list, so remounts restore the remembered offset. */
+  const sidebarListRef = useRef(null);
   /**
    * Compact layout scrolls the outer page body (the sidebar's inner list is overflow:visible
    * there). Remember the list offset before selecting a row so returning/deleting/removing
@@ -440,16 +442,27 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    * @returns {void}
    */
   const openRow = useCallback((row) => {
-    detailSeqRef.current += 1;
+    const key = rowKey(row);
+    const snap = store.getSnapshot();
+    const sameReady = snap.detail?.key === key && snap.detail.status === 'ready';
+    // Repeating the click on the open ready skill must keep its request generation intact:
+    // bumping detailSeqRef here would drop a still-in-flight body response for that skill.
+    if (!sameReady) detailSeqRef.current += 1;
     if (store.getSnapshot().pluginDetail !== null) store.actions.closePlugin();
-    store.actions.openDetail(row);
+    if (!sameReady) store.actions.openDetail(row);
     ensureVersions(row);
-    void loadDetail(row);
+    // Repeating the click on the open ready skill still scrolls the detail to the top,
+    // exactly as the host does, without resetting to a skeleton or re-reading the text.
+    if (!sameReady) void loadDetail(row);
     if (!compact) {
       const body = bodyRef.current;
       if (body !== null && body !== undefined) body.scrollTop = 0;
       const pane = detailPaneRef.current;
       if (pane !== null && pane !== undefined) pane.scrollTop = 0;
+      store.actions.rememberDetailPaneScroll(0);
+    } else {
+      const body = bodyRef.current;
+      if (body !== null && body !== undefined) body.scrollTop = 0;
     }
   }, [compact, ensureVersions, loadDetail, store]);
 
@@ -460,6 +473,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (!compact) {
       const pane = detailPaneRef.current;
       if (pane !== null && pane !== undefined) pane.scrollTop = 0;
+      store.actions.rememberDetailPaneScroll(0);
     }
   }, [compact, store]);
 
@@ -794,6 +808,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       await api.removeSkill({ name: row.name, path });
       detailSeqRef.current += 1;
       store.actions.closeDetail();
+      store.actions.detailCacheClear();
       store.actions.fail(key, '');
       store.actions.marketInstalledStale();
       void load('refresh');
@@ -891,9 +906,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     void checkVersions({ ...targetOf(upstream), installed: row.version });
   }, [checkVersions]);
 
-  // Entering the skills tab always starts on the list - not on the detail or the provider page
-  // the last visit stopped at, and not at its offset. Going back *inside* the tab still
-  // restores offsets; only leaving and re-entering resets.
+  // Switching tabs or remounting the page keeps the module-level store's view state
+  // (tab, selection and scroll offsets) intact; only the detail's request sequence resets.
   const entered = useRef(false);
   useEffect(() => {
     detailSeqRef.current += 1;
@@ -903,20 +917,18 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }
     if (entered.current) return;
     entered.current = true;
-    // A cross-tab market action already wrote the selected detail atomically; keep it and
-    // only land the shared outer scroller at the top of the detail.
+    // A cross-tab market action already wrote the selected detail atomically; land the
+    // detail at its top and let the paint effect restore the desktop detail pane offset
+    // for an ordinary remount.
     if (store.getSnapshot().detailOrigin === 'market' && store.getSnapshot().detail !== null) {
       const body = bodyRef.current;
       if (body !== null) body.scrollTop = 0;
       if (!compact) {
         const pane = detailPaneRef.current;
         if (pane !== null) pane.scrollTop = 0;
+        store.actions.rememberDetailPaneScroll(0);
       }
-      return;
     }
-    store.actions.resetPage();
-    const body = bodyRef.current;
-    if (body !== null) body.scrollTop = 0;
   }, [state.tab, store]);
 
   /** Switch the visible tab; any pending row open belongs to the page just left. */
@@ -1008,6 +1020,20 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     const wasSelected = wasSelectedRef.current;
     wasCompactRef.current = compact;
     wasSelectedRef.current = hasSelection;
+    // Desktop: restore the remembered detail pane offset on remount (a fresh selection
+    // already wrote 0 through openRow/openPlugin).
+    if (!compact && showsInstalled) {
+      const pane = detailPaneRef.current;
+      if (pane !== null) {
+        const top = store.getSnapshot().detailPaneScrollTop;
+        pane.scrollTop = Number.isFinite(top) && top > 0 ? top : 0;
+      }
+      const list = sidebarListRef.current;
+      if (list !== null) {
+        const top = store.getSnapshot().sidebar.scrollTop;
+        list.scrollTop = Number.isFinite(top) && top > 0 ? top : 0;
+      }
+    }
     if (body === null || !compact) return;
     if (showsInstalled && hasSelection) {
       if (!wasSelected || !wasCompact) body.scrollTop = 0;
@@ -1066,9 +1092,19 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
               hidden={compact && hasSelection}
               sidebarWidth={sidebarWidth}
               onResizeSidebar={resizeSidebar}
+              sidebarListRef={sidebarListRef}
+              sidebarState={state.sidebar}
+              onSidebarState={store.actions.sidebarSet}
               footer={excluded > 0 ? t('footer.excluded', { count: excluded }) : null}
             />
-            <div className={cn('detailPane')} ref={detailPaneRef} hidden={compact && !hasSelection}>
+            <div
+              className={cn('detailPane')}
+              ref={detailPaneRef}
+              hidden={compact && !hasSelection}
+              onScroll={(event) => {
+                if (!compact) store.actions.rememberDetailPaneScroll(event.currentTarget.scrollTop);
+              }}
+            >
               {compact && hasSelection ? (
                 <div className={cn('mobileBar')}>
                   <button

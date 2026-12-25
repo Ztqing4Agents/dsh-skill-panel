@@ -31,6 +31,9 @@ const MARKET_SNAPSHOT_LIMIT = 8;
  * @property {{key: string, status: 'loading'|'ready'|'error', data: object|null, code: string|null}|null} detail
  *   the installed tab's detail view: one skill's key plus the text route's three states
  * @property {number} detailScrollTop                list offset remembered when the detail opened
+ * @property {number} detailPaneScrollTop             desktop detail pane offset remembered across remounts
+ * @property {Record<string, object>} sidebar         sidebar search, group expansion and list offset
+ * @property {Record<string, object>} detailCache     session cache of ready detail text by rowKey
  * @property {'market'|null} detailOrigin            detail opened from the market tab (not persisted)
  * @property {Record<string, object>} checks         update verdicts by upstream identity
  * @property {object} market                        the market sub-state (see `initialMarket`)
@@ -112,6 +115,12 @@ function initialState() {
     // list, leaving the tab must not lose the text, and coming back must not re-request it.
     detail: null,
     detailScrollTop: 0,
+    detailPaneScrollTop: 0,
+    sidebar: { query: '', expandedGroups: [], scrollTop: 0 },
+    // Ready detail text by rowKey: a session cache, so switching back to a skill already read
+    // opens straight into its text without a skeleton flash. Cleared by refresh, update,
+    // uninstall and list reloads that change or remove the row.
+    detailCache: {},
     // Non-persisted navigation origin: only a detail opened from the market shows the
     // "back to market" action. Leaving the tab or resetting the page clears it.
     detailOrigin: null,
@@ -304,7 +313,7 @@ export function createStore() {
      * @returns {void}
      */
     ready: (payload) => {
-      set({ status: 'ready', payload, error: null });
+      set({ status: 'ready', payload, error: null, detailCache: {} });
     },
     /**
      * A list request failed and there is nothing to show.
@@ -324,6 +333,7 @@ export function createStore() {
       set({
         status: 'ready',
         error,
+        detailCache: {},
         notice: { kind: 'refresh-failed', code: error.code, message: error.message, seq },
       });
     },
@@ -369,11 +379,17 @@ export function createStore() {
     /**
      * Show one skill's detail view. The list is left exactly as it is: the facts come from
      * the row the page still holds, and only the text is fetched.
+     * A ready text in `detailCache` opens straight into its final state; no second read.
      * @param {object} row - the row that was opened.
      * @returns {void}
      */
     openDetail: (row, data) => {
       const key = rowKey(row);
+      const cached = state.detailCache[key];
+      if (data === undefined && cached !== undefined && cached !== null) {
+        set({ detail: { key, status: 'ready', data: cached, code: null } });
+        return;
+      }
       // With the text already read (the page waits up to 150 ms for it) the detail opens on its
       // final state, so nothing below the body has to move once it renders.
       const text = data === undefined
@@ -395,6 +411,39 @@ export function createStore() {
       set({ detailScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /**
+     * Remember the desktop detail pane's scroll offset across page remounts.
+     * @param {number} top - scroll offset in pixels.
+     * @returns {void}
+     */
+    rememberDetailPaneScroll: (top) => {
+      set({ detailPaneScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
+    },
+    /** Drop every cached ready skill text (refresh, update, uninstall, list reload). @returns {void} */
+    detailCacheClear: () => {
+      if (Object.keys(state.detailCache).length === 0) return;
+      set({ detailCache: {} });
+    },
+    /** Drop one cached ready skill text. @param {string} key - rowKey. @returns {void} */
+    detailCacheForget: (key) => {
+      if (!Object.prototype.hasOwnProperty.call(state.detailCache, key)) return;
+      const detailCache = { ...state.detailCache };
+      delete detailCache[key];
+      set({ detailCache });
+    },
+    /**
+     * Remember the sidebar's search text, expanded groups and list offset.
+     * @param {{query?: string, expandedGroups?: string[], scrollTop?: number}} patch - sidebar view state.
+     * @returns {void}
+     */
+    sidebarSet: (patch) => {
+      if (patch === null || typeof patch !== 'object') return;
+      const sidebar = { ...state.sidebar };
+      if (typeof patch.query === 'string') sidebar.query = patch.query;
+      if (Array.isArray(patch.expandedGroups)) sidebar.expandedGroups = patch.expandedGroups.filter((key) => typeof key === 'string');
+      if (patch.scrollTop !== undefined) sidebar.scrollTop = Number.isFinite(patch.scrollTop) && patch.scrollTop > 0 ? patch.scrollTop : 0;
+      set({ sidebar });
+    },
+    /**
      * The text is being (re)read for one skill.
      * @param {string} key - identity key of the detail's row.
      * @returns {void}
@@ -414,7 +463,10 @@ export function createStore() {
      */
     detailReady: (key, data) => {
       if (state.detail === null || state.detail.key !== key) return;
-      set({ detail: { ...state.detail, status: 'ready', data: data ?? null, code: null } });
+      const cache = data === null || data === undefined
+        ? state.detailCache
+        : { ...state.detailCache, [key]: data };
+      set({ detail: { ...state.detail, status: 'ready', data: data ?? null, code: null }, detailCache: cache });
     },
     /**
      * The text route failed. The page keeps the facts and offers a retry.
@@ -449,7 +501,10 @@ export function createStore() {
      * @returns {void}
      */
     resetPage: () => {
-      set({ detail: null, pluginDetail: null, detailScrollTop: 0, pluginScrollTop: 0, detailOrigin: null });
+      set({
+        detail: null, pluginDetail: null, detailScrollTop: 0, pluginScrollTop: 0,
+        detailPaneScrollTop: 0, detailOrigin: null, detailCache: {},
+      });
     },
     /** Leave the plugin page, back to the list (or to whatever is below it). @returns {void} */
     closePlugin: () => {
@@ -623,6 +678,7 @@ export function createStore() {
       seq += 1;
       const patch = {
         checks,
+        detailCache: {},
         notice: { kind: 'update-ok', name, path: applied?.path ?? '', version, code: '', message: '', seq },
       };
       const payload = state.payload;

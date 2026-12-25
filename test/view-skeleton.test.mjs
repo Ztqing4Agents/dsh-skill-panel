@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { injectStyles } from '../src/client/styles.js';
 import { loadClientModules, zhTranslator } from './helpers/ssr.mjs';
+import { mountHooks } from './helpers/hooks.mjs';
 
 let modules;
 let t;
@@ -66,4 +67,22 @@ test('欢迎态没有按钮、没有整行点击层（纯提示区）', () => {
   const html = render(true);
   assert.equal(/<button|<a\b/.test(html), false);
   assert.equal(html.includes('skc_card'), false);
+});
+
+test('侧栏搜索头：固定透明底线，滚动时切 data-scrolled 不插删分割线 DOM', () => {
+  const modules2 = loadClientModules(['sidebarList']);
+  return modules2.then(({ sidebarList }) => {
+    const tree = mountHooks(sidebarList.SidebarList, {
+      t, payload: { groups: [{ key: 'installed', skills: [] }] }, sidebarState: { query: '', expandedGroups: [], scrollTop: 0 },
+    }).render();
+    const header = (function find(node) {
+      if (node === null || node === undefined || typeof node !== 'object') return null;
+      if (Array.isArray(node)) return node.map(find).find((value) => value !== null) ?? null;
+      if (node.props?.className === 'skc_searchHeader') return node;
+      return find(node.props?.children);
+    }(tree));
+    assert.ok(header !== null, '有搜索头');
+    assert.equal(header.props['data-scrolled'], undefined, '未滚动时无 data-scrolled');
+    assert.equal(JSON.stringify(tree).includes('skc_searchDivider'), false, '没有动态分割线节点');
+  });
 });

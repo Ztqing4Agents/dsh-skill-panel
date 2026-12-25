@@ -205,7 +205,9 @@ export function InstalledDetail({
           className={cn('detailRecheck')}
           disabled={busy || updating}
           onClick={() => onCheck?.(row)}
-          icon={busy || updating ? <StateDot state="ongoing" size={13} /> : null}
+          icon={busy || updating
+            ? <StateDot state="ongoing" size={13} />
+            : <IconRefreshOutlineRegular size={13} />}
         >
           {t(updating ? 'detail.updating' : (busy ? 'detail.checking' : 'detail.checkAgain'))}
         </Button>
@@ -217,7 +219,7 @@ export function InstalledDetail({
             : null}
           <div className={cn('detailVersionText')}>
             <p className={cn('detailVersionTitle')}>{faceText}</p>
-            {showAt ? <p className={cn('marketScope')}>{t('detail.checkedAt', { time: checkedAt })}</p> : null}
+            {showAt ? <p className={cn('detailCheckedAt')}>{t('detail.checkedAt', { time: checkedAt })}</p> : null}
           </div>
         </div>
       </div>
@@ -275,6 +277,7 @@ export function InstalledDetail({
     <aside className={cn('detailRail')} hidden={compact && detailTab !== 'versions'}>
       {versionBlock}
       <section className={cn('detailRailSection')}>
+        {showVersion ? null : <h3 className={cn('detailRailTitle')}>{t('detail.sectionInfo')}</h3>}
         <dl className={cn('detailFacts')}>
           {version === null ? null : (
             <div>
@@ -434,7 +437,7 @@ export function InstalledDetail({
             onChange={setDetailTab}
             items={[
               { value: 'overview', label: t('detail.tabOverview'), id: `${tabsId}-overview`, panelId: `${tabsId}-overview-panel` },
-              { value: 'versions', label: t('detail.sectionVersion'), id: `${tabsId}-versions`, panelId: `${tabsId}-versions-panel` },
+              { value: 'versions', label: t(showVersion ? 'detail.sectionVersion' : 'detail.sectionInfo'), id: `${tabsId}-versions`, panelId: `${tabsId}-versions-panel` },
             ]}
           />
         </div>

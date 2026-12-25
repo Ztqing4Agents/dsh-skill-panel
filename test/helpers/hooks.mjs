@@ -106,11 +106,16 @@ export function mountHooks(component, initialProps) {
  * `render()` after an asynchronous store update because this harness has no scheduler.
  * @param {Function} component - the component to drive.
  * @param {object} initialProps - props of the first render.
+ * @param {object} [options] - optional harness settings.
+ * @param {Map<object, object>} [options.refValues] - DOM stand-ins to assign to JSX ref objects
+ *   before effects run (keyed by the ref object found in the rendered tree).
  * @returns {{render: (nextProps?: object) => object, unmount: () => void}} effect-aware handle.
  */
-export function mountHooksWithEffects(component, initialProps) {
+export function mountHooksWithEffects(component, initialProps, options = {}) {
   const slots = [];
   const refs = [];
+  /** Ref slots by their JSX ref object, so a caller can bind a DOM stand-in before effects run. */
+  const refByObject = new Map();
   const effectSlots = [];
   const holder = dispatcherHolder();
   const previous = holder.current;
@@ -142,6 +147,7 @@ export function mountHooksWithEffects(component, initialProps) {
         const at = refIndex;
         refIndex += 1;
         if (!(at in refs)) refs[at] = { current: initial };
+        refByObject.set(refs[at], refs[at]);
         return refs[at];
       },
       useState(initial) {
@@ -161,6 +167,19 @@ export function mountHooksWithEffects(component, initialProps) {
     } finally {
       holder.current = previous;
     }
+    // Bind DOM stand-ins to their JSX refs before effects, so a paint effect can read
+    // and restore a real scrollTop without a DOM. Only the caller's keys are written.
+    if (options.refValues instanceof Map) {
+      const walk = (node) => {
+        if (node === null || node === undefined || typeof node !== 'object') return;
+        if (Array.isArray(node)) { for (const child of node) walk(child); return; }
+        if (node.ref !== null && typeof node.ref === 'object' && options.refValues.has(node.ref)) {
+          node.ref.current = options.refValues.get(node.ref);
+        }
+        walk(node.props?.children);
+      };
+      walk(tree);
+    }
     for (const effect of pending) {
       const previousSlot = effectSlots[effect.at];
       const changed = previousSlot === undefined
@@ -172,7 +191,7 @@ export function mountHooksWithEffects(component, initialProps) {
       if (typeof previousSlot?.cleanup === 'function') previousSlot.cleanup();
       effectSlots[effect.at] = {
         deps: effect.deps === undefined ? undefined : [...effect.deps],
-        cleanup: effect.create(),
+        cleanup: effect.create(refByObject),
       };
     }
     return tree;

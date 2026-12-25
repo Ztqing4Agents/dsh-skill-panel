@@ -127,7 +127,7 @@ function EntryIcon({ entry }) {
     );
   }
   if (entry.kind === 'plugin') {
-    return <span className={cn('entryIcon')}><PluginArtworkDefault size={18} /></span>;
+    return <span className={cn('entryIcon')}><PluginArtworkDefault size={22} /></span>;
   }
   const avatar = avatarOf(entry.title ?? entry.label ?? '');
   return (
@@ -263,20 +263,50 @@ export function SidebarList({
   sidebarWidth = SIDEBAR_DEFAULT,
   onResizeSidebar = () => {},
   footer = null,
+  sidebarListRef = null,
+  sidebarState = null,
+  onSidebarState = () => {},
 }) {
-  const [query, setQuery] = useState('');
-  const [expandedGroups, setExpandedGroups] = useState(() => new Set());
+  const [query, setQuery] = useState(() => (typeof sidebarState?.query === 'string' ? sidebarState.query : ''));
+  const [expandedGroups, setExpandedGroups] = useState(() => new Set(sidebarState?.expandedGroups ?? []));
   const navigationId = useId();
-  const listRef = useRef(null);
-  const scrollTopRef = useRef(0);
-  const [scrolled, setScrolled] = useState(false);
+  const ownListRef = useRef(null);
+  const listRef = sidebarListRef ?? ownListRef;
+  const scrollTopRef = useRef(Number.isFinite(sidebarState?.scrollTop) ? sidebarState.scrollTop : 0);
+  const [scrolled, setScrolled] = useState(() => Number.isFinite(sidebarState?.scrollTop) && sidebarState.scrollTop > 0);
   useEffect(() => {
     if (hidden) return;
     const node = listRef.current;
     if (node === null || node === undefined) return;
-    node.scrollTop = scrollTopRef.current;
-    setScrolled(scrollTopRef.current > 0);
+    const top = Number.isFinite(sidebarState?.scrollTop) ? sidebarState.scrollTop : scrollTopRef.current;
+    node.scrollTop = top;
+    setScrolled(top > 0);
   }, [hidden]);
+  // Re-apply the remembered offset when the store value changes (e.g. restored on remount)
+  // without clobbering the user's in-flight scroll position with an older prop value.
+  useEffect(() => {
+    if (hidden) return;
+    const node = listRef.current;
+    if (node === null || node === undefined) return;
+    if (!Number.isFinite(sidebarState?.scrollTop)) return;
+    if (node.scrollTop !== sidebarState.scrollTop) {
+      node.scrollTop = sidebarState.scrollTop;
+      setScrolled(sidebarState.scrollTop > 0);
+    }
+  }, [sidebarState?.scrollTop, hidden]);
+  const setQueryAndRemember = useCallback((next) => {
+    setQuery(next);
+    onSidebarState({ query: next });
+  }, [onSidebarState]);
+  const toggleGroup = useCallback((groupKey) => {
+    setExpandedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      onSidebarState({ expandedGroups: [...next] });
+      return next;
+    });
+  }, [onSidebarState]);
   const groups = buildSidebarGroups({ payload, visuals, checks, t });
   const needle = normalizeSearch(query);
   const searching = needle !== '';
@@ -288,7 +318,7 @@ export function SidebarList({
   return (
     <div className={cn('navigationShell')} data-mobile={compact || undefined} hidden={hidden}>
       <nav className={cn('navigation')} data-mobile={compact || undefined} aria-label={t('sidebar.navigation')} aria-busy={loading}>
-        <div className={cn('searchHeader')}>
+        <div className={cn('searchHeader')} data-scrolled={scrolled || undefined}>
           <div className={cn('searchField')}>
             <span className={cn('searchLeading')} aria-hidden="true"><IconSearchOutlineRegular size={11} /></span>
             <input
@@ -299,11 +329,11 @@ export function SidebarList({
               disabled={loading}
               placeholder={t('sidebar.searchPlaceholder')}
               aria-label={t('sidebar.searchLabel')}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => setQueryAndRemember(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
                   event.preventDefault?.();
-                  setQuery('');
+                  setQueryAndRemember('');
                 }
               }}
             />
@@ -314,13 +344,12 @@ export function SidebarList({
                 disabled={loading}
                 aria-label={t('sidebar.searchClear')}
                 onMouseDown={(event) => event.preventDefault?.()}
-                onClick={() => setQuery('')}
+                onClick={() => setQueryAndRemember('')}
               >
                 <IconCloseFillRegular size={12} aria-hidden="true" />
               </button>
             ) : null}
           </div>
-          {scrolled ? <div className={cn('searchDivider')} aria-hidden="true" /> : null}
         </div>
         <div
           ref={listRef}
@@ -330,6 +359,7 @@ export function SidebarList({
             const top = event.currentTarget.scrollTop;
             scrollTopRef.current = top;
             setScrolled(top > 0);
+            onSidebarState({ scrollTop: top });
           }}
         >
           {loading ? (
@@ -382,12 +412,7 @@ export function SidebarList({
                     className={cn('expand')}
                     aria-expanded={expanded}
                     aria-controls={listId}
-                    onClick={() => setExpandedGroups((current) => {
-                      const next = new Set(current);
-                      if (next.has(group.key)) next.delete(group.key);
-                      else next.add(group.key);
-                      return next;
-                    })}
+                    onClick={() => toggleGroup(group.key)}
                   >
                     {t(expanded ? 'sidebar.collapse' : 'sidebar.expandMore', { count: remaining })}
                   </button>

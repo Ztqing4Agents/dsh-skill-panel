@@ -78,6 +78,27 @@ test('插件详情的技能行：每行一个 role=switch 的启用按钮，没�
   assert.ok(html.includes(t('plugin.countRunning', { count: 3, running: 3 })));
 });
 
+test('终版精修：宿主 Switch、pending StateDot、停用态文字色、displayName 副行、窄屏「信息」页签', () => {
+  const block = blockOf('univer', ['sheet', 'docx'], 'pkg', {
+    skills: [
+      builtinOf('univer', 'sheet', { displayName: 'Sheet Editor', enabled: false }),
+      builtinOf('univer', 'docx', { enabled: true }),
+    ],
+  });
+  const html = render(block);
+  assert.equal((html.match(/role="switch"/g) ?? []).length, 2, '每行一个宿主 Switch');
+  assert.match(html, /aria-label="停用 docx"/);
+  assert.ok(html.includes('data-enabled="false"'), '停用态状态文字有 data-enabled 钩子');
+  assert.ok(html.includes('<p class="skc_callCallName">sheet</p>'), 'displayName ≠ name 时补一行等宽调用名');
+  assert.equal(html.includes('skc_callCallName">docx'), false, 'displayName 空时不补调用名');
+  const pending = render(block, { rows: new Map([['univer#sheet', { pending: true, reason: null }]]) });
+  assert.match(pending, /data-skc-row="univer#sheet"[\s\S]*?data-state="ongoing"/, '进行中状态区显示 StateDot ongoing');
+  assert.match(pending, /role="switch"[^>]*disabled=""/, 'Switch 在 pending 时禁用');
+  const source = modules.pluginDetail.PluginDetail.toString();
+  assert.equal(source.includes('detail.sectionVersion'), false, '插件详情不再显示版本页签标题');
+  assert.ok(html.includes('>信息</button>') === false, '宽屏不显示窄屏页签');
+});
+
 test('插件详情没有版本检查/仓库链接/正文盒；没有描述就不画描述', () => {
   const html = render(blockOf('univer', ['sheet']));
   assert.equal(html.includes('skc_detailVersionHead'), false);

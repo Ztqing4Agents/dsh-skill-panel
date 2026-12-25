@@ -511,6 +511,102 @@ test('精修：桌面 openRow 切换选中项时外层滚动容器回顶，侧�
   mounted.unmount();
 });
 
+test('终版精修：重复点击已读详情不再 loading / 重发请求，仍回顶；切对话再回来原位恢复', async () => {
+  const installed = row({ name: 'alpha', upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'alpha' }, version: '1.0.0' });
+  const plugin = { key: 'pkg-univer', provider: 'univer', description: '', iconUrl: null, version: null, skills: [] };
+  const makePayload = () => ({ groups: [{ key: 'installed', skills: [installed] }, { key: 'builtin', skills: [] }], excluded: 0 });
+  const store = createStore();
+  store.actions.ready(makePayload());
+  let reads = 0;
+  const api = {
+    list: async () => makePayload(),
+    versions: async () => ({ versions: [], total: 0 }),
+    skillDetail: async () => { reads += 1; return { body: '正文' }; },
+  };
+  const body = { scrollTop: 180 };
+  const pane = { scrollTop: 0 };
+  const list = { scrollTop: 0 };
+  const mount = (refValues) => mountHooksWithEffects(modules.page.SkillsPage, { store, api, t }, { refValues });
+  const probe = mount();
+  const probeTree = probe.render();
+  const probeSidebar = mountHooks(modules.sidebarList.SidebarList, elementsOf(probeTree).find((e) => e.type?.name === 'SidebarList').props).render();
+  const probePane = elementsOf(probeTree).find((element) => element.props?.className === 'skc_detailPane').props.ref;
+  const refs = new Map([
+    [elementsOf(probeTree).find((element) => element.props?.['data-skc-body'] !== undefined).props.ref, body],
+    [probePane, pane],
+    [elementsOf(probeSidebar).find((element) => element.props?.['data-skc-sidebar-scroll'] !== undefined).props.ref, list],
+  ]);
+  probe.unmount();
+
+  let bound = new Map(refs);
+  const mountNext = () => {
+    const handle = mount(bound);
+    const tree = handle.render();
+    const sidebarRef = elementsOf(tree).find((element) => element.type?.name === 'SidebarList').props.sidebarListRef;
+    const sidebarTree = mountHooks(modules.sidebarList.SidebarList, elementsOf(tree).find((element) => element.type?.name === 'SidebarList').props).render();
+    const listRef = elementsOf(sidebarTree).find((element) => element.props?.['data-skc-sidebar-scroll'] !== undefined).props.ref;
+    bound = new Map([
+      [elementsOf(tree).find((element) => element.props?.['data-skc-body'] !== undefined).props.ref, body],
+      [elementsOf(tree).find((element) => element.props?.className === 'skc_detailPane').props.ref, pane],
+      [listRef, list],
+    ]);
+    return handle;
+  };
+  const mounted = mountNext();
+  const tree = mounted.render();
+  const sidebar = elementsOf(tree).find((element) => element.type?.name === 'SidebarList');
+  sidebar.props.onSidebarState({ query: 'alpha', expandedGroups: ['installed'], scrollTop: 240 });
+  sidebar.props.onSelect({ kind: 'skill', row: installed });
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  {
+    assert.equal(reads, 1, '首次打开发一次详情请求');
+    assert.equal(store.getSnapshot().detail.status, 'ready', '详情正文已落地');
+    assert.equal(pane.scrollTop, 0, '首次选中详情区回顶');
+    pane.scrollTop = 360;
+    list.scrollTop = 240;
+    // Simulate a scroll event from the detail pane so the offset is stored.
+    const paneElement = elementsOf(mounted.render()).find((element) => element.props?.className === 'skc_detailPane');
+    paneElement.props.onScroll({ currentTarget: pane });
+    assert.equal(store.getSnapshot().detailPaneScrollTop, 360, '详情滚动偏移进 store');
+    const sidebarElement = elementsOf(mounted.render()).find((element) => element.type?.name === 'SidebarList');
+    const onSidebarState = sidebarElement.props.onSidebarState;
+    onSidebarState({ scrollTop: 240 });
+    assert.equal(store.getSnapshot().sidebar.scrollTop, 240, '侧栏滚动偏移进 store');
+
+    // Repeat click on the same ready skill: keep ready, no extra request, still scroll to top.
+    pane.scrollTop = 120;
+    const sameSidebar = elementsOf(mounted.render()).find((element) => element.type?.name === 'SidebarList');
+    for (const [ref, standIn] of bound) ref.current = standIn;
+    sameSidebar.props.onSelect({ kind: 'skill', row: installed });
+    assert.equal(store.getSnapshot().detail.status, 'ready', '重复点击不回 loading');
+    assert.equal(reads, 1, '重复点击不重发详情请求');
+    assert.equal(pane.scrollTop, 0, '重复点击仍将详情区滚回顶');
+
+    // Leave the conversation (unmount) and come back (remount): same tab, selection, offsets.
+    pane.scrollTop = 360;
+    paneElement.props.onScroll({ currentTarget: pane });
+    mounted.unmount();
+    const resumed = mountNext();
+    const resumedTree = resumed.render();
+    assert.equal(store.getSnapshot().detail.key, 'filesystem#alpha', '切回来仍选中同一技能');
+    assert.equal(store.getSnapshot().tab, 'installed', '切回来仍是同一页签');
+    assert.equal(pane.scrollTop, 360, '详情区滚动偏移原位恢复');
+    assert.equal(list.scrollTop, 240, '侧栏滚动偏移原位恢复');
+    assert.equal(elementsOf(resumedTree).find((element) => element.type?.name === 'SidebarList').props.sidebarState.query, 'alpha', '侧栏搜索词保留');
+    assert.equal(store.getSnapshot().detail.status, 'ready', '切回来无骨架屏');
+    assert.equal(reads, 1, '切回来不重发详情请求');
+
+    // Switching to a different entry still resets the detail pane to 0.
+    pane.scrollTop = 360;
+    elementsOf(resumedTree).find((element) => element.props?.className === 'skc_detailPane').props.ref.current = pane;
+    for (const [ref, standIn] of bound) ref.current = standIn;
+    elementsOf(resumedTree).find((element) => element.type?.name === 'SidebarList').props.onSelect({ kind: 'plugin', block: plugin });
+    assert.equal(pane.scrollTop, 0, '切换选中插件时详情区回顶');
+    resumed.unmount();
+  }
+});
+
 test('会话内 TTL：5 分钟内不重复检查，过期后再查，手动刷新不受 TTL 限制', async () => {
   const { needsVersionCheck, VERSION_TTL_MS } = modules.workspace;
   const now = 5_000_000;

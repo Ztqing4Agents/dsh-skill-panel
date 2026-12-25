@@ -80,10 +80,10 @@ function renderSidebar(setup = {}) {
   }));
 }
 
-test('K22 侧栏条目：20px 图标槽（18px 图标）+ 名称 + 更新圆点，没有逐行开关', () => {
+test('K22 侧栏条目：24px 图标槽（22px 图标）+ 名称 + 更新圆点，没有逐行开关', () => {
   const html = renderSidebar({ checks: { 'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', at: Date.now() } } });
   assert.ok(html.includes('class="skc_entry"'), '条目是紧凑按钮');
-  assert.ok(html.includes('class="skc_entryIcon"'), '20px 图标槽在');
+  assert.ok(html.includes('class="skc_entryIcon"'), '24px 图标槽在');
   assert.ok(html.includes('class="skc_entryLetter"'), '无图时画首字母');
   assert.ok(html.includes('>ui-design<'), '可见名称');
   assert.equal(html.includes('role="switch"'), false, '行内没有启用开关');
@@ -147,11 +147,11 @@ test('详情启用/停用按钮：Button role=switch、aria-checked、两种图�
   assert.match(enabled, /role="switch"/);
   assert.match(enabled, /aria-checked="true"/);
   assert.match(enabled, /data-icon="disable"/);
-  assert.ok(enabled.includes('>停用<'));
+  assert.ok(enabled.includes('>停用技能<'));
   const disabled = render({ row: row({ enabled: false }) });
   assert.match(disabled, /aria-checked="false"/);
   assert.match(disabled, /data-icon="enable"/);
-  assert.ok(disabled.includes('>启用<'));
+  assert.ok(disabled.includes('>启用技能<'));
   assert.equal(disabled.includes('data-state="ongoing"'), false);
   assert.match(render({ pending: true }), /data-state="ongoing"/);
   assert.equal(render({}).includes('title="'), false, '按钮不带原生 title');

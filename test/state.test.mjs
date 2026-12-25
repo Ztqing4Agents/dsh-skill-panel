@@ -706,6 +706,50 @@ test('resetPage 清四个字段（detail / pluginDetail / 两级偏移），但�
   assert.equal(after.payload.groups.length, before.payload.groups.length, 'payload 不动');
 });
 
+test('会话内详情缓存：detailReady 写入、openDetail 直接命中、列表重载/更新/清理失效', () => {
+  const store = createStore();
+  const payloadData = payload();
+  const row = detailRow();
+  store.actions.ready(payloadData);
+  store.actions.openDetail(row);
+  assert.equal(store.getSnapshot().detail.status, 'loading');
+  const text = { body: '# UI', files: [], filesTruncated: false };
+  store.actions.detailReady('filesystem#ui-design', text);
+  assert.equal(store.getSnapshot().detailCache['filesystem#ui-design'], text, '正文写入会话缓存');
+
+  store.actions.closeDetail();
+  store.actions.openDetail(row);
+  assert.deepEqual(store.getSnapshot().detail, { key: 'filesystem#ui-design', status: 'ready', data: text, code: null }, '切回已看过的技能直接命中缓存，零骨架');
+
+  // 列表重载（ready / refreshFailed）后清缓存，避免展示旧正文。
+  store.actions.ready(payloadData);
+  assert.deepEqual(store.getSnapshot().detailCache, {}, '列表重载清空详情缓存');
+  store.actions.openDetail(row);
+  assert.equal(store.getSnapshot().detail.status, 'loading', '重载后重新读取正文');
+  store.actions.detailReady('filesystem#ui-design', text);
+
+  store.actions.detailCacheForget('filesystem#ui-design');
+  assert.deepEqual(store.getSnapshot().detailCache, {}, '单条清理可用');
+  store.actions.detailReady('filesystem#ui-design', text);
+  store.actions.detailCacheClear();
+  assert.deepEqual(store.getSnapshot().detailCache, {}, '全量清理可用');
+
+  store.actions.detailReady('filesystem#ui-design', text);
+  store.actions.updateApplied({ identity: 'skillhub:ake:ui-design', name: 'ui-design', version: '2.0.0' });
+  assert.deepEqual(store.getSnapshot().detailCache, {}, '更新成功清缓存');
+});
+
+test('侧栏会话状态：搜索词、分组展开态与滚动偏移跨 remount 保留', () => {
+  const store = createStore();
+  assert.deepEqual(store.getSnapshot().sidebar, { query: '', expandedGroups: [], scrollTop: 0 });
+  store.actions.sidebarSet({ query: 'ui', expandedGroups: ['installed'], scrollTop: 240 });
+  assert.deepEqual(store.getSnapshot().sidebar, { query: 'ui', expandedGroups: ['installed'], scrollTop: 240 });
+  store.actions.sidebarSet({ scrollTop: -1 });
+  assert.equal(store.getSnapshot().sidebar.scrollTop, 0, '非法滚动偏移归零');
+  store.actions.rememberDetailPaneScroll(360);
+  assert.equal(store.getSnapshot().detailPaneScrollTop, 360, '详情区滚动偏移单独保存');
+});
+
 /* --------------- K123 · updateApplied：一行换版本 + 该 identity 的结论就地翻成最新 --------------- */
 
 /** An installed payload holding two copies of one identity at two versions. */

@@ -9,7 +9,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { loadClientModules, zhTranslator } from './helpers/ssr.mjs';
-import { mountHooks } from './helpers/hooks.mjs';
+import { mountHooks, mountHooksWithEffects } from './helpers/hooks.mjs';
 
 let modules;
 let t;
@@ -359,9 +359,23 @@ test('精修：加载态有稳定高度、缓存详情不闪骨架；标题等�
   const recheck = elementsOf(checkTree).find((element) => element.props?.variant === 'ghost' && element.props?.size === 'sm');
   assert.ok(recheck !== undefined, '重新检查按钮是 ghost/sm');
   assert.equal(recheck.props.className, 'skc_detailRecheck', '重新检查按钮带 detailRecheck 对齐类');
-  assert.equal(recheck.props.icon, null, '重新检查按钮不带刷新图标');
+  assert.equal(recheck.props.icon?.type?.name, 'Icon', '空闲态恢复 13px 刷新图标');
+  assert.equal(recheck.props.icon?.props?.size, 13);
+  const busyTree = mountHooks(modules.installedDetail.InstalledDetail, props({ row: verdictRow(), check: withFace('checking') })).render();
+  const busyRecheck = elementsOf(busyTree).find((element) => element.props?.className === 'skc_detailRecheck');
+  assert.equal(busyRecheck.props.icon?.props?.state, 'ongoing', '检查中仍用 StateDot ongoing');
 });
 
+test('终版精修：版本卡主次层次、重新检查刷新图标、非上游右轨标题与窄屏 Tab 标题', () => {
+  const html = render({ row: verdictRow(), check: withFace('upToDate') });
+  assert.match(html, /<p class="skc_detailVersionTitle">已是最新版本<\/p><p class="skc_detailCheckedAt">上次检查于 /, '检查时间改用 12/18 独立样式');
+  assert.ok(html.includes('data-icon="refresh"'), '重新检查空闲态有刷新图标');
+  const local = render({ row: row({ name: 'local-only', upstream: null, version: null }) });
+  assert.ok(local.includes(`<h3 class="skc_detailRailTitle">${t('detail.sectionInfo')}</h3>`), '本地/软链技能右轨有「信息」标题');
+  assert.equal(local.includes(`<h3 class="skc_detailRailTitle">${t('detail.sectionVersion')}</h3>`), false, '非上游技能不显示版本标题');
+  const source = modules.installedDetail.InstalledDetail.toString();
+  assert.ok(source.includes('t(showVersion ? "detail.sectionVersion" : "detail.sectionInfo")'), '窄屏第二页签按 showVersion 切换');
+});
 test('窄容器：ResizeObserver 宽度<=740 显示 概述/版本信息 下划线页签；宽度>740 不显示页签', () => {
   let callback = null;
   const previous = globalThis.ResizeObserver;

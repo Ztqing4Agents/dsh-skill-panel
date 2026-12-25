@@ -7,8 +7,8 @@
 import { rowKey } from './model.js';
 import { iconUrlFor, marketKeyOf, rowTitleOf } from './market-model.js';
 
-/** The eight slice fields compared by reference; visuals is compared by value. */
-const VIEW_FIELDS = ['tab', 'status', 'payload', 'rows', 'detail', 'pluginDetail', 'checks', 'refreshProgress'];
+/** The nine slice fields compared by reference; visuals is compared by value. */
+const VIEW_FIELDS = ['tab', 'status', 'payload', 'rows', 'detail', 'pluginDetail', 'checks', 'refreshProgress', 'sidebar'];
 
 /**
  * Project the icon and title each payload row will display.
@@ -51,6 +51,7 @@ export function selectSkillsView(state) {
     pluginDetail: state.pluginDetail,
     checks: state.checks,
     refreshProgress: state.refreshProgress,
+    sidebar: state.sidebar,
     visuals: installedVisualsOf(state.payload, state.market.icons, state.market.names),
   };
 }
@@ -59,7 +60,7 @@ export function selectSkillsView(state) {
  * Value equality for two `selectSkillsView` slices.
  * @param {object} a - previous slice.
  * @param {object} b - next slice.
- * @returns {boolean} true when all eight fields are identical and the visuals match by value.
+ * @returns {boolean} true when all nine fields are identical and the visuals match by value.
  */
 export function skillsViewEqual(a, b) {
   if (a === b) return true;

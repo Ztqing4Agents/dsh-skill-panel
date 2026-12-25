@@ -2117,7 +2117,7 @@ test('K161 更新失败分档：三个结论句各取自己的 detail.*，防御
     // meets each get their own sentence, the two that only appear when the panel and the Host
     // disagree keep the fallback template (`error.E_UNKNOWN` = `操作失败：{reason}`) - its English
     // `{reason}` is the bug report, and neither deserves a key of its own.
-    { code: 'E_NOT_MARKET_INSTALLED', text: '本机这份技能不是市场装的，或市场里这个地址已指向别的技能，因此不能在这里更新', reload: false },
+    { code: 'E_NOT_MARKET_INSTALLED', text: '本机这份技能不是从发现源装的，或发现源里这个地址已指向别的技能，因此不能在这里更新', reload: false },
     { code: 'E_BAD_QUERY', text: '请求参数不合规', reload: false },
     { code: 'E_BAD_REQUEST', text: '操作失败：route said no', reload: false },
     { code: 'E_INTERNAL', text: '操作失败：route said no', reload: false },

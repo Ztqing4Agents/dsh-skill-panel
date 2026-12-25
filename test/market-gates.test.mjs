@@ -888,7 +888,7 @@ test('K115 visual-row.md A.5 有侧栏条目、选中底色与更新圆点的阶
   assert.equal(a5.includes('skc_card'), false, 'A.5 不再写旧 .skc_card* 刻度');
 });
 
-test('K115 体积门禁抬到 230000，locale 恰好 218 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 230000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
   assert.match(bundleTest, /size < 230_000/, '产物上限是 230000 B');
   assert.equal(/size < 225_000/.test(bundleTest), false, '旧上限 225000 已经不在（不能两个都在）');
@@ -907,19 +907,19 @@ test('K115 体积门禁抬到 230000，locale 恰好 218 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 218, `locale 恰好 218 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 217, `locale 恰好 217 键（实际 ${summary[1]}）`);
 
-  // 口径自查：216 个扁平键 + meta 的两项 = 218（嵌套字典会让界面显示原始键名）。
+  // 口径自查：215 个扁平键 + meta 的两项 = 217（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 218, 'zh：216 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 217, 'zh：215 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
-    ['detail.checkAgain', 'detail.checkFailed', 'detail.checkOffline', 'detail.checkedAt', 'detail.checking', 'detail.collapse', 'detail.disableAction', 'detail.documentTitle', 'detail.enableAction', 'detail.error', 'detail.factCodeSource', 'detail.factInstallPath', 'detail.factPackage', 'detail.factRepo', 'detail.factSource', 'detail.factVersion', 'detail.loading', 'detail.moreActions', 'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry', 'detail.sectionInfo', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.sourceLocal', 'detail.tabOverview', 'detail.tabsLabel', 'detail.truncated', 'detail.uninstall', 'detail.upToDate', 'detail.update', 'detail.updateBody', 'detail.updateFailed', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateOk', 'detail.updateRemoveFailed', 'detail.updateRolledBack', 'detail.updateTitle', 'detail.updateTo', 'detail.updateUnknown', 'detail.updating', 'detail.viewRepo'],
-    'detail.* 恰好 46 个键（精修批 2 新增 factRepo 作为仓库事实表标签）',
+    ['detail.checkAgain', 'detail.checkFailed', 'detail.checkOffline', 'detail.checkedAt', 'detail.checking', 'detail.collapse', 'detail.disableAction', 'detail.documentTitle', 'detail.enableAction', 'detail.error', 'detail.factCodeSource', 'detail.factInstallPath', 'detail.factPackage', 'detail.factRepo', 'detail.factSource', 'detail.factVersion', 'detail.loading', 'detail.moreActions', 'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry', 'detail.sectionInfo', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.sourceLocal', 'detail.tabOverview', 'detail.tabsLabel', 'detail.truncated', 'detail.uninstall', 'detail.upToDate', 'detail.update', 'detail.updateBody', 'detail.updateFailed', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateOk', 'detail.updateRemoveFailed', 'detail.updateRolledBack', 'detail.updateTitle', 'detail.updateTo', 'detail.updateUnknown', 'detail.updating'],
+    'detail.* 恰好 45 个键（终版精修退役 viewRepo，保留 factRepo）',
   );
 
   // 内置区折块 + 插件页：五个键（列表块副行、区块标题、计数行、行内状态两态；复制命令已删）。
@@ -1000,9 +1000,9 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：15 条 / 218 键 / 19 码 / 230000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 230000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、218 键、§8.6 十九个码、产物 ≤ 230000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 230000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../lib/routes.js');
@@ -1017,7 +1017,7 @@ test('K125 门禁同步：15 条路由、218 键、§8.6 十九个码、产物 �
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 218, `locale 恰好 218 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 217, `locale 恰好 217 键（实际 ${keys[1]}）`);
 
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   const table = marketText.slice(marketText.indexOf('## 8.6'));

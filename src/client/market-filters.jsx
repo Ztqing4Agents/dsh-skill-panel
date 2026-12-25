@@ -205,7 +205,7 @@ export function MarketFilters({
           value={selectedSource}
           items={sourceItems}
           menu={menu}
-          className={cn('marketSelect')}
+          className={cn('marketSelect', 'marketSourceSelect')}
           onToggle={onToggle}
           onSelect={onSelect}
         />

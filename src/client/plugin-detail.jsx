@@ -4,9 +4,15 @@
  * switches in the main column.
  */
 import { useEffect, useId, useRef, useState } from 'react';
-import { PluginArtworkDefault, SegmentedTabs, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import {
+  PluginArtworkDefault,
+  SegmentedTabs,
+  StateDot,
+  Switch,
+  Tag,
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
 
-import { EnableControl, ReadonlyTag } from './detail-controls.jsx';
+import { ReadonlyTag } from './detail-controls.jsx';
 import { IconTile } from './icon-tile.jsx';
 import { cn } from './styles.js';
 import { isPending, rowKey, switchMode } from './model.js';
@@ -22,27 +28,32 @@ const NARROW_DETAIL_WIDTH = 740;
 function SkillCallRow({ row, t, rows, onToggle }) {
   const key = rowKey(row);
   const mode = switchMode(row);
+  const pending = isPending(rows, key);
   return (
     <div className={cn('callRow')} data-skc-row={key}>
       <IconTile title={row.name} baseClass="callIcon" imageClass="callIconImg" />
       <div className={cn('callBody')}>
         <p className={cn('callName')}>{row.displayName ?? row.name}</p>
         {row.description === '' ? null : <p className={cn('callDesc')}>{row.description}</p>}
+        {row.displayName && row.displayName !== row.name
+          ? <p className={cn('callCallName')}>{row.name}</p>
+          : null}
       </div>
       <div className={cn('detailCallEnd')}>
-          <span className={cn('pluginState')}>
-            <span className={cn('pluginDot', row.enabled === true ? null : 'pluginDotOff')} aria-hidden="true" />
+          <span className={cn('pluginState')} data-enabled={row.enabled === true}>
+            {pending
+              ? <StateDot state="ongoing" size={13} />
+              : <span className={cn('pluginDot', row.enabled === true ? null : 'pluginDotOff')} aria-hidden="true" />}
             {t(row.enabled === true ? 'plugin.running' : 'plugin.stopped')}
           </span>
         {mode === null
           ? (row.readonlyReason === 'symlink' ? <ReadonlyTag row={row} t={t} /> : null)
           : (
-            <EnableControl
-              row={row}
-              t={t}
-              pending={isPending(rows, key)}
-              onToggle={onToggle}
-              size="sm"
+            <Switch
+              checked={row.enabled === true}
+              disabled={pending}
+              label={t(row.enabled === true ? 'row.disable' : 'row.enable', { name: row.name })}
+              onChange={(next) => onToggle?.(row, next)}
             />
           )}
       </div>
@@ -121,7 +132,7 @@ export function PluginDetail({ block, t, rows, onToggle }) {
             onChange={setDetailTab}
             items={[
               { value: 'overview', label: t('detail.tabOverview'), id: `${tabsId}-overview`, panelId: `${tabsId}-overview-panel` },
-              { value: 'versions', label: t('detail.sectionVersion'), id: `${tabsId}-versions`, panelId: `${tabsId}-versions-panel` },
+              { value: 'versions', label: t('detail.sectionInfo'), id: `${tabsId}-versions`, panelId: `${tabsId}-versions-panel` },
             ]}
           />
         </div>

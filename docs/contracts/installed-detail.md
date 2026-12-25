@@ -1,9 +1,9 @@
 # 已安装详情页：统一详情、版本轨与动作
 
 > 类型：契约
-> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 46 个文案键的人
+> 读者：改「已安装」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
 > 真源：`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/styles.js`、`locale/{zh,en}.json`
-> 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 46 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
+> 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 45 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 
 ## 范围
@@ -92,9 +92,9 @@
 
 `detail` 为 `null | {key, status:'loading'|'ready'|'error', data, code}`；`openDetail(row)` 只写 key+loading，`detailReady(key,data)` / `detailFailed(key,error)` 只在 key 仍相等时落地（旧请求晚到不覆盖新选中）。`openPlugin(provider)` 写 `pluginDetail`；选中另一技能或插件时先清掉另一层。刷新列表后若选中行 / 包不存在，effect 清空选中退欢迎态。
 
-### 文案（`locale/*.json`，单层扁平点号键，本页 46 个）
+### 文案（`locale/*.json`，单层扁平点号键，本页 45 个）
 
-本页 `detail.*` 共 **46** 个键（`checkAgain`、`checking`、`upToDate`、`checkedAt`、`newerVersion`、`checkFailed`、`checkOffline`、`sectionVersion`、`sectionInfo`、`factVersion`、`factSource`、`factCodeSource`、`factInstallPath`、`factPackage`、`factRepo`、`sourceBuiltin`、`sourceLocal`、`viewRepo`、`retry`、`error`、`loading`、`noBody`、`truncated`、`uninstall`、`update`、`updating`、`updateTitle`、`updateBody`、`updateOk`、`updateFailed`、`updateRolledBack`、`updateLost`、`updateUnknown`、`updateRemoveFailed`、`updateKeptDetail`、`updateTo`、`publishedAt`、`newVersionCount`、`collapse`、`moreNewVersions`、`enableAction`、`disableAction`、`moreActions`、`documentTitle`、`tabsLabel`、`tabOverview`）。另有 4 个 `delete.{title,body,confirm,factDir}` 与 `markdown.*` 六个 chrome 键（见 `client.md` §8.3），不计入这 46 个。全字典键数以 `check:i18n` 输出为准（218 键；精修批 2 新增 `detail.factRepo`）。退役键：`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.uninstallSoon`、`status.count`、`status.offSuffix`、`status.updates*`、`page.intro`、`page.info*`——都不会再回来。
+本页 `detail.*` 共 **45** 个键（`checkAgain`、`checking`、`upToDate`、`checkedAt`、`newerVersion`、`checkFailed`、`checkOffline`、`sectionVersion`、`sectionInfo`、`factVersion`、`factSource`、`factCodeSource`、`factInstallPath`、`factPackage`、`factRepo`、`sourceBuiltin`、`sourceLocal`、`retry`、`error`、`loading`、`noBody`、`truncated`、`uninstall`、`update`、`updating`、`updateTitle`、`updateBody`、`updateOk`、`updateFailed`、`updateRolledBack`、`updateLost`、`updateUnknown`、`updateRemoveFailed`、`updateKeptDetail`、`updateTo`、`publishedAt`、`newVersionCount`、`collapse`、`moreNewVersions`、`enableAction`、`disableAction`、`moreActions`、`documentTitle`、`tabsLabel`、`tabOverview`）。另有 4 个 `delete.{title,body,confirm,factDir}` 与 `markdown.*` 六个 chrome 键（见 `client.md` §8.3），不计入这 45 个。全字典键数以 `check:i18n` 输出为准（217 键；精修批 2 新增 `detail.factRepo`，终版精修退役 `detail.viewRepo`）。退役键：`detail.viewRepo`、`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.uninstallSoon`、`status.count`、`status.offSuffix`、`status.updates*`、`page.intro`、`page.info*`——都不会再回来。
 
 ### 点击边界
 
