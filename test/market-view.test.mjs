@@ -272,7 +272,7 @@ test('K38 首屏骨架：分类 chip 占位 + 6 张卡骨架，带 status 播报
   assert.ok(skeletonCard.indexOf('skc_marketSkeletonTag') > bodyAt, '标签占位在正文里');
   const status = /role="status"[^>]*aria-label="([^"]+)"/.exec(html);
   assert.ok(status !== null, '骨架是 status 角色，读屏会播报');
-  assert.equal(status[1], '正在读取技能市场…', '播报文案来自 market.loading');
+  assert.equal(status[1], '正在读取…', '播报文案来自 market.loading');
   assert.ok(/aria-busy="true"/.test(html), '骨架标了 aria-busy');
   assert.equal(html.includes('data-skc-market-id'), false, '骨架里没有真卡片');
 });
@@ -430,7 +430,7 @@ test('K39 详情：返回面包屑 + 头 + 事实表六行 + 概览 + 文件清�
   });
   assert.ok(html.includes('data-skc-market-detail="skillhub:ake:dev-god"'), '详情视图带市场键');
   assert.ok(html.includes('class="skc_marketCrumb"'), '有返回面包屑');
-  assert.ok(html.includes('返回市场'), '面包屑文案来自 market.detailBack');
+  assert.ok(html.includes('发现'), '面包屑文案来自 market.detailBack');
   assert.ok(html.includes('<h3 class="skc_marketDetailTitle">Dev God</h3>'), '详情标题是技能名');
   assert.equal(matches(html, /<dt>([^<]+)<\/dt>/g).length, 6, '事实表恰好六行');
   for (const label of ['来源', '作者', '版本', '下载量', '分类', '安装到']) {
@@ -503,9 +503,9 @@ test('K39 确认弹窗：dialog 语义 + 标题 + 三项事实 + 第三方提示
   });
   assert.ok(html.includes('role="dialog"'), '弹窗是 dialog 角色');
   assert.ok(html.includes('aria-modal="true"'), '弹窗是 modal');
-  assert.ok(html.includes('aria-label="安装 Dev God"'), '弹窗有可读名（标题同文案）');
+  assert.ok(html.includes('aria-label="安装「Dev God」？"'), '弹窗有可读名（标题同文案）');
   assert.ok(html.includes('class="skc_marketConfirmBody"'), '确认体有自己的容器');
-  assert.ok(html.includes('class="skc_marketDialog"'), '弹窗宽度走市场刻度');
+  assert.ok(html.includes('class="skc_marketInstallDialog"'), '安装弹窗宽度走市场刻度');
   assert.equal(matches(html, /<dt>([^<]+)<\/dt>/g).length, 3, '确认表三项（来源/作者/版本，未取详情时没有安装路径）');
   assert.ok(html.includes('第三方'), '有第三方内容提示');
   assert.ok(html.includes('>取消<'), '有取消按钮');
@@ -520,7 +520,7 @@ test('K38 三类失败态：整页失败、追加失败、搜索无结果', () =
     store.actions.marketListFailed({ code: 'E_SOURCE_UNAVAILABLE', message: 'down' });
   });
   assert.ok(wholeFailure.includes('class="skc_marketFailure"'), '请求失败 ⇒ 整页失败容器');
-  assert.ok(wholeFailure.includes('无法连接技能市场'), '整页失败文案');
+  assert.ok(wholeFailure.includes('无法连接发现源'), '整页失败文案');
   assert.ok(wholeFailure.includes('>重试<'), '整页失败有重试');
   assert.equal(wholeFailure.includes('skc_marketNotice'), false, '不再有「部分源失败」提示条');
 
@@ -622,7 +622,7 @@ test('K38 工具栏：搜索框、来源与排序菜单、分类 chips；ClawHub
   assert.equal(matches(skillhub.slice(skillhub.indexOf('class="skc_marketSection"')), /aria-haspopup="menu"/g).length, 2, '市场工具栏两个锚点声明自己是 menu（来源 / 排序；页头隐藏的添加菜单不算）');
   // U8: the anchor shows the scope, and the default scope is "all sources".
   assert.ok(skillhub.includes('>所有来源<'), '来源锚点显示当前值「所有来源」（默认 scope）');
-  assert.ok(skillhub.includes('>默认排序<'), '排序锚点显示当前值「默认排序」（机器值仍是 recommended）');
+  assert.ok(skillhub.includes('>排序：默认排序<'), '排序锚点显示前缀+当前值（机器值仍是 recommended）');
   // 分类 chips 上的数字：`total` 挂在「全部」上，`count` 挂在各自 chip 上（K54）。
   assert.equal(matches(skillhub, /class="skc_marketChipCount"/g).length, 2, '「全部」与「开发工具」都带数字');
   assert.ok(skillhub.includes('>254万<'), '「全部」的数字是 total 的紧凑写法（中文界面）');
@@ -939,12 +939,13 @@ test('K55 单源：一次只问一个 scope，默认「所有来源」；切到 
   assert.ok(claw.includes('class="skc_marketChips"'), 'ClawHub 有分类表 ⇒ 分类行仍在（U8）');
 });
 
-test('K56 图标用 object-fit: contain（宽幅 logo 不裁切），市场块里没有 cover', async () => {
+test('K56 图标在 48 框内全幅铺满（object-fit: cover），列表与网格统一', async () => {
   const css = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
   const start = css.indexOf('.skc_marketIconImg{');
   const rule = css.slice(start, css.indexOf('}', start) + 1);
-  assert.match(rule, /object-fit: contain/, '图片按 contain 完整显示（留白，不裁形状）');
-  assert.equal(/object-fit:\s*cover/.test(css), false, '整个样式表都不再出现 cover');
+  assert.match(rule, /object-fit: cover/, '图片全幅铺满 48 框（无 6px 白边）');
+  assert.match(rule, /width: 100%/, '宽度铺满');
+  assert.match(rule, /height: 100%/, '高度铺满');
   // `.skc_marketIconImg` 仍然只是那几条声明：这轮只改了一个取值，没有顺手加东西。
   // 逐条列出来比数分号稳（多一条就红，少一条也红）。
   const declarations = rule
@@ -956,9 +957,9 @@ test('K56 图标用 object-fit: contain（宽幅 logo 不裁切），市场块�
     'border-radius: calc(var(--dsw-radius-lg) - .5px)',
     'width: 100%',
     'height: 100%',
-    'object-fit: contain',
+    'object-fit: cover',
     'display: block',
-  ], '四条既有声明 + 只把 cover 换成 contain，没有顺手加东西');
+  ], '四条既有声明 + 只把 contain 换成 cover，没有顺手加东西');
 });
 
 /* ------------------------------------------------------------------ K52 · MarketIcon */
@@ -1591,7 +1592,7 @@ test('K101 第一页重取（切来源 / 搜索落定）期间：旧卡片直出
   // The grid is the busy one now: the old cards are still a loading placeholder.
   assert.match(html, /<ul class="[^"]*skc_marketGrid"[^>]*aria-busy="true"/, '网格标了 aria-busy（读屏知道它正在等新数据）');
   assert.match(html, /class="[^"]*skc_marketSection"[^>]*aria-busy="true"/, '整块市场区也是 busy');
-  assert.equal(count(html, '正在读取技能市场'), 1, '播报说「正在读取」（不是「正在加载更多」）');
+  assert.equal(count(html, '正在读取…'), 1, '播报说「正在读取…」（不是「正在加载更多」）');
 });
 
 test('K102 追加下一页（pages > 0）期间：尾部 3 张占位卡与「加载更多」行照旧出现（U10 不回退）', () => {
@@ -1680,7 +1681,7 @@ test('K104 搜索重取（关键词落定）期间同样只留旧列表：不插
   assert.equal(placeholderCards(html), 0, '没有尾部三张占位卡（改前这里让文档长高一行）');
   assert.equal(count(html, 'skc_marketLoadMore'), 0, '也没有「正在加载更多」行');
   assert.equal(hasSkeletonGrid(html), false, '不换整页骨架');
-  assert.equal(count(html, '正在读取技能市场'), 1, '只有一条「正在读取」播报');
+  assert.equal(count(html, '正在读取…'), 1, '只有一条「正在读取…」播报');
   assert.equal(count(html, '正在加载更多'), 0, '不混用追加的文案');
 });
 
@@ -1817,7 +1818,7 @@ test('K38 陈旧结果：一行提示 + 上次的卡片，且不出整页错误�
   assert.ok(html.includes('data-skc-market-id="skillhub:ake:alpha"'), '第一张还是上次那张');
 
   // 反向：这是「旧结果 + 一行提示」，不是整页失败，也不是追加失败。
-  assert.equal(html.includes('无法连接技能市场'), false, '不出整页错误态文案（market.errorTitle）');
+  assert.equal(html.includes('无法连接发现源'), false, '不出整页错误态文案（market.errorTitle）');
   assert.equal(html.includes('加载失败，点此重试'), false, '不出尾部「加载失败，点此重试」（market.moreFailed，那条专属追加失败）');
   assert.equal(matches(html, /role="alert"/g).length, 0, '整页错误态那一块用的是 role="alert"，这里一个都不该有');
   assert.ok(
@@ -2265,7 +2266,7 @@ test('K38 上次成功就是空列表：失败仍是整页错误态，不画「�
   const store = staleStore({ empty: true });
   assert.equal(store.getSnapshot().market.listStatus, 'error', '没有卡片可回填 ⇒ 整页 error');
   const html = renderStore(store);
-  assert.ok(html.includes('无法连接技能市场'), '整页错误态文案在（market.errorTitle）');
+  assert.ok(html.includes('无法连接发现源'), '整页错误态文案在（market.errorTitle）');
   assert.equal(html.includes('data-skc-market-stale'), false, '没有陈旧行');
   assert.equal(html.includes('加载失败，点此重试'), false, '也没有尾部那句（那是追加失败专属）');
 });
@@ -2383,7 +2384,7 @@ test('K38 迟到失败：查询已变 ⇒ 不进整页错误态，屏上不出�
   assert.equal(after.listStatus, 'idle', 'b 这一屏还没有结果，也没有失败 ⇒ idle（不是 error）');
   assert.equal(after.page.status, 'idle', '尾部也不是错误');
   const html = renderStore(store);
-  assert.equal(html.includes('无法连接技能市场'), false, '没有整页错误态文案');
+  assert.equal(html.includes('无法连接发现源'), false, '没有整页错误态文案');
   assert.equal(html.includes('加载失败，点此重试'), false, '也没有尾部那一行');
 });
 

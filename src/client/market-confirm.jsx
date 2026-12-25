@@ -55,7 +55,7 @@ export function UpdateConfirm({
       onClose={busy ? noop : onCancel}
       title={t('detail.updateTitle', { name })}
       closeLabel={t('market.confirmCancel')}
-      className={cn('marketDialog')}
+      className={cn('marketConfirmDialog')}
       footer={busy
         ? <Button variant="outline" disabled>{t('detail.updating')}</Button>
         : (
@@ -109,7 +109,7 @@ export function MarketConfirm({ item, detail, market, t, onCancel, onConfirm }) 
       onClose={onCancel}
       title={t('market.confirmTitle', { name: title })}
       closeLabel={t('market.confirmCancel')}
-      className={cn('marketDialog')}
+      className={cn('marketInstallDialog')}
       footer={(
         <>
           <Button variant="outline" onClick={onCancel}>{t('market.confirmCancel')}</Button>

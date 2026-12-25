@@ -86,3 +86,13 @@ test('插件详情没有版本检查/仓库链接/正文盒；没有描述就不
   assert.equal(html.includes('skc_detailDescription'), false);
   assert.equal(html.includes('skc_detailBodyBox'), false);
 });
+
+test('插件详情：无空字符串类名、窄容器 ResizeObserver 折叠右轨 + 下划线页签', () => {
+  const html = render(blockOf('univer', ['sheet', 'docx']));
+  assert.equal(html.includes('skc_pluginDotOff'), false, '全部启用时不产生空字符串类名');
+  assert.match(html, /class="skc_pluginDot"/);
+  const source = modules.pluginDetail.PluginDetail.toString();
+  assert.match(source, /ResizeObserver/);
+  assert.match(source, /NARROW_DETAIL_WIDTH/);
+  assert.match(source, /SegmentedTabs/);
+});

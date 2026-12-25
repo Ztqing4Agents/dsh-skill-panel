@@ -384,8 +384,9 @@ test('K135 确认弹窗：role=dialog + aria-modal、标题带 {name}、正文�
   assert.ok(html.includes(`>${t('market.confirmCancel')}</button>`), '有取消');
   assert.ok(html.includes(`>${t('delete.confirm')}</button>`), '确认键文案是 delete.confirm =「卸载」');
   assert.equal(/type="checkbox"/.test(html), false, '没有勾选框（宿主这一层也没有）');
-  assert.equal((html.match(/skc_detailDanger/g) ?? []).length, 1, '确认键是危险样式（只有这一枚）');
-  assert.match(html, /<button[^>]*autofocus[^>]*>/, '确认键拿到焦点');
+  assert.equal((html.match(/skc_detailDangerFill/g) ?? []).length, 1, '确认键是实心红底危险 primary（只有这一枚）');
+  assert.equal(/autofocus/.test(html), false, '破坏性卸载按钮不抢焦点');
+  assert.ok(html.includes('class="skc_marketConfirmDialog"'), '确认弹窗走 460px 宽度');
 });
 
 test('K135 目录为空时不画事实区（不渲染一行空 dd）', () => {
@@ -1113,15 +1114,15 @@ test('K148⑥ 降级：座位缺失 / start 抛错 ⇒ 第二行禁用 + 换副�
   assert.equal(brokenHints[1], t('add.createWithAgentOff'), '副行同步换成降级那句');
 });
 
-test('K148⑦ 字典 216 键，阶段 3 新键各自非空且中英都有', async () => {
+test('K148⑦ 字典 217 键，阶段 3 新键各自非空且中英都有', async () => {
   const { readFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const root = join(import.meta.dirname, '..');
   const zh = JSON.parse(await readFile(join(root, 'locale', 'zh.json'), 'utf8'));
   const en = JSON.parse(await readFile(join(root, 'locale', 'en.json'), 'utf8'));
   const keys = (dict) => Object.keys(dict).filter((key) => key !== 'meta');
-  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 216, 'zh 共 216 项');
-  assert.equal(keys(en).length + Object.keys(en.meta).length, 216, 'en 共 216 项');
+  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 217, 'zh 共 217 项');
+  assert.equal(keys(en).length + Object.keys(en.meta).length, 217, 'en 共 217 项');
   for (const key of ['add.fromPath', 'add.fromPathHint', 'add.createWithAgent', 'add.createWithAgentHint', 'add.createWithAgentOff']) {
     assert.equal(typeof zh[key], 'string', `zh 有 ${key}`);
     assert.equal(zh[key].length > 0, true, `zh 的 ${key} 非空`);

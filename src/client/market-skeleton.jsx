@@ -30,7 +30,7 @@ function SkeletonRow() {
           <span className={cn('skeletonText', 'skeletonTitle')}>
             <span className={cn('skeletonFill', 'skeletonBar')} />
           </span>
-          <span className={cn('skeletonText', 'skeletonHeading')}>
+          <span className={cn('skeletonText', 'skeletonDescription')}>
             <span className={cn('skeletonFill', 'skeletonBar')} />
           </span>
         </div>
@@ -51,7 +51,7 @@ function SkeletonCard() {
               <span className={cn('skeletonFill', 'skeletonBar')} />
             </span>
           </div>
-          <span className={cn('skeletonText', 'skeletonHeading')}>
+          <span className={cn('skeletonText', 'skeletonDescription')}>
             <span className={cn('skeletonFill', 'skeletonBar')} />
           </span>
         </div>

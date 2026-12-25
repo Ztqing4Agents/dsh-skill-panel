@@ -108,8 +108,9 @@ export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }) {
  * @returns {import('react').ReactElement} the icon slot.
  */
 function EntryIcon({ entry }) {
-  const [failed, setFailed] = useState(false);
-  const url = typeof entry.iconUrl === 'string' && entry.iconUrl !== '' && !failed ? entry.iconUrl : null;
+  const [failedUrl, setFailedUrl] = useState(null);
+  const candidate = typeof entry.iconUrl === 'string' && entry.iconUrl !== '' ? entry.iconUrl : null;
+  const url = candidate !== null && failedUrl !== candidate ? candidate : null;
   if (url !== null) {
     return (
       <span className={cn('entryIcon')}>
@@ -120,7 +121,7 @@ function EntryIcon({ entry }) {
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(url)}
         />
       </span>
     );
@@ -268,17 +269,20 @@ export function SidebarList({
   const navigationId = useId();
   const listRef = useRef(null);
   const scrollTopRef = useRef(0);
+  const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     if (hidden) return;
     const node = listRef.current;
-    if (node !== null && node !== undefined) node.scrollTop = scrollTopRef.current;
+    if (node === null || node === undefined) return;
+    node.scrollTop = scrollTopRef.current;
+    setScrolled(scrollTopRef.current > 0);
   }, [hidden]);
   const groups = buildSidebarGroups({ payload, visuals, checks, t });
   const needle = normalizeSearch(query);
   const searching = needle !== '';
   const visibleGroups = groups
     .map((group) => ({ ...group, entries: searching ? filterEntries(group.entries, query) : group.entries }))
-    .filter((group) => (searching ? group.entries.length > 0 : true));
+    .filter((group) => group.entries.length > 0);
   const width = clampSidebarWidth(sidebarWidth);
 
   return (
@@ -316,12 +320,17 @@ export function SidebarList({
               </button>
             ) : null}
           </div>
+          {scrolled ? <div className={cn('searchDivider')} aria-hidden="true" /> : null}
         </div>
         <div
           ref={listRef}
           className={cn('scrollList')}
           data-skc-sidebar-scroll=""
-          onScroll={(event) => { scrollTopRef.current = event.currentTarget.scrollTop; }}
+          onScroll={(event) => {
+            const top = event.currentTarget.scrollTop;
+            scrollTopRef.current = top;
+            setScrolled(top > 0);
+          }}
         >
           {loading ? (
             <p className={cn('sidebarLoading')} role="status">{t('page.loading')}</p>

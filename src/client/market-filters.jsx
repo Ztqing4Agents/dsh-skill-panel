@@ -22,7 +22,6 @@ import {
   Tooltip,
   IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
-  IconCompactOutlineRegular,
   IconFlatListOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
@@ -49,6 +48,16 @@ const CAN_PORTAL = typeof document !== 'undefined';
 /** The scroll container the page owns; only read and written when a menu opens or closes. */
 const SCROLL_BODY = '[data-skc-body]';
 
+/** A 14x14 four-cell icon matching the line weight of the host's list icon. */
+const GRID_ICON = (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+    <rect x="1.6" y="1.6" width="4.4" height="4.4" rx="1" />
+    <rect x="8" y="1.6" width="4.4" height="4.4" rx="1" />
+    <rect x="1.6" y="8" width="4.4" height="4.4" rx="1" />
+    <rect x="8" y="8" width="4.4" height="4.4" rx="1" />
+  </svg>
+);
+
 /**
  * One labelled menu anchored on a ghost button.
  * @param {{name: string, label: string, value: string, items: {id: string, label: string}[],
@@ -57,7 +66,7 @@ const SCROLL_BODY = '[data-skc-body]';
  *   the two handlers.
  * @returns {import('react').ReactElement} the anchored menu.
  */
-function Select({ name, label, value, items, menu, className, onToggle, onSelect }) {
+function Select({ name, label, prefix = '', value, items, menu, className, onToggle, onSelect }) {
   const open = menu === name;
   const current = items.find((item) => item.id === value);
   return (
@@ -79,7 +88,7 @@ function Select({ name, label, value, items, menu, className, onToggle, onSelect
           aria-label={label}
           onClick={() => onToggle(name)}
         >
-          <span className={cn('marketSelectLabel')}>{current === undefined ? label : current.label}</span>
+          <span className={cn('marketSelectLabel')}>{prefix}{current === undefined ? label : current.label}</span>
           <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
         </Button>
       )}
@@ -247,6 +256,7 @@ export function MarketFilters({
         <Select
           name="sort"
           label={t('market.sortLabel')}
+          prefix={t('market.sortPrefix')}
           value={selectedSort}
           items={sortItems}
           menu={menu}
@@ -286,7 +296,7 @@ export function MarketFilters({
               aria-label={t('market.viewGrid')}
               aria-pressed={view === 'grid'}
               onClick={() => onView?.('grid')}
-              icon={<IconCompactOutlineRegular size={14} />}
+              icon={GRID_ICON}
             />
           </Tooltip>
         </span>

@@ -443,7 +443,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     store.actions.openDetail(row);
     ensureVersions(row);
     void loadDetail(row);
-  }, [ensureVersions, loadDetail, store]);
+    if (!compact) {
+      const body = bodyRef.current;
+      if (body !== null && body !== undefined) body.scrollTop = 0;
+    }
+  }, [compact, ensureVersions, loadDetail, store]);
 
   const openPlugin = useCallback((key) => {
     detailSeqRef.current += 1;

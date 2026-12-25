@@ -67,7 +67,7 @@ export function AddSkillDialog({
       onClose={onClose}
       title={t('add.title')}
       closeLabel={closeLabel}
-      className={cn('marketDialog')}
+      className={cn('marketInstallDialog')}
       footer={(
         <>
           {/* No cancel while the request runs: it cannot be called back, and a button that
@@ -185,11 +185,11 @@ export function DeleteConfirm({ name, target = '', t, onCancel, onConfirm }) {
       onClose={onCancel}
       title={t('delete.title', { name })}
       closeLabel={t('market.confirmCancel')}
-      className={cn('marketDialog')}
+      className={cn('marketConfirmDialog')}
       footer={(
         <>
           <Button variant="outline" onClick={onCancel}>{t('market.confirmCancel')}</Button>
-          <Button variant="outline" className={cn('detailDanger')} autoFocus onClick={onConfirm}>
+          <Button variant="primary" className={cn('detailDangerFill')} onClick={onConfirm}>
             {t('delete.confirm')}
           </Button>
         </>

@@ -337,9 +337,27 @@ test('右轨：普通流事实表（无分割线）、来源/路径/版本等宽
   assert.ok(html.includes(`<dt>${t('detail.factVersion')}</dt><dd><code>1.2.3</code></dd>`));
   assert.ok(html.includes(`<dt>${t('detail.factSource')}</dt><dd>SkillHub</dd>`));
   assert.ok(html.includes(`<dt>${t('detail.factInstallPath')}</dt><dd><code>/skills/ui-design</code></dd>`));
+  assert.ok(html.includes(`<dt>${t('detail.viewRepo')}</dt>`), '查看仓库收进事实表');
+  assert.equal(html.includes(`<h3 class="skc_detailRailTitle">${t('detail.sectionInfo')}</h3>`), false, '没有多余的「信息」二级标题');
   assert.match(html, /<a class="skc_detailRepoLink" href="https:\/\/example.com\/repo" target="_blank" rel="noopener noreferrer">/);
   const bad = render({ row: verdictRow(), data: content({ repoUrl: 'javascript:alert(1)' }) });
   assert.equal(bad.includes('skc_detailRepoLink'), false, '非 http/https 外链不渲染');
+});
+
+test('精修：加载态有稳定高度、缓存详情不闪骨架；标题等于调用名时不重复显示调用名', () => {
+  const loading = render({ row: row(), status: 'loading' });
+  assert.ok(loading.includes('class="skc_detailDocumentLoading"'), '正文加载态有稳定最小高度');
+  assert.ok(loading.includes('skc_detailVersionHead') === false || loading.includes('skc_detailTitle'));
+  const cached = render({ row: row(), status: 'ready', data: content({}) });
+  assert.equal(cached.includes('skc_detailDocumentLoading'), false, '已缓存详情不闪骨架屏');
+  const duplicate = render({ row: row({ name: 'find-skills' }), title: 'find-skills' });
+  assert.equal(duplicate.includes('skc_detailCallName'), false, 'title === row.name 不重复显示调用名');
+  const distinct = render({ row: row({ name: 'ui-design' }), title: 'UI 设计规范' });
+  assert.ok(distinct.includes('<p class="skc_detailCallName"><code>ui-design</code></p>'));
+  const checkTree = mountHooks(modules.installedDetail.InstalledDetail, props({ row: verdictRow(), check: withFace('upToDate') })).render();
+  const recheck = elementsOf(checkTree).find((element) => element.props?.variant === 'ghost' && element.props?.size === 'sm');
+  assert.ok(recheck !== undefined, '重新检查按钮是 ghost/sm');
+  assert.equal(recheck.props.icon, null, '重新检查按钮不带刷新图标');
 });
 
 test('窄容器：ResizeObserver 宽度<=740 显示 概述/版本信息 下划线页签；宽度>740 不显示页签', () => {

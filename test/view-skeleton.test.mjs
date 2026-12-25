@@ -35,14 +35,15 @@ function capturedCss() {
 
 const render = (hasSkills) => renderToStaticMarkup(createElement(modules.welcomePane.WelcomePane, { hasSkills, t }));
 
-test('欢迎态（有技能未选中）：120×120 图标 + 16/24 主标题 + 14/20 提示', () => {
+test('欢迎态（有技能未选中）：76×76 柔和底板 + 38px 图标 + 16/24 主标题 + 14/20 提示', () => {
   const html = render(true);
   assert.match(html, /data-skc-welcome="select"/);
-  assert.match(html, /<svg[^>]*width="120"[^>]*height="120"/, '120×120 图标');
+  assert.match(html, /<svg[^>]*width="38"[^>]*height="38"/, '38px 图标');
   assert.ok(html.includes(t('welcome.selectTitle')));
   assert.ok(html.includes(t('welcome.selectHint')));
   const css = capturedCss();
-  assert.match(css, /\.skc_welcomeArtwork\{[^}]*width: 120px; height: 120px/);
+  assert.match(css, /\.skc_welcomeArtwork\{[^}]*width: 76px; height: 76px/);
+  assert.match(css, /\.skc_welcomeArtwork\{[^}]*background: var\(--dsw-alias-bg-layer-2\)/);
   assert.match(css, /\.skc_welcomeTitle\{[^}]*font-size: 16px; line-height: 24px/);
   assert.match(css, /\.skc_welcomeHint\{[^}]*font-size: 14px; line-height: 20px/);
 });

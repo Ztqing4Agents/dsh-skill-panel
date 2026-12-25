@@ -148,5 +148,7 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // React (which would add >=130 KB). Raise the tripwire only, never turn it into a budget.
   // 225 KB: stage 3 added the list/grid market, DetailDocument in market detail, manual
   // refresh and cross-tab return. The artifact is 220361 B; same tripwire, same rationale.
-  assert.equal(size < 225_000, true, `产物不超过 225 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  // 230 KB: the v1.3.0 UI polish batch added distinct install/confirm dialog widths,
+  // a filled danger confirm, search divider and detail stability. The artifact is 223603 B.
+  assert.equal(size < 230_000, true, `产物不超过 230 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

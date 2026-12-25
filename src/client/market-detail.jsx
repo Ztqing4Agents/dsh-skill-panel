@@ -14,7 +14,7 @@ import {
   fileSizeText,
   useDetailDocumentLabels,
   useRetryNotice,
-  IconChevronDownOutlineRegular,
+  IconChevronLeftOutlineMedium,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { cn } from './styles.js';
@@ -92,7 +92,7 @@ export function MarketDetail({
   return (
     <div className={cn('marketDetail')} data-skc-market-detail={marketKeyOf(item)}>
       <button type="button" className={cn('marketCrumb')} onClick={onBack}>
-        <IconChevronDownOutlineRegular size={13} className={cn('marketCrumbIcon')} aria-hidden="true" />
+        <IconChevronLeftOutlineMedium size={16} className={cn('marketCrumbIcon')} aria-hidden="true" />
         <span>{t('market.detailBack')}</span>
       </button>
       <div className={cn('marketDetailHead')}>
@@ -101,7 +101,7 @@ export function MarketDetail({
           <div className={cn('marketTitleRow')}>
             <h3 className={cn('marketDetailTitle')}>{title}</h3>
             {typeof item.version === 'string' && item.version !== ''
-              ? <Tag tone="neutral">{item.version}</Tag>
+              ? <Tag tone="neutral">{t('market.metaVersion', { version: item.version })}</Tag>
               : null}
             <Tag>{t(`market.source.${item.sourceId}`)}</Tag>
           </div>
@@ -135,13 +135,13 @@ export function MarketDetail({
       ) : null}
       {data === null ? null : (
         <>
+          {overviewBlock === null ? null : (
+            <div className={cn('marketDetailDocument')}>{overviewBlock}</div>
+          )}
           <FactsTable rows={detailFacts(data, market, t, market?.locale)} />
           {data.nameValid === false
             ? <p className={cn('marketError')}>{t('market.nameInvalidNote')}</p>
             : null}
-          {overviewBlock === null ? null : (
-            <div className={cn('marketDetailDocument')}>{overviewBlock}</div>
-          )}
           <section className={cn('marketDetailSection')}>
             <h4 className={cn('marketSectionTitle')}>{t('market.detailFiles')}</h4>
             {files.length === 0

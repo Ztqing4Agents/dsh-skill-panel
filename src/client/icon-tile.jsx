@@ -97,9 +97,6 @@ export function tileElement({
       )}
       {state.showIcon ? (
         <img
-          // The package seats run their image at the host's 36px content size; the skill and
-          // market seats keep the 100% fill of the box.
-          className={cn(imageClass, artwork === null ? null : 'pluginIconImg')}
           src={iconUrl}
           alt=""
           loading="lazy"
@@ -107,6 +104,7 @@ export function tileElement({
           referrerPolicy="no-referrer"
           onLoad={state.onLoad}
           onError={state.onError}
+          className={cn(imageClass)}
         />
       ) : (letterShown ? avatar.letter : artwork)}
     </span>

@@ -40,7 +40,7 @@ ClientPlugin.apply(ctx)
 完整、可直接抄进代码的样式表见 **`docs/contracts/visual.md`**：类名↔宿主规则的映射逐条写在它的规则注释里（`[PM-CSS] .page`、`[PM-CSS] .cards / .card / …`、`SHELL` 这几类记号），本文不另存一份副本。
 页骨架的 `skc_` 前缀与「不引第二套样式系统」见 `AGENTS.md` 硬约束 4。
 
-`.skc_iconTile` 的**容器是宿主 `.cardIcon` 原样式**（`.5px` `border-l3` 描边、`radius-lg` 圆角、48 内容盒、不写 `box-sizing`），市场卡沿用；侧栏条目用独立 24 槽（内图 22×22 `contain`），详情 Hero 用 48 盒 `bg-layer-2` 内描边（`docs/contracts/visual.md` A.10）。颜色不是样式表常量，而是 `avatar.js` 的 6 组色板经 `icon-tile.jsx` / `sidebar-list.jsx` 以 `--skc-avatar-bg` / `--skc-avatar-ink` 行内传入；`background-clip: padding-box` 保证粉彩底不盖住半透明描边。骨架复用 `.skc_iconTile` 类并由 `.skc_skeletonIcon` 自己再写灰色底。
+`.skc_iconTile` 的**容器是宿主 `.cardIcon` 原样式**（`.5px` `border-l3` 描边、`radius-lg` 圆角、48 内容盒、不写 `box-sizing`），市场卡沿用；侧栏条目用独立 24 槽（内图 22×22 `contain`），详情 Hero 用 48 盒 `var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))` 内描边、36px 实图（`docs/contracts/visual.md` A.10）。颜色不是样式表常量，而是 `avatar.js` 的 6 组色板经 `icon-tile.jsx` / `sidebar-list.jsx` 以 `--skc-avatar-bg` / `--skc-avatar-ink` 行内传入；`background-clip: padding-box` 保证粉彩底不盖住半透明描边。骨架复用 `.skc_iconTile` 类并由 `.skc_skeletonIcon` 自己再写灰色底。
 
 ### 3.9 市场页组件与状态
 
@@ -116,7 +116,7 @@ SkillsPage (page.jsx：PageHeader 52px sticky 单行页头 + 两个页签；mark
 └─ tabPanel(market) → MarketPanel (market-panel.jsx)
     ├─ MarketFilters (market-filters.jsx)：工具栏 flex-wrap gap8 = 来源 Menu(ghost/sm) → 搜索 Input(250ms 防抖，× 在框内，高 32px) → 排序 Menu(ghost/sm) → 刷新 Button(ghost/sm, aria-label+Tooltip) → 视图切换（list/grid，ghost/sm，aria-pressed+aria-label+Tooltip）；分类 Pill chips(gap6)。
     ├─ 首屏骨架（list 4 行 / grid 6 卡）｜整页错误态｜空态
-    ├─ MarketCard (market-card.jsx) × N：默认 list（`ul.skc_marketGrid[data-view='list']` flex column gap2；每行 `.skc_marketCard.skc_marketRow`：48 图标槽内图 36×36 + 标题/单行描述/单行版本·来源·统计 + 右侧动作位）；可选 grid（`data-view='grid'`，保留原 3 列网格卡：描述 3 行 / 标签 / 三段统计）；同一 MarketIcon → tileElement、同一 InstallAction 七态；追加下一页时 list 2 行 / grid 3 卡尾部骨架。
+    ├─ MarketCard (market-card.jsx) × N：默认 list（`ul.skc_marketGrid[data-view='list']` flex column gap2；每行 `.skc_marketCard.skc_marketRow`：48 图标槽内图全幅铺满 + 标题/单行描述/单行版本·来源·统计 + 右侧动作位）；可选 grid（`data-view='grid'`，保留原 3 列网格卡：描述 3 行 / 标签 / 三段统计）；同一 MarketIcon → tileElement、同一 InstallAction 七态；追加下一页时 list 2 行 / grid 3 卡尾部骨架。
     ├─ ul 之后：加载更多一行（`skc_marketLoadMore`，aria-hidden；播报由 sr-only role=status 负责）；到底 / 追加失败页脚
     ├─ MarketDetail (market-detail.jsx)：面包屑 + 头（同一个动作位）+ 事实表 + `DetailDocument` 正文（`detailDocumentState` + `useDetailDocumentLabels`，外层 MarkdownBoundary；加载骨架 / 失败 FailureNotice + useRetryNotice）+ 文件
     └─ MarketConfirm / UpdateConfirm (market-confirm.jsx)：Modal；安装确认与更新确认
@@ -134,7 +134,7 @@ MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（Icon
 7. **头像三种取值：技能位两态，插件位第三态**（卡片、详情头、确认弹窗共用一个 `MarketIcon`）：**瓦片任何时候都不空**——URL 有值但还没 `onload` 时画字母 + 一张 `display:none` + `loading="eager"` 的探测图（同 `src`/同 `referrerPolicy`），图片只在 `onload` 之后才换成可见的 `<img class="skc_marketIconImg">`；探测图与可见图同一个 URL，浏览器只发一次请求（实测 `display:none` 的 eager 图会加载并触发 `onload`，`loading="lazy"` 的不会）。取值顺序 **`item.iconUrl` → `market.icons[marketKeyOf(item)]` → `null`**（`iconUrlOf()`，纯函数），拿到非空字符串就画图（`<img>` + `skc_marketIconImg`、`alt=""`、`loading="lazy"`、`referrerPolicy="no-referrer"`），否则画首字母；**图片 `onError` 也回落首字母**，任何情况下都不留空白方块。
    **插件位是第三种取值**（侧栏内置包条目与 `PluginDetail` / `InstalledDetail` Hero）：这里的 subject 是「包」而不是「技能」，所以图标缺失或解码失败都画宿主那张默认插件图形（primitives 的 `PluginArtworkDefault`，`size={36}`；两处同图同尺寸，都是宿主卡片 / 详情头那一档）而不是首字母；探测期间仍画字母占位（「瓦片不空」在插件位同样成立），`onload` 后换成图片（列表块与页头都是 48 内容盒框内 36）。行高因此是 50 + 8×2 = **66**（基线 DPR 1；基线 DPR 2 下 65 = 49 + 8×2），与技能行逐字相同（2026-11-28 真机实测 head 66 / 65、padding 8，刻度见 `docs/contracts/visual.md` A.9）。插件位画图或画默认图形时**不挂粉彩底**（`tileElement` 只在画字母那一帧写 `--skc-avatar-*`），因为宿主那张框是透明的；技能行、市场卡、安装确认弹窗、插件页里的技能行（`callIcon`）全部逐字不变。
    ClawHub 的图标是**后到的**：列表先给 `iconUrl:null`，页面渲染完成后由 `market/icons` 批量补齐，所以同一张卡会先字母、后换图。
-8. **图标补齐不阻塞渲染**：`market/list` 回来后先画卡片，再由面板 effect 把「ClawHub + 无图标 + 本会话没问过」的条目打包（≤24）调 `market/icons`；**同一 id 只问一次**（`iconsTried` 同时记正负结果），请求失败静默保持字母；切来源 / 搜索 / 页头刷新都**不清**已拿到的图标（缓存按身份键，重问同一个身份不会得到不同答案；清掉只会让卡片先回退成字母再换图，还会多打一轮 `market/icons`）。技能位与市场位的图片是 `.skc_iconTile` 的 flex 子项、只填满内容盒（插件位按第 7 条跑 36；市场 list 行内层为 `.skc_marketRowIconImg` 36×36），所以宿主那条 `.5px` 描边始终压在图片之上；头像盒既有声明（48×48 / `border .5px` / `radius-lg` / `background-clip: padding-box` / 粉彩底）保留，list 行按市场契约用 border-box 48×48 槽。
+8. **图标补齐不阻塞渲染**：`market/list` 回来后先画卡片，再由面板 effect 把「ClawHub + 无图标 + 本会话没问过」的条目打包（≤24）调 `market/icons`；**同一 id 只问一次**（`iconsTried` 同时记正负结果），请求失败静默保持字母；切来源 / 搜索 / 页头刷新都**不清**已拿到的图标（缓存按身份键，重问同一个身份不会得到不同答案；清掉只会让卡片先回退成字母再换图，还会多打一轮 `market/icons`）。技能位与市场位的图片是 `.skc_iconTile` 的 flex 子项、只填满内容盒（插件位、市场 list 行与网格统一 100% `cover`），所以宿主那条 `.5px` 描边始终压在图片之上；头像盒既有声明（48×48 / `border .5px` / `radius-lg` / `background-clip: padding-box` / 粉彩底）保留，list 行按市场契约用 border-box 48×48 槽。
 
 #### 3.9.3 store action（`src/client/state.js`）
 
@@ -275,7 +275,7 @@ MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（Icon
 
 ### 8.5 样式字面量单点
 
-尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**；旧 `.skc_cardIcon` 已退役，市场图标统一复用 `.skc_iconTile`（list 行附加 `.skc_marketRowIcon` 与内图 `.skc_marketRowIconImg`），grid 仍用 `.skc_marketIconImg`。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:contain`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；`contain` 是因为上游图标尺寸从 256×64 的横版 logo 到 1024×1024 都有，`cover` 会把横版裁成怪形状。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/styles.test.mjs`；把刻度搬进组件时那条用例先红。
+尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**；旧 `.skc_cardIcon` 已退役，市场图标统一复用 `.skc_iconTile`（list 行附加 `.skc_marketRowIcon` 与内图 `.skc_marketRowIconImg`（均 100% `cover`）），grid 仍用 `.skc_marketIconImg`。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:cover`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；列表与网格统一在 48 圆角图块内全幅铺满，首字母 / 默认占位保留柔底居中。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/styles.test.mjs`；把刻度搬进组件时那条用例先红。
 
 ### 3.2.5 `src/client/model.js`
 

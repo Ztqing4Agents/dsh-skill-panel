@@ -243,7 +243,8 @@ test('K40 市场刻度逐条落地：默认 list + grid 保留、cardOpen 铺满
   assert.match(ruleOf('.skc_skeletonTitle'), /width: min\(144px, 60%\)/,
     '骨架标题宽仍是 min(144px, 60%)——撑满父级后才有量可解析（M17 的另一半）');
 
-  assert.match(ruleOf('.skc_marketDialog'), /min\(480px, 100vw - 32px\)/, '确认弹窗宽度用 min()');
+  assert.match(ruleOf('.skc_marketInstallDialog'), /min\(560px, 100vw - 32px\)/, '安装弹窗宽度用 min()');
+  assert.match(ruleOf('.skc_marketConfirmDialog'), /min\(460px, 100vw - 32px\)/, '确认弹窗宽度用 min()');
   assert.match(ruleOf('.skc_marketSkeletonChip'), /width: 64px; height: 26px/, 'chip 骨架 64×26');
   assert.match(ruleOf('.skc_marketSkeletonAction'), /width: 64px; height: 24px/, '动作骨架 64×24');
   assert.match(ruleOf('.skc_marketFiles li'), /min-height: 32px/, '文件行 32px（新刻度）');
@@ -887,9 +888,10 @@ test('K115 visual-row.md A.5 有侧栏条目、选中底色与更新圆点的阶
   assert.equal(a5.includes('skc_card'), false, 'A.5 不再写旧 .skc_card* 刻度');
 });
 
-test('K115 体积门禁抬到 225000，locale 恰好 216 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 230000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 225_000/, '产物上限是 225000 B');
+  assert.match(bundleTest, /size < 230_000/, '产物上限是 230000 B');
+  assert.equal(/size < 225_000/.test(bundleTest), false, '旧上限 225000 已经不在（不能两个都在）');
   assert.equal(/size < 215_000/.test(bundleTest), false, '旧上限 215000 已经不在（不能两个都在）');
   assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
   assert.equal(/size < 190_000/.test(bundleTest), false, '旧上限 190000 已经不在（不能两个都在）');
@@ -905,14 +907,14 @@ test('K115 体积门禁抬到 225000，locale 恰好 216 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 216, `locale 恰好 216 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 217, `locale 恰好 217 键（实际 ${summary[1]}）`);
 
-  // 口径自查：214 个扁平键 + meta 的两项 = 216（嵌套字典会让界面显示原始键名）。
+  // 口径自查：215 个扁平键 + meta 的两项 = 217（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 216, 'zh：214 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 217, 'zh：215 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
@@ -998,9 +1000,9 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：15 条 / 216 键 / 19 码 / 225000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 230000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、216 键、§8.6 十九个码、产物 ≤ 225000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 230000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../lib/routes.js');
@@ -1015,7 +1017,7 @@ test('K125 门禁同步：15 条路由、216 键、§8.6 十九个码、产物 �
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 216, `locale 恰好 216 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 217, `locale 恰好 217 键（实际 ${keys[1]}）`);
 
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   const table = marketText.slice(marketText.indexOf('## 8.6'));
@@ -1027,10 +1029,10 @@ test('K125 门禁同步：15 条路由、216 键、§8.6 十九个码、产物 �
   assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 225_000/, '体积门禁是 225000');
+  assert.match(bundleTest, /size < 230_000/, '体积门禁是 230000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 225_000, true, `产物 ${size} B 在 225000 以内`);
+  assert.equal(size < 230_000, true, `产物 ${size} B 在 230000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs.mjs');

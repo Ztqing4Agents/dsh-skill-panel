@@ -100,13 +100,14 @@ test('A.6 骨架图标：.skc_skeletonIcon 覆盖底色并排在 .skc_iconTile �
   assert.equal(body.includes('avatar'), false);
 });
 
-test('A.5 详情 Hero 图标：48×48、radius12、bg-layer-2、内描边 .5px border-l2；标题 22/20、描述 14', () => {
+test('A.5 详情 Hero 图标：48×48、radius12、与侧栏一致的头像底色、36px 实图、内描边 .5px border-l2；标题 22/20、描述 14', () => {
   const css = capturedCss();
   const icon = ruleBody(css, '.skc_detailHeroIcon');
-  for (const declaration of ['width: 48px', 'height: 48px', 'border-radius: var(--dsw-radius-md)', 'background: var(--dsw-alias-bg-layer-2)']) {
+  for (const declaration of ['width: 48px', 'height: 48px', 'border-radius: var(--dsw-radius-md)', 'background: var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))']) {
     assert.ok(icon.includes(declaration), `Hero 图标写了 ${declaration}`);
   }
   assert.match(ruleBody(css, '.skc_detailHeroIcon::after'), /border:\s*\.5px solid var\(--dsw-alias-border-l2\)/);
+  assert.match(ruleBody(css, '.skc_detailHeroImg'), /width: 36px; height: 36px; object-fit: cover/);
   const title = ruleBody(css, '.skc_detailTitle');
   assert.match(title, /font-size:\s*22px/);
   assert.match(title, /font-weight:\s*500/);
@@ -142,6 +143,12 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.match(bar, /position:\s*sticky; top:\s*0; z-index:\s*5/);
   assert.match(bar, /background:\s*var\(--dsw-alias-bg-base\)/);
   assert.match(bar, /border-bottom:\s*\.5px solid var\(--dsw-alias-border-l3\)/);
+  assert.match(bar, /width:\s*100%; max-width:\s*none; margin-inline:\s*0/);
+  assert.match(ruleBody(css, '.skc_pageBody'), /width:\s*100%; max-width:\s*none; margin-inline:\s*0/);
+  assert.match(ruleBody(css, '.skc_marketSelect'), /margin-left:\s*-8px/);
+  assert.match(ruleBody(css, '.skc_detailVersionCard'), /border:\s*\.5px solid var\(--dsw-alias-settings-card-stroke, var\(--dsw-alias-border-l3\)\)/);
+  assert.match(ruleBody(css, '.skc_detailVersionCard'), /background:\s*var\(--dsw-alias-settings-card-fill, transparent\)/);
+  assert.match(ruleBody(css, '.skc_detailVersionCard'), /border-radius:\s*var\(--dsw-radius-xl\); padding:\s*12px 16px/);
 });
 
 test('K110 侧栏条目可点：.skc_entry 是唯一按钮；hover 只在 hover 设备；选中用 aria-current 背景', () => {
@@ -169,23 +176,25 @@ test('K110 插件页组件行：padding 10 0、发丝线分隔、无 hover 底�
   assert.equal(ruleBody(css, '.skc_detailDescription').includes('line-clamp'), false, '技能描述故意不裁');
 });
 
-test('A.9 插件位内容 36：.skc_pluginIconImg 只两条声明，且排在 .skc_marketIconImg 之后', () => {
+test('A.9 统一 48 框内全幅铺满：.skc_pluginIconImg / .skc_marketIconImg / .skc_marketRowIconImg', () => {
   const css = capturedCss();
   const body = ruleBody(css, '.skc_pluginIconImg');
-  assert.deepEqual(body.split(';').map((part) => part.trim()).filter(Boolean), ['width: 36px', 'height: 36px']);
+  assert.deepEqual(body.split(';').map((part) => part.trim()).filter(Boolean), ['width: 100%', 'height: 100%', 'object-fit: cover']);
   assert.ok(css.indexOf('.skc_pluginIconImg{') > css.indexOf('.skc_marketIconImg{'));
-  assert.match(ruleBody(css, '.skc_marketIconImg'), /width:\s*100%/);
+  assert.match(ruleBody(css, '.skc_marketIconImg'), /width:\s*100%; height:\s*100%;\s*object-fit:\s*cover/);
+  assert.match(ruleBody(css, '.skc_marketRowIconImg'), /width:\s*100%; height:\s*100%; object-fit:\s*cover/);
 });
 
-test('K136 类名总数与既有挂点的规则条数（阶段3 实测）', async () => {
+test('K136 类名总数与既有挂点的规则条数（精修批实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 185, `skc_ 类名总数 185（实际 ${classes.length}）`);
+  assert.equal(classes.length, 189, `skc_ 类名总数 189（实际 ${classes.length}）`);
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
   assert.equal(counts('skc_addPrimary'), 5);
   assert.equal(counts('skc_addMore'), 4);
   assert.equal(counts('skc_detailDanger'), 6);
+  assert.equal(counts('skc_detailDangerFill'), 4);
   assert.equal(classes.includes('skc_pageTabList'), true);
   assert.equal(classes.includes('skc_card'), false);
   assert.equal(classes.includes('skc_status'), false);

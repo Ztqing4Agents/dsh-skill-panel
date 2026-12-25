@@ -296,7 +296,7 @@ test('真机同款扁平 translate：侧栏标题与首屏文案里没有未翻�
   assert.ok(text.includes('内置') && text.length > 200, `扫描面仍是整页可见文字（实测 ${text.length} 字符）`);
   const leftover = [...new Set(text.match(KEY_SHAPE) ?? [])];
   assert.deepEqual(leftover, [], `首屏可见文字里没有未翻译的键名（发现：${leftover.join(', ')}）`);
-  for (const copy of ['内置', '本地', '已安装', '技能市场', '添加技能', '刷新']) {
+  for (const copy of ['内置', '本地', '我的', '发现', '添加技能', '刷新']) {
     assert.equal(html.includes(copy), true, `首屏出现文案「${copy}」`);
   }
 });

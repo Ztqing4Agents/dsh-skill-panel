@@ -48,7 +48,7 @@ export function EnableControl({
     : (enabled ? <IconDisableOutlineRegular size={13} /> : <IconEnableFillMedium size={13} />);
   return (
     <Button
-      variant={primary ? 'primary' : 'outline'}
+      variant={primary && !enabled ? 'primary' : 'outline'}
       size={size}
       className={cn('detailActionButton', className)}
       role="switch"

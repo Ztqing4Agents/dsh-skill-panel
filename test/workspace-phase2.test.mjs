@@ -485,6 +485,32 @@ test('桌面自动 ensureVersions：5 分钟 TTL 内不重发，过期重查，�
   thirdMount.unmount();
 });
 
+test('精修：桌面 openRow 切换选中项时外层滚动容器回顶，侧栏非搜索态也隐藏空分组', () => {
+  const body = { scrollTop: 240 };
+  const installed = row({ name: 'alpha', upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'alpha' }, version: '1.0.0' });
+  const store = createStore();
+  store.actions.ready({ groups: [{ key: 'installed', skills: [installed] }], excluded: 0 });
+  const api = {
+    list: async () => ({ groups: [{ key: 'installed', skills: [installed] }], excluded: 0 }),
+    versions: async () => ({ versions: [], total: 0 }),
+    skillDetail: async () => ({ body: '正文' }),
+  };
+  const mounted = mountHooksWithEffects(modules.page.SkillsPage, { store, api, t }, { body });
+  const tree = mounted.render();
+  const bodyElement = elementsOf(tree).find((element) => element.props?.['data-skc-body'] !== undefined);
+  bodyElement.props.ref.current = body;
+  const sidebar = elementsOf(tree).find((element) => element.type?.name === 'SidebarList');
+  assert.equal((sidebar.props.payload?.groups ?? []).length, 1);
+  const rendered = renderToStaticMarkup(createElement(modules.sidebarList.SidebarList, {
+    t, payload: { groups: [{ key: 'installed', skills: [installed] }] },
+  }));
+  assert.equal(rendered.includes('data-skc-sidebar-group="local"'), false, '孤立空分组标题不渲染');
+  assert.ok(rendered.includes('data-skc-sidebar-group="installed"'));
+  sidebar.props.onSelect({ kind: 'skill', row: installed });
+  assert.equal(body.scrollTop, 0, '桌面双栏切换选中项后外层滚动回顶');
+  mounted.unmount();
+});
+
 test('会话内 TTL：5 分钟内不重复检查，过期后再查，手动刷新不受 TTL 限制', async () => {
   const { needsVersionCheck, VERSION_TTL_MS } = modules.workspace;
   const now = 5_000_000;

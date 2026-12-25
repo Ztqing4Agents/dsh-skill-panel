@@ -173,11 +173,13 @@ export function InstalledDetail({
     );
   } else if (status === 'loading') {
     document = (
-      <DetailDocument
-        state={detailDocumentState({ status: 'loading' })}
-        labels={documentLabels}
-        onRetry={() => onRetry?.()}
-      />
+      <div className={cn('detailDocumentLoading')}>
+        <DetailDocument
+          state={detailDocumentState({ status: 'loading' })}
+          labels={documentLabels}
+          onRetry={() => onRetry?.()}
+        />
+      </div>
     );
   } else if (body === null) {
     document = <p className={cn('detailNoBody')}>{t('detail.noBody')}</p>;
@@ -198,13 +200,11 @@ export function InstalledDetail({
       <div className={cn('detailVersionHead')}>
         <h3 className={cn('detailRailTitle')}>{t('detail.sectionVersion')}</h3>
         <Button
-          variant="outline"
+          variant="ghost"
           size="sm"
           disabled={busy || updating}
           onClick={() => onCheck?.(row)}
-          icon={busy || updating
-            ? <StateDot state="ongoing" size={13} />
-            : <IconRefreshOutlineRegular size={13} />}
+          icon={busy || updating ? <StateDot state="ongoing" size={13} /> : null}
         >
           {t(updating ? 'detail.updating' : (busy ? 'detail.checking' : 'detail.checkAgain'))}
         </Button>
@@ -274,7 +274,6 @@ export function InstalledDetail({
     <aside className={cn('detailRail')} hidden={compact && detailTab !== 'versions'}>
       {versionBlock}
       <section className={cn('detailRailSection')}>
-        <h3 className={cn('detailRailTitle')}>{t('detail.sectionInfo')}</h3>
         <dl className={cn('detailFacts')}>
           {version === null ? null : (
             <div>
@@ -298,14 +297,19 @@ export function InstalledDetail({
               <dd><code>{dir}</code></dd>
             </div>
           )}
+          {repoUrl === null ? null : (
+            <div>
+              <dt>{t('detail.viewRepo')}</dt>
+              <dd>
+                <a className={cn('detailRepoLink')} href={repoUrl} target="_blank" rel="noopener noreferrer">
+                  {t('detail.viewRepo')}
+                  <IconLinkOutlineRegular size={12} aria-hidden="true" />
+                </a>
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
-      {repoUrl === null ? null : (
-        <a className={cn('detailRepoLink')} href={repoUrl} target="_blank" rel="noopener noreferrer">
-          {t('detail.viewRepo')}
-          <IconLinkOutlineRegular size={12} aria-hidden="true" />
-        </a>
-      )}
     </aside>
   );
 
@@ -330,7 +334,7 @@ export function InstalledDetail({
             {version === null ? null : <Tag tone="neutral">{t('market.metaVersion', { version })}</Tag>}
             {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
           </div>
-          <p className={cn('detailCallName')}><code>{row.name}</code></p>
+          {title && title !== row.name ? <p className={cn('detailCallName')}><code>{row.name}</code></p> : null}
           {row.description === '' ? null : <p className={cn('detailDescription')}>{row.description}</p>}
         </div>
       </header>

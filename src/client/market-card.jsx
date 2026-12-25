@@ -192,7 +192,6 @@ export function MarketCard({
           title={title}
           market={market}
           className={list ? 'marketRowIcon' : undefined}
-          imageClass={list ? 'marketRowIconImg' : undefined}
         />
         <div className={cn('marketMain')}>
           <div className={cn('marketTitleRow')}>

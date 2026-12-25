@@ -217,7 +217,7 @@
 - `.skc_tabPanel`：`max-width:1000px; margin:0 auto; padding:20px 20px 48px; gap:16px`（内层最大宽 960px）。
 - `.skc_marketToolbar`：`display:flex; flex-wrap:wrap; align-items:center; gap:8px`；来源 / 排序 / 刷新为 `ghost/sm`，搜索容器 `flex:1; min-width:120px`、输入高 32px；`.skc_marketViewSwitch{margin-left:auto}`，激活视图按钮 `aria-pressed='true'` 用 `interactive-bg-hover`。
 - `.skc_marketGrid` 默认 `display:flex; flex-direction:column; gap:2px`；`[data-view='grid']` 保留 `repeat(auto-fill,minmax(280px,1fr)); gap:12px`。list 行 `.skc_marketRow`：`flex-direction:row; align-items:center; gap:14px; margin:0 -8px; padding:8px; border-radius:var(--dsw-radius-xl)`、无边框；中间标题 14/20/500 单行、描述 13/18 单行、元数据 12/18 单行；右侧动作 `z-index:1` 垂直居中（Button sm 28px）。
-- list 图标槽 `.skc_marketRowIcon`：48×48 `box-sizing:border-box`、`.5px solid border-l3`、`radius-lg`；内图 `.skc_marketRowIconImg` 36×36 `object-fit:contain`。grid 保留原 `.skc_iconTile` + `.skc_marketIconImg`。
+- list 图标槽 `.skc_marketRowIcon`：48×48 `box-sizing:border-box`、`.5px solid border-l3`、`radius-lg`；内图 `.skc_marketRowIconImg` 100% `object-fit:cover`。grid 保留原 `.skc_iconTile` + `.skc_marketIconImg`。
 - 市场详情：`.skc_marketDetailDocument` 内 `DetailDocument` 区域摊平（`max-height:none; overflow:visible; border:0; padding:0`）；加载为 `DetailDocument` 骨架、失败为 `FailureNotice` + `useRetryNotice`，无旧 `.skc_marketFailure` 容器。已安装详情从市场进入的返回条 `.skc_detailBack` 为 12.5px tertiary 文本按钮。
 
 ## 验收

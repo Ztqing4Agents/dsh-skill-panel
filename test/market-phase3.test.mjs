@@ -370,7 +370,7 @@ test('compact cross-tab opens the detail screen; mobile back returns to market',
     assert.equal(installed.props.origin, null, 'compact uses the sticky mobile bar instead of an in-detail breadcrumb');
     const back = elementsOf(tree).find((el) => el.type === 'button' && String(el.props?.className).includes('skc_back'));
     assert.ok(back !== undefined, 'compact mobile back bar rendered');
-    assert.ok(JSON.stringify(back.props.children).includes('返回市场'), 'compact back label says back to market');
+    assert.ok(JSON.stringify(back.props.children).includes('发现'), 'compact back label uses Discover');
     back.props.onClick();
     await flush();
     assert.equal(store.getSnapshot().tab, 'market', 'compact back returns to market');
@@ -450,8 +450,8 @@ test('market phase 3 style ticks: 1000px tab panel, list/grid rules, 48 icon + 3
   assert.match(icon, /border: \.5px solid var\(--dsw-alias-border-l3\)/, 'list icon slot hairline l3');
   assert.match(icon, /border-radius: var\(--dsw-radius-lg\)/, 'list icon slot radius16');
   const img = ruleOf('.skc_marketRowIconImg');
-  assert.match(img, /width: 36px; height: 36px/, 'list inner image 36x36');
-  assert.match(img, /object-fit: contain/, 'list image contain');
+  assert.match(img, /width: 100%; height: 100%/, 'list image fills the 48px slot');
+  assert.match(img, /object-fit: cover/, 'list image cover');
   const desc = ruleOf('.skc_marketRowDesc');
   assert.match(desc, /font-size: 13px; line-height: 18px/, 'list description 13/18');
   assert.match(desc, /-webkit-line-clamp: 1/, 'list description one line');

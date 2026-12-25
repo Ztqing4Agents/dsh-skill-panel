@@ -17,7 +17,7 @@ export function WelcomePane({ hasSkills, t }) {
   return (
     <div className={cn('welcome')} data-skc-welcome={hasSkills ? 'select' : 'empty'}>
       <span className={cn('welcomeArtwork')} aria-hidden="true">
-        <IconSkillOutlineRegular size={120} />
+        <IconSkillOutlineRegular size={38} />
       </span>
       <h2 className={cn('welcomeTitle')}>{t(titleKey)}</h2>
       <p className={cn('welcomeHint')}>{t(hintKey)}</p>
