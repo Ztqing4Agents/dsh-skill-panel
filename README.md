@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md) | [Changelog](CHANGELOG.md)
 
-[![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-4B6EF5)](#安装指南) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
+[![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.4.0--alpha.1-4B6EF5)](#安装指南) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
 Skill panel for the DSH GUI: built-in, local and market-installed skills in one list, each with its own switch.
 
@@ -12,7 +12,7 @@ Skill panel for the DSH GUI: built-in, local and market-installed skills in one 
 
 ## 核心特性
 
-- **原生一致的交互体验**：布局、吸顶折叠页头、响应式让位、详情页结构及列表行高均对齐 DSH 原生「插件」面板，保持一致的操作体验。
+- **原生一致的交互体验**：布局、52px 单行吸顶页头、响应式让位、详情页结构及列表行高均对齐 DSH 原生「插件」面板，保持一致的操作体验。
 - **三源合一，真实归类**：基于磁盘软链、安装台账与元数据自动区分「内置 / 本地 / 已安装」三类技能；同名技能按宿主优先级去重，确保面板展示即模型实际加载的版本。
 - **无损启停控制**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 中的 `disable-model-invocation` 字段，完整保留原有的换行符（CRLF/LF）、BOM、注释与行序；内置技能状态则独立持久化于插件存储中。
 - **内置技能市场（SkillHub 镜像）**：支持在 **所有来源 / SkillHub / ClawHub** 间切换，提供防抖搜索、场景分类筛选、多维度排序及无限滚动分页；市场安装技能自动继承上游图标与展示名称。
@@ -21,6 +21,7 @@ Skill panel for the DSH GUI: built-in, local and market-installed skills in one 
 ## 安装指南
 
 > ℹ️ DSH 仅在启动时读取插件列表，**所有安装或升级操作完成后均需重启 DSH 生效**。
+> 仍使用 DSH 0.3.x 的用户请安装 `@ztqing4agents/dsh-skill-panel@1.2.2`（1.2.2 保持未废弃）。
 
 ### 方式一：桌面 App 安装（推荐）
 

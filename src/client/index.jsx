@@ -12,7 +12,7 @@
  * The locale dictionaries are the only place user-facing text exists; this file
  * and every other module under `src/client` are free of literal copy.
  */
-import { IconSkillOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { IconSkillOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import en from '../../locale/en.json';
 import zh from '../../locale/zh.json';

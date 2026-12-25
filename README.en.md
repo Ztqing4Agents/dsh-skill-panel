@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.md) | [Changelog](CHANGELOG.md)
 
-[![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.3.0--rc.1-4B6EF5)](#installation) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
+[![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.4.0--alpha.1-4B6EF5)](#installation) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
 Skill panel for the DSH GUI: built-in, local and market-installed skills in one list, each with its own switch.
 
@@ -12,7 +12,7 @@ It adds a **Skills** entry to the sidebar and gathers **built-in skills**, **loc
 
 ## Features
 
-- **Native look and feel**: layout, sticky collapsing page header, responsive step-down, detail view structure, and row height all align with DSH's native **Plugins** panel for a seamless experience.
+- **Native look and feel**: layout, 52px single-row sticky page header, responsive step-down, detail view structure, and row height all align with DSH's native **Plugins** panel for a seamless experience.
 - **Three sources, accurate grouping**: automatically classifies skills into built-in / local / installed based on symlinks, the install ledger, and metadata; duplicate names are deduplicated by host priority so the list always reflects the active copy.
 - **Lossless on/off control**: toggling a local or installed skill rewrites only the `disable-model-invocation` field in `SKILL.md`, preserving original line endings (CRLF/LF), BOM, comments, and line order; built-in skill states are persisted in plugin storage.
 - **Built-in skill market (SkillHub mirror)**: switch across **All sources / SkillHub / ClawHub** with debounced search, category filters, multi-dimensional sorting, and infinite scrolling; market-installed skills inherit upstream icons and display names.
@@ -21,6 +21,7 @@ It adds a **Skills** entry to the sidebar and gathers **built-in skills**, **loc
 ## Installation
 
 > ℹ️ DSH reads its plugin list only at startup. **Restart DSH after every install or upgrade for changes to take effect.**
+> Still on DSH 0.3.x? Install `@ztqing4agents/dsh-skill-panel@1.2.2` (1.2.2 remains undeprecated).
 
 ### Option 1: Desktop App (Recommended)
 

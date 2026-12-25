@@ -19,7 +19,7 @@ import {
   IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
   IconSearchOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { useMenuScrollGuard } from './hooks.js';
 import { cn } from './styles.js';

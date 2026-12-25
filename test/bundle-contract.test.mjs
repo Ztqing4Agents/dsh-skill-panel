@@ -31,8 +31,9 @@ const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
  *      chunks (`provides:{"react":require=>require("./client.react.js"),...}`). React is no
  *      longer linked into the shell, so this is where it comes from.
  *   3. **registered client modules**: client packages the host installs into its client graph
- *      because they declare `dsh.client` (`immediately: true`) - our bundle requires exactly
- *      one of them, `@deepseek-ai/dsh-client-ui-primitives`, which is also no longer a seed id.
+ *      because they declare `dsh.client` (`immediately: true`). Since 0.4.0-alpha.1 the
+ *      primitives package exposes its browser exports at the `/client` subpath (the host's
+ *      own plugin manager requires the same specifier); our bundle requires exactly that one.
  *      This package's own id is listed too: a bundle may always `require` itself.
  *
  * `scripts/test-compat.mjs` re-verifies tiers 1 and 2 against the installed host (H6 / H8);
@@ -55,7 +56,7 @@ const PROVIDED_MODULES = new Set([
 
 /** Tier 3: client packages whose own `dsh.client.immediately` puts them in the graph. */
 const REGISTERED_CLIENT_MODULES = new Set([
-  '@deepseek-ai/dsh-client-ui-primitives',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
 ]);
 
 /** What the artifact may `require` at runtime: the union of the three tiers. */

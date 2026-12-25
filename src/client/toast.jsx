@@ -11,7 +11,7 @@
  * without inventing a second overlay.
  */
 import { useSyncExternalStore } from 'react';
-import { Toast, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Toast, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { identityTranslate } from './model.js';
 import { cn } from './styles.js';

@@ -32,6 +32,7 @@ const EXTERNAL = [
   'react/jsx-runtime',
   'react-dom',
   'react-dom/client',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
   '@deepseek-ai/*',
   'zod',
   '@tanstack/react-virtual',

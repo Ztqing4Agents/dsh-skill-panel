@@ -26,7 +26,7 @@ import {
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular,
   IconTrashOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { IconTile } from './icon-tile.jsx';
 import { MarkdownBlock } from './markdown.jsx';

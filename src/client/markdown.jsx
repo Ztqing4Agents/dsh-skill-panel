@@ -8,7 +8,7 @@
  */
 import { Component, useMemo } from 'react';
 
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
+import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { identityTranslate } from './model.js';
 import { cn } from './styles.js';

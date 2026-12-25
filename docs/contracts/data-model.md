@@ -8,7 +8,7 @@
 
 编号 §3.1 / §3.2 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号 `EX/` `PROF/` `SHELL/` `HIDDER/` 的定义见 `docs/reference/host-plugin-page.md` §1。
 
-2026-11-29 拆分：§3.2.5（`src/client/model.js` / `header-scroll.js`）迁入 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）迁入 `docs/contracts/routes.md`，§3.8（市场类型与归一化）迁入 `docs/contracts/market-data.md`，编号不变。
+2026-11-29 拆分：§3.2.5（`src/client/model.js`）迁入 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）迁入 `docs/contracts/routes.md`，§3.8（市场类型与归一化）迁入 `docs/contracts/market-data.md`，编号不变。
 
 ## 范围
 
@@ -130,9 +130,8 @@ classDiagram
     class EnableSwitch {
         +render() ReactElement
     }
-    class HeaderScroll {
-        +attachHeader(bar) () => void
-        +interpolateParts(parts, offset) Frame[]
+    class PageHeader {
+        +render() ReactElement
     }
     class ToastHost {
         +render() ReactElement

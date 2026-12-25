@@ -579,7 +579,7 @@ test('K38 工具栏：搜索框、来源与排序菜单、分类 chips；ClawHub
   assert.ok(skillhub.includes('class="skc_marketChips"'), '有分类 chips 行');
   // 菜单选项只在展开时渲染（Menu 是本组件的 useState），字符串渲染拿到的是锚点上的当前值。
   // 这里断言锚点形状与当前值；点开之后的三个选项由真机抽查覆盖。
-  assert.equal(matches(skillhub, /aria-haspopup="menu"/g).length, 2, '两个锚点都声明自己是 menu（来源 / 排序）');
+  assert.equal(matches(skillhub.slice(skillhub.indexOf('class="skc_marketSection"')), /aria-haspopup="menu"/g).length, 2, '市场工具栏两个锚点声明自己是 menu（来源 / 排序；页头隐藏的添加菜单不算）');
   // U8: the anchor shows the scope, and the default scope is "all sources".
   assert.ok(skillhub.includes('>所有来源<'), '来源锚点显示当前值「所有来源」（默认 scope）');
   assert.ok(skillhub.includes('>默认排序<'), '排序锚点显示当前值「默认排序」（机器值仍是 recommended）');
@@ -735,8 +735,7 @@ test('K49 「技能市场」页签没有页头刷新，store 里也没有 market
   // 错误态里的「重试」。`marketReload()` 这个 action **保留**（面板仍用它清分页），只是页头
   // 不再有它的入口。
   const busy = renderMarket((store) => { store.actions.marketListLoading(); });
-  assert.equal(/aria-label="刷新"/.test(busy), false, '市场加载中也没有页头刷新按钮');
-  assert.equal(busy.includes('class="skc_toolbar"'), false, '市场页签没有页头工具条');
+  assert.match(busy, /<div class="skc_toolbar" hidden="">/, '市场加载中页头工具条整行 hidden（0.4 宿主 hidden={!onInstalled}）');
   assert.equal(busy.includes('class="skc_status"'), false, '市场页签没有状态位');
 
   const idle = renderMarket((store) => {
@@ -745,7 +744,7 @@ test('K49 「技能市场」页签没有页头刷新，store 里也没有 market
       merged: [item()],
     });
   });
-  assert.equal(/aria-label="刷新"/.test(idle), false, '空闲时也没有页头刷新按钮');
+  assert.match(idle, /<div class="skc_toolbar" hidden="">/, '空闲时页头工具条仍整行 hidden');
   assert.ok(idle.includes('class="skc_marketSection"'), '市场自己的那套栏还在（搜索 / 范围 / 排序）');
 
   // `marketReload()` 已删（U20 收尾，用户拍板「零调用方的 action 不留」）：`store.actions` 里
@@ -790,7 +789,7 @@ test('K49 「技能市场」页签没有页头刷新，store 里也没有 market
     seeded.actions.marketListFailed({ code: 'E_SOURCE_TIMEOUT', message: 'timeout' });
   });
   assert.ok(failed.includes(t('market.retry')), '整页错误态里有「重试」按钮');
-  assert.equal(/aria-label="刷新"/.test(failed), false, '错误态也没有页头刷新');
+  assert.match(failed, /<div class="skc_toolbar" hidden="">/, '错误态页头工具条也整行 hidden');
 });
 
 test('K156 切语言后 chips 与详情事实表换列：同一份 categories，store 的 locale 一变就换一种文字', () => {
@@ -882,7 +881,7 @@ test('K55 单源：一次只问一个 scope，默认「所有来源」；切到 
   assert.ok(html.includes('aria-label="来源"'), '来源菜单在');
   assert.ok(html.includes('>所有来源<'), '锚点显示「所有来源」（默认 scope）');
   // 下拉里的选项在展开时渲染；这里断言「能展开」的那两个稳定钩子，选项数量由真机抽查数。
-  assert.equal(matches(html, /aria-haspopup="menu"/g).length, 2, '来源与排序两个 anchor');
+  assert.equal(matches(html.slice(html.indexOf('class="skc_marketSection"')), /aria-haspopup="menu"/g).length, 2, '市场工具栏来源与排序两个 anchor（页头隐藏的添加菜单不算）');
 
   const claw = renderMarket((store) => {
     store.actions.marketBootReady({
@@ -1742,7 +1741,7 @@ test('K107 换来源时 chips 行只有一行：旧数字留着就地换，不�
     it.actions.marketListLoading();
   });
   assert.equal(count(firstScreen, 'skc_marketSkeletonChip'), 6, '首屏仍有 6 根 chips 占位条');
-  assert.equal(firstScreen.includes('role="group"'), false, '首屏没有真 chip 行');
+  assert.equal(firstScreen.slice(firstScreen.indexOf('class="skc_marketSection"')).includes('role="group"'), false, '首屏市场面板没有真 chip 行（页头隐藏的添加组不算）');
 });
 
 /* ---------------------- K38 · M3：刷新失败时，屏上只多一行「这是上次的结果」 ---------------------- */

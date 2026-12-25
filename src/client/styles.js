@@ -47,6 +47,7 @@ const CSS = `
 --skc-page-top-inset: 28px;
 --skc-progress-size: 14px;
 --skc-toggle-gap: 8px;
+container: skc-page / size;
 box-sizing: border-box; height: 100%; padding: 0 var(--skc-page-inset);
 color: var(--dsw-alias-label-primary);
 display: flex; flex-direction: column; align-items: center;
@@ -59,68 +60,84 @@ min-height: 0;
 width: calc(100% + 2 * var(--skc-page-inset));
 max-width: none; margin-inline: calc(-1 * var(--skc-page-inset));
 box-sizing: border-box; padding: 0 var(--skc-page-inset) 48px;
-scroll-padding-top: var(--skc-header-scroll-padding, 0px);
 display: flex; flex: 1; flex-direction: column; align-items: center; gap: 32px;
-position: relative; overflow: hidden auto; scrollbar-gutter: stable;
+position: relative; overflow: hidden auto;
 }
 .skc_pageBody > *{ flex: none; width: 100%; max-width: 960px }
+/* [PM-CSS 0.4.0-alpha.1] host workspace page bar: the single-row sticky bar.
+   It shares the window chrome row with the traffic lights and keeps its own 52px height
+   in flow, so the list's scroll range never depends on the scroll offset. */
 .skc_pageBar{
-width: calc(100% + 2 * var(--skc-page-inset) + var(--skc-page-scrollbar-width, 0px));
+container: plugin-page-bar / inline-size;
+position: sticky; top: 0; z-index: 5;
+width: calc(100cqw + 2 * var(--skc-page-inset));
 max-width: none; margin-inline: calc(-1 * var(--skc-page-inset));
-box-sizing: border-box; padding-inline: var(--skc-page-inset);
+box-sizing: border-box; padding-inline: 20px 16px;
+background: var(--dsw-alias-bg-base);
+border-bottom: .5px solid var(--dsw-alias-border-l3);
 display: flex; flex-direction: column; align-self: flex-start;
-position: relative; container: skc-page-bar / inline-size;
 }
-.skc_pageBar > .skc_pageHead{ align-self: center; width: 100%; max-width: 960px }
-.skc_pageBody > .skc_pageBar[data-measuring]{
-visibility: hidden; pointer-events: none; margin: 0; position: absolute; top: 0; left: 0;
-}
-.skc_pageBody > .skc_pageBar[data-natural]{ z-index: 2; pointer-events: none; position: sticky; top: 0 }
-.skc_pageBar[data-natural] .skc_pageHead{
-height: var(--skc-header-rest-height);
-clip-path: inset(0 0 max(0px, calc(var(--skc-header-rest-height) - var(--skc-header-paint-height))) 0);
-pointer-events: auto; position: relative;
-}
-.skc_pageBar[data-natural] .skc_pageHeading{ display: contents }
-.skc_pageBar[data-natural] [data-skc-header-part]{
-left: var(--skc-part-x); top: var(--skc-part-y); width: var(--skc-part-width);
-pointer-events: auto; margin: 0; position: absolute;
-}
-.skc_pageBar[data-natural] .skc_pageTabs{ z-index: 2; pointer-events: none }
-.skc_pageBar[data-natural] .skc_pageTabList{ pointer-events: auto }
-.skc_pageBar[data-natural]:before{
-content: ""; height: var(--skc-header-paint-height, var(--skc-header-rest-height));
-background: var(--dsw-alias-bg-base); pointer-events: none; position: absolute; inset: 0 0 auto;
-}
-.skc_pageBar[data-natural][data-compact]:after{
-content: ""; inset-inline: 0; height: var(--skc-header-compact-height);
-box-sizing: border-box; border-bottom: .5px solid var(--dsw-alias-border-l3);
-position: absolute; top: 0;
-}
-
+.skc_pageBar > .skc_pageHead{ align-self: center; width: 100%; max-width: none }
 .skc_pageHead{
-box-sizing: border-box; padding-top: var(--skc-page-top-inset);
-display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px;
+box-sizing: border-box; min-height: 52px; padding-block: 8px;
+display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
 }
-[data-platform=darwin] .skc_pageHead{
-padding-top: calc(var(--skc-page-top-inset) + var(--dsh-frame-top-clearance, 0px));
+[data-platform=darwin] .skc_pageBar > .skc_pageHead{ padding-top: 8px; padding-bottom: 8px }
+[data-platform=darwin] [data-sidebar-collapsed] .skc_pageBar{
+padding-inline-start: calc(var(--dsh-frame-leading-clearance, 0px) + 8px);
 }
-.skc_pageHeading{ order: 1; min-width: 0; max-width: 100% }
-.skc_pageTitle{ margin: 0; font-size: 20px; font-weight: 500; line-height: 28px }
-.skc_pageIntro{
-color: var(--dsw-alias-label-secondary);
-align-items: center; gap: 4px; margin: 4px 0 0; font-size: 13px; line-height: 20px; display: flex;
+.skc_pageHeading{ grid-column: 1; grid-row: 1; min-width: 0; max-width: 100% }
+.skc_pageTitle{
+grid-column: 1; grid-row: 1; margin: 0; min-height: 36px; height: 36px;
+display: flex; align-items: center; font-size: 16px; font-weight: 500; line-height: 24px;
 }
-.skc_infoButton.skc_infoButton{ width: 20px; height: 20px; color: var(--dsw-alias-label-caption); flex: none; padding: 0 }
+.skc_pageBarWithTabs .skc_pageHeading{
+position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+clip-path: inset(50%); white-space: nowrap;
+}
+.skc_pageTabs{
+grid-column: 1; grid-row: 1; order: 1; flex: 0 1 auto;
+width: auto; margin: 0; min-width: 0; display: flex;
+}
+/* SegmentedTabs is a host primitive; every overriding rule below is doubled so it wins
+   on specificity instead of on stylesheet order, and every value is the host's own. */
+.skc_pageTabList.skc_pageTabList{
+position: relative; display: flex; justify-content: flex-start;
+width: max-content; max-width: none; min-width: 0; height: 36px;
+gap: 22px; padding: 0; margin-inline: -6px 0;
+border-radius: 0; background: transparent;
+}
+.skc_pageTabList > span[aria-hidden='true']{ display: none }
+.skc_pageTabList.skc_pageTabList [role='tab']{
+position: relative; display: flex; align-items: center; justify-content: center;
+height: 36px; flex: none; width: auto; min-width: 44px; white-space: nowrap;
+padding: 0 6px; border: 0; border-radius: 0; background: transparent;
+color: var(--dsw-alias-label-tertiary); font-size: 15px; font-weight: 400; line-height: 20px;
+transition: color 180ms ease;
+}
+.skc_pageTabList.skc_pageTabList [role='tab']:focus-visible{
+outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+outline-offset: 2px;
+}
+.skc_pageTabList.skc_pageTabList [role='tab'][aria-selected='true']{
+color: var(--dsw-alias-label-primary); font-weight: 500;
+}
+.skc_pageTabList.skc_pageTabList [role='tab'][aria-selected='true']::after{
+content: ''; position: absolute; inset: auto 0 -8px; height: 2px;
+background: var(--dsw-alias-label-primary);
+}
+@media (hover: hover){
+.skc_pageTabList.skc_pageTabList [role='tab']:hover{ color: var(--dsw-alias-label-primary) }
+}
+@media (prefers-reduced-motion: reduce){
+.skc_pageTabList.skc_pageTabList [role='tab']{ transition: none }
+}
 .skc_toolbar{
-white-space: nowrap; flex-wrap: wrap; flex: 0 auto; order: 2;
-justify-content: flex-end; align-items: center; gap: 8px 16px; min-width: 0; display: flex;
+grid-column: 2; grid-row: 1; order: 3; gap: 12px;
+display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+min-width: 0; white-space: nowrap;
 }
 .skc_toolbar[hidden]{ display: none }
-/* Two spans on one line: count first, update note second, gap 8, no separator. */
-.skc_status{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 12px; line-height: 18px }
-.skc_status[data-tone="info"]{ color: var(--dsw-alias-state-business-primary) }
-.skc_status[data-tone="error"]{ color: var(--dsw-alias-state-error-primary) }
 .skc_addButton.skc_addButton, .skc_addPrimary.skc_addPrimary, .skc_addMore.skc_addMore{
 border-radius: var(--dsw-radius-md); height: 32px; padding: 0 12px; font-size: 13px; line-height: 20px;
 }
@@ -138,8 +155,21 @@ display: -webkit-box; max-height: 36px; overflow: hidden; overflow-wrap: anywher
 font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
 -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.skc_pageTabs{ flex: 100%; order: 3; display: flex }
-.skc_pageTabList{ width: fit-content; min-width: 240px }
+@media (width <= 767px){
+.skc_pageHead{ gap: 12px }
+.skc_pageTabList.skc_pageTabList{ gap: 18px }
+}
+@container plugin-page-bar (width < 600px){
+.skc_pageBarWithTabs .skc_pageHead{ align-items: center }
+.skc_pageBarWithTabs .skc_pageHeading{ flex-basis: 100% }
+.skc_pageBarWithTabs .skc_pageTabs{ order: 2; flex: 0 0 auto }
+.skc_pageBarWithTabs .skc_toolbar{ order: 3 }
+.skc_toolbarLabel{ display: none }
+.skc_pageHead .skc_addButton, .skc_pageHead .skc_addPrimary{
+width: 32px; min-width: 32px; padding-inline: 0;
+}
+.skc_toolbar{ flex-shrink: 0; max-width: 100% }
+}
 
 .skc_installedPanel{ flex-direction: column; gap: 32px; display: flex }
 .skc_tabPanel{ flex-direction: column; gap: 24px; display: flex }
@@ -255,41 +285,6 @@ color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; white-spac
 margin: 0; font-size: 12px; line-height: 18px;
 }
 .skc_footer{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
-
-.skc_pageBar[data-compact]:not([data-natural]){ --skc-page-top-inset: 16px; padding-bottom: 16px }[data-platform=darwin] .skc_pageBar[data-compact]:not([data-natural]) .skc_pageHead{
-padding-top: var(--skc-page-top-inset);
-}
-[data-platform=darwin] [data-sidebar-collapsed] .skc_pageBar[data-compact]:not([data-natural]) .skc_pageHead{
---skc-page-top-inset: 8px;
-padding-top: calc(var(--skc-page-top-inset) + var(--dsh-frame-top-clearance, 0px));
-}
-.skc_pageBar[data-compact]:not([data-natural]):after{
-content: ""; inset-inline: 0; border-bottom: .5px solid var(--dsw-alias-border-l3);
-pointer-events: none; position: absolute; bottom: 0;
-}
-.skc_pageBar[data-compact]:not([data-natural]) .skc_pageHead{ align-items: center }
-.skc_pageBar[data-compact]:not([data-natural]) .skc_pageIntro{ display: none }
-.skc_pageBarWithTabs[data-compact]:not([data-natural]) .skc_pageHeading{
-clip: rect(0 0 0 0); white-space: nowrap; width: 1px; height: 1px; position: absolute; overflow: hidden;
-}
-.skc_pageBarWithTabs[data-compact]:not([data-natural]) .skc_pageTabs{ flex: none; order: 1 }
-
-@container skc-page-bar (width < 600px){
-.skc_pageBarWithTabs .skc_pageHead{ align-items: center }
-.skc_pageBarWithTabs .skc_pageHeading{ flex-basis: 100% }
-.skc_pageBarWithTabs .skc_pageTabs{ flex: none; order: 2 }
-.skc_pageBarWithTabs .skc_toolbar{ order: 3 }
-.skc_toolbarLabel{ display: none }
-/* The host's 8th rule in this block: the status sentence wraps onto its own row instead of
-   squeezing the buttons. Scoped to the toolbar's visible sentence - the hidden copy and the
-   row switches keep their own layout. */
-.skc_toolbar .skc_status{ order: 3; flex-basis: 100%; min-width: 0; white-space: normal }
-.skc_pageHead .skc_addButton, .skc_pageHead .skc_addPrimary{
-width: 32px; min-width: 32px; padding-inline: 0;
-}
-.skc_toolbar{ flex-shrink: 0; max-width: 100% }
-}
-@container skc-page-bar (width < 372px){ .skc_pageTabList{ min-width: 0 } }
 
 /* market: toolbar and chips */
 .skc_marketSection{ flex-direction: column; gap: 16px; display: flex }

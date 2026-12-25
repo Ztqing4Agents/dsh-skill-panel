@@ -69,10 +69,10 @@
 | `src/client/hooks.js` | **共享 hook**：`useStoreSelector(store, selector, isEqual = shallowEqual)`（缓存同时记 state 与 selector 引用，选中值未变时 `getSnapshot` 返回旧引用；`useSyncExternalStore` 第三参传同一个 `getSnapshot`）、`shallowEqual(a, b)`、`useMenuScrollGuard(open, getBody)`（宿主 Menu 关闭后的 150ms 滚动保护，守 P-3：打开时 `remember`、关闭后只认 `scrollTop === 0` 写回、`cancel` 解除） |
 | `src/client/selectors.js` | **纯函数 selector**：`selectSkillsView(state)`（只含 `tab/status/payload/rows/detail/pluginDetail/checks/refreshProgress/visuals`，不含任何市场浏览字段；`visuals = installedVisualsOf(payload, icons, names)` 按 `rowKey` 投影 iconUrl/title）、`skillsViewEqual(a, b)`（前 8 字段 `Object.is` + visuals 逐键值等）、`selectIconSync(state)`（`{payload, market}`，供 headless `IconSync`）、`installedVisualsOf(payload, icons, names)` |
 | `src/client/avatar.js` | **纯函数（无 React）**：`SKC_AVATAR_TONES`（6 组 `{bg, ink}` 粉彩，对齐 skillhub.cn 的 accent 10% 底 + 实色字）+ `avatarOf(name)`（首个 `\p{L}`/`\p{N}` 大写字母 + FNV-1a 散列选色），node 可直接测 |
-| `src/client/page.jsx` | 页面组件：`page` → `pageBody` → `pageBar`(header) + 两个 `tabPanel`；骨架/空/错/页脚的组装。`SkillsPage` 经 `useStoreSelector(store, selectSkillsView, skillsViewEqual)` 窄订阅已安装侧字段（市场浏览态不触发其重渲染），顶层恒定挂 headless 子组件 `IconSync`（订阅 `{payload, market}` 做图标播种/补批，返回 null） |
+| `src/client/page.jsx` | 页面组件：`page` → `pageBody` → `PageHeader` + 两个 `tabPanel`；骨架/空/错/页脚的组装。`SkillsPage` 经 `useStoreSelector(store, selectSkillsView, skillsViewEqual)` 窄订阅已安装侧字段（市场浏览态不触发其重渲染），顶层恒定挂 headless 子组件 `IconSync`（订阅 `{payload, market}` 做图标播种/补批，返回 null） |
 | `src/client/row.jsx` | `SkillRow`（首字母头像/标题/描述/`cardEnd`）、`EnableSwitch`（`bundleToggle` + `toggleProgress` + primitives `Switch`）、`ReadonlyTag`（软链只读标记） |
 | `src/client/skeleton.jsx` | 加载态：区标题占位 + 4 行骨架卡（规格见 `docs/contracts/visual-row.md` A.6） |
-| `src/client/header-scroll.js` | `attachHeader(bar)`（克隆量测 + 观测）+ **纯函数** `interpolateParts(parts, offset)` |
+| `src/client/header.jsx` | `PageHeader`：0.4.0-alpha.1 的 52px 单行 sticky 页头（标题 / 下划线页签 / 已安装页签工具条：刷新与添加组）；纯 props，无 DOM 量测 |
 | `src/client/styles.js` | 单一 CSS 字符串（`docs/contracts/visual.md` 的全文）+ `injectStyles()`（按 `data-plugin-css` 去重） |
 | `src/client/toast.jsx` | `shell.overlay` 占位者：渲染刷新失败 toast（primitives `Toast`），离开页面后仍可见 |
 | `src/client/icon-tile.jsx` | `IconTile` / `tileElement()` / `useIconState()`：头像槽的唯一画法（有上游图标画图标；没有画首字母，插件位则由调用方传 `artwork` 画宿主的默认插件图形），拆成「无 hook 的纯函数 + 两个状态的 hook」两种入口，行 / 详情 / 插件页共用；容器仍是 `.skc_cardIcon`（48 框），不改它——插件位只改框内内容尺寸（36） |
@@ -91,7 +91,7 @@
 | `scripts/run-tests.mjs` | 零依赖测试入口（`npm test` 与 `test:coverage` 共用）：显式枚举 `test/*.test.mjs` 排序后 spawn `node --test`，透传参数（如 `--experimental-test-coverage`）与退出码；不依赖 Node 22+ 的 glob 展开，Node 20/22/24 跨平台稳定 |
 | `scripts/check-docs.mjs`、`scripts/check-board.mjs` | 文档门禁（白名单 / 头注 / 章节 / 锚点 / 引用 / 零行号 / 体积 R10–R12 / 用例落点 R14，自测在 `test/docs-gate.test.mjs`）与看板门禁（格式 + 依据锚点，无 `.agents/work/` 时跳过） |
 | `scripts/hosts.mjs`、`scripts/sync-hosts.mjs`、`scripts/semver-lite.mjs` | 宿主真源：`supportedHosts` / `peerRange` / `developmentHost` / `requiredHostPeers` 与 `assertHostPeers()`；`sync-hosts` 就是七门里的 `check:hosts`——**默认只读校验**（`package.json` 与两条 README 漂移即红），**回写必须显式 `--write`**；`semver-lite` 是前两者与 `check-version` 共用的最小 semver 实现（含 `includePrerelease` 口径） |
-| `scripts/check-version.mjs`、`scripts/test-compat.mjs`、`scripts/asar-read.mjs`、`scripts/cdp.mjs` | 发布前三断言（tag 逐字等于 `v<package.json version>`、`engines` 与 peer 同串且覆盖 `supportedHosts`、预发布禁发 `latest`）与真机冒烟 H1–H7（`--host <ver>`，隔离 `DSH_HOME` 起实例；不进本地门禁）；后两只只在冒烟脚本内用——读 `app.asar` 与零依赖 CDP 驱动 |
+| `scripts/check-version.mjs`、`scripts/test-compat.mjs`、`scripts/asar-read.mjs`、`scripts/cdp.mjs` | 发布前三断言（tag 逐字等于 `v<package.json version>`、`engines` 与 peer 同串且覆盖 `supportedHosts`、预发布禁发 `latest`）与真机冒烟 H1–H8（`--host <ver>`，隔离 `DSH_HOME` 起实例；不进本地门禁）；后两只只在冒烟脚本内用——读 `app.asar` 与零依赖 CDP 驱动 |
 | `scripts/release-body.mjs` | GitHub Release 正文生成器：由 `docs/releases/` 下与 tag 同名的正文去掉 `# vX.Y.Z` 标题与紧随空行、其余原样输出，文末收尾句文档已有则不补、缺才补；工作流的建 Release 步骤与手工补建共用同一条命令（体例见 `docs/standards/release-doc-standard.md`，链路见 `docs/contracts/host-support.md` §12.4 的 Z-16） |
 
 #### 2.5 测试与文档
@@ -109,21 +109,21 @@ react-dom@19.3.1          —— renderToStaticMarkup 结构测试（同上，pr
 @types/react@~19.3 / @types/react-dom@~19.3 —— 编辑器补全（仅类型）
 ```
 
-`peerDependencies`（声明我们依赖宿主提供什么，不安装；七条宿主包共用一条**代际区间** `>=0.3.0-0 <0.4.0-0`，**字面量与 `package.json` 逐字一致**；改区间只改 `scripts/hosts.mjs` 一处——`check:hosts` **只校验**（默认只读，漂移即红），要补齐声明得显式 `node scripts/sync-hosts.mjs --write`）：
+`peerDependencies`（声明我们依赖宿主提供什么，不安装；七条宿主包共用一条**代际区间** `>=0.4.0-0 <0.5.0-0`，**字面量与 `package.json` 逐字一致**；改区间只改 `scripts/hosts.mjs` 一处——`check:hosts` **只校验**（默认只读，漂移即红），要补齐声明得显式 `node scripts/sync-hosts.mjs --write`）：
 
 ```
-@deepseek-ai/cordis                    >=4.2.0-0                                  —— Host 半部 ctx（0.3.0-rc.1 的 cordis 是 4.2.0）
-@deepseek-ai/dsh-host-webserver        >=0.3.0-0 <0.4.0-0                       —— ctx.webServer.register
-@deepseek-ai/dsh-skill                 >=0.3.0-0 <0.4.0-0                       —— ctx.skills.snapshot
-@deepseek-ai/dsh-session               >=0.3.0-0 <0.4.0-0                       —— ctx.sessions.list（解析 cwd）
-@deepseek-ai/dsh-client-locale         >=0.3.0-0 <0.4.0-0                       —— ctx.locale.register/bind
-@deepseek-ai/dsh-client-ui-layout      >=0.3.0-0 <0.4.0-0                       —— main 座位
-@deepseek-ai/dsh-client-ui-sidebar     >=0.3.0-0 <0.4.0-0                       —— sidebar.panellist 座位
-@deepseek-ai/dsh-client-ui-primitives  >=0.3.0-0 <0.4.0-0                       —— 控件与图标（经 dsh.client.inject 预取）
-react / react-dom                      ^18.2.0
+@deepseek-ai/cordis                    >=4.2.2-alpha.3                             —— Host 半部 ctx（0.4.0-alpha.1 宿主七包 peer 都是 ~4.2.2-alpha.3，npm 需能解析到该预发布）
+@deepseek-ai/dsh-host-webserver        >=0.4.0-0 <0.5.0-0                       —— ctx.webServer.register
+@deepseek-ai/dsh-skill                 >=0.4.0-0 <0.5.0-0                       —— ctx.skills.snapshot
+@deepseek-ai/dsh-session               >=0.4.0-0 <0.5.0-0                       —— ctx.sessions.list（解析 cwd）
+@deepseek-ai/dsh-client-locale         >=0.4.0-0 <0.5.0-0                       —— ctx.locale.register/bind
+@deepseek-ai/dsh-client-ui-layout      >=0.4.0-0 <0.5.0-0                       —— main 座位
+@deepseek-ai/dsh-client-ui-sidebar     >=0.4.0-0 <0.5.0-0                       —— sidebar.panellist 座位
+@deepseek-ai/dsh-client-ui-primitives  >=0.4.0-0 <0.5.0-0                       —— 控件与图标（经 dsh.client.inject 预取）
+react / react-dom                      ^19.3.1
 ```
 
-依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 七门里的 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.3.0` 会把 `0.3.0-rc.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/host-support.md` §12.1 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-17；当前支持面是 `0.3.0` 代际，`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
+依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 七门里的 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.4.0` 会把 `0.4.0-alpha.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/host-support.md` §12.1 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-19；当前支持面是 `0.4.0` 代际（`supportedHosts` 只列 `0.4.0-alpha.1`），`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
 
 市场面同样**不新增任何 dependency / devDependency**：`node:https`、`node:crypto`、`node:fs/promises` 都是 node 内置；没有 zip 读取器（`package:'zip'` 那条路已不存在）。
 

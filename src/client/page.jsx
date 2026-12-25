@@ -2,28 +2,14 @@
  * The global page: header, two tabs, three partitions, footer.
  *
  * Data comes only from props (`store`, `api`) so the tree can be rendered to a
- * string in a test without a browser; the header's DOM measurement lives inside
- * `attachHeader`, which a string render never calls.
+ * string in a test without a browser. The bar itself is a plain sticky box in
+ * `header.jsx`; there is no scroll measurement to skip.
  */
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import {
-  Button,
-  Menu,
-  MenuItemButton,
-  SegmentedTabs,
-  StateDot,
-  Tooltip,
-  IconAgentPresetOutlineRegular,
-  IconChevronDownOutlineRegular,
-  IconDownloadOutlineRegular,
-  IconInfoOutlineRegular,
-  IconPlusOutlineRegular,
-  IconRefreshOutlineRegular,
-  IconWarningOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
+import { PageHeader } from './header.jsx';
 import { cn } from './styles.js';
-import { attachHeader } from './header-scroll.js';
 import { useMenuScrollGuard, useStoreSelector } from './hooks.js';
 import { InstalledDetail } from './installed-detail.jsx';
 import { PluginDetail } from './plugin-detail.jsx';
@@ -41,7 +27,6 @@ import {
   detectionTargets,
   groupEmptyKey,
   hasUpdateOf,
-  headerUpdateNote,
   identityOf,
   identityTranslate,
   needsVersions,
@@ -60,8 +45,6 @@ const MIN_INDICATOR_MS = 400;
 
 /** A portal needs a document; without one the menu renders in place (string render). */
 const CAN_PORTAL = typeof document !== 'undefined';
-
-/** The round token `headerUpdateNote` needs to read the cached verdicts as an answer set. */
 
 /** The add dialog at rest: one shape for opening it and for closing it again. */
 const idleAdd = (open) => ({
@@ -236,7 +219,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    * an earlier row must not replace the detail the user opened since.
    */
   const detailSeqRef = useRef(0);
-  const disposeHeader = useRef(null);
   /** The page's scroll container: the detail view reads and restores its offset. */
   const bodyRef = useRef(null);
   /** The scroll container for the menu guard; stable so the guard's effect keeps its listener. */
@@ -249,16 +231,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
 
   useEffect(() => () => {
     detailSeqRef.current += 1;
-    disposeHeader.current?.();
-    disposeHeader.current = null;
     if (addSlowTimer.current !== null) clearTimeout(addSlowTimer.current);
     addSlowTimer.current = null;
-  }, []);
-
-  const headerRef = useCallback((element) => {
-    disposeHeader.current?.();
-    disposeHeader.current = null;
-    if (element !== null && element !== undefined) disposeHeader.current = attachHeader(element);
   }, []);
 
   /** The identity whose update is running, or null: a check for it would answer for the
@@ -875,11 +849,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   const counts = state.payload?.counts;
   const excluded = Number.isInteger(counts?.excluded) ? counts.excluded : 0;
   const showsInstalled = state.tab === TAB_INSTALLED;
-  const installedRows = groups.find((group) => group.key === 'installed')?.skills ?? [];
-  // The header's sentence is the host's `updatesNote()`: one span, hidden while the refresh
-  // round runs, and silent until every checkable identity has an answer.
-  const noteSeat = showsInstalled && state.payload !== null;
-  const updateNote = noteSeat ? headerUpdateNote(installedRows, state.checks, state.refreshProgress, t) : null;
 
   /**
    * The user's refresh, as one operation - the host's `refresh()`:
@@ -902,8 +871,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       // The list is the authority on which identities exist: verdicts for rows that left, or
       // that answered for another installed version, are dropped before the walk.
       if (failed === null) store.actions.dropStaleVersions();
-      // A list that failed to arrive leaves nothing to check: the header already carries the
-      // failure sentence, and asking versions for rows we do not have would only spend time.
+      // A list that failed to arrive leaves nothing to check: asking versions for rows we
+      // do not have would only spend time.
       if (failed === null) {
         await checkAllVersions((current, total) => {
           store.actions.progressSet({ phase: 'checking', current, total });
@@ -932,15 +901,17 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   // what is happening instead of what it would do.
   const addBusy = add.status === 'busy';
   // Two phases while a refresh runs, the host's names for them: `loading` is the list being
-  // re-read (our `refreshing` state), `checking` is the version round. The button carries only
-  // the short count during `checking` (the long sentence would not fit a 28px button and the
-  // host does not put it there either); the status slot swaps its class and speaks both.
+  // re-read (our `refreshing` state), `checking` is the version round. The button carries the
+  // short count during `checking`; the long sentence goes to the visually hidden live region.
   const progress = state.refreshProgress;
   // The round's own stage, both halves written by it: `loading` while the list is re-read,
   // `checking` while the version round walks the rows. Not derived from `refreshing` - that
   // flag now covers the whole round, including the settling 400ms.
   const phase = progress === null ? null : (progress.phase === 'checking' ? 'checking' : 'loading');
   const countText = phase === 'checking' ? t('page.refreshCount', { current: progress.current, total: progress.total }) : null;
+  const announcement = phase === 'checking'
+    ? t('page.refreshChecking', { current: progress.current, total: progress.total })
+    : (phase === 'loading' ? t('page.loading') : null);
 
   // The builtin partition is shown as one block per provider (the provider is the row's own
   // field); local and installed rows stay exactly as they were.
@@ -1022,200 +993,26 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
           </div>
         ) : (
           <Fragment>
-            <div
-              className={cn('pageBar', 'pageBarWithTabs')}
-              data-skc-bar=""
-              ref={headerRef}
-            >
-              <header className={cn('pageHead')} data-window-drag="">
-                <div className={cn('pageHeading')}>
-                  <h1 className={cn('pageTitle')} data-skc-header-part="title">{t('page.title')}</h1>
-                  <div className={cn('pageIntro')} data-skc-header-part="intro">
-                    <span>{t('page.intro')}</span>
-                    <Tooltip
-                      label={t('page.infoDescription')}
-                      side="bottom"
-                      delayMs={300}
-                      maxWidth={300}
-                      portal
-                      openOnClick
-                    >
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className={cn('infoButton')}
-                        aria-label={t('page.infoLabel')}
-                      >
-                        <IconInfoOutlineRegular size={11} aria-hidden="true" />
-                      </Button>
-                    </Tooltip>
-                  </div>
-                </div>
-                {/* The host hides this whole row on its market tab (`hidden={!onInstalled}`),
-                    and the market tab here keeps only its own filter toolbar inside the panel:
-                    status slot, refresh and add group therefore belong to the installed tab. */}
-                {showsInstalled ? (
-                  <div
-                    className={cn('toolbar')}
-                    data-skc-header-part="toolbar"
-                  >
-                    {/* One span, the host's shape (0.3.0): the class swaps between the visible
-                        sentence and the visually hidden live region, and `role="status"` is always
-                        on it. While a refresh runs the visible sentence disappears - `updatesNote`
-                        answers with `hidden: true` for both stages. */}
-                    {updateNote === null ? null : (
-                      <span
-                        className={cn(updateNote.hidden === true ? 'progressAnnouncement' : 'status')}
-                        role="status"
-                        data-tone={updateNote.hidden === true ? undefined : (updateNote.tone ?? undefined)}
-                      >
-                        {updateNote.text}
-                      </span>
-                    )}
-                    <Tooltip
-                      label={t('page.refresh')}
-                      delayMs={500}
-                      focusDelayMs={500}
-                      side="bottom"
-                      portal
-                      disabled={state.payload === null || refreshing}
-                    >
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className={cn('addButton')}
-                        aria-label={t('page.refresh')}
-                        aria-busy={refreshing}
-                        disabled={state.payload === null || refreshing}
-                        // One click, one round: list + versions + the settle floor. A click
-                        // while it runs is ignored (the button is disabled anyway), which is
-                        // the host's early return.
-                        onClick={() => void refreshAll()}
-                        icon={refreshing
-                          ? <StateDot state="ongoing" size={13} />
-                          : <IconRefreshOutlineRegular size={13} />}
-                      >
-                        <span className={cn('toolbarLabel', countText === null ? null : 'refreshCount')}>
-                          {countText ?? t('page.refresh')}
-                        </span>
-                      </Button>
-                    </Tooltip>
-                    {/* The host's own add group: one primary button that opens the dialog, and a
-                        chevron holding the menu of ways to add (we have one - a local directory).
-                        Both stay disabled until the list itself is known, because the dialog's
-                        only job is to add to that list. */}
-                    <span className={cn('addGroup')} role="group" aria-label={t('add.label')}>
-                      <Tooltip
-                        label={t('add.label')}
-                        delayMs={500}
-                        focusDelayMs={500}
-                        side="bottom"
-                        portal
-                        disabled={state.payload === null}
-                      >
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          className={cn('addPrimary')}
-                          aria-label={t('add.label')}
-                          aria-busy={addBusy}
-                          disabled={state.payload === null || addBusy}
-                          onClick={openAdd}
-                          icon={<IconPlusOutlineRegular size={13} />}
-                        >
-                          <span className={cn('toolbarLabel')}>{t(addBusy ? 'add.busy' : 'add.label')}</span>
-                        </Button>
-                      </Tooltip>
-                      <Menu
-                        open={addMenu}
-                        onClose={() => setAddMenu(false)}
-                        align="end"
-                        portal={CAN_PORTAL}
-                        autoFocus
-                        listClassName={cn('addMenu')}
-                        anchor={(
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            className={cn('addMore')}
-                            aria-haspopup="menu"
-                            aria-expanded={addMenu}
-                            aria-label={t('add.chooseMethod')}
-                            // Not `addBusy`: primitives' `refocusAnchor` skips a disabled
-                            // trigger, so a menu closed mid-add would leave focus on the body.
-                            // The add's own state is spoken by the primary button's aria-busy.
-                            disabled={state.payload === null}
-                            onClick={toggleAddMenu}
-                            onKeyDown={(event) => {
-                              // The host's chevron opens on ArrowDown as well as on click, and the
-                              // menu's own keys only work once it is open - opening it is the
-                              // owner's job. Same path as the click, so the scroll compensation
-                              // still records where the list was before the menu takes focus.
-                              if (addMenu || event.key !== 'ArrowDown') return;
-                              event.preventDefault();
-                              toggleAddMenu();
-                            }}
-                          >
-                            <IconChevronDownOutlineRegular size={12} aria-hidden="true" />
-                          </Button>
-                        )}
-                      >
-                        {/* The host's own two-row menu, one row per way to get a skill: it is
-                            installed, or it is created here. The rows carry the title and a
-                            one-line hint each; the pick closes the menu first. */}
-                        <MenuItemButton
-                          icon={<IconDownloadOutlineRegular size={14} />}
-                          onSelect={() => {
-                            setAddMenu(false);
-                            openAdd();
-                          }}
-                        >
-                          <span className={cn('addMenuItem')}>
-                            <span>{t('add.fromPath')}</span>
-                            <span className={cn('addMenuDescription')}>{t('add.fromPathHint')}</span>
-                          </span>
-                        </MenuItemButton>
-                        <MenuItemButton
-                          icon={<IconAgentPresetOutlineRegular size={14} />}
-                          disabled={!agentReady}
-                          onSelect={startAgent}
-                        >
-                          <span className={cn('addMenuItem')}>
-                            <span>{t('add.createWithAgent')}</span>
-                            <span className={cn('addMenuDescription')}>
-                              {t(agentReady ? 'add.createWithAgentHint' : 'add.createWithAgentOff')}
-                            </span>
-                          </span>
-                        </MenuItemButton>
-                      </Menu>
-                    </span>
-                  </div>
-                ) : null}
-                <div className={cn('pageTabs')} data-skc-header-part="tabs">
-                  <SegmentedTabs
-                    size="sm"
-                    className={cn('pageTabList')}
-                    label={t('tabs.label')}
-                    value={state.tab}
-                    onChange={selectTab}
-                    items={[
-                      {
-                        value: TAB_INSTALLED,
-                        label: t('tabs.installed'),
-                        id: `${tabsId}-${TAB_INSTALLED}`,
-                        panelId: `${tabsId}-${TAB_INSTALLED}-panel`,
-                      },
-                      {
-                        value: TAB_MARKET,
-                        label: t('tabs.market'),
-                        id: `${tabsId}-${TAB_MARKET}`,
-                        panelId: `${tabsId}-${TAB_MARKET}-panel`,
-                      },
-                    ]}
-                  />
-                </div>
-              </header>
-            </div>
+            <PageHeader
+              t={t}
+              tab={state.tab}
+              onTabChange={selectTab}
+              tabsId={tabsId}
+              showsInstalled={showsInstalled}
+              loaded={state.payload !== null}
+              refreshing={refreshing}
+              countText={countText}
+              announcement={announcement}
+              onRefresh={() => void refreshAll()}
+              addBusy={addBusy}
+              addMenu={addMenu}
+              onOpenAdd={openAdd}
+              onToggleMenu={toggleAddMenu}
+              onCloseMenu={() => setAddMenu(false)}
+              agentReady={agentReady}
+              onStartAgent={startAgent}
+              canPortal={CAN_PORTAL}
+            />
             {showsInstalled ? (
               <div
                 className={cn('installedPanel')}

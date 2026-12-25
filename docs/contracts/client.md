@@ -6,11 +6,11 @@
 > 更新触发：改组件结构、状态机、文案键、命名约定、i18n 形状或前端纯逻辑（§3.2.5）时，同步改 §3.2.5 / §3.5 / §3.6 / §3.9 / §3.10 / §8.2–§8.5
 > 规模上限：300
 
-编号 §3.5 / §3.6 / §8.2–§8.5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）；2026-11-29 收进原 `docs/contracts/client.md` §3.2.5（`model.js` / `header-scroll.js` 的纯函数契约），编号不变。
+编号 §3.5 / §3.6 / §8.2–§8.5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）；2026-11-29 收进原 `docs/contracts/client.md` §3.2.5（`model.js` 的纯函数契约），编号不变。0.4.0-alpha.1 起页头停靠由 `header.jsx` 与 `styles.js` 承担，旧滚动停靠模块已删除。
 
 ## 范围
 
-前端半部的组件与状态：座位与页面状态机（§3.5）、视觉契约的边界（§3.6）、市场页状态机与组件树（§3.9）、已安装详情页指针（§3.10）、命名与 i18n（§8.2–§8.5），以及前端纯逻辑 `model.js` / `header-scroll.js`（§3.2.5）；`src/client/selectors.js` 的 `selectSkillsView` 与 `src/client/hooks.js` 的 `useStoreSelector` 让已安装页面只订阅已安装侧字段（`IconSync` 为 headless 子组件），`identityTranslate` 收在 `model.js` 一份。
+前端半部的组件与状态：座位与页面状态机（§3.5）、视觉契约的边界（§3.6）、市场页状态机与组件树（§3.9）、已安装详情页指针（§3.10）、命名与 i18n（§8.2–§8.5），以及前端纯逻辑 `model.js`（§3.2.5）；`src/client/selectors.js` 的 `selectSkillsView` 与 `src/client/hooks.js` 的 `useStoreSelector` 让已安装页面只订阅已安装侧字段（`IconSync` 为 headless 子组件），`identityTranslate` 收在 `model.js` 一份。
 
 不覆盖：px 与类名的取值（`docs/contracts/visual.md`、`docs/contracts/visual-row.md`）、市场刻度（`docs/contracts/market.md` 附录 F）、详情页全文（`docs/contracts/installed-detail.md`）。
 
@@ -111,8 +111,8 @@ market = {
 #### 3.9.2 组件树与文件
 
 ```text
-SkillsPage (page.jsx：页头 + 两个页签)
-├─ toolbar：**整行只在「已安装」页签渲染**（宿主那一行是 `hidden={!onInstalled}`，整行不带条件、不按按钮分叉）＝状态位（宿主 `.updatesNote` 同位，一句更新提示）｜刷新（详情打开时 = 关详情 + 重拉）｜`＋ 添加技能 ⌄`（可用：主按钮直接开弹窗，chevron 开两项菜单「安装第三方技能」/「让 Agent 创建技能」（见 §3.9.7）——**菜单是浮层，不属于「整区可点」**，与刷新/面包屑同级）。「技能市场」页签**没有这一行**：它自己的工具栏是搜索 / 范围 / 排序 / 分类，重取由面板自己的 effect 与整页错误态的「重试」驱动
+SkillsPage (page.jsx：PageHeader (header.jsx，0.4.0-alpha.1 的 52px 单行 sticky 页头条) + 两个页签)
+├─ PageHeader：标题 h1（有页签时 clip-path 视觉隐藏）｜下划线 SegmentedTabs（36px 高、gap 22、≤767 gap 18、滑块隐藏、选中 2px 下划线）｜toolbar：**整行留在 DOM，市场页签挂 `hidden={!onInstalled}`**（0.4 宿主同形）＝视觉隐藏刷新播报位（`role=status`，仅刷新轮 `loading`/`checking` 有字）｜刷新（详情打开时 = 关详情 + 重拉）｜`＋ 添加技能 ⌄`（可用：主按钮直接开弹窗，chevron 开两项菜单「安装第三方技能」/「让 Agent 创建技能」（见 §3.9.7）——**菜单是浮层，不属于「整区可点」**，与刷新/面包屑同级）。可见的 `updatesNote` 状态句、副标题与 ⓘ 都不在 0.4 页头；「技能市场」页签的市场工具栏是搜索 / 范围 / 排序 / 分类，重取由面板自己的 effect 与整页错误态的「重试」驱动
 ├─ tabPanel(installed)：**内置分区每个插件包折成一个块**（标题写包名，provider id 只做开关身份；**离开本页签再回来会复位**：详情/插件页/两个滚动偏移全清，页签内部返回仍还原偏移） PluginBlock (row.jsx，`data-skc-plugin=<provider>`，无开关) → 点块进 PluginDetail (plugin-detail.jsx：面包屑 + provider 头 + 包含的技能（每行 SkillRow 带开关）+ 来源=内置)；其余分区仍是 SkillRow；技能详情 InstalledDetail (installed-detail.jsx)：面包屑 + 头 + 标题组 + 正文盒 + 调用名 + 版本 + 来源 + 仓库
 └─ tabPanel(market) → MarketPanel (market-panel.jsx)
     ├─ MarketFilters (market-filters.jsx)：Input(250ms 防抖，× 在框内) / Menu(来源 = 所有来源｜SkillHub｜ClawHub) / Menu(排序) —— **工具栏恒三个子元素** / Pill(分类 chips + 数量)
@@ -130,7 +130,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 八条结构约束：
 
 1. **整卡可点只有一个手段**：标题按钮 `.skc_marketCardOpen::after{inset:0}` 铺满整卡，**唯一的动作位**用显式层级浮在上面——安装位 `.skc_marketCardEnd{z-index:1}`（坐在头部右侧）；卡片里只有这一个动作位，其余区域（含**标签行**与三段数字）都落在点击层上、点的都是「进详情」。不做 `<a href>`、不加第二个可点区域、不用 JS 拦冒泡代替层级。**「已安装」的行用同一条手段**：标题按钮 `.skc_cardOpen::after{inset:0}` 铺满整行、开关位 `.skc_cardEnd{z-index:1}` 浮起，软链行的 `roTag` 不浮起、不可点；两处都不许出现「看着能点、点了没反应」。
-2. **两种详情替换范围不同，是刻意的**：市场详情就地替换网格（页头保留）；**已安装详情替换整页页头 + 列表**（标题/介绍/计数/刷新/添加技能/页签全部不可见，详情从面包屑开始，顶端只留一条拖窗口的空条），与宿主的插件详情同构。两者返回都不重拉任何东西。
+2. **两种详情替换范围不同，是刻意的**：市场详情就地替换网格（页头保留）；**已安装详情替换整页页头 + 列表**（`PageHeader` 整块不渲染，详情从面包屑开始，顶端只留一条拖窗口的空条），与宿主的插件详情同构。两者返回都不重拉任何东西。
 3. 详情正文用宿主 primitives 的 `MarkdownText` 渲染（与对话里的第三方 markdown 同一个渲染器，不自造 sanitizer）；渲染抛错或正文为空时回落纯文本 + `market.detailNoOverview`。
 4. 组件只读 props（`store/api/t`）写 `store.actions`，不直接 `fetch`；只有滚动位置恢复与触底预取读 DOM，且都在 `useEffect` 里（字符串渲染不触发）。
 5. **一次只问一个 scope**：来源菜单是 `所有来源`（默认）/`SkillHub`/`ClawHub` 三项——`all` 上游就是一次不带 `source` 的请求，所以仍不存在「两源同屏」「部分源失败提示条」，当前 scope 失败即整页错误态（可重试）。分类行三个 scope 都渲染（同一张 12 类表，计数按 scope 各算），menu 选项与计数来自 `bootScope` 那一份；`all` 下不判「这个来源暂时没有技能」。
@@ -232,18 +232,14 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 - **卸载确认**：`Modal`（`DeleteConfirm`）：标题 `delete.title`（「卸载「{name}」？」）、正文 `delete.body`（「卸载后这个技能的文件会被永久移除，本机不再加载它。」）、一行路径事实（`delete.factDir`「目录」 + 该技能的**目录**，等于来源信息里 `codeSource` 的同一次 `dirname` 推导；**不复用** `market.factInstallTo`——卸载语境里「安装到」是错的）、`market.confirmCancel` + `delete.confirm`（危险红，`.skc_detailDanger` 同族）。**没有勾选框、没有信任提示**；点卸载时**先关弹窗再发请求**（对齐宿主 `confirm()`），取消零请求。
 - **卸载进行中与结局**：详情页留在原地（不转骨架、不跳页），动作组三枚一起 disabled、文案不变、不加 spinner（`deleting` 是页面局部 `useState`，与 `updatingKey` 同级，**不进 store**）。成功 ⇒ `closeDetail()` + `load('refresh')` + `marketInstalledStale()`，**没有成功 toast**（宿主成功静默）；被拒 / 失败 ⇒ 留在详情 + `.skc_reason` 一行（`store.actions.fail(key, reasonKeyOf(code))`），`E_NOT_FOUND` / `E_STALE_PATH` 同时触发一次重扫。
 
-#### 3.9.8 页头状态位：首轮 vs 后续轮
+#### 3.9.8 页头：无可见状态位，只有隐藏刷新播报
 
-`.skc_status` 那一句的规则只有下面几条，**不许出现「进行中闪成空白」这种额外状态**：
-
-- **首轮**（还没跑完任何一轮）：不渲染——没有结论就什么都不说。
-- **后续轮进行中**（已有上一轮 `done` 的结论）：**沿用上一轮那句文案与 `data-tone`**，一轮结束就地替换成新结论；新结论确实为空（无检测对象）时按「无对象」消失。刷新与「重新检查」都走这条。
+0.4.0-alpha.1 的宿主页头不再渲染可见的 `updatesNote` 状态句；`PageHeader` 同形，**整棵树没有 `.skc_status`**（旧 `headerUpdateNote`、可见状态位样式、`status.updates*` / `page.intro` / `page.info*` 文案键全部退役）。结论只落在行内 `.skc_statusTag` 与详情版本区块；静止、checking、完成、失败都不在页头显示任何可见结论句。
 - **版本检查按宿主 1:1 移植（2026-12-14，K118/K178/K179）**：`checkVersions(identity)` 是唯一入口——同一身份的**在飞**请求装在 `versionChecks: Map` 里，重复调用返回同一个 Promise；该身份**正在更新**时直接返回（答案会描述被替换的版本）；每次检查把 `{ phase: 'checking' }` 写进缓存、拿到答案后换成 `{ phase: 'done', list, checkedAt, installed }`。`checkAllVersions(report)` 对已安装分区**串行**走一遍，`report(index + 1, total)` 在**每次 await 之前**上报（**1-based**）。`ensureVersions(row)` 只在 `checks[key] === undefined` 时查（宿主 `versions[name] === undefined` 门）——**没有 TTL、没有总预算、没有 `skipped` 档**；「重新检查」绕过该门直调 `checkVersions`。`dropStaleVersions()` 丢掉「行没了 / 不再可查 / `installed` 与当前版本不符」的结论（`checking` 与未记版本的保留）。**自动检查只发生在打开某行详情时**（`ensureVersions`），进入页签不查、切回页签不重跑。每个目标都带 `publisherId`（`detectionTargets` 从记录取）随 `market/versions` / `market/icons` 发送、空串不发送；`checks` 与图标缓存键仍是 `source:owner:slug`。
-- **刷新按钮的 `aria-busy` 跟整轮（0.3.0 对齐）**：`refreshing` 从点击一直覆盖「列表重读 → 逐版检查 → 补足 400ms 下限」，`disabled` / `aria-busy` / 图标 / tooltip 都跟整轮，进行中再点直接返回（不排第二轮）。`refreshProgress` **只由这一轮写**（`progressSet`）：`loading` 是列表重读、`checking` 是版本轮询（`{ phase: 'checking', current, total }`，1-based）。`load(mode)` 遇 `busy` 不再丢弃：并入 `pendingReload`（refresh 优先，waiters 等补拉完成），本轮 `finally` 在 `busy=false` 后 drain 补拉一次 `readList`（`refreshAll` 在整轮含版本检查与 400ms 下限后才 drain；其入口忙时早退不排 pending，保 K180）；`dropStaleVersions` 从 `payload.groups[].skills` 扁平收集行（旧 `payload.rows` 无效）。**文案分两把键**：按钮里只放短计数 `page.refreshCount`（`{current}/{total}`，`.skc_refreshCount` 的 `tabular-nums`），长句 `page.refreshChecking` 只进状态位的隐藏播报。**状态位是一个 span 换 class**：`role="status"` 恒在它身上，静止时是可见的 `.skc_status`（`data-tone` 只在这一档），`loading` / `checking` 换成 `.skc_progressAnnouncement` 并让可见那句消失；没查完的轮次**整句不渲染**（宿主 `updatesNote` 的 `undefined`），不沿用上一轮。按钮 `disabled = state.payload === null || refreshing`；添加组的 chevron **不随「添加中」禁用**。行标题按钮带可访问名 `row.open`（「打开 {name}」）+ `aria-describedby`。判据见 `docs/contracts/acceptance-cases.md` 的 K118 / K179 / K180。
-- `src/client/model.js` 的 `headerUpdateNote` 是宿主 `updatesNote()` 的移植：`progress` 的两档给 `{ hidden: true }` 的播报，其余情况在**每个可检测身份都有答案**之后才给出可更新 / 部分失败 / 全部最新三档，缺一个就整句不渲染。四态表见 `docs/contracts/installed-detail.md` 的「页头四态」。
+- **刷新按钮的 `aria-busy` 跟整轮（0.4 页头同形）**：`refreshing` 从点击一直覆盖「列表重读 → 逐版检查 → 补足 400ms 下限」，`disabled` / `aria-busy` / 图标 / tooltip 都跟整轮，进行中再点直接返回（不排第二轮）。`refreshProgress` **只由这一轮写**（`progressSet`）：`loading` 是列表重读、`checking` 是版本轮询（`{ phase: 'checking', current, total }`，1-based）。`load(mode)` 遇 `busy` 不再丢弃：并入 `pendingReload`（refresh 优先，waiters 等补拉完成），本轮 `finally` 在 `busy=false` 后 drain 补拉一次 `readList`（`refreshAll` 在整轮含版本检查与 400ms 下限后才 drain；其入口忙时早退不排 pending，保 K180）；`dropStaleVersions` 从 `payload.groups[].skills` 扁平收集行（旧 `payload.rows` 无效）。**文案分两把键**：按钮里只放短计数 `page.refreshCount`（`{current}/{total}`，`.skc_refreshCount` 的 `tabular-nums`），长句 `page.refreshChecking` 只进视觉隐藏的 `.skc_progressAnnouncement`（`role="status"`，仅 `loading` / `checking` 两档渲染，轮次结束消失；容器 `<600px` 时 `.skc_toolbarLabel` 连同计数一起隐藏，按钮退成 32px 纯图标）。按钮 `disabled = !loaded || refreshing`；添加组的 chevron **不随「添加中」禁用**。行标题按钮带可访问名 `row.open`（「打开 {name}」）+ `aria-describedby`。判据见 `docs/contracts/acceptance-cases.md` 的 K118 / K179 / K180。
 
 ### 3.10 已安装详情页
-组件树、`detail` 三态、返回与失败口径、五个更新结局与 37 个文案键见 `docs/contracts/installed-detail.md`（本节只留指针）。「已安装」页签的**版本检查**（宿主 1:1：`ensureVersions` 只在没有答案时查、`checkVersions` 按身份在飞去重、手动刷新串行走全量并 1-based 上报、更新在飞跳过该身份、无 TTL/无预算、失败只影响那一行）与**页头更新提示四态**（可更新 `info` / 部分失败 `error` / 全部最新无色 / 检查中与无检测对象不渲染；宿主同位只有这一句、没有计数，所以 `.skc_status` 里就是一个 `<span>`、`data-tone` 只做 info/error 换色）的规范句同在 `docs/contracts/installed-detail.md` §「更新检测与页头」；键数口径见 §8.3。
+组件树、`detail` 三态、返回与失败口径、五个更新结局与 37 个文案键见 `docs/contracts/installed-detail.md`（本节只留指针）。「已安装」页签的**版本检查**（宿主 1:1：`ensureVersions` 只在没有答案时查、`checkVersions` 按身份在飞去重、手动刷新串行走全量并 1-based 上报、更新在飞跳过该身份、无 TTL/无预算、失败只影响那一行）同在 `docs/contracts/installed-detail.md` §「更新检测与页头」；0.4 页头不再显示可见更新提示，结论只在行内标与详情版本区块；键数口径见 §8.3。
 
 ### 8.2 命名约定
 
@@ -263,7 +259,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 ### 8.3 i18n 键约定
 
 - 命名空间 `NS = 'dsh-skill-panel'`；`locale/zh.json` / `locale/en.json` 是**唯一文案真源**，键集必须一致。
-- **文件形状：单层扁平点号键**（`"panel.label": "技能"`），**不是**嵌套对象（`{"panel":{"label":…}}`）。依据是宿主实现：`ctx.locale` 的 `lookup(ns,key)` 是 `locales.get(locale)?.[key]` ——**字面量属性查找**，找不到就 `?? key` 回落成键名；它不做点号路径遍历。嵌套字典在真机上的表现是**整页显示原始键名**（`page.title` / `group.builtin` / `status.updatesAvailable`…）。
+- **文件形状：单层扁平点号键**（`"panel.label": "技能"`），**不是**嵌套对象（`{"panel":{"label":…}}`）。依据是宿主实现：`ctx.locale` 的 `lookup(ns,key)` 是 `locales.get(locale)?.[key]` ——**字面量属性查找**，找不到就 `?? key` 回落成键名；它不做点号路径遍历。嵌套字典在真机上的表现是**整页显示原始键名**（`page.title` / `group.builtin` / `market.searchLabel`…）。
 - **唯一允许的嵌套是顶层 `meta` 块**（`{"meta":{"title":…,"description":…}}`）：它不进运行时字典，只给宿主的插件列表读（`dsh-app-boot` 的 `readPluginMeta` → `dictionariesOf` 读 `parsed.meta.title`）。`src/client/index.jsx` 注册前用 `uiDictionary()` 滤掉 `meta`，因此运行时字典里**只有字符串**；反过来把 `meta` 也拍平会让插件列表里的名字掉回包名。`check:i18n` 校验这个形状，`test/i18n.test.mjs` 校验「每个 `t('…')` 字面量键在两侧字典里都存在」。
 - `client/src/**` 与 `lib/**` **不得出现 CJK 字面量**（`check:i18n` 强制）；界面文案一律 `t('key')`。
 - 占位符用 `{name}`（宿主同款：`t('partToggle', { name: title })`）。
@@ -283,15 +279,14 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**，也不改 `.skc_cardIcon` 的任何一条声明。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:contain`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；`contain` 是因为上游图标尺寸从 256×64 的横版 logo 到 1024×1024 都有，`cover` 会把横版裁成怪形状。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/styles.test.mjs`；把刻度搬进组件时那条用例先红。
 
-### 3.2.5 `src/client/model.js` / `header-scroll.js`
+### 3.2.5 `src/client/model.js`
 
 ```js
 rowViewState(row: Row, rows: Map<string,RowRuntime>): 'idle'|'pending'|'failed'
 groupEmptyKey(key: 'builtin'|'local'|'installed'): string             // 'group.builtinEmpty' 等
-interpolateParts(parts: PartGeometry[], offset: number): Frame[]      // 纯几何插值，无 DOM
 hasUpdateOf(row: Row, checks): boolean                                 // 行内「可更新」标的唯一判据：同一个 checks 条目、同一个 verdictOf、同一条 row.version；软链行恒 false
 ```
 
 ## 验收
 
-K22–K27：`test/view-row.test.mjs`、`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-toast.test.mjs`、`test/state.test.mjs`、`test/header-scroll.test.mjs`、`test/i18n.test.mjs`；`npm run check:i18n` 兜住「代码里不许有中文」。K26（计数文案取自同一份 payload）在 `test/model.test.mjs`。K28–K51（市场）：见 `docs/contracts/acceptance-cases.md` 的附录 D.5。
+K22–K27：`test/view-row.test.mjs`、`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-toast.test.mjs`、`test/state.test.mjs`、`test/i18n.test.mjs`；`npm run check:i18n` 兜住「代码里不许有中文」。K26（页头不渲染计数/可见更新句）在 `test/view-page.test.mjs`。K28–K51（市场）：见 `docs/contracts/acceptance-cases.md` 的附录 D.5。

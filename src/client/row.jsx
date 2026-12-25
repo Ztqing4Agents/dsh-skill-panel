@@ -22,7 +22,7 @@
 import { useId } from 'react';
 import {
   StateDot, Switch, Tag, IconLinkOutlineRegular, PluginArtworkDefault,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { IconTile } from './icon-tile.jsx';
 import { cn } from './styles.js';

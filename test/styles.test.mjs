@@ -8,10 +8,9 @@
  * a rule added anywhere else is invisible to them, so the number moves in the same round
  * as the thing it counts:
  *
- *   skc_ class names in the stylesheet   138
- *                                        （137 + `.skc_pluginIconImg`〔插件位内容 36：
- *                                        列表块与插件页头同一颗，块自身不加类、也没有
- *                                        行高补偿规则〕，见 Y-3）
+ *   skc_ class names in the stylesheet   142
+ *                                        （0.4 页头删掉 .skc_pageIntro / .skc_infoButton /
+ *                                        .skc_status 三个旧类；`.skc_pluginIconImg` 仍在）
  *   per-hook rule counts                 .skc_addGroup 1 / .skc_addPrimary 5 /
  *                                        .skc_addMore 4 / .skc_detailDanger 4
  *                                        （0.2.3 起覆盖宿主 primitive 的规则一律双类
@@ -105,7 +104,7 @@ test('样式表覆盖设计里点名的每一个挂点类', () => {
     '.skc_cardIcon', '.skc_cardTitle', '.skc_cardDesc', '.skc_cardEnd',
     '.skc_bundleToggle', '.skc_toggleProgress', '.skc_roTag',
     '.skc_skeletonBar', '.skc_skeletonFill', '.skc_empty', '.skc_failure',
-    '.skc_status', '.skc_reason', '.skc_footer', '.skc_addGroup', '.skc_addPrimary', '.skc_addMore',
+    '.skc_toolbar', '.skc_reason', '.skc_footer', '.skc_addGroup', '.skc_addPrimary', '.skc_addMore',
   ]) {
     assert.ok(css.includes(`${selector}{`) || css.includes(`${selector} `) || css.includes(selector), `样式表里有 ${selector} 的规则`);
   }
@@ -447,13 +446,25 @@ test('K110 行尾座与两处文字兜底：.skc_cardEnd 58×28、标题可断�
   assert.match(ruleBody(css, '.skc_marketFacts dd'), /line-height:\s*22px/, '18 + 2 + 2 = 22 才与纯文本行同高');
 });
 
-test('K110 滚动条沟槽：.skc_pageBody 预留 stable 沟槽，不用 overflow-y: scroll 那种重做法', () => {
+test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，也不用 overflow-y: scroll', () => {
   const css = capturedCss();
   const body = ruleBody(css, '.skc_pageBody');
-  assert.match(body, /scrollbar-gutter:\s*stable/, '预留滚动条沟槽（否则有滚动条的页与没滚动条的页宽度会差一个滚动条）');
+  // 0.4.0-alpha.1 的宿主 .pageBody 没有 scrollbar-gutter：旧版 0.3 的 stable 沟槽是冗余，移除后跟随宿主。
+  assert.equal(/scrollbar-gutter\s*:/.test(body), false, '.skc_pageBody 不声明 scrollbar-gutter（0.4 宿主 .pageBody 无此声明）');
+  assert.equal(css.includes('scrollbar-gutter'), false, '整张样式表不留 scrollbar-gutter: stable');
+  assert.match(body, /position:\s*relative/, '滚动容器保留 position:relative（宿主同）');
+  assert.match(body, /overflow:\s*hidden auto/, '仍由 overflow:hidden auto 承担两轴滚动（等价宿主 overflow-x:hidden / overflow-y:auto 的简写，不用常驻 scrollbar）');
   // 反向：不许用「常驻滚动条」的做法（观感更重，且会改掉右侧留白）。
   assert.equal(/overflow(-y)?:\s*[^;]*\bscroll\b/.test(css), false, '不得出现 overflow-y: scroll');
   assert.equal(css.includes('overflow-y: scroll'), false, '不得出现 overflow-y: scroll');
+  // 页根与页头条保留 0.4.0-alpha.1 的实测结构值（容器查询、sticky、背景、底线）。
+  const page = ruleBody(css, '.skc_page');
+  assert.match(page, /container:\s*skc-page \/ size/, '.skc_page 建立尺寸容器（宿主 .page 的 container: plugin-page / size，名字按 skc 前缀改名）');
+  const bar = ruleBody(css, '.skc_pageBar');
+  assert.match(bar, /container:\s*plugin-page-bar \/ inline-size/, '页头条是 plugin-page-bar 查询容器');
+  assert.match(bar, /position:\s*sticky; top:\s*0; z-index:\s*5/, '页头条 sticky top 0 / z-index 5');
+  assert.match(bar, /background:\s*var\(--dsw-alias-bg-base\)/, '页头条是不透明 bg-base');
+  assert.match(bar, /border-bottom:\s*\.5px solid var\(--dsw-alias-border-l3\)/, '页头条底线 .5px border-l3');
 });
 
 /**
@@ -578,7 +589,7 @@ test('K136 类名总数与既有挂点的规则条数（U20 起；U22 添加菜�
     assert.equal(counts(selector), want, `.${selector} 的出现次数是 ${want}（实际 ${counts(selector)}）`);
   }
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 145, `skc_ 类名总数是 145（实际 ${classes.length}）：U22 的添加菜单加了 .skc_addMenu / .skc_addMenuItem / .skc_addMenuDescription，插件位再加一个 .skc_pluginIconImg（两处插件位共用的 36 内容），U27 再加一个 .skc_statusTag（行内「可更新」标）；0.3.0 的失败卡片再加 5 个（.skc_failureIcon / Body / Head / Text / Retry）与计数用的 .skc_refreshCount`);
+  assert.equal(classes.length, 142, `skc_ 类名总数是 142（实际 ${classes.length}）：0.4.0-alpha.1 的 52px 单行页头删掉了 .skc_pageIntro / .skc_infoButton / .skc_status 三个旧类，其余既有挂点不变（.skc_addMenu / .skc_addMenuItem / .skc_addMenuDescription、.skc_pluginIconImg、.skc_statusTag、5 个 .skc_failure* 与 .skc_refreshCount 都在）`);
   // 弹窗与确认框用的是市场面那套（skc_marketDialog / skc_marketConfirmBody / skc_detailActions）：
   // 它们已经在表里，U20 只是复用。
   for (const reused of ['.skc_marketDialog', '.skc_marketConfirmBody', '.skc_detailActions']) {
@@ -654,7 +665,7 @@ test('K154 传给 primitive 的 skc_ 类：碰上宿主的属性就必须双类�
   const css = capturedCss();
   const classes = primitiveClassNames(join(ROOT, 'src', 'client'));
   assert.ok(classes.length >= 8, `扫到 ${classes.length} 个传给 primitive 的类（太少 ⇒ 推导坏了，不是合规）`);
-  assert.ok(classes.includes('skc_infoButton'), '推导里必须有 ⓘ 那个类（K152 修的就是它）');
+  assert.ok(classes.includes('skc_pageTabList'), '推导里必须有带页签的宿主 primitive 类（SegmentedTabs 的根）');
 
   /** A.9 点名的七个属性，带连字符的派生（padding-right / background-color …）也算。 */
   const HOST_TOUCHED = /(?:^|;)\s*(?:padding|height|width|border-radius|font-size|color|background)(?:-[\w-]+)?\s*:/;
@@ -663,9 +674,8 @@ test('K154 传给 primitive 的 skc_ 类：碰上宿主的属性就必须双类�
   // 例外必须有证据：A.9 的判据是「这条声明会不会和宿主 primitive 撞同一属性」，撞了才必须双类；
   // 宿主的规则不在本仓库（`npm test` 不依赖宿主），所以「查过、确认不撞」这件事只能写成带日期
   // 的豁免，并且照 `check-docs` 的体例**自动过期**：谁把它改成双类，这条豁免立刻变红要求删除。
-  const HOST_NEUTRAL = new Map([
-    ['skc_pageTabList', '宿主 `.j-N4uq_tabs` 只声明 padding / border-radius / background / display / position（0.2.3-alpha.2 的 shell stylesheets 表，2026-11-23 读自 app.asar）；本类只设 width / min-width ⇒ 不撞属性'],
-  ]);
+  // 0.4 的页签条覆写宿主 SegmentedTabs 的每一项属性，全部走双类，不再有豁免项。
+  const HOST_NEUTRAL = new Map([]);
   for (const [name, reason] of HOST_NEUTRAL) {
     assert.ok(classes.includes(name), `${name} 不再传给 primitive ⇒ 删掉这条豁免（当初的理由：${reason}）`);
     assert.equal(new RegExp(`\\.${name}\\.${name}`).test(css), false,
@@ -737,19 +747,49 @@ test('A.7 失败卡片：卡体 flex-start + gap 8 + padding 12/14，正文竖�
   assert.match(body, /(?:^|;)\s*min-width\s*:\s*0(?![\w.])/, '正文允许收缩（中文长句换行而不是撑破卡片）');
 });
 
-/* ---------------- A.3 窄窗：状态句整行下沉（宿主 @container 第 8 条） ---------------- */
+/* ---------------- A.3 窄窗（<600px 容器）：工具条只留 32px 纯图标按钮 ---------------- */
 
-test('A.3 窄窗（<600px）：工具条里的可见状态句整行下沉，作用域只在 .skc_toolbar 内', () => {
+test('A.3 窄窗（<600px）：@container plugin-page-bar 隐藏 toolbarLabel（含刷新计数），按钮退成 32px 纯图标', () => {
   const css = capturedCss();
-  const rule = ruleBody(css, '.skc_toolbar .skc_status');
-  assert.match(rule, /(?:^|;)\s*order\s*:\s*3(?![\d.])/, '状态句排到工具条最后一档（宿主 order:3）');
-  assert.match(rule, /(?:^|;)\s*flex-basis\s*:\s*100%(?!\d)/, '占满一整行（宿主 flex-basis:100%）');
-  assert.match(rule, /(?:^|;)\s*min-width\s*:\s*0(?![\w.])/, '允许收缩（长句换行而不是撑破工具条）');
-  assert.match(rule, /(?:^|;)\s*white-space\s*:\s*normal(?![\w-])/, '允许换行（宿主 white-space:normal）');
+  const block = css.indexOf('@container plugin-page-bar (width < 600px)');
+  assert.notEqual(block, -1, '容器名与阈值逐字是宿主的 plugin-page-bar + width < 600px');
+  const inside = css.slice(block);
+  assert.ok(inside.includes('.skc_toolbarLabel{ display: none }'), '窄窗隐藏按钮文字（刷新计数 span 同挂 toolbarLabel，一并隐藏）');
+  assert.ok(inside.includes('.skc_pageHead .skc_addButton, .skc_pageHead .skc_addPrimary{'), '窄窗规则限定页头里的两枚文字按钮');
+  assert.match(inside, /width:\s*32px; min-width:\s*32px; padding-inline:\s*0/, '两枚按钮退成 32px 纯图标（padding-inline 0）');
+  assert.ok(inside.includes('.skc_toolbar{ flex-shrink: 0; max-width: 100% }'), '工具条在窄窗不收缩');
+  assert.equal(/(?:^|\n)\.skc_toolbarLabel\{[^}]*display:\s*none/.test(css.slice(0, block)), false, '隐藏 toolbarLabel 只发生在容器查询内，不是全局');
+  assert.equal(css.includes('@container skc-page-bar'), false, '旧容器名 skc-page-bar 已删除');
+});
 
-  // 作用域：只在容器查询块里、且只对工具栏里的那个 span；不许写成全局 `.skc_status{...}`
-  const block = css.indexOf('@container skc-page-bar (width < 600px)');
-  const blockEnd = css.indexOf('\n}', block);
-  assert.ok(css.slice(block, blockEnd).includes('.skc_toolbar .skc_status{'), '规则位于那个 @container 块内');
-  assert.equal(/(?:^|\n)\.skc_status\{[^}]*order\s*:\s*3/.test(css), false, '没有给全局 .skc_status 加这一档（会波及别处）');
+test('0.4 页头：52px sticky 单行、下划线页签、旧滚动停靠规则零残留', () => {
+  const css = capturedCss();
+  const bar = ruleBody(css, '.skc_pageBar');
+  for (const declaration of ['position: sticky', 'top: 0', 'z-index: 5', 'background: var(--dsw-alias-bg-base)', 'border-bottom: .5px solid var(--dsw-alias-border-l3)', 'container: plugin-page-bar / inline-size']) {
+    assert.ok(bar.includes(declaration), `页头条写了 ${declaration}`);
+  }
+  const head = ruleBody(css, '\n.skc_pageHead');
+  for (const declaration of ['min-height: 52px', 'padding-block: 8px', 'display: grid', 'grid-template-columns: minmax(0, 1fr) auto', 'align-items: center', 'gap: 12px']) {
+    assert.ok(head.includes(declaration), `页头行写了 ${declaration}`);
+  }
+  const title = ruleBody(css, '.skc_pageTitle');
+  for (const declaration of ['min-height: 36px', 'height: 36px', 'font-size: 16px', 'font-weight: 500', 'line-height: 24px']) {
+    assert.ok(title.includes(declaration), `标题写了 ${declaration}`);
+  }
+  assert.match(ruleBody(css, '.skc_pageBarWithTabs .skc_pageHeading'), /clip-path:\s*inset\(50%\)/, '有页签时 h1 用 clip-path inset(50%) 视觉隐藏');
+  const tabs = ruleBody(css, '.skc_pageTabList.skc_pageTabList');
+  for (const declaration of ['height: 36px', 'gap: 22px', 'background: transparent', 'border-radius: 0']) {
+    assert.ok(tabs.includes(declaration), `页签条写了 ${declaration}`);
+  }
+  assert.match(ruleBody(css, '.skc_pageTabList > span[aria-hidden=\'true\']'), /display:\s*none/, '宿主 SegmentedTabs 的滑块被隐藏');
+  const tab = ruleBody(css, ".skc_pageTabList.skc_pageTabList [role='tab']");
+  for (const declaration of ['height: 36px', 'min-width: 44px', 'font-size: 15px', 'font-weight: 400', 'color: var(--dsw-alias-label-tertiary)']) {
+    assert.ok(tab.includes(declaration), `页签按钮写了 ${declaration}`);
+  }
+  assert.match(ruleBody(css, ".skc_pageTabList.skc_pageTabList [role='tab'][aria-selected='true']::after"), /height:\s*2px/, '选中态是 2px 下划线');
+  assert.ok(css.includes('@media (width <= 767px)'), '窄屏媒体查询仍在');
+  assert.ok(css.includes('@media (width <= 767px){\n.skc_pageHead{ gap: 12px }\n.skc_pageTabList.skc_pageTabList{ gap: 18px }'), '≤767 页签 gap 18');
+  for (const gone of ['data-natural', 'data-measuring', 'data-compact', '--skc-header-', '--skc-part-', 'skc_pageIntro', 'skc_infoButton', '.skc_status{']) {
+    assert.equal(css.includes(gone), false, `${gone} 旧滚动页头残留已清零`);
+  }
 });

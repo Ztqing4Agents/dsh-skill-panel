@@ -37,7 +37,7 @@ let modules;
 let t;
 
 before(async () => {
-  modules = await loadClientModules(['page', 'skeleton', 'row', 'toast', 'installedDetail']);
+  modules = await loadClientModules(['page', 'header', 'skeleton', 'row', 'toast', 'installedDetail']);
   t = await zhTranslator();
 });
 
@@ -317,12 +317,11 @@ test('K25/K28 切到市场页签：挂载市场面板，已安装面整块退场
   assert.ok(html.includes('class="skc_marketSection"'), '市场面板挂载（skc_marketSection）');
   assert.ok(/role="tabpanel"[^>]*id="[^"]*-market-panel"/.test(html), '市场面板是 tabpanel 且 id 按 market 页签拼');
   assert.equal(html.includes('data-skc-group='), false, '市场页签不渲染任何已安装分区');
-  assert.equal(html.includes('skc_addPrimary'), false, '市场页签不显示「添加技能」（它只属于已安装面）');
-  // U20 第三轮：整行工具条（状态位 + 刷新 + 添加组）只在已安装面渲染——宿主在自己的市场页签上
-  // 也是 `hidden={!onInstalled}`，市场的重取入口是它面板自己的搜索/筛选，不是页头刷新。
-  assert.equal(html.includes('class="skc_toolbar"'), false, '市场页签没有页头工具条');
-  assert.equal(html.includes('aria-label="刷新"'), false, '市场页签没有刷新按钮');
-  assert.equal(html.includes('class="skc_addGroup"'), false, '市场页签没有添加组');
+  assert.equal(html.includes('skc_addPrimary'), true, '「添加技能」仍在 DOM 内，随工具条 hidden');
+  // 0.4 宿主把工具条整行留在 DOM 里、市场页签挂 `hidden`（`hidden={!onInstalled}`），
+  // 而不是按页签条件卸载。市场的重取入口仍是它面板自己的搜索 / 筛选。
+  assert.match(html, /<div class="skc_toolbar" hidden="">/, '市场页签的页头工具条整行 hidden');
+  assert.equal(html.includes('class="skc_addGroup"'), true, '添加组仍在工具条 DOM 内（随整行 hidden）');
 });
 
 test('页脚只在有被排除的技能时出现，并给出数量', () => {
@@ -332,7 +331,7 @@ test('页脚只在有被排除的技能时出现，并给出数量', () => {
   assert.equal(without.includes('首版不展示'), false, '没有被排除的技能时不显示页脚');
 });
 
-test('K26 页头状态位只承载更新提示，不渲染技能计数', () => {
+test('K26 页头不渲染技能计数，也不再有可见的更新提示位（0.4 宿主）', () => {
   const plain = renderPage();
   assert.equal(plain.includes('class="skc_status"'), false, '没有可检查的技能时状态位不渲染');
   assert.equal(plain.includes('共 4 个技能'), false, '页头不渲染技能计数');
@@ -344,15 +343,19 @@ test('K26 页头状态位只承载更新提示，不渲染技能计数', () => {
       'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
     },
   });
-  assert.equal((withNote.match(/<span class="skc_status"/g) ?? []).length, 1, '状态位只有一个 span');
+  assert.equal((withNote.match(/<span class="skc_status"/g) ?? []).length, 0, '有结论也不在页头渲染可见状态位');
   assert.equal(withNote.includes('共 2 个技能'), false, '状态位里没有计数（宿主同位也只有这一句）');
 });
 
-test('页头四件套 + 添加组：标题、副标题、信息、刷新、可点的添加按钮与 chevron', () => {
+test('0.4 页头 + 添加组：52px 单行、标题保留、副标题与 ⓘ 退场、刷新与添加组仍在', () => {
   const html = renderPage();
+  assert.ok(html.includes('class="skc_pageBar skc_pageBarWithTabs"'), '页头条保留页面容器类与带页签变体');
+  assert.match(html, /<header class="skc_pageHead" data-window-drag="">/, '单行页头是拖动区');
+  assert.equal(html.includes('data-skc-header-part'), false, '旧滚动停靠的部件属性已移除');
   assert.ok(html.includes('class="skc_pageTitle"'), '有大标题');
-  assert.ok(html.includes('启用、停用和查看技能来源'), '有副标题');
-  assert.ok(html.includes('aria-label="关于技能"'), '有 ⓘ 信息按钮');
+  assert.equal(html.includes('skc_pageIntro'), false, '副标题已移除');
+  assert.equal(html.includes('aria-label="关于技能"'), false, 'ⓘ 信息按钮已移除');
+  assert.equal(html.includes('class="skc_infoButton"'), false, 'ⓘ 的类也已移除');
   assert.ok(html.includes('aria-label="刷新"'), '有刷新按钮');
 
   // K134 的工具条半边：宿主的 `addGroup` 形状＝一枚主按钮 + 一枚 chevron，两枚都在
@@ -439,6 +442,12 @@ function elementsOf(node, found = []) {
     return found;
   }
   found.push(node);
+  // Header is a pure child component; expand it once so assertions about the toolbar,
+  // refresh button and tabs still read the elements the page renders through it.
+  if (node.type === modules.header.PageHeader) {
+    elementsOf(modules.header.PageHeader(node.props), found);
+    return found;
+  }
   elementsOf(node.props?.children, found);
   return found;
 }
@@ -700,7 +709,7 @@ test('K111 详情态是整页替换：没有页头 / 页签 / 刷新，只有 de
     },
   });
   // 宿主插件详情页就是这样：详情顶端只有面包屑，没有任何页头与页签。
-  for (const gone of ['skc_pageBar', 'skc_pageHead', 'skc_pageTitle', 'skc_pageIntro', 'skc_toolbar', 'skc_pageTabs', 'skc_pageTabList']) {
+  for (const gone of ['skc_pageBar', 'skc_pageHead', 'skc_pageTitle', 'skc_pageHeading', 'skc_toolbar', 'skc_pageTabs', 'skc_pageTabList']) {
     assert.equal(html.includes(gone), false, `详情态没有 .${gone}`);
   }
   assert.equal(html.includes(t('page.refresh')), false, '详情态连「刷新」这几个字都没有');
@@ -961,13 +970,13 @@ test('K118 同一 identity 装进两个目录：只发一次请求，结论按�
 test('K111 市场页签不跟着改：页头与页签仍在，市场详情仍只替换网格', () => {
   const item = { id: 'skillhub:ake:pdf', sourceId: 'skillhub', owner: 'ake', slug: 'pdf', displayName: 'PDF 工具' };
   const listState = renderPage({ after: (store) => { store.actions.setTab('market'); } });
-  assert.ok(listState.includes('skc_pageBar'), '市场态有页头（标题 + ⓘ + 页签）');
+  assert.ok(listState.includes('skc_pageBar'), '市场态有页头（隐藏标题 + 页签）');
   assert.ok(listState.includes('skc_pageTabList') || listState.includes('skc_pageTabs'), '市场态有页签');
   assert.ok(listState.includes('class="skc_pageTitle"'), '市场态标题仍在');
-  // 工具条整行退场（U20 第三轮）：市场页签没有状态位 / 刷新 / 添加组。
-  assert.equal(listState.includes('class="skc_toolbar"'), false, '市场态没有工具条');
-  assert.equal(listState.includes(t('page.refresh')), false, '市场态没有刷新');
+  // 0.4 宿主：工具条整行仍挂载，市场页签用 hidden 收起（不可见也不进无障碍树）。
+  assert.match(listState, /<div class="skc_toolbar" hidden="">/, '市场态工具条整行 hidden');
   assert.equal(listState.includes('class="skc_status"'), false, '市场态没有状态位');
+  assert.equal(listState.includes('skc_pageIntro'), false, '副标题已整页移除');
 
   const detailState = renderPage({
     after: (store) => {
@@ -1035,7 +1044,7 @@ test('两个包 → 两块，按包名升序（不是 provider 序）', () => {
   assert.deepEqual(blocks, ['dsh-univer-office', 'zzz-other-pkg'], '包名升序');
 });
 
-/* ---------------------------- K119 · 页头四态（D4：一个状态位，宿主 .updatesNote 同形） ---------------------------- */
+/* ---------------------- K119 · 0.4 页头不再渲染可见更新提示（D4 的可见状态位整条退役） ---------------------- */
 
 /** Two market-installed rows: one behind the upstream, one already current. */
 function headerPayload() {
@@ -1073,66 +1082,46 @@ function renderHeader(setup = {}) {
 /** The status slot's markup, or null when the note is absent. */
 const noteMarkupOf = (html) => /<span class="skc_status"[^>]*>[^<]*<\/span>/.exec(html)?.[0] ?? null;
 
-test('K119 可更新（info）：一个技能落后 ⇒ 「1 个技能可更新」，tone=info', () => {
-  const html = renderHeader({
-    verdicts: {
+test('K119 四种结论态都不在页头渲染可见更新提示：可更新 / 部分失败 / 全部最新 / 未查完一律没有 .skc_status', () => {
+  const cases = [
+    ['可更新', {
       'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', at: 1000 },
       'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
-    },
-  });
-  const note = noteMarkupOf(html);
-  assert.ok(note !== null, '页头出现了更新提示');
-  assert.equal(note, `<span class="skc_status" role="status" data-tone="info">${t('status.updatesAvailable', { count: 1 })}</span>`,
-    '文案与 tone 逐字一致（只有落后的那一行算「可更新」）');
-});
-
-test('K119 部分失败（error）：没有可更新但有连不上 ⇒ 部分失败，tone=error', () => {
-  const html = renderHeader({
-    verdicts: {
+    }],
+    ['部分失败', {
       'skillhub:ake:ui-design': { phase: 'offline', at: 1000 },
       'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
-    },
-  });
-  assert.equal(noteMarkupOf(html), `<span class="skc_status" role="status" data-tone="error">${t('status.updatesPartial')}</span>`,
-    '一行失败就报部分失败');
-  const failed = renderHeader({
-    verdicts: {
-      'skillhub:ake:ui-design': { phase: 'failed', at: 1000 },
-      'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
-    },
-  });
-  assert.match(noteMarkupOf(failed) ?? '', /data-tone="error"/, 'failed 与 offline 同等对待');
-});
-
-test('K119 全部最新（无色）：没有 data-tone，就是 .skc_status 的 tertiary', () => {
-  const html = renderHeader({
-    verdicts: {
-      // 「behind」那一行装的是 1.0.0，答案也是 1.0.0 ⇒ 它也是最新（判据按各自 row.version）。
+    }],
+    ['全部最新', {
       'skillhub:ake:ui-design': { phase: 'ready', candidate: '1.0.0', at: 1000 },
       'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', at: 1000 },
-    },
-  });
-  assert.equal(noteMarkupOf(html), `<span class="skc_status" role="status">${t('status.updatesNone')}</span>`,
-    '全最新时不带 tone（不加分隔符、不加图标）');
-});
-
-test('K119 未查完不渲染：缺一个答案就整句不说（宿主 updatesNote 的门）', () => {
-  const missing = renderHeader({
-    verdicts: {
-      'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
-    },
-  });
-  assert.equal(noteMarkupOf(missing), null, '第二个身份没有答案 ⇒ 一句也不说');
-  const checking = renderHeader({
-    verdicts: {
-      'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
+    }],
+    ['未查完', {
+      'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', at: 1000 },
       'clawhub:ake:ui-design': { phase: 'checking', installed: '1.2.4' },
-    },
-  });
-  assert.equal(noteMarkupOf(checking), null, '有一个还在 checking ⇒ 也不说');
+    }],
+  ];
+  for (const [name, verdicts] of cases) {
+    const html = renderHeader({ verdicts });
+    assert.equal(noteMarkupOf(html), null, `${name}：页头不渲染 .skc_status`);
+    assert.equal(html.includes('data-skc-header-part'), false, `${name}：页头没有旧状态位挂点`);
+    assert.equal(/个技能可更新|部分技能检查更新失败|所有技能均为最新版本/.test(html), false, `${name}：旧 updatesNote 文案不上屏`);
+  }
 });
 
-/* --------------------- K137 · 状态位两段式（headerUpdateNote + T-20：checking 期间可见句不渲染；旧的“进行中保留上一句”与 skipped/E_BUDGET 已退役） --------------------- */
+test('K119 结论仍有落点：可更新的行自己挂 .skc_statusTag，页头不吞掉检测结果', () => {
+  const html = renderHeader({
+    verdicts: {
+      'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
+      'clawhub:ake:ui-design': { phase: 'ready', candidate: '1.2.4', installed: '1.2.4', at: 1000 },
+    },
+  });
+  assert.equal(noteMarkupOf(html), null, '页头没有可见状态句');
+  assert.match(html, /class="skc_statusTag" data-tone="info">/, '落后那一行的行内标仍在');
+  assert.equal(html.includes('data-skc-header-part'), false, '结论由行内标/详情版本区块承担');
+});
+
+/* --------------------- K137 · 0.4 页头只有隐藏播报：静止态无可见结论，刷新两档只进视觉隐藏 live region --------------------- */
 
 /** Two installed identities the check rounds below use. */
 const BEHIND_KEY = 'skillhub:ake:ui-design';
@@ -1144,10 +1133,8 @@ const ready = (candidate) => ({ phase: 'ready', candidate, at: 1000 });
 /**
  * Mount the installed tab so the verdict cache can advance between two renders.
  *
- * `headerUpdateNote` recomputes the sentence from the cached verdicts on every render:
- * any identity still `checking` silences the whole sentence, and once every identity has
- * an answer the sentence is replaced in place. There is no round token and no "keep the
- * previous sentence while running" state.
+ * The 0.4 host header has no visible update sentence; the only live region is the
+ * visually hidden refresh announcement driven by `refreshProgress`.
  * @param {{payload?: object, api?: object}} [setup] - payload and api double.
  * @returns {{store: object, render: Function}} the harness.
  */
@@ -1181,127 +1168,103 @@ function refreshOf(tree) {
     && typeof element.props?.onClick === 'function') ?? null;
 }
 
-test('K137 ① 首轮有身份 checking 未答完 ⇒ 状态位不渲染；全部答完 ⇒ 出句', () => {
+test('K137 ① 0.4 页头静止态一律没有可见状态句：checking 或全部答完都不渲染 .skc_status', () => {
   const harness = mountHeaderRun();
   harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
   harness.store.actions.versionsPatch(CURRENT_KEY, { phase: 'checking', busy: true, installed: '1.2.4' });
-  assert.equal(statusOf(harness.render()), null, '首轮有身份还在 checking ⇒ 一句话都不说');
+  assert.equal(statusOf(harness.render()), null, 'checking 期间没有可见状态句');
 
-  // 一条答完、另一条还在 checking：仍未答完，不渲染。
   harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
-  assert.equal(statusOf(harness.render()), null, '还差一个身份没答完 ⇒ 也不说');
+  assert.equal(statusOf(harness.render()), null, '还差一个身份没答完 ⇒ 仍没有可见状态句');
 
-  // 全部答完 ⇒ 句子出现（对照组，证明上面不是「永远不渲染」）。
   harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  assert.deepEqual(
-    statusOf(harness.render()),
-    { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
-    '全部答完之后就说话',
-  );
+  assert.equal(statusOf(harness.render()), null, '全部答完也不在页头渲染 updatesNote（0.4 宿主没有这一句）');
+  assert.equal(elementsOf(harness.render()).some((element) => typeof element.props?.className === 'string'
+    && element.props.className.split(' ').includes('skc_status')), false, '整棵树没有可见状态位元素');
 });
 
-test('K137 ② 重新 checking 时可见句消失、答完后换新句（不留旧句）', () => {
+test('K137 ② 刷新轮只有视觉隐藏播报：checking 长句 / loading 加载句，结束后消失', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
-  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  const previous = statusOf(harness.render());
-  assert.deepEqual(previous, { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' }, '上一轮的结论');
+  harness.store.actions.progressSet({ phase: 'checking', current: 1, total: 2 });
+  let tree = harness.render();
+  assert.equal(statusOf(tree), null, 'checking 仍无可见状态句');
+  assert.deepEqual(announcementOf(tree), { text: checkingText(1, 2), role: 'status' }, '长句进隐藏播报');
 
-  // 新一轮重新 checking（生产先为每个身份写一条 checking）：可见句立刻消失，不保留旧句。
-  harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
-  harness.store.actions.versionsPatch(CURRENT_KEY, { phase: 'checking', busy: true, installed: '1.2.4' });
-  assert.equal(statusOf(harness.render()), null, '重新 checking ⇒ 可见句不渲染、旧句不留幽灵（T-20 已退役“进行中保留上一句”）');
+  harness.store.actions.progressSet({ phase: 'loading' });
+  tree = harness.render();
+  assert.equal(statusOf(tree), null, 'loading 仍无可见状态句');
+  assert.deepEqual(announcementOf(tree), { text: t('page.loading'), role: 'status' }, 'loading 换隐藏加载播报');
 
-  // 新答案一条条落地：未答完前仍是静音。
-  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('1.0.0'), installed: '1.0.0' });
-  assert.equal(statusOf(harness.render()), null, '还差一个身份 ⇒ 新句也不提前出现');
-
-  // 全部答完 ⇒ 换成新一轮的结论（两条都追平 ⇒ 最新），旧句不复现。
-  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesNone'), tone: null }, '答完后换成新句');
+  harness.store.actions.progressSet(null);
+  tree = harness.render();
+  assert.equal(statusOf(tree), null, '回到静止态仍无可见状态句');
+  assert.equal(announcementOf(tree), null, '隐藏播报随轮次退出');
 });
 
-test('K137 ③ 没有检测对象 ⇒ 不渲染（含「有身份但没版本」）', () => {
+test('K137 ③ 无检测对象或单条 checking：页头不渲染状态句，也不写刷新轮进度', () => {
   const noTargets = renderHeader({ payload: payload() });
   assert.equal(noteMarkupOf(noTargets), null, '没有检测对象 ⇒ 不渲染');
-
-  const noVersion = renderHeader({
-    payload: {
-      groups: [{ key: 'installed', skills: [upstreamRow({ version: null })] }],
-      counts: { total: 1, disabled: 0, excluded: 0 },
-      complete: true,
-      diagnostics: [],
-      cwd: '/work',
-    },
-    verdicts: { [BEHIND_KEY]: ready('2.0.0') },
-  });
-  assert.equal(noteMarkupOf(noVersion), null, '只有「有身份但没版本」的行 ⇒ 也不算有检测对象');
-
-  // 缓存里有一条正在 checking 的结论，但屏幕上已经没有可检测的行 ⇒ 槽位静音（不留幽灵）。
   const harness = mountHeaderRun({ payload: payload() });
   harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'checking', busy: true, installed: '1.0.0' });
-  assert.equal(statusOf(harness.render()), null, '没有可检测行时，正在 checking 也不说话');
+  const tree = harness.render();
+  assert.equal(statusOf(tree), null, '单条 checking 不产生页头状态句');
+  assert.equal(announcementOf(tree), null, '单条检查不产生隐藏进度播报');
+  assert.equal(harness.store.getSnapshot().refreshProgress, null, 'refreshProgress 只由刷新轮写');
 });
 
-test('K137 ④ 全部 ready 结论更新后就地替换成新结论（不叠加、不残留）', () => {
+test('K137 ④ 结论变化只改行内标与详情区块，页头始终不出现旧句', () => {
   const harness = mountHeaderRun();
   harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
   harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  assert.deepEqual(statusOf(harness.render()).text, t('status.updatesAvailable', { count: 1 }), '第一轮：1 个可更新');
+  let tree = harness.render();
+  assert.equal(statusOf(tree), null, '可更新时页头没有状态句');
+  assert.equal(elementsOf(tree).some((element) => typeof element.props?.className === 'string'
+    && element.props.className.split(' ').includes('skc_status')), false, '页头没有可见状态位（结论由行内标/详情承担）');
 
-  // 新答案用 versionsPatch 整条替换：两个都追平 ⇒ 结论变「所有技能均为最新版本」，tone 回到 null。
   harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('1.0.0'), installed: '1.0.0' });
-  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesNone'), tone: null }, '就地替换成新结论（旧句不残留）');
+  tree = harness.render();
+  assert.equal(statusOf(tree), null, '追平后页头没有状态句');
+  assert.equal(elementsOf(tree).some((element) => typeof element.props?.className === 'string'
+    && element.props.className.split(' ').includes('skc_status')), false, '追平后页头仍没有可见状态位');
 });
 
-test('K137 ⑤ 上一句 info 后写成 offline/failed 结论 ⇒ 旧句不留幽灵、就地换成部分失败 error', () => {
+test('K137 ⑤ offline / failed 结论不在页头产生 error 色状态位，也不留旧句', () => {
   const harness = mountHeaderRun();
   harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
   harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' }, '先有一句 info');
-
+  assert.equal(statusOf(harness.render()), null, '先没有可见状态句');
   harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'offline', at: 2000 });
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesPartial'), tone: 'error' }, 'behind 变 offline ⇒ 就地换成部分失败 error（旧句不留幽灵）');
-
+  assert.equal(statusOf(harness.render()), null, 'offline 不在页头报错');
   harness.store.actions.versionsPatch(BEHIND_KEY, { phase: 'failed', at: 2000 });
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesPartial'), tone: 'error' }, 'failed 与 offline 同等对待');
+  const tree = harness.render();
+  assert.equal(statusOf(tree), null, 'failed 同样不在页头报错');
+  assert.equal(elementsOf(tree).some((element) => {
+    const name = typeof element.props?.className === 'string' ? element.props.className.split(' ') : [];
+    return name.includes('skc_status') && element.props?.['data-tone'] !== undefined;
+  }), false, '没有 data-tone 状态位');
 });
 
-test('K137 ⑥ 切到市场页签：整行工具条一起消失（状态位 / 刷新 / 添加组都不在）', () => {
+test('K137 ⑥ 切到市场页签：工具条整行 hidden（0.4 宿主 hidden={!onInstalled}）', () => {
   const harness = mountHeaderRun();
-  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
-  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
+  const toolbarOf = (tree) => elementsOf(tree).find((element) => typeof element.props?.className === 'string'
+    && element.props.className.split(' ').includes('skc_toolbar'));
   const installed = harness.render();
-  assert.notEqual(statusOf(installed), null, '已安装页签里状态位在');
-  assert.equal(elementsOf(installed).some((element) => element.props?.className === 'skc_toolbar'), true, '已安装页签里有工具条行');
+  assert.equal(toolbarOf(installed).props.hidden, false, '已安装页签工具条可见');
   assert.notEqual(refreshOf(installed), null, '已安装页签里有刷新按钮');
 
   harness.store.actions.setTab('market');
   const market = harness.render();
-  assert.equal(statusOf(market), null, '市场页签里状态位不出现');
-  // 第三轮口径：整行工具条只在已安装面渲染（宿主同款 `hidden={!onInstalled}`）。
-  assert.equal(
-    elementsOf(market).some((element) => typeof element.props?.className === 'string'
-      && element.props.className.split(' ').includes('skc_toolbar')),
-    false,
-    '市场页签里连工具条那一行都没有（不是清空、不是禁用）',
-  );
-  assert.equal(refreshOf(market), null, '市场页签里没有刷新按钮');
-  assert.equal(
-    elementsOf(market).some((element) => element.props?.['aria-label'] === t('add.label')),
-    false,
-    '市场页签里没有添加组',
-  );
-  // 页头本身还在（标题 / ⓘ / 页签），只是少了工具条那一行。
+  assert.equal(statusOf(market), null, '市场页签没有状态位（它已整条退役）');
+  assert.equal(toolbarOf(market).props.hidden, true, '市场页签工具条整行 hidden');
+  assert.notEqual(toolbarOf(market), undefined, '工具条仍在 DOM 内（不是卸载）');
   assert.equal(
     elementsOf(market).some((element) => element.props?.className === 'skc_pageTitle'),
     true,
-    '页头标题仍在',
+    '页头标题仍在（有页签时视觉隐藏）',
   );
 });
 
-test('K137 ⑦ 刷新按钮的 aria-busy 跟整轮，结束后可见状态位恢复（与之前逐字相同）', async () => {
+test('K137 ⑦ 刷新按钮的 aria-busy 跟整轮，结束后隐藏播报消失、可见状态位仍不渲染', async () => {
   const gate = (() => {
     let resolve;
     const promise = new Promise((settle) => { resolve = settle; });
@@ -1311,34 +1274,30 @@ test('K137 ⑦ 刷新按钮的 aria-busy 跟整轮，结束后可见状态位恢
     list: () => gate.promise,
     toggle: async () => {},
     toggleProvider: async () => {},
-    // 与上一轮同答案：这样「列表重扫结束」与「检查轮结束」不会互相掩盖。
     marketVersions: async ({ source }) => ({ versions: [{ version: source === 'skillhub' ? '2.0.0' : '1.2.4' }], total: 1 }),
   };
   const harness = mountHeaderRun({ api });
   harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
   harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  const previous = statusOf(harness.render());
   const payloadNow = harness.store.getSnapshot().payload;
 
   refreshOf(harness.render()).props.onClick();
   let tree = harness.render();
   assert.equal(refreshOf(tree).props['aria-busy'], true, '列表重扫在飞 ⇒ 按钮 busy');
-  // 0.3.0 的状态位是一个 span 换 class：列表重读期间可见那句消失、换成隐藏的 t(page.loading)。
-  // 这一条不改 400ms 的口径，只把「状态位」的那半句改成宿主的新语义。
-  assert.equal(statusOf(tree), null, '按钮 busy 期间可见那句不渲染（loading 档 hidden）');
+  assert.equal(statusOf(tree), null, '页面从未有可见状态句');
   assert.deepEqual(announcementOf(tree), { text: t('page.loading'), role: 'status' }, '隐藏播报是 t(page.loading)');
 
   gate.resolve(payloadNow);
   await gate.promise;
-  // `load('refresh')` 有一层 400ms 的最小指示时长，等它过去再看按钮。
   await new Promise((resolve) => setTimeout(resolve, 900));
   tree = harness.render();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(refreshOf(tree).props['aria-busy'], false, '整轮结束 ⇒ 按钮恢复');
-  assert.deepEqual(statusOf(tree), previous, '状态位仍是那一句（检查轮怎么走都不影响它）');
+  assert.equal(statusOf(tree), null, '结束后仍无可见状态位');
+  assert.equal(announcementOf(tree), null, '隐藏播报随整轮结束退出');
 });
 
-/* ------------- K179 · 刷新进度：按钮计数 + 读屏播报 + 轮次收尾（0.3.0 对齐） ------------- */
+/* ------------- K179 · 刷新进度：按钮计数 + 视觉隐藏播报 + 轮次收尾（0.4 页头同形） ------------- */
 
 /** The toolbar label span's text (the refresh button's visible label). */
 const refreshLabelOf = (tree) => {
@@ -1359,14 +1318,11 @@ const checkingText = (current, total) => t('page.refreshChecking', { current, to
 /** The short count: the button label during `checking`, the host's `refreshCount`. */
 const countText = (current, total) => t('page.refreshCount', { current, total });
 
-test('K179 ① checking：按钮只放短计数 n/N，状态位换成隐藏播报（长句），可见那句消失', () => {
+test('K179 ① checking：按钮只放短计数 n/N，长句只进视觉隐藏播报，页头无可见状态句', () => {
   const harness = mountHeaderRun();
-  // 夹具先有一份答完的结论：没有旧句时可见 span 本来就不渲染，
-  // `statusOf === null` 会无条件成立。
   harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
   harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  assert.deepEqual(statusOf(harness.render()), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
-    '对照组：上一轮的可见结论在屏上');
+  assert.equal(statusOf(harness.render()), null, '对照组：静止态已没有可见更新句');
 
   // 进度只由刷新轮写（宿主的 refreshProgress）。这里直接写它来测显示层。
   harness.store.actions.progressSet({ phase: 'checking', current: 1, total: 2 });
@@ -1374,8 +1330,8 @@ test('K179 ① checking：按钮只放短计数 n/N，状态位换成隐藏播�
   let tree = harness.render();
   assert.equal(refreshLabelOf(tree), countText(1, 2), '按钮只放短计数（宿主 refreshCount），1-based');
   assert.deepEqual(announcementOf(tree), { text: checkingText(1, 2), role: 'status' },
-    '长句只进状态位的隐藏播报，且那个 span 恒带 role="status"');
-  assert.equal(statusOf(tree), null, 'checking 期间可见那句不渲染（宿主 updatesNote() 给 hidden:true）');
+    '长句只进视觉隐藏播报，且那个 span 恒带 role="status"');
+  assert.equal(statusOf(tree), null, 'checking 期间没有可见状态句');
 
   harness.store.actions.progressSet({ phase: 'checking', current: 2, total: 2 });
   tree = harness.render();
@@ -1385,8 +1341,7 @@ test('K179 ① checking：按钮只放短计数 n/N，状态位换成隐藏播�
   tree = harness.render();
   assert.equal(refreshLabelOf(tree), t('page.refresh'), '一轮结束 ⇒ 按钮回到「刷新」');
   assert.equal(announcementOf(tree), null, '隐藏播报也随轮次消失（不留幽灵）');
-  assert.deepEqual(statusOf(tree), { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
-    '可见那句回到静止态的结论');
+  assert.equal(statusOf(tree), null, '静止态也没有可见状态句');
 });
 
 test('K179 ② 单条检查不进计数：写一条 checking 的结论 ⇒ 按钮与隐藏播报都不动', () => {
@@ -1396,7 +1351,7 @@ test('K179 ② 单条检查不进计数：写一条 checking 的结论 ⇒ 按�
   assert.equal(refreshLabelOf(tree), t('page.refresh'), '单条（点开某行）不把按钮变成计数');
   assert.equal(announcementOf(tree), null, '隐藏播报不出现');
   assert.equal(harness.store.getSnapshot().refreshProgress, null, 'refreshProgress 只属于批量轮');
-  assert.equal(statusOf(tree), null, '未答完的 checking 结论也不渲染可见句');
+  assert.equal(statusOf(tree), null, '单条 checking 也不渲染可见句');
 });
 
 test('K179 ③ 收尾：progressSet(null) 清空 refreshProgress、按钮回到「刷新」', () => {
@@ -1409,7 +1364,7 @@ test('K179 ③ 收尾：progressSet(null) 清空 refreshProgress、按钮回到�
   assert.equal(harness.store.getSnapshot().refreshProgress, null, '收尾清空进度');
 });
 
-test('K179 ④ loading 档：列表重读期间按钮仍是「刷新」，状态位换成隐藏的 t(page.loading)', async () => {
+test('K179 ④ loading 档：列表重读期间按钮仍是「刷新」，隐藏播报换成 t(page.loading)', async () => {
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   const api = {
@@ -1419,27 +1374,24 @@ test('K179 ④ loading 档：列表重读期间按钮仍是「刷新」，状态
     marketVersions: async ({ source }) => ({ versions: [{ version: source === 'skillhub' ? '2.0.0' : '1.2.4' }], total: 1 }),
   };
   const harness = mountHeaderRun({ api });
-  harness.store.actions.versionsPatch(BEHIND_KEY, { ...ready('2.0.0'), installed: '1.0.0' });
-  harness.store.actions.versionsPatch(CURRENT_KEY, { ...ready('1.2.4'), installed: '1.2.4' });
-  const previous = statusOf(harness.render());
-  assert.notEqual(previous, null, '静止态先有一句可见文案（对照组）');
 
   refreshOf(harness.render()).props.onClick();
   const loading = harness.render();
   assert.equal(refreshLabelOf(loading), t('page.refresh'), '列表重读期间按钮仍是「刷新」（计数只在 checking 出现）');
-  assert.deepEqual(announcementOf(loading), { text: t('page.loading'), role: 'status' }, '状态位换成隐藏的 t(page.loading)，role=status');
-  assert.equal(statusOf(loading), null, '可见那句在 loading 期间消失');
-  assert.equal(refreshOf(loading).props['aria-busy'], true, 'busy 跟整轮（宿主 refresing 覆盖 load + 逐版检查）');
+  assert.deepEqual(announcementOf(loading), { text: t('page.loading'), role: 'status' }, '隐藏播报换成 t(page.loading)，role=status');
+  assert.equal(statusOf(loading), null, '没有可见状态句');
+  assert.equal(refreshOf(loading).props['aria-busy'], true, 'busy 跟整轮（宿主 refreshing 覆盖 load + 逐版检查）');
   assert.equal(refreshOf(loading).props.disabled, true, '整轮期间按钮禁用，不能再点');
 
   release(harness.store.getSnapshot().payload);
   await new Promise((resolve) => setTimeout(resolve, 450));
   const back = harness.render();
   assert.equal(refreshOf(back).props['aria-busy'], false, '整轮（列表 + 逐版检查 + 400ms 下限）结束 ⇒ 按钮才恢复');
-  assert.deepEqual(statusOf(back), previous, '回到静止态后可见那句回来（与之前逐字相同）');
+  assert.equal(announcementOf(back), null, '回到静止态后隐藏播报退出');
+  assert.equal(statusOf(back), null, '静止态仍无可见状态句');
 
   // 宿主 `disabled={!loaded || refreshing}`：列表还没到手时按钮就该禁用（我们的 `loaded` 是
-  // 「payload 到手」）。此前只有 `refreshing`，首屏读取中按钮是可点的 —— 这次一并对齐。
+  // 「payload 到手」）。
   const empty = createStore();
   const bare = mountHooks(modules.page.SkillsPage, { store: empty, api, t });
   assert.equal(refreshOf(bare.render()).props.disabled, true, '列表还没到手 ⇒ 刷新按钮禁用（宿主 !loaded）');
@@ -1513,13 +1465,13 @@ test('K148⑧ 添加进行中：菜单锚点不被禁用（否则关闭菜单时
   // 行为面：primitives 的 `refocusAnchor` 会跳过 disabled 的 trigger，所以锚点的 `disabled`
   // 只许跟「列表还没到手」，不许跟「添加上有请求在飞」——忙碌只由主按钮的 `aria-busy` 表达。
   // 这条用源码断言（组件级别的「添加中」需要真网络，真机那侧的焦点回位是 K148 的验法）。
-  const source = await readFile(join(ROOT, 'src', 'client', 'page.jsx'), 'utf8');
+  const source = await readFile(join(ROOT, 'src', 'client', 'header.jsx'), 'utf8');
   const at = source.indexOf("className={cn('addMore')}");
   assert.notEqual(at, -1, '找得到菜单锚点（chevron）按钮');
   const close = source.indexOf('</Button>', at);
   assert.notEqual(close, -1, '锚点块切到了它自己的结尾');
   const block = source.slice(at, close);
-  assert.match(block, /disabled=\{state\.payload === null\}/, '锚点的 disabled 只跟「列表未到手」');
+  assert.match(block, /disabled=\{!loaded\}/, '锚点的 disabled 只跟「列表未到手」');
   assert.equal(/disabled=\{[^}]*addBusy/.test(block), false, '锚点的 disabled 不含 addBusy（否则关菜单时焦点会掉到 body）');
 });
 
@@ -1533,28 +1485,27 @@ function textOfNode(node) {
   return '';
 }
 
-test('K119 优先级：可更新 > 部分失败 > 全部最新；状态位里只有这一句（K26 的计数已退场）', () => {
+test('K119 混合结论（可更新 + 失败）也不在页头出现任何状态位或计数', () => {
   const html = renderHeader({
     verdicts: {
       'skillhub:ake:ui-design': { phase: 'ready', candidate: '2.0.0', at: 1000 },
       'clawhub:ake:ui-design': { phase: 'offline', at: 1000 },
     },
   });
-  assert.match(noteMarkupOf(html) ?? '', /data-tone="info"/, '同时有可更新与失败时报「可更新」');
-  assert.ok(html.includes(t('status.updatesAvailable', { count: 1 })), '可更新那句在');
-  // 宿主页头只有这一句：计数已整句退场，状态位里不许再出现第二种文案。
+  assert.equal(noteMarkupOf(html), null, '页头没有可见状态句');
+  assert.equal(html.includes('个技能可更新'), false, '旧 updatesNote 文案不在');
   assert.equal(html.includes('共 2 个技能'), false, '页头不渲染技能计数');
   assert.equal(html.includes('个已停用'), false, '页头不渲染停用计数');
-  assert.equal((html.match(/<span class="skc_status"/g) ?? []).length, 1, '状态位只有一个 span');
+  assert.equal((html.match(/<span class="skc_status"/g) ?? []).length, 0, '页头没有状态位 span');
 });
 
-test('K119 状态位是一个元素：.skc_status 是 12/18 tertiary，tone 直接挂在它身上', async () => {
+test('K119 旧可见状态位的样式整条退役：.skc_status / .skc_pageIntro / .skc_infoButton 不再出现', async () => {
   const styles = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
-  assert.match(styles, /\.skc_status\{[^}]*font-size: 12px; line-height: 18px/, '字阶成对（12/18）');
-  assert.match(styles, /\.skc_status\{[^}]*label-tertiary/, '无色态就是宿主 .updatesNote 的 tertiary');
-  assert.match(styles, /\.skc_status\[data-tone="info"\]\{[^}]*business-primary/, 'info 用 business-primary');
-  assert.match(styles, /\.skc_status\[data-tone="error"\]\{[^}]*error-primary/, 'error 用 error-primary');
-  assert.equal(styles.includes('skc_statusNote'), false, '第二个类已退役（一个元素一个类）');
+  for (const gone of ['skc_pageIntro', 'skc_infoButton', 'data-natural', 'data-compact', '--skc-header-', '--skc-part-']) {
+    assert.equal(styles.includes(gone), false, `${gone} 已从样式表移除`);
+  }
+  assert.equal(/\.skc_status(?!Tag)/.test(styles), false, '.skc_status 规则已从样式表移除（.skc_statusTag 行内标仍在）');
+  assert.equal(styles.includes('.skc_progressAnnouncement'), true, '隐藏播报位仍在（刷新进度与行内状态共用）');
 });
 
 /* ---------------------------- pendingReload: 写后 load 遇忙排队，轮末补读 ---------------------------- */

@@ -4,8 +4,8 @@
  * Three problems have to be solved to import `src/client/**` from node:
  *
  *   1. the sources are JSX, and node does not parse JSX;
- *   2. they import `@deepseek-ai/dsh-client-ui-primitives`, which only exists as a
- *      browser seed module (its own imports do not resolve outside the GUI);
+ *   2. they import `@deepseek-ai/dsh-client-ui-primitives/client`, which only exists as a
+ *      browser module (its own imports do not resolve outside the GUI);
  *   3. the bundle must share this process's `react`, or the renderer sees a second
  *      copy and hooks throw.
  *
@@ -38,7 +38,7 @@ const SOURCES = {
   model: 'model.js',
   state: 'state.js',
   api: 'api.js',
-  header: 'header-scroll.js',
+  header: 'header.jsx',
   card: 'market-card.jsx',
   iconTile: 'icon-tile.jsx',
   detail: 'market-detail.jsx',
@@ -94,7 +94,7 @@ async function build(names) {
       platform: 'node',
       jsx: 'automatic',
       external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/server'],
-      alias: { '@deepseek-ai/dsh-client-ui-primitives': stub },
+      alias: { '@deepseek-ai/dsh-client-ui-primitives/client': stub },
       logLevel: 'silent',
     });
     const module = await import(pathToFileURL(outfile).href);

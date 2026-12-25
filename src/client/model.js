@@ -387,54 +387,6 @@ export function newerVersions(versions, current, total) {
 }
 
 /**
- * The header's update note, as the host's `updatesNote()`: one span, four texts.
- *
- * While the refresh round is in either stage the span turns into a screen-reader-only
- * announcement (`hidden`); otherwise it says nothing at all until **every** checkable
- * identity has an answer - "everything is up to date" would be a lie while a check is
- * still out, and the host draws its own note the same way. Priority is "can update"
- * over "some checks failed" over "all up to date".
- * @param {object[]} rows - the installed partition's rows (the note is about these).
- * @param {Record<string, object>} checks - cached verdicts by identity.
- * @param {{phase: 'loading'|'checking', current: number, total: number}|null} progress
- *   - the refresh round's stage, the only writer of this field.
- * @param {Function} t - translate function.
- * @returns {{text: string, tone?: 'info'|'error', hidden?: true}|null} the note, or null.
- */
-export function headerUpdateNote(rows, checks, progress, t) {
-  if (progress?.phase === 'loading') return { text: t('page.loading'), hidden: true };
-  if (progress?.phase === 'checking') {
-    return {
-      text: t('page.refreshChecking', { current: progress.current, total: progress.total }),
-      hidden: true,
-    };
-  }
-  const list = Array.isArray(rows) ? rows : [];
-  const cache = checks ?? {};
-  let available = 0;
-  let failed = 0;
-  let ready = 0;
-  for (const row of list) {
-    const key = identityOf(row?.upstream);
-    if (key === '') continue;
-    const version = typeof row.version === 'string' && row.version !== '' ? row.version : null;
-    if (version === null) continue;
-    const verdict = cache[key];
-    // An unanswered identity silences the whole sentence, exactly like the host.
-    if (verdict === null || verdict === undefined || verdict.phase === 'checking' || verdict.phase === 'running') return null;
-    const face = verdictOf(verdict, version);
-    if (face === 'checking') return null;
-    if (face === 'available') available += 1;
-    else if (face === 'offline' || face === 'failed') failed += 1;
-    else if (face === 'upToDate') ready += 1;
-  }
-  if (available > 0) return { text: t('status.updatesAvailable', { count: available }), tone: 'info' };
-  if (failed > 0) return { text: t('status.updatesPartial'), tone: 'error' };
-  if (ready > 0) return { text: t('status.updatesNone') };
-  return null;
-}
-
-/**
  * The face state of a failed check, from the code the route reported.
  * @param {string} code - `E_*` code, or '' when the request failed without one.
  * @returns {'offline'|'failed'} which face the block shows.

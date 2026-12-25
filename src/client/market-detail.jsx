@@ -15,7 +15,7 @@ import {
   Tag,
   IconChevronDownOutlineRegular,
   fileSizeText,
-} from '@deepseek-ai/dsh-client-ui-primitives';
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { cn } from './styles.js';
 import { InstallAction, MarketIcon } from './market-card.jsx';

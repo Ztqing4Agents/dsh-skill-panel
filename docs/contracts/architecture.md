@@ -140,11 +140,11 @@ ctx.slots.inject('main', () => ctx.slots.register({
 | --- | --- | --- |
 | 平台 seed | **3 项**：`@deepseek-ai/cordis`、`zod`、`@deepseek-ai/dsh-client-store` | `SHELL/index-DhwETCdw.js` 的 `staticModules:` → `function rw(){return Object.values({…})}`（真机 `test-compat` 的 H6 守） |
 | provides | **5 项**：`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`@tanstack/react-virtual`，由 `@deepseek-ai/dsh-client-ui-react` 的 `provides` 转发到它自己的 chunk | **`EX/dsh-client-ui-react`** 的 lib/client.js（766 B）里的 `__ModuleLoader__.load({…, provides:{…}})`——`provides:` 在 primitives 的 lib/client.js 里 **0 次**、在这里 **1 次**（H8 守） |
-| 已注册 client 模块 | 声明了 `dsh.client` 的包（`immediately: true` 的由宿主无条件安装）；本插件用到 `@deepseek-ai/dsh-client-ui-primitives`，它自 0.3.0 起**是独立包**，靠自己的 `dsh.client.immediately` 进 client 图 | 各包 `package.json` 的 `dsh.client` |
+| 已注册 client 模块 | 声明了 `dsh.client` 的包（`immediately: true` 的由宿主无条件安装）；本插件用到 `@deepseek-ai/dsh-client-ui-primitives`，它自 0.3.0 起**是独立包**，靠自己的 `dsh.client.immediately` 进 client 图；0.4.0-alpha.1 起浏览器导出只在子路径 `@deepseek-ai/dsh-client-ui-primitives/client`（裸包根只拿到空 `apply`，宿主插件页自己也是 `require("…/client")`） | 各包 `package.json` 的 `dsh.client` 与 `exports` |
 
 0.2.3 那张 11 项静态 seed 表在 0.3.0 已拆开：React 四件套与 `@tanstack/react-virtual` 移到 provides，primitives 移回独立包。于是「目录缺席不等于模块不可用」这句换了主体——0.2.3 时它说的是 primitives 被静态链接进 shell，现在 primitives 有目录、并由自己的清单声明进图；判可用性读这三档，仍不看目录。
 
-因此：**客户端代码只允许 `require` 这三档里的模块**（我们实际用 `react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives`；`test/bundle-contract.test.mjs` 用「三档并集」守这条），其它一律走 `ctx.*` 服务或 `fetch` 自己的路由。市场半部不引入任何新的 `require`：一切都是本插件自己的路由，网络能力全在 Host 侧（`lib/market/upstream.js` 用 `node:https`），详见 `docs/contracts/market.md` §7。
+因此：**客户端代码只允许 `require` 这三档里的模块**（我们实际用 `react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives/client`；`test/bundle-contract.test.mjs` 用「三档并集」守这条），其它一律走 `ctx.*` 服务或 `fetch` 自己的路由。市场半部不引入任何新的 `require`：一切都是本插件自己的路由，网络能力全在 Host 侧（`lib/market/upstream.js` 用 `node:https`），详见 `docs/contracts/market.md` §7。
 
 ##### 1.2.5 接线相关的硬事实（不照做就会白屏）
 
@@ -162,7 +162,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 **决定**：
 
-- 源码：`src/client/*.jsx|*.js`，**普通 ESM**，纯逻辑模块（`model.js`、`header-scroll.js` 的纯函数部分）**不含 JSX**，可被 node 直接 import。
+- 源码：`src/client/*.jsx|*.js`，**普通 ESM**，纯逻辑模块（`model.js`、`styles.js`、`selectors.js` 等）**不含 JSX**，可被 node 直接 import。
 - 产物：`client.js`（仓库根）—— `scripts/build-client.mjs` 用 esbuild 打成 **CJS 单文件**，再套上 `__ModuleLoader__.load` 外壳；**产物入库**（本插件靠 `link:` 安装，没有 install 步骤，不提交产物就没有可用的浏览器半部）。
 - 版本锁定与守卫：`esbuild@0.25.0`（与 `PROF/@michengai/dsh-skills-manager` 的 devDependency 同版本），并在 `scripts/check-client.mjs` 里做「重打一次 → 与已提交产物逐字节比对」，防止「改了源码忘了 build」。
 - 若 `npm install` 不可用（离线）：已提交的 `client.js` 仍可运行；`npm run build` 会失败并明确报错，不会静默产出半成品。
@@ -245,35 +245,36 @@ ledger.readAll() ─────────────────┘   （R5�
 
 | 类别 | 元素 | 做法 | 理由 |
 | --- | --- | --- | --- |
-| **A. 直接使用宿主组件** | 页签 `SegmentedTabs`、行内 `Switch`、`Button`、`Tooltip`、`Toast`、`StateDot`、全部图标 | `require('@deepseek-ai/dsh-client-ui-primitives')` 取组件，只传 `className` 调尺寸 | 这些组件**就是**宿主插件页渲染的那几个；用它们，1:1 由构造保证，不需要复刻 |
-| **B. 逐字转写规则** | 页面外壳 / 页头 / 页头停靠 / 分区 / 行 / 骨架 / 空错态 | 自有前缀 `skc_`，取值逐字照抄 [PM-CSS] 与 SHELL 的对应规则（`docs/contracts/visual.md`） | 宿主类名是构建哈希，不能复用；但规则体是稳定的，可以抄 |
+| **A. 直接使用宿主组件** | 页签 `SegmentedTabs`、行内 `Switch`、`Button`、`Tooltip`、`Toast`、`StateDot`、全部图标 | `require('@deepseek-ai/dsh-client-ui-primitives/client')` 取组件，只传 `className` 调尺寸 | 这些组件**就是**宿主插件页渲染的那几个；用它们，1:1 由构造保证，不需要复刻 |
+| **B. 逐字转写规则** | 页面外壳 / 52px sticky 页头条 / 下划线页签覆写 / 分区 / 行 / 骨架 / 空错态 | 自有前缀 `skc_`，取值逐字照抄 [PM-CSS] 与 SHELL 的对应规则（`docs/contracts/visual.md`） | 宿主类名是构建哈希，不能复用；但规则体是稳定的，可以抄 |
 | **C. 新造（受限）** | 软链只读标记、页脚计数行、`＋ 添加技能 ⌄` 禁用态 | 只用宿主已存在的配方拼装（`.attemptBadge` / `.empty` / `.addGroup`），不引入新视觉语言 | 队长决策 2/3；不新造颜色、不新造阴影 |
 
 **禁止清单**（验收会查）：不写任何 `--dsw-*` 同名变量；不 `import` 宿主 `*.module.css`；不引 tailwind/MUI/antd/任何 UI 库；不使用宿主哈希类名做选择器；不在 `client/src/**` 里出现 CJK 字面量（由 `scripts/check-i18n.mjs` 强制）。
 
 关于「为什么不干脆用 primitives 的 Switch/SegmentedTabs 就完事、还要抄 CSS」：primitives 只给了**控件**，页面外壳（`page`/`pageBody`/`pageHead`/`group`/`cards`/`cardHead`/`skeleton`）是 `ui-plugin-manager` 的 **module CSS**，不导出、不可引用，只能转写。`HIDDER/docs/reference/settings-ui.md` §8 也把「primitives 可达但不是契约」写成了明确结论：图标与控件可以用，页面骨架必须自己写。
 
-##### 1.5.2 页头滚动停靠（P0 里风险最高的一项）
+##### 1.5.2 52px sticky 单行页头（0.4.0-alpha.1）
 
-宿主实现不是「CSS sticky」，而是**克隆量测 + 逐部件插值**（`PluginManagerPage` 的 `createPluginHeaderRef` / `attach`）：
+0.3 的「克隆量测 + 逐部件插值」在 0.4.0-alpha.1 的宿主里已整条移除（旧滚动停靠模块与其纯函数测试随之删除），现在页头条是**纯 CSS 的 52px 单行 sticky**：
 
-1. 把 `pageBar` **克隆**一份，加 `data-measuring`（`visibility:hidden; position:absolute`），插进 `pageBody`；
-2. 在克隆上量两套布局：**静止态**与**紧凑态**（给克隆加 `data-compact`），得到 `restHeight` / `compactHeight` / 每个 `[data-plugin-header-part]`（`title`/`intro`/`toolbar`/`tabs`）的 `{x,y,width}`；
-3. 把静止态坐标写进真实元素的 `--plugin-part-x/y/width`，真实 `pageBar` 加 `data-natural`（`position:sticky`），高度锁 `--plugin-header-rest-height`，并用 `clip-path` 只露出 `--plugin-header-paint-height`；
-4. 滚动时按 `offset` 给每个部件插值 `translate`/`width`/`clip-path`，并翻转 `data-compact`/`data-scrolled`；
-5. `ResizeObserver(body)` + `MutationObserver(header)` + `document.fonts loadingdone` 触发重量测。
+1. `pageBar` 是滚动容器内的 `position: sticky; top: 0; z-index: 5`，`background: var(--dsw-alias-bg-base)`、底线 `.5px solid var(--dsw-alias-border-l3)`，`container: plugin-page-bar / inline-size`；它常驻流内 52px 高，列表滚动范围不随滚动偏移改变。
+   滚动容器 `pageBody` 的 0.4 实测没有 `scrollbar-gutter`（滚动轴仅 `overflow-x:hidden` / `overflow-y:auto`）；本页 `styles.js` 同步删除旧 0.3 的 `scrollbar-gutter: stable`，保留 `overflow: hidden auto` / `position: relative`，不再预留沟槽。
+2. `pageHead` 是 `display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; min-height:52px; padding-block:8px`，挂 `data-window-drag` 拖窗口。
+3. 标题 `h1` 保留（`16/24/500`，占 36px），有页签时其容器 `clip-path: inset(50%)` 视觉隐藏、供读屏；页签替换到第一列。
+4. 页签用宿主 `SegmentedTabs`（默认 md 档，不再传 `size="sm"`）并由 `styles.js` 双类覆写成 36px 高、gap 22（≤767px gap 18）、隐藏宿主滑块、选中项 2px 下划线；窄窗 `@container plugin-page-bar (width < 600px)` 隐藏 `.skc_toolbarLabel`（含刷新计数）并把刷新 / 添加主按钮退成 32px 纯图标。
+5. darwin 安全区：`[data-platform=darwin]` 下页头 `padding-top/bottom: 8px`，`[data-sidebar-collapsed]` 的页头条左内距 `calc(var(--dsh-frame-leading-clearance, 0px) + 8px)`。
 
-这一段是「滚动范围不变 / 控件停靠 / 收拢顺序」三条 P0 行为的唯一实现路径，因此**照 port**（`src/client/header-scroll.js`，纯插值部分单独抽函数给 QA 单测）。若真机上出现抖动，降级阶梯写在 §5 D3。
+实现分两处：`src/client/header.jsx`（`PageHeader`，纯 props，无 DOM 量测）与 `src/client/styles.js` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/styles.test.mjs`。
 
 ##### 1.5.3 用到的 primitives 导出（逐个核实存在）
 
-`@deepseek-ai/dsh-client-ui-primitives` 自 0.3.0 起**是 `EX/` 下的独立包**（`dsh.client = { platform: 'web', inject: [], immediately: true }`，宿主因此无条件把它装进 client 图；样式跟着它自己的 `EX/dsh-client-ui-primitives` 的 lib/client.js 走，见 1.2.4 的第二档与第三档）。导出名在它的 `EX/dsh-client-ui-primitives` 的 lib/client.js 里逐个命中（0.3.0-rc.1 共 356 个导出，含下表全部）：
+`@deepseek-ai/dsh-client-ui-primitives` 自 0.3.0 起**是 `EX/` 下的独立包**（`dsh.client = { platform: 'web', inject: [], immediately: true }`，宿主因此无条件把它装进 client 图）；0.4.0-alpha.1 起源码 `import` 与宿主 `require` 都写 `@deepseek-ai/dsh-client-ui-primitives/client`（该包子路径 `exports["./client"]` → `EX/dsh-client-ui-primitives/lib/client.js`；0.4.0-alpha.1 共 371 个运行时导出，含下表全部）：
 
 | 用途 | 导出名 | 关键 props（宿主用法） |
 | --- | --- | --- |
-| 页签 | `SegmentedTabs` | `{size:'sm', className, label, value, onChange, items:[{value,label,id,panelId}]}` |
+| 页签 | `SegmentedTabs` | `{className, label, value, onChange, items:[{value,label,id,panelId}]}`（默认 md 档，页面用双类 CSS 覆写成 36px 宿主 workspace 样式） |
 | 行内开关 | `Switch` | `{checked, label, disabled, title?, onChange}` |
-| ⓘ / 刷新 / 重试 / 添加 | `Button` | `{variant ∈ {ghost, outline, primary}, size:'sm', className, icon, disabled, onClick, children}` |
+| 刷新 / 重试 / 添加 | `Button` | `{variant ∈ {ghost, outline, primary}, size:'sm', className, icon, disabled, onClick, children}` |
 | tooltip | `Tooltip` | `{label, side:'bottom', delayMs, focusDelayMs?, maxWidth?, portal, openOnClick?, disabled?}` |
 | 失败 toast | `Toast` | `{text, icon, holdMs?, onDone}` |
 | 进行中/错误指示 | `StateDot` | `{state ∈ {ongoing, error, idle}, size?}` |

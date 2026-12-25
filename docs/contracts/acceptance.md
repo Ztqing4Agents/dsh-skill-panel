@@ -22,12 +22,12 @@
 
 | 层 | 判定标准 | 模块 | 测试手段 |
 | --- | --- | --- | --- |
-| **L1 纯函数** | 无 I/O、无 `Date`、无 `Math.random`、无 DOM | `lib/names.js`、`lib/loopback.js`、`lib/http.js`（`asJsonObject`）、`lib/frontmatter.js`、`lib/classify.js`、`lib/ledger.js`（解析半）、`lib/provider-toggles.js`（序列化半）、`lib/market/identity.js`、`src/client/model.js`、`src/client/header-scroll.js`（`interpolateParts`） | `node --test`，直接 import ESM，**不需要构建、不需要浏览器** |
+| **L1 纯函数** | 无 I/O、无 `Date`、无 `Math.random`、无 DOM | `lib/names.js`、`lib/loopback.js`、`lib/http.js`（`asJsonObject`）、`lib/frontmatter.js`、`lib/classify.js`、`lib/ledger.js`（解析半）、`lib/provider-toggles.js`（序列化半）、`lib/market/identity.js`、`src/client/model.js`、`src/client/market-model.js` | `node --test`，直接 import ESM，**不需要构建、不需要浏览器** |
 | **L2 需临时目录 / 假请求** | 真实读写临时文件，或手工构造 `{socket, headers}` 对象 | `lib/scan.js`、`lib/write-skill.js`、`lib/routes.js` 与 `lib/routes/**`、`lib/provider-toggles.js`（读写半） | `node --test` + `fs.mkdtemp(os.tmpdir())`，每个用例自建 fixture 树，结束时 `rm -rf` |
 | **L3 需假 DOM** | 组件树结构（不是几何） | `src/client/page.jsx`、`row.jsx`、`skeleton.jsx`、`toast.jsx` | **`renderToStaticMarkup`**（`react-dom/server`）把组件渲染成字符串再断言结构；**不用 jsdom**：我们只验 DOM 结构与 ARIA，不验样式计算 |
 | **L4 只能真机** | 像素几何、令牌解析、滚动停靠、深色模式、热刷新 | —— | 见文末「真机才能验证的项」清单，人工按 `docs/contracts/visual.md` A.9 的度量表逐项量 |
 
-> `renderToStaticMarkup` 能覆盖的边界：组件必须接受显式 props（不允许在组件里直接 `fetch` 或读 `window`）。因此 `SkillsPage` 只从 `store` + `api` props 取数据，`HeaderScroll` 的 DOM 量测放在 `attachHeader` 内部（渲染时返回 `null`，不参与 SSR）。
+> `renderToStaticMarkup` 能覆盖的边界：组件必须接受显式 props（不允许在组件里直接 `fetch` 或读 `window`）。因此 `SkillsPage` 只从 `store` + `api` props 取数据，`PageHeader` 是纯 props 的 52px sticky 页头条（无 DOM 量测、无 effect），字符串渲染即可完整覆盖结构。
 
 #### D.2 `test/fixtures/` 需要的四棵树
 
@@ -70,7 +70,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 | **K23** | 分区顺序与空态 | 三个 `skc_group` 的标题顺序 = 内置/本地/已安装；空分区仍渲染区标题 + `group.*Empty` 文案 | L3 |
 | **K24** | 加载/错误态 | `status='loading'` ⇒ 4 个 `skc_skeletonBar` 且存在 `正在读取技能…`；`status='error'` ⇒ `role="alert"` + 重试按钮 | L3 |
 | **K25** | 页签 | `SegmentedTabs` 渲染两个 `role="tab"`，默认选中「已安装」；切到市场 ⇒ 只渲染 `market.placeholder`，工具栏 `hidden` | L3 |
-| **K26** | 页头不渲染计数 | 页头状态位只承载更新提示（宿主 `.updatesNote` 同位也只有这一句）：没有检测对象时 `.skc_status` 不渲染；渲染时只有一个 `<span>`、HTML 里不出现「共 N 个技能」「个已停用」 | L3 · `test/view-page.test.mjs` |
+| **K26** | 页头不渲染计数与可见更新句 | 0.4 页头整棵树没有 `.skc_status`（无论检测结论是否齐全），HTML 里不出现「共 N 个技能」「个已停用」与旧 `updatesNote` 文案；结论只在行内 `.skc_statusTag` 与详情版本区块 | L3 · `test/view-page.test.mjs` |
 | **K27** | 不硬编码中文 | `scripts/check-i18n.mjs`：`src/client/**` 与 `lib/**` 的 CJK 计数为 0；`zh.json`/`en.json` 键集相等；`panel.label`（侧栏行）与 `meta.title`（插件名）各自取值、允许不同 | 门禁 |
 
 #### D.4 验收口径（A 组：通过标准，每条都能现场执行）
@@ -94,7 +94,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 
 1. 像素几何：内边距、页签 34px、行高 66px（基线 DPR 1）/ 65px（基线 DPR 2）、图标 48 内容盒（外框 50 / 49）、开关 36×20（`HIDDER/AGENTS.md` 的教训：几何只能由真实浏览器量）。
 2. 深色模式：所有 `--dsw-*` 解析成功（失败表现为「透明边框 / 看不见的文字」，`HIDDER/docs/reference/settings-ui.md` 的 9 节）。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP，`Emulation.setEmulatedMedia`）**：市场页 12 张卡在浅色与深色下「有可见边框的节点」43/43、「有可见文字的节点」158/158，两个集合逐条相等（只在某一侧出现的都是 0）；`styles.js` 引用的 25 个 `--dsw-*` 名字里 24 个解析出值，唯一未定义的 `--dsw-focus-ring-color` 四处引用都带 fallback（`var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))`）；两主题各有同一批 40 条 `rgba(0, 0, 0, 0)` 边框（宿主 Button 的透明边框，逐节点相同），零透明文字。
-3. 页头停靠在滚到紧凑态时**列表滚动范围不变**、反向滚动沿同一坐标返回。
+3. 页头是 **52px sticky 单行**（`top:0 z-index:5`、不透明底、`.5px` 底边、`min-height:52px`、`padding-block:8px`、`grid minmax(0,1fr) auto`、`gap:12px`），滚动时标题由 `clip-path: inset(50%)` 视觉隐藏、下划线页签与工具条留在同一行；列表滚动范围不随滚动变化，无旧 `data-compact` / `data-natural` 中间态。
 4. darwin 标题栏安全区（含侧栏收起时的 8px 特例）。
 5. 打开任意会话 → 主区回到会话正文；回到「技能」→ 页签保持。
 6. 改完 frontmatter 后模型目录热刷新（`skill-filesystem` 的 `watch`）：停用一个技能后，下一轮会话的可用技能列表减少。
@@ -104,7 +104,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 10. **添加 2000 条目的上限边界**：造一个 2001 条目的源目录 ⇒ `422 E_PACKAGE_INVALID` 且 `skills/<name>` 不存在、`.skc-install-*` 不存在、台账逐字节未变；造恰好 2000 条 ⇒ 成功（上限是「≤2000」）。同样的边界各量一次单文件 8 MiB 与总计 64 MiB。**结果：通过（2026-11-12）**：2001 条目 ⇒ `422 E_PACKAGE_INVALID` 且 `∄ skills/<name>` / `∄ .skc-install-*` / 台账逐字节未变；恰好 2000 ⇒ `200` 并落盘。同族边界同轮量过：单文件恰好 8 MiB 成功、8 MiB+1 字节 `422`；总量恰好 64 MiB 成功、64 MiB+1 `422`（两者都是零残留）。
 11. **真 repo 克隆 / 多候选 / 无 git 环境**。**结果：通过（2026-11-12/13，隔离实例 + CDP，17/17）**，覆盖如下三条：① 一个把技能放在**子目录**的仓库（`anthropics/skills#path:skills/pdf`）走完整链路——按钮文案 `添加 → 正在添加… → 正在从 GitHub 取仓库… → 完成`、结局屏显示 `github.com/anthropics/skills@main`、副本里**没有 `.git`**、克隆目录已删、台账 `repo`/`ref`/`commit` 有值；② **多候选**：同一仓库不带 `#path:` ⇒ 20 个 `SKILL.md`，错误行 + **前 10 条候选按钮**（按路径排序）+「另有 10 个未列出」，`add` 请求计数仍是 **1**；点一条后输入改写成 `github:anthropics/skills#path:skills/academy-guide` 且**不发第二次请求**，再手动提交能真装上（落位 `skills/academy-guide/SKILL.md`、台账 `source=github`）；③ **无 git 环境**（`PATH` 指空目录）⇒ `500 E_GIT_MISSING` + 中文文案 + **零残留目录**。**未覆盖、只有 L2 的那一支**：「**仓库根目录直接放 `SKILL.md`**」——探了 `anthropics/skills`（20 个）、`obra/superpowers`（15）、`simonw/skills`（4）、`steipete/agent-scripts`（54）、`davepoon/buildwithclaude`（423），**没有一个把 `SKILL.md` 放在仓库根**，所以这条分支**没有真机样本**，只由 `test/local-git.test.mjs` 的 **K143** 用真实目录树钉（点名子目录 / 根 / 单命中 / 多命中 / 深度 4 / 软链）。
 
-12. **宿主升级后的 boot 冒烟 + 安装链路**（每换一个宿主 `0.3.x` 代际的当轮必做）：起隔离实例走一遍——侧栏入口在、「技能」页可开、控制台无 `cannot get property … without inject`、插件没被宿主打成 `disabled: true`、`/api/dsh-skill-panel/health` 通；再真装一个包走完 添加 → 落盘 → 台账 → 卸载。契约面比对（`docs/reference/host-plugin-page.md` §1 的五条计数 + 注入服务与座位的形状）只能证明「形状没变」，证不了 boot。**最近一次 boot 冒烟通过：2026-12-22（`0.3.0-rc.4`）**，`node scripts/test-compat.mjs --host 0.3.0-rc.4` 8/8 全绿（H1 基线一致、H6 seed 3 项、H8 provides 5 项、`health` 回 `OK` 且 `complete:true`、`[data-skc-panel]` 挂载、本包卡片非 `disabled`、控制台 error 0 条、十五条路由无凭据可达）；**最近一次真装 / 卸载链路通过：2026-11-25（`0.2.3-alpha.2`）**，`skillhub:ake:dev-god@1.2.4` 落盘 → 台账 → 卸载全绿，此后 rc.1 / rc.2 / rc.3 / rc.4 四轮只重跑 boot、安装链路代码面未变。历史各轮（rc.5 的 5 项、`0.2.3-alpha.2` 的 7 项、rc.1 / rc.2 的 8 项，以及 2026-12-15 的更新弹窗 S1–S3 验收）交 `git log -S 结果：通过 -- docs/contracts/acceptance.md` 与 `CHANGELOG.md`。
+12. **宿主升级后的 boot 冒烟 + 安装链路**（每换一个宿主代际、当前为 `0.4.x` 的当轮必做）：起隔离实例走一遍——侧栏入口在、「技能」页可开、控制台无 `cannot get property … without inject`、插件没被宿主打成 `disabled: true`、`/api/dsh-skill-panel/health` 通；再真装一个包走完 添加 → 落盘 → 台账 → 卸载。契约面比对（`docs/reference/host-plugin-page.md` §1 的五条计数 + 注入服务与座位的形状）只能证明「形状没变」，证不了 boot。**最近一次 boot 冒烟通过：2026-12-25（`0.4.0-alpha.1`）**，`node scripts/test-compat.mjs --host 0.4.0-alpha.1` 8/8 全绿（H1 基线一致、H6 seed 3 项、H8 provides 5 项、`health` 回 `OK` 且 `complete:true`、`[data-skc-panel]` 挂载、宿主插件侧栏里本包条目非 `disabled`、控制台 error 0 条、十五条路由无凭据可达）；**最近一次真装 / 卸载链路通过：2026-11-25（`0.2.3-alpha.2`）**，`skillhub:ake:dev-god@1.2.4` 落盘 → 台账 → 卸载全绿，此后 `0.3.0-rc.1`–`rc.4` 与 `0.4.0-alpha.1` 只重跑 boot 冒烟、安装链路代码面未变。历史各轮（rc.5 的 5 项、`0.2.3-alpha.2` 的 7 项、rc.1 / rc.2 的 8 项，以及 2026-12-15 的更新弹窗 S1–S3 验收）交 `git log -S 结果：通过 -- docs/contracts/acceptance.md` 与 `CHANGELOG.md`。
 
 13. **弱网首屏骨架**：`Network.emulateNetworkConditions` 限速（1500ms / 50 KB/s）后进「技能市场」页签，首屏要截到 **6 张卡骨架 + 6 个 chip 占位**且真卡 0（K38 口径按占位专属类计数，别按 `skc_marketCard`），骨架盒刻度按 A.6 / A.9 逐项量。**结果：通过（2026-11-27，0.2.3-alpha.2 隔离实例 + CDP）**：`.skc_marketSkeletonChip` 6 / `.skc_marketSkeletonAction` 6、网格子元素 6 个全无 `data-skc-market-id`、真卡 0、`role=status` + `aria-busy=true` +「正在读取技能市场…」；骨架条高 12、图标盒 48×48、tag 48×19、stat 56×12、chip 64×26、卡 312×**149（DPR 1）/ 150（DPR 2）**（差在 `.skc_skeletonText` 的 `1lh` 取整：DPR 2 落到 19、DPR 1 落到 18）；市场动作位是 **64×24**（`market.md` ⑤ 对齐 `Button size="sm"`），A.6 的 **58×20** 属已安装页签的 `.skc_skeletonActions`，另起一次运行量到 4 个座位恰为 58×20；骨架在截帧后又存活 1643ms 才被真卡替换，截的是真实等待态。
 14. **触底连续加载与「短页 + next 非空」**：滚到底连续加载三轮（真卡按 `data-skc-market-id` 数、id 不重复、scrollTop 不被拉回、请求页号递增），再验上游给短页但 `total` 未到时**继续加载**而不是画「没有更多了」——`nextPage()` 以 `total` 为准，短页本身不是到底的证据。**结果：通过（2026-11-27，0.2.3-alpha.2 隔离实例 + CDP）**：卡数 12 → 24 → 36 → 48 严格递增、每轮 id 唯一、scrollTop 0 → 236 → 1076 → 1916 三次都零回拉（差异 0px）、`market/list` 页号 1/2/3/4；短页一侧按第 11 条的临时副本先例，让第 1 页只回 3 行（`items` 加 `.slice(0, page === 1 ? 3 : undefined)`，`next` 仍读 `data.skills.length` 与 `data.total`），逐帧轨迹 t=254ms 3 卡 + 3 张尾部骨架 +「正在加载更多」→ t=638ms 15 卡，页号 1、2，全程未出现「没有更多了」。
@@ -130,7 +130,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
    - 盒高要按档位断言。`.skc_callRow` 是 content-box：首行 74/61，其后每行多出一条 `.5px` 顶边框，量到 74.5/61.5——量「档」先减 `borderTopWidth`；空描述那一档用同宽克隆删掉 `.skc_callDesc` 再量。
    - 多行截断别断言 computed `display`（Blink 把 `-webkit-box` 序列化成 `flow-root`）：验 `scrollHeight > clientHeight` **且**盒高 ∈ {1,2,3}×`lineHeight`。
 4. **数「真卡」、认 L3 与真机各自能验到哪。** 市场页的字符串渲染里数真卡按 `data-skc-market-id`，别按 `skc_marketCard`（骨架与尾部卡复用同类名）。
-   - `src/client/header-scroll.js` 的 PARTS 查询必须对「part 缺失」容错（`null` 就 `continue`）：`.skc_toolbar` 只在「已安装」页签渲染，L3 字符串渲染跑不到那段逻辑。
+   - 0.4 页头是纯 CSS sticky（无滚动量测）；工具条整行在市场页签带 `hidden` 属性（仍在 DOM），L3 可断言 `hidden`，像素几何仍只在真机量。
    - 「让 Agent 创建技能」真机只验到「会话区切到创造模式草稿 + 输入区出现」（`data-agent-preset` / `data-preset` 在真机上是空的、屏幕文字里没有 `cordis`），别指望验到更多。
    - 判插件名用**精确相等**（`includes('技能')` 会被「技能面板」蒙混）；切语言走应用内「设置 → 通用 → 语言」，`resolveText` 即时换、不用重载。
 

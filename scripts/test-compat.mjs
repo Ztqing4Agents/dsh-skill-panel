@@ -8,14 +8,15 @@
  *      —— 这条防「拿错宿主验」，不一致直接停，别让后面半天的读数作废；
  *   H2 `/api/dsh-skill-panel/health` 返回 `OK` 且 `complete: true`；
  *   H3 页面出现 `[data-skc-panel]`（面板真的挂载了，不是白屏）；
- *   H4 宿主「插件」页里本包卡片 `data-plugin-status` 不是 `disabled`
- *      （`inject` 与 `ctx.*` 对不上时整页 boot 失败、entry 被打成 disabled）；
+ *   H4 宿主「插件」页侧栏里本包条目 `data-plugin-status` 不是 `disabled`
+ *      （0.4 把已安装插件收进左侧分组栏；条目被默认 10 项折叠时先经侧栏搜索框筛出）
+ *      —— `inject` 与 `ctx.*` 对不上时整页 boot 失败、entry 被打成 disabled；
  *   H5 控制台没有 error 级日志，且四条「模块表出事」的负判据原文一条都别出现：
  *      `cannot get property "…" without inject`（读到未声明的服务）、
  *      `client-modules: require("…") missed the module table`（同步 require 落空）、
  *      `client-modules: cannot resolve "…"`（动态 import 落空）、
  *      `loaded without registering "…" via __ModuleLoader__.load`（产物没注册自己）；
- *   H6 shell 的静态种子表仍是 0.3.0 那 3 项（`@deepseek-ai/cordis` / `zod` /
+ *   H6 shell 的静态种子表仍是 0.3.0 起的那 3 项（`@deepseek-ai/cordis` / `zod` /
  *      `@deepseek-ai/dsh-client-store`）—— 0.2.3 的 11 项大表在 0.3.0 被拆开：
  *      React 四件套与 `@tanstack/react-virtual` 改由 next 包 provides，primitives 靠它自己的
  *      `dsh.client.immediately` 进 client 图；这一条守「表没变样」，掉项就是整页白屏；
@@ -116,7 +117,7 @@ const SHELL_DIR = 'dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/';
 const EX_DIR = 'dsh/node_modules/@deepseek-ai/';
 
 /**
- * H6 的期望值：0.3.0 起宿主 shell 里 `staticModules` 返回的平台种子模块（3 项）。
+ * H6 的期望值：0.3.0 起（0.4.0-alpha.1 实测不变）宿主 shell 里 `staticModules` 返回的平台种子模块（3 项）。
  *
  * 与 `test/bundle-contract.test.mjs` 的 `SEED_MODULES` 逐项相同——那边守「产物只 require
  * 平台给得到的模块」，这边守「宿主真的还给这些」。两处各存一份是故意的：一边读不到对方的
@@ -349,7 +350,7 @@ const shellName = shellNames.length === 1 ? shellNames[0] : null;
 const shellText = shellName === null ? null : readAsarFile(HOST_ASAR, shellName)?.toString('utf8') ?? null;
 const seedIds = shellText === null ? null : seedModulesOf(shellText);
 const missingSeeds = seedIds === null ? SEED_MODULES : SEED_MODULES.filter((id) => !seedIds.includes(id));
-judge('H6', 'shell 静态种子表是 0.3.0 的 3 项（cordis / zod / dsh-client-store）',
+judge('H6', 'shell 静态种子表是 3 项（cordis / zod / dsh-client-store；0.4.0-alpha.1 同）',
   shellName !== null && seedIds !== null && seedIds.length === SEED_MODULES.length && missingSeeds.length === 0,
   {
     shell: shellName ?? `期望恰好一份 ${SHELL_DIR}index-<hash>.js，实际 ${shellNames.length} 份`,
@@ -582,18 +583,32 @@ try {
   }))()`);
   judge('H3', '面板挂载：页面出现 [data-skc-panel]', panelReady === true && panel.found === true, panel, { found: true });
 
-  /* H4 宿主插件卡片未被 disabled */
+  /* H4 宿主插件侧栏条目未被 disabled（0.4：左侧分组栏；被折叠时用侧栏搜索框定位） */
   await clickText(browser, '插件');
-  const cardReady = await browser.waitFor(`document.querySelector('[data-plugin-package="${pkgName}"]') !== null`, { timeoutMs: 30000 });
+  const entrySelector = `[data-plugin-package="${pkgName}"]`;
+  let cardReady = await browser.waitFor(`document.querySelector(${JSON.stringify(entrySelector)}) !== null`, { timeoutMs: 5000 });
+  if (!cardReady) {
+    // 已安装组初始只展开前 10 项，本包可能落在折叠区；搜索会临时展开全部组并把命中项筛出来。
+    await browser.evaluate(`(() => {
+      const box = document.querySelector('[data-plugin-panel] input[role="searchbox"]')
+        ?? document.querySelector('input[role="searchbox"]');
+      if (box === null) return false;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(box, ${JSON.stringify(pkgName)});
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    cardReady = await browser.waitFor(`document.querySelector(${JSON.stringify(entrySelector)}) !== null`, { timeoutMs: 30000 });
+  }
   const card = await browser.evaluate(`(() => {
-    const element = document.querySelector('[data-plugin-package="${pkgName}"]');
+    const element = document.querySelector(${JSON.stringify(entrySelector)});
     if (element === null) return null;
     return {
       status: element.getAttribute('data-plugin-status'),
       title: (element.querySelector('button')?.innerText ?? '').trim().split('\\n')[0],
     };
   })()`);
-  judge('H4', '宿主插件卡片 data-plugin-status 不是 disabled',
+  judge('H4', '宿主插件侧栏条目 data-plugin-status 不是 disabled',
     cardReady === true && typeof card?.status === 'string' && card.status !== 'disabled', card, { status: 'running（不是 disabled）' });
 
   /* H5 控制台：任一 error 级日志即红，另把四条「模块表出事」的原文单独列出来 */

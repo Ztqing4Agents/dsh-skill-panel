@@ -154,7 +154,7 @@ async function loadCommittedBundle() {
   const seeds = {
     react,
     'react/jsx-runtime': jsxRuntime,
-    '@deepseek-ai/dsh-client-ui-primitives': primitives,
+    '@deepseek-ai/dsh-client-ui-primitives/client': primitives,
   };
   const module = captured.spec.factory((specifier) => {
     if (specifier in seeds) return seeds[specifier];

@@ -10,7 +10,7 @@
  * upstream identity to compare or to link to (the rule settled for local skills applies to
  * them as well - see docs/contracts/installed-detail.md).
  */
-import { PluginArtworkDefault, Tag } from '@deepseek-ai/dsh-client-ui-primitives';
+import { PluginArtworkDefault, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { DetailCrumb } from './installed-detail.jsx';
 import { IconTile } from './icon-tile.jsx';

@@ -5,7 +5,7 @@
  * 此前只由 `npm run check` 的 `check:hosts` 门（`scripts/sync-hosts.mjs`）守着。谁把那一门从句链里摘掉，
  * 这组不变量就会无声消失 —— 门禁只在自己被调用时说话，`npm test` 却每轮都被调用。
  *
- * 依据：`AGENTS.md` 硬约束 18（区间只有 `>=0.3.0-0 <0.4.0-0` 一个写法、`-0` 不许省、改区间只改
+ * 依据：`AGENTS.md` 硬约束 18（区间只有 `>=0.4.0-0 <0.5.0-0` 一个写法、`-0` 不许省、改区间只改
  * `scripts/hosts.mjs` 一处、宿主与 npm 是两套规则）＋ `scripts/hosts.mjs` 自己的注释（声明面
  * `peerRange` 与验证面 `supportedHosts` 两层不可混、预发布门槛、以及「`supportedHosts` 是人工
  * 信用记录而非被门禁证明过的事实」）。
@@ -42,7 +42,7 @@ const peers = pkg.peerDependencies ?? {};
 /** 声明里所有 `@deepseek-ai/dsh-*` 的 peer 名（宿主部分），按 package.json 的书写顺序。 */
 const declaredHostPeers = Object.keys(peers).filter((name) => name.startsWith('@deepseek-ai/dsh-'));
 
-/** `peerRange` 拆成两条边界（`>=0.3.0-0` / `<0.4.0-0`），版本部分去掉操作符。 */
+/** `peerRange` 拆成两条边界（`>=0.4.0-0` / `<0.5.0-0`），版本部分去掉操作符。 */
 const rangeTokens = peerRange.trim().split(/\s+/);
 const [lowerToken, upperToken] = rangeTokens;
 const LOWER = String(lowerToken).replace(/^>=?/, '');
@@ -161,14 +161,15 @@ for (const version of supportedHosts) {
 }
 
 const rangeCases = [
-  ['0.3.0-0', true, '下限本身（含 -0）'],
-  ['0.3.0', true, '首个正式版'],
-  ['0.3.9', true, '上界前一格'],
-  ['0.4.0-0', false, '上界是严格小于，等于上界不算'],
-  ['0.4.0', false, '下一大版正式版'],
-  ['0.4.0-rc.1', false, '下一大版的预发布'],
-  ['0.2.3-alpha.2', false, '上一代际的预发布'],
-  ['0.2.9', false, '上一代际的正式版'],
+  ['0.4.0-0', true, '下限本身（含 -0）'],
+  ['0.4.0-alpha.1', true, '验证面里的首个预发布'],
+  ['0.4.0', true, '首个正式版'],
+  ['0.4.9', true, '上界前一格'],
+  ['0.5.0-0', false, '上界是严格小于，等于上界不算'],
+  ['0.5.0', false, '下一大版正式版'],
+  ['0.5.0-rc.1', false, '下一大版的预发布'],
+  ['0.3.0-rc.4', false, '上一代际的预发布'],
+  ['0.3.9', false, '上一代际的正式版'],
 ];
 
 for (const [version, expected, why] of rangeCases) {
@@ -185,9 +186,9 @@ test('每个 supportedHosts 都夹在 peerRange 的两条边界之间（compareV
   }
 });
 
-test('下限的 -0 不是笔误：写成 >=0.3.0 会把最早的验证版本挡在门外', () => {
+test('下限的 -0 不是笔误：写成 >=0.4.0 会把最早的验证版本挡在门外', () => {
   const earliest = supportedHosts[0];
   assert.equal(parseVersion(earliest).prerelease.length > 0, true, `${earliest} 应当是预发布版，否则这条用例失去意义`);
   assert.equal(satisfiesLite(earliest, peerRange), true, `${earliest} 应满足真实区间`);
-  assert.equal(satisfiesLite(earliest, '>=0.3.0 <0.4.0-0'), false, `去掉 -0 后 ${earliest} 应被判 false`);
+  assert.equal(satisfiesLite(earliest, '>=0.4.0 <0.5.0-0'), false, `去掉 -0 后 ${earliest} 应被判 false`);
 });

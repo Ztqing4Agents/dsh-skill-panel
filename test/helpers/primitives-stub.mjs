@@ -1,11 +1,11 @@
 /**
- * A stand-in for `@deepseek-ai/dsh-client-ui-primitives` inside node.
+ * A stand-in for `@deepseek-ai/dsh-client-ui-primitives/client` inside node.
  *
  * The real package is a browser-seed module: outside the GUI its imports
  * (`clsx`, `simple-icons`, `shiki`, `*.module.css`) do not resolve, so a node
  * test cannot load it. This stub is a faithful transcription of the parts the
  * panel uses, read out of
- * `node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/index.js`:
+ * `node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/client.js`:
  *
  *   Switch          button[role=switch][aria-checked][aria-label][title][disabled]
  *   SegmentedTabs   div[role=tablist][aria-label] + button[role=tab][aria-selected]

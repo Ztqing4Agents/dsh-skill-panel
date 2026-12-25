@@ -19,12 +19,15 @@ import { mountHooks } from './helpers/hooks.mjs';
 
 /** The bundled page module. */
 let page;
+/** The bundled header module (expanded in the element walk like a pure child component). */
+let header;
 /** The Chinese translator. */
 let t;
 
 before(async () => {
-  const modules = await loadClientModules(['page']);
+  const modules = await loadClientModules(['page', 'header']);
   page = modules.page;
+  header = modules.header;
   t = await zhTranslator();
 });
 
@@ -40,6 +43,7 @@ function elementsOf(node) {
   if (node === null || node === undefined || typeof node !== 'object') return [];
   if (Array.isArray(node)) return node.flatMap(elementsOf);
   const own = typeof node.type === 'function' || typeof node.type === 'string' ? [node] : [];
+  if (node.type === header.PageHeader) return [...own, ...elementsOf(header.PageHeader(node.props))];
   const children = node.props?.children;
   return [...own, ...elementsOf(children)];
 }

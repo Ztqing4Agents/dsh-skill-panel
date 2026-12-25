@@ -80,7 +80,7 @@
 
 **两页唯一允许的纵向差异**：技能页有正文盒（45）+ 盒后间距（32），合计 85px 是结构差；再叠加副行行数差（每行 22px，插件页固定 1 行「N 个技能」、技能页是技能描述可能 1–3 行），所以首个区块通常低 **85 + 22×n**（n≥0，实测典型 99px）。面包屑、头行（48 内容盒图标）、intro 起点、标题 20/28/500、副行 14/22 `margin 0`、区块标题、组件式行（74/41）两页逐项相同（实测 Δ0）。这些差值都是**内容差异不是错位**，别当 bug 再「修」。返回链是**两级**：`列表 → 插件详情 → 技能详情`。**离开技能页签再回来会复位**（列表页、插件页与两个滚动偏移全清，等价于重新进入）；页签**内部**的返回仍还原偏移——两条规则不冲突，只有跨页签才复位。
 
-整页替换口径与技能详情一致：页头整块不渲染，`pageBody` 里只有一个 `.skc_detailPage`（含那条拖窗口的空条）；详情页通常没有滚动条，靠 `.skc_pageBody` 的 `scrollbar-gutter: stable` 与列表页保持**同一内容宽度**（否则整宽元素右边缘会差一个滚动条宽度）。
+整页替换口径与技能详情一致：页头整块不渲染，`pageBody` 里只有一个 `.skc_detailPage`（含那条拖窗口的空条）；详情页通常没有滚动条。**0.4 实测宿主 `.pageBody` 没有 `scrollbar-gutter`**，本页也移除旧 0.3 的 `stable` 沟槽：列表与详情共用同一 `.skc_pageBody` 盒模型与内边距，滚动条出现与否按浏览器默认占位，不再承诺 `stable` 下的恒等内容宽度（阶段1 跟随 0.4；若列表有滚动条而详情没有，默认滚动条宽度差不是样式回退）。
 
 ### 列表重扫的指示时长
 
@@ -135,18 +135,9 @@ store.checks  = { [identity]: {key, phase, busy, candidate, latest, versions, to
 - **更新在飞跳过**：该身份的 `update` 正在跑时不查（答案会描述被替换的版本）。
 - **失败隔离**：一行失败只影响自己（`offline` / `failed`），其余行照常落答案，整轮不中止。
 
-**页头状态位（宿主的 `updatesNote` 四态 + 刷新轮两档）**：`.skc_status` 里**只有一个 `<span>`**（宿主 `.updatesNote` 同位只有这一句，**页头不渲染任何计数**；`data-tone` 只在 info/error 时出现）。
+**页头不再有可见状态位（0.4.0-alpha.1 对齐）**：宿主页头移除了可见的 `updatesNote` 四态，我们的 `PageHeader` 同形——静止、checking、完成、失败都不渲染 `.skc_status`，也不上屏 `status.updates*`（三键与 `headerUpdateNote` 一并退役）。结论的落点是列表行的 `.skc_statusTag`（可更新）与详情版本区块五态（检查中 / 无法检查更新由那一行自己说）。
 
-| 态 | 条件 | 文案键 | tone |
-| --- | --- | --- | --- |
-| 可更新 | 本轮 `done` ∧ 至少一行「可更新」 | `status.updatesAvailable` | `info` |
-| 部分失败 | `done` ∧ 无「可更新」∧ 至少一行 `offline`/`failed` | `status.updatesPartial` | `error` |
-| 全部最新 | `done` ∧ 无「可更新」∧ 无 `offline`/`failed` ∧ 至少一条有答案 | `status.updatesNone` | 无 |
-| 检查中（**首轮**：还没跑完任何一轮） | 本轮未 `done` ∧ 上一轮没有结论 | **不渲染** | —— |
-| 检查中（**后续轮**：已有上一轮 `done` 的结论） | 本轮未 `done` ∧ 上一轮有结论 | **沿用上一轮那句文案**（不回退成空白，一轮结束就地替换） | 沿用上一轮 |
-| 无对象 | 没有任何检测对象（本轮与上一轮都没有结论） | **不渲染** | —— |
-
-优先级 **可更新 > 部分失败 > 全部最新**；任一身份还没有答案时整句不渲染（宿主 `updatesNote` 的门），由那一行的区块自己说「检查中 / 无法检查更新」。
+刷新轮只有**视觉隐藏**的 `.skc_progressAnnouncement[role=status]`：`loading` 档说 `page.loading`、`checking` 档说 `page.refreshChecking{current}/{total}`（1-based），`progressSet(null)` 后消失；按钮只显示短计数 `page.refreshCount`（见 `docs/contracts/client.md` §3.9.8 与 K179 / K180）。
 
 ### 版本区块五态与展开列表
 
@@ -198,7 +189,7 @@ store.checks  = { [identity]: {key, phase, busy, candidate, latest, versions, to
 
 本页另有 4 个 `delete.{title,body,confirm,factDir}`（卸载确认弹窗用的键族，不计入上面那 37 个 `detail.*`）。**用户可见词汇统一是「卸载」**（宿主详情头那枚按钮就是 `uninstall`，用户真机对照后要求同词；键名不改——`delete.*` 是内部标识）：`delete.title`「卸载「{name}」？」/ `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」/ `delete.confirm`「卸载」/ `delete.factDir`「目录」。`delete.factDir` 只给那一行路径事实当标签，**不复用** `market.factInstallTo`——本页要显示的是**将被删掉的那个目录**，「安装到」在卸载语境里是错的。`detail.{back,loading,error,retry,noBody,truncated,filesTruncated,uninstall}`（`detail.uninstallSoon` 已退役：卸载可用，按钮不再需要 title 说明；`detail.uninstall` 的值改成「卸载」/`Uninstall`，**键不动**）、版本与底部键组 `detail.{sectionVersion,checkAgain,checking,upToDate,checkedAt,newerVersion,checkOffline,checkFailed,factCodeSource,factVersion,viewRepo}`、`detail.{sectionSource,sourceBuiltin}`（`detail.back` = 「技能」/`Skills`，头部的面包屑根）、更新（11 个）`detail.{update,updating,updateTitle,updateBody,updateOk,updateFailed,updateRolledBack,updateLost,updateUnknown,updateRemoveFailed,updateKeptDetail}`（后两个 2026-12-15 按宿主 `updateRemoveFailed` / `updateKeptDetail` 抄入：旧目录搬不走时说「无法移除 {version}」+「{from} 未被移除，仍在使用。」）、版本列表（6 个）`detail.{newVersionCount,collapse,moreNewVersions,updateTo,publishedAt}`。**退役 2 个**：`detail.checkIdle`（自动检测后「尚未检查」不再是可见态）与 `detail.checkUnavailable`（语义被 `detail.checkFailed` 吸收，`upstream` 有而 `version` 空的行现在也落它）。**改文案不改键 2 个**：`detail.newerVersion` → 「可更新到 {version}」、`detail.checkFailed` → 「无法检查更新」。**漂移不新增本页文案**：弹窗那行作者变化复用 `market.factAuthor`，行内标那枚「可更新」属列表（`row.updateAvailable`），本页仍是 37 个 `detail.*`。
 
-复用而不造同义词：`row.{enable,disable,applying,symlinkReadonly,symlinkTitle}`、`market.{detailOverview,detailFiles,factSource}` + `market.source.*`、`error.E_NOT_FOUND`。另加 6 个 `markdown.*`（`codeCopy`/`codeCopied`/`codePlain`/`codeWrap`/`codeUnwrap`/`footnotes`）：它们不是本页文案，而是宿主 `MarkdownText` 的**代码围栏与脚注 chrome**，`labels` 缺了它宿主读 `labels.code.copyLabel` 直接抛错、整篇正文回落成纯文本，所以两个详情页共用这一段。全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项；形状与键族约定见 `docs/contracts/client.md` §8.3）。本页与页头相关的退役键：`detail.checkUnavailable`、`detail.checkIdle`、`status.count`、`status.offSuffix`——都不会再回来。`detail.filesTruncated` 与 `market.detailFiles` 不再上屏（文件清单已删），键留着。版本 Tag 不新增键：复用 `market.metaVersion`（`v{version}`）；作者行已不显示，`market.metaAuthor` 不再被本页读取。
+复用而不造同义词：`row.{enable,disable,applying,symlinkReadonly,symlinkTitle}`、`market.{detailOverview,detailFiles,factSource}` + `market.source.*`、`error.E_NOT_FOUND`。另加 6 个 `markdown.*`（`codeCopy`/`codeCopied`/`codePlain`/`codeWrap`/`codeUnwrap`/`footnotes`）：它们不是本页文案，而是宿主 `MarkdownText` 的**代码围栏与脚注 chrome**，`labels` 缺了它宿主读 `labels.code.copyLabel` 直接抛错、整篇正文回落成纯文本，所以两个详情页共用这一段。全字典键数以 `check:i18n` 输出为准（口径 = 扁平键 + `meta` 两项；形状与键族约定见 `docs/contracts/client.md` §8.3）。本页与页头相关的退役键：`detail.checkUnavailable`、`detail.checkIdle`、`status.count`、`status.offSuffix`，以及 0.4 页头退役的 `status.updatesAvailable` / `status.updatesPartial` / `status.updatesNone` / `page.intro` / `page.infoLabel` / `page.infoDescription`——都不会再回来。`detail.filesTruncated` 与 `market.detailFiles` 不再上屏（文件清单已删），键留着。版本 Tag 不新增键：复用 `market.metaVersion`（`v{version}`）；作者行已不显示，`market.metaAuthor` 不再被本页读取。
 
 ### 点击边界
 

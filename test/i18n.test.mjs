@@ -118,7 +118,7 @@ test('文案键一个不少：按名字断言，不按数量（键源是 locale/
   const en = await readDictionary('en');
   const required = [
     'meta.title', 'meta.description', 'panel.label',
-    'page.title', 'page.intro', 'page.infoLabel', 'page.infoDescription', 'page.refresh',
+    'page.title', 'page.refresh',
     'page.loading', 'page.error', 'page.retry', 'page.refreshError',
     'tabs.label', 'tabs.installed', 'tabs.market',
     'group.builtin', 'group.local', 'group.installed',

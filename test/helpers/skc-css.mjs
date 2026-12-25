@@ -107,7 +107,7 @@ export function subjectCompounds(selectorList) {
  * The `skc_` classes handed to a host primitive in `src/client/*.jsx`.
  *
  * Derivation, not a hand-kept list: an opening tag whose name was imported from
- * `@deepseek-ai/dsh-client-ui-primitives`, plus the string literals inside its own
+ * `@deepseek-ai/dsh-client-ui-primitives/client`, plus the string literals inside its own
  * `className={cn(...)}` (or a literal `className="…"`). The tag body is walked with brace and
  * quote tracking so `=>` and nested JSX (`anchor={(<Button className={...}/>)}`) do not end
  * the tag early; only the attribute at brace depth 0 is read, so a child element's class is
@@ -173,7 +173,7 @@ export function primitiveClassNames(dir) {
   const found = new Set();
   for (const file of readdirSync(dir).filter((name) => name.endsWith('.jsx'))) {
     const text = readFileSync(join(dir, file), 'utf8');
-    const imported = [...text.matchAll(/import\s*\{([^{}]*)\}\s*from\s*'@deepseek-ai\/dsh-client-ui-primitives'/g)]
+    const imported = [...text.matchAll(/import\s*\{([^{}]*)\}\s*from\s*'@deepseek-ai\/dsh-client-ui-primitives\/client'/g)]
       .flatMap((match) => match[1].split(',').map((part) => part.trim().split(/\s+as\s+/).pop()).filter(Boolean));
     if (imported.length === 0) continue;
     const tag = new RegExp(`<(${imported.join('|')})(?=[\\s/>])`, 'g');

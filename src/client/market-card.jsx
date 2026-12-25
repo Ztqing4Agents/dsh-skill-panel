@@ -30,7 +30,7 @@
  * row. A slot with no value draws nothing at all (no icon, no zero) and is hidden from
  * screen readers; when all three are empty the line is dropped.
  */
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives';
+import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { tileElement, useIconState } from './icon-tile.jsx';
 import { SourceMark, StatMark } from './market-marks.jsx';

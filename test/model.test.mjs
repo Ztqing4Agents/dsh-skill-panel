@@ -17,7 +17,6 @@ import {
   deletable,
   detectionTargets,
   groupEmptyKey,
-  headerUpdateNote,
   identityOf,
   needsVersions,
   newerVersions,
@@ -390,36 +389,6 @@ test('K121 dateText / clockText：日期是 YYYY-MM-DD，时间是 HH:MM，坏�
   assert.equal(dateText(Number.NaN), '', 'NaN ⇒ 空串');
   assert.match(clockText(at), /^\d{2}:\d{2}$/, '时间是 24 小时制 HH:MM');
   assert.equal(clockText(null), '', 'null ⇒ 空串');
-});
-
-/* ------------------- K137 · headerUpdateNote 的纯函数语义（U20 验收后仍不动） ------------------- */
-
-test('K137 headerUpdateNote 是宿主的 updatesNote：未查完不说话，刷新中换成隐藏播报', async () => {
-  const t = translator(await dictionaryPromise);
-  const rows = [marketRow({ version: '1.0.0' }), marketRow({ name: 'other', version: '1.0.0', upstream: { sourceId: 'clawhub', owner: 'ake', slug: 'dev-god' } })];
-  const answered = {
-    'skillhub:ake:dev-god': { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1000 },
-    'clawhub:ake:dev-god': { phase: 'ready', candidate: '1.0.0', installed: '1.0.0', at: 1000 },
-  };
-  assert.deepEqual(
-    headerUpdateNote(rows, answered, null, t),
-    { text: t('status.updatesAvailable', { count: 1 }), tone: 'info' },
-    '两个身份都答完 ⇒ 按缓存总结',
-  );
-  assert.equal(headerUpdateNote(rows, { 'skillhub:ake:dev-god': answered['skillhub:ake:dev-god'] }, null, t), null,
-    '还有一个没答 ⇒ 整句不渲染（宿主同）');
-  assert.equal(headerUpdateNote(rows, {}, null, t), null, '空缓存 ⇒ 不渲染');
-  assert.equal(headerUpdateNote([], {}, null, t), null, '没有检测对象 ⇒ 不渲染');
-  assert.deepEqual(
-    headerUpdateNote(rows, {}, { phase: 'checking', current: 1, total: 2 }, t),
-    { text: t('page.refreshChecking', { current: 1, total: 2 }), hidden: true },
-    '刷新轮 checking ⇒ 隐藏播报（长句）',
-  );
-  assert.deepEqual(
-    headerUpdateNote(rows, {}, { phase: 'loading', current: 0, total: 0 }, t),
-    { text: t('page.loading'), hidden: true },
-    '刷新轮 loading ⇒ 隐藏播报（读取中）',
-  );
 });
 
 /* -------------------- K162 · 行内「可更新」标的判据（U27，L1 半部） -------------------- */

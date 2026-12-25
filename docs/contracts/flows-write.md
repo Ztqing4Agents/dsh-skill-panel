@@ -81,7 +81,7 @@ sequenceDiagram
         DV-->>API: {namespace, latest, versions[], total}
         API-->>PG: 答案（按 identity 落 checks，失败只影响这一行）
     end
-    PG-->>U: 页头一句更新提示（「N 个技能可更新」，宿主 .updatesNote 同形）+ 版本区块五态
+    PG-->>U: 行内「可更新」标 + 版本区块五态（0.4 页头无可见更新提示；刷新轮只有隐藏播报）
     U->>PG: 点「更新」→ 确认弹窗 → 确认
     PG->>API: marketUpdate({source, owner, slug, version, name, path}) → MV: POST market/update
     MV->>MV: P0–P7 前置校验（重新扫描 / 软链 / path / 身份三件套 / 同版本 / 加锁）
