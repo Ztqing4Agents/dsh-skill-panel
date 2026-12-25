@@ -339,13 +339,15 @@ test('K41 点击边界按页签划：市场页有 cardOpen 手段，已安装行
 
   const client = join(ROOT, 'src', 'client');
   const card = code(await readFile(join(client, 'market-card.jsx'), 'utf8'));
-  const row = code(await readFile(join(client, 'row.jsx'), 'utf8'));
+  const sidebar = code(await readFile(join(client, 'sidebar-list.jsx'), 'utf8'));
+  const controls = code(await readFile(join(client, 'detail-controls.jsx'), 'utf8'));
   const detail = code(await readFile(join(client, 'market-detail.jsx'), 'utf8'));
   assert.match(card, /marketCardOpen/, '市场卡片用 cardOpen 作为整卡点击锚点');
   assert.equal(/<a[\s>]/.test(card), false, '市场卡片不是链接（实现手段只有 ::after 一层）');
   assert.equal(/<a[\s>]/.test(detail), false, '详情视图也没有链接');
-  assert.equal(/marketCardOpen/.test(row), false, '已安装行没有引入市场的可点锚点');
-  assert.equal(/role="button"/.test(row), false, '已安装行仍然不是按钮');
+  assert.equal(/marketCardOpen/.test(sidebar), false, '已安装侧栏没有引入市场的可点锚点');
+  assert.equal(/marketCardOpen/.test(controls), false, '详情控件没有引入市场的可点锚点');
+  assert.equal(/role="button"/.test(sidebar), false, '侧栏条目是原生 button，不写 role=button');
 });
 
 test('K81 点击层级：一个动作位，其余都在点击层之下', async () => {
@@ -872,28 +874,25 @@ test('K115 host-plugin-page.md §7：真源三件套齐全，且每条尺寸读�
   }
 });
 
-test('K115 visual-row.md A.5 有整行可点的三条刻度与行底色的现取值（hover / active 两个令牌）', async () => {
-  // A.5 / A.6（行级刻度）2026-11-29 从 visual.md 拆到 visual-row.md；页面级刻度仍在 visual.md。
+test('K115 visual-row.md A.5 有侧栏条目、选中底色与更新圆点的阶段2刻度', async () => {
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'visual-row.md'), 'utf8');
   const a5 = sectionOf(text, 'A.5', 'A.6');
-  assert.match(a5, /\.skc_cardOpen\{/, 'A.5 有 .skc_cardOpen 的规则');
-  assert.match(a5, /\.skc_cardOpen::after\{[^}]*inset: 0/, 'A.5 写了 inset:0 的点击层');
-  assert.match(a5, /\.skc_cardEnd\{[^}]*z-index: 1/, 'A.5 写了 z-index:1 的动作位');
+  assert.match(a5, /\.skc_entry\{/, 'A.5 有 .skc_entry 的规则');
+  assert.match(a5, /\.skc_entry\[aria-current='page'\]\{[^}]*--dsw-alias-interactive-bg-hover/, 'A.5 写了选中行的 hover 令牌底色');
   assert.match(a5, /@media \(hover: hover\)/, 'A.5 把 hover 限定在有悬停的设备上');
-  // 锚点是「现取值 + 两个令牌」，不是「待采」这类过程词：过程词的寿命只到下一次采集，
-  // 而令牌名是这条刻度真正的不变量（改它等于改实现）。
-  assert.match(a5, /行底色的现取值/, 'A.5 写下行底色的现取值（不写「待采」这类过程词）');
-  for (const token of ['--dsw-alias-interactive-bg-hover', '--dsw-alias-interactive-bg-active']) {
+  assert.match(a5, /\.skc_updateDot\{[^}]*width: 6px; height: 6px/, 'A.5 写了 6×6 更新圆点');
+  for (const token of ['--dsw-alias-interactive-bg-hover', '--dsw-alias-state-business-primary']) {
     assert.ok(a5.includes(token), `A.5 记下 ${token}`);
   }
-  for (const rule of ['.skc_callRow{', '.skc_callName{', '.skc_detailBody{']) {
-    assert.ok(a5.includes(rule), `A.5 记下详情页新增的 ${rule}`);
+  for (const rule of ['.skc_roTag', '.skc_detailDanger']) {
+    assert.ok(a5.includes(rule), `A.5 记下 ${rule}`);
   }
+  assert.equal(a5.includes('skc_card'), false, 'A.5 不再写旧 .skc_card* 刻度');
 });
 
-test('K115 体积门禁抬到 210000，locale 恰好 197 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 215000，locale 恰好 212 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 210_000/, '产物上限是 210000 B');
+  assert.match(bundleTest, /size < 215_000/, '产物上限是 215000 B');
   assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
   assert.equal(/size < 190_000/.test(bundleTest), false, '旧上限 190000 已经不在（不能两个都在）');
   assert.equal(/size < 180_000/.test(bundleTest), false, '旧上限 180000 已经不在（不能两个都在）');
@@ -908,33 +907,26 @@ test('K115 体积门禁抬到 210000，locale 恰好 197 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 197, `locale 恰好 197 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 212, `locale 恰好 212 键（实际 ${summary[1]}）`);
 
-  // 口径自查：195 个扁平键 + meta 的两项 = 197（嵌套字典会让界面显示原始键名）。
+  // 口径自查：210 个扁平键 + meta 的两项 = 212（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 197, 'zh：195 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 212, 'zh：210 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
-    [
-      'detail.back', 'detail.checkAgain', 'detail.checkFailed', 'detail.checkOffline', 'detail.checkedAt', 'detail.checking',
-      'detail.collapse', 'detail.error', 'detail.factCodeSource', 'detail.factVersion', 'detail.filesTruncated', 'detail.loading',
-      'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry',
-      'detail.sectionSource', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.truncated', 'detail.uninstall',
-      'detail.upToDate', 'detail.update', 'detail.updateBody', 'detail.updateFailed', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateOk',
-      'detail.updateRemoveFailed', 'detail.updateRolledBack', 'detail.updateTitle', 'detail.updateTo', 'detail.updateUnknown', 'detail.updating', 'detail.viewRepo',
-    ],
-    'detail.* 恰好 37 个键（U20 退役 uninstallSoon；2026-12-15 按宿主抄入 updateRemoveFailed / updateKeptDetail）',
+    ['detail.checkAgain', 'detail.checkFailed', 'detail.checkOffline', 'detail.checkedAt', 'detail.checking', 'detail.collapse', 'detail.disableAction', 'detail.documentTitle', 'detail.enableAction', 'detail.error', 'detail.factCodeSource', 'detail.factInstallPath', 'detail.factPackage', 'detail.factSource', 'detail.factVersion', 'detail.loading', 'detail.moreActions', 'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry', 'detail.sectionInfo', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.sourceLocal', 'detail.tabOverview', 'detail.tabsLabel', 'detail.truncated', 'detail.uninstall', 'detail.upToDate', 'detail.update', 'detail.updateBody', 'detail.updateFailed', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateOk', 'detail.updateRemoveFailed', 'detail.updateRolledBack', 'detail.updateTitle', 'detail.updateTo', 'detail.updateUnknown', 'detail.updating', 'detail.viewRepo'],
+    'detail.* 恰好 45 个键（阶段2 新增启用/禁用/更多/说明标题/标签/信息/来源/路径/包名/本地等键）',
   );
 
   // 内置区折块 + 插件页：五个键（列表块副行、区块标题、计数行、行内状态两态；复制命令已删）。
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('plugin.')).sort(),
-    ['plugin.countRunning', 'plugin.running', 'plugin.skills', 'plugin.skillsCount', 'plugin.stopped'],
-    'plugin.* 恰好 5 个键（plugin.copyCommand 已随复制按钮删除）',
+    ['plugin.countRunning', 'plugin.running', 'plugin.skills', 'plugin.stopped'],
+    'plugin.* 恰好 4 个键（plugin.skillsCount 随旧列表块退场）',
   );
 
   // 136 → 142 的那 6 个键不是文案需求，是宿主渲染器的 chrome：`MarkdownText` 的代码块读
@@ -1008,9 +1000,9 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：15 条 / 197 键 / 19 码 / 210000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：15 条 / 212 键 / 19 码 / 215000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、197 键、§8.6 十九个码、产物 ≤ 210000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：15 条路由、212 键、§8.6 十九个码、产物 ≤ 215000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../lib/routes.js');
@@ -1025,7 +1017,7 @@ test('K125 门禁同步：15 条路由、197 键、§8.6 十九个码、产物 �
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 197, `locale 恰好 197 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 212, `locale 恰好 212 键（实际 ${keys[1]}）`);
 
   const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
   const table = marketText.slice(marketText.indexOf('## 8.6'));
@@ -1037,10 +1029,10 @@ test('K125 门禁同步：15 条路由、197 键、§8.6 十九个码、产物 �
   assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 210_000/, '体积门禁是 210000');
+  assert.match(bundleTest, /size < 215_000/, '体积门禁是 215000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 210_000, true, `产物 ${size} B 在 210000 以内`);
+  assert.equal(size < 215_000, true, `产物 ${size} B 在 215000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs.mjs');

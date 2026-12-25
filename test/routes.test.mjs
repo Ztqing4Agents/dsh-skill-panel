@@ -660,7 +660,8 @@ test('K112 detail 在表里，正常行 200：出参形状 + 已去 frontmatter 
     assert.equal(data.repoUrl, null, '没有 upstream 的行没有仓库地址（null 而不是空串）');
     const detailSource = await readFile(join(ROOT, 'src', 'client', 'installed-detail.jsx'), 'utf8');
     assert.equal(/https?:\/\//.test(detailSource), false, '客户端源码里零字面量 URL（仓库地址只从 data.repoUrl 取）');
-    assert.match(detailSource, /href=\{data\.repoUrl\}/, '链接直接吃路由给的 repoUrl');
+    assert.match(detailSource, /href=\{repoUrl\}/, '链接只吃 safeExternalUrl 校验后的 repoUrl');
+    assert.match(detailSource, /rel="noopener noreferrer"/, '外链带 noopener noreferrer');
     assert.equal(data.name, 'hand-made', 'name 原样回传');
     assert.equal(data.path, join(mounted.tree.skillsRoot, 'hand-made', 'SKILL.md'), 'path 是本次实际读的那个文件');
     assert.equal(data.body, '# 标题\n\n正文一段。\n', '正文已去 frontmatter（不是手写正则切的）');

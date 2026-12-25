@@ -30,8 +30,10 @@ const BUILD_ROOT = join(ROOT, 'test', '.build');
 /** The client sources a test may ask for, by short name. */
 const SOURCES = {
   page: 'page.jsx',
-  row: 'row.jsx',
-  skeleton: 'skeleton.jsx',
+  sidebarList: 'sidebar-list.jsx',
+  welcomePane: 'welcome-pane.jsx',
+  workspace: 'workspace.js',
+  detailControls: 'detail-controls.jsx',
   toast: 'toast.jsx',
   entry: 'index.jsx',
   styles: 'styles.js',

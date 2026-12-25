@@ -122,7 +122,6 @@ test('文案键一个不少：按名字断言，不按数量（键源是 locale/
     'page.loading', 'page.error', 'page.retry', 'page.refreshError',
     'tabs.label', 'tabs.installed', 'tabs.market',
     'group.builtin', 'group.local', 'group.installed',
-    'group.builtinEmpty', 'group.localEmpty', 'group.installedEmpty',
     'footer.excluded',
     // 市场面：本轮用真市场替换了 `market.placeholder` 占位键。下面这批键名是 locale/zh.json
     // 的实际键（不是设计稿里的示意名），覆盖面板/筛选/卡片/详情/确认/空态/失败态各一处。
@@ -143,7 +142,11 @@ test('文案键一个不少：按名字断言，不按数量（键源是 locale/
     'market.factCategory', 'market.factInstallTo', 'market.factUnknown',
     'market.confirmTitle', 'market.confirmTrust', 'market.confirmCancel', 'market.confirmInstall',
     'market.installStarted', 'market.installOk', 'market.installOkHint', 'market.nameInvalidNote',
-    'row.enable', 'row.disable', 'row.applying', 'row.symlinkReadonly', 'row.symlinkTitle',
+    'row.enable', 'row.disable', 'row.symlinkReadonly', 'row.symlinkTitle',
+    'sidebar.searchPlaceholder', 'sidebar.searchLabel', 'sidebar.searchClear', 'sidebar.backToList',
+    'welcome.selectTitle', 'welcome.selectHint', 'welcome.emptyTitle', 'welcome.emptyHint',
+    'detail.enableAction', 'detail.disableAction', 'detail.moreActions', 'detail.documentTitle',
+    'detail.factSource', 'detail.factInstallPath', 'detail.factPackage', 'detail.sourceLocal',
     // 已安装页签的两条写路由（U20）：添加弹窗的十一键、删除确认弹窗的三键。
     'add.label', 'add.chooseMethod', 'add.fromPath', 'add.title', 'add.description',
     'add.pathLabel', 'add.pathPlaceholder', 'add.safety', 'add.run', 'add.busy', 'add.fetching',
@@ -286,7 +289,6 @@ test('动态拼出的键（分区标题/空态）确实在两侧字典里', asyn
   const en = await readDictionary('en');
   const dynamic = [
     'group.builtin', 'group.local', 'group.installed',
-    'group.builtinEmpty', 'group.localEmpty', 'group.installedEmpty',
     'error.E_NOT_FOUND', 'error.E_BAD_NAME', 'error.E_BAD_PATH', 'error.E_STALE_PATH',
     'error.E_SYMLINK_READONLY', 'error.E_FILE_CHANGED', 'error.E_NOT_WRITABLE',
     'error.E_WRITE_FAILED', 'error.E_VERIFY_FAILED', 'error.E_UNKNOWN',

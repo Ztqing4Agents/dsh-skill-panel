@@ -253,7 +253,7 @@ test('K38 卡片：头部（头像 + 标题 + 来源图 + 安装）+ 正文（�
   });
   assert.equal(matches(html, /data-skc-market-id="([^"]+)"/g).length, 1, '一张卡');
   assert.ok(html.includes('data-skc-market-id="skillhub:ake:dev-god"'), '卡片带稳定的市场键');
-  assert.ok(html.includes('skc_cardIcon'), '头像复用已安装页签的 48px 容器');
+  assert.ok(html.includes('skc_iconTile'), '头像复用已安装页签的 48px 容器');
   assert.ok(html.includes('skc_marketCardOpen'), '标题按钮是整卡点击的锚点');
   assert.ok(html.includes('aria-label="查看 Dev God 详情"'), '标题按钮有可读名（来自 market.cardOpen）');
   // The badge seat now holds the source's own brand image, not a text Tag.
@@ -674,16 +674,16 @@ test('K48 已安装页签零回归：页头按页签分工，行的可点边界�
     t,
   }));
 
-  assert.ok(installed.includes('data-skc-group='), '已安装页签渲染技能分区');
+  assert.ok(installed.includes('class="skc_workspace"'), '已安装页签渲染双栏工作区');
+  assert.ok(installed.includes('data-skc-sidebar-group='), '已安装页签渲染侧栏分组');
   assert.ok(installed.includes('skc_addPrimary'), '已安装页签有「添加技能」');
   assert.equal(installed.includes('class="skc_marketSection"'), false, '已安装页签不挂载市场面板');
   assert.equal(installed.includes('skc_marketCardOpen'), false, '已安装行没有市场的整卡点击锚点');
-  const rows = installed.slice(installed.indexOf('<li class="skc_card"'));
-  assert.equal(/<li class="skc_card"[^>]*role="button"/.test(rows), false, '已安装行仍然不是按钮（K22 照旧）');
-  assert.equal(rows.includes('tabindex'), false, '已安装行不可聚焦（K22 照旧）');
+  assert.equal(installed.includes('skc_card'), false, '旧卡片类已彻底清掉');
+  assert.equal(installed.includes('class="skc_entry"'), true, '行是紧凑的侧栏条目按钮');
 
   assert.equal(market.includes('class="skc_marketSection"'), true, '市场页签挂载市场面板');
-  assert.equal(market.includes('data-skc-group='), false, '市场页签不渲染技能分区');
+  assert.equal(market.includes('data-skc-sidebar-group='), false, '市场页签不渲染技能侧栏');
 });
 
 /**
@@ -934,7 +934,7 @@ test('K52 ① iconUrl 有效：首帧是「隐藏探测图 + 字母」，onLoad 
   const mounted = mountHooks(card.MarketIcon, { item: { iconUrl: ICON_URL }, title: 'Dev God' });
   const first = mounted.render();
   assert.equal(first.type, 'span', '外层还是那一个盒子');
-  assert.match(first.props.className, /\bskc_cardIcon\b/, '外层仍是已安装页签那个 48px 盒子');
+  assert.match(first.props.className, /\bskc_iconTile\b/, '外层仍是已安装页签那个 48px 盒子');
   assert.ok(first.props.style['--skc-avatar-bg'], '字母头像的两个变量照旧写在外层（回落时才有底色）');
   assert.equal(first.props['aria-hidden'], 'true', '整个瓦片对读屏隐藏');
 
@@ -971,7 +971,7 @@ test('K52 ① iconUrl 有效：首帧是「隐藏探测图 + 字母」，onLoad 
   assert.equal(visible.props.decoding, 'async', '异步解码');
   assert.equal(visible.props.referrerPolicy, 'no-referrer', '不带 referrer（第三方 CDN）');
   assert.equal(secondKids.includes('D'), false, '有图之后不再画字母');
-  assert.match(second.props.className, /\bskc_cardIcon\b/, '盒子没换（几何不跳）');
+  assert.match(second.props.className, /\bskc_iconTile\b/, '盒子没换（几何不跳）');
 });
 
 test('K52 ① 填满内容盒的四条声明在样式表里（0.5px 描边仍压在图上方）', async () => {
@@ -986,7 +986,7 @@ test('K52 ① 填满内容盒的四条声明在样式表里（0.5px 描边仍压
   assert.match(rule, /border-radius: calc\(var\(--dsw-radius-lg\) - \.5px\)/, '内圆角 = 外圆角减描边（同心）');
 
   // 容器那 9 条既有声明不许被这条新规则带偏（K40 的检查只覆盖了整块，这里点名 48px 盒）。
-  const boxStart = css.indexOf('.skc_cardIcon{');
+  const boxStart = css.indexOf('.skc_iconTile{');
   const box = css.slice(boxStart, css.indexOf('}', boxStart) + 1);
   assert.match(box, /width: 48px; height: 48px/, '盒子仍是 48×48');
   assert.match(box, /border: \.5px solid/, '描边仍是 0.5px');
@@ -1002,7 +1002,7 @@ test('K52 ② iconUrl 为 null：回落首字母头像，没有 <img> 也没有�
     }));
     assert.equal(html.includes('<img'), false, `iconUrl=${JSON.stringify(iconUrl)} 时不渲染图片`);
     assert.ok(html.includes('>D<'), '画首字母（大写）');
-    assert.match(html, /class="skc_cardIcon(?: skc_undefined)?"/, '仍是同一个盒子');
+    assert.match(html, /class="skc_iconTile(?: skc_undefined)?"/, '仍是同一个盒子');
     assert.ok(html.includes('--skc-avatar-bg'), '底色变量在（字母头像靠它上色）');
     assert.equal(/<span[^>]*><\/span>/.test(html), false, '不存在「空瓦片」形态');
   }
@@ -1031,7 +1031,7 @@ test('K52 ③ 同一实例：onLoad 出图，换 URL 后 404 回落字母，换�
   const failedKids = kidsOf(failed);
   assert.deepEqual(failedKids, ['D'], 'onError 之后只剩首字母，不是空白');
   assert.notEqual(failedKids[0], '', '内容非空（空瓦片比字母更糟）');
-  assert.match(failed.props.className, /\bskc_cardIcon\b/, '盒子不变（几何不会跳）');
+  assert.match(failed.props.className, /\bskc_iconTile\b/, '盒子不变（几何不会跳）');
   assert.equal(failed.props.style['--skc-avatar-bg'], first.props.style['--skc-avatar-bg'], '底色与失败前一致');
   assert.equal(JSON.stringify(failed).includes('<img'), false, '这一步没有再渲染 img');
 
@@ -1111,14 +1111,14 @@ test('K52 三态在卡片/详情/确认弹窗里都走同一个组件（同一�
     });
   });
   assert.equal(plainHtml.includes('skc_marketIconImg'), false, 'ClawHub 的卡片不出现可见图');
-  const plainTile = plainHtml.slice(plainHtml.indexOf('skc_cardIcon'), plainHtml.indexOf('skc_marketCardOpen'));
+  const plainTile = plainHtml.slice(plainHtml.indexOf('skc_iconTile'), plainHtml.indexOf('skc_marketCardOpen'));
   assert.equal(plainTile.includes('<img'), false, '瓦片里连探测图都没有（没有 URL 就没有探测）');
   assert.equal(
     matches(plainHtml, /class="skc_marketSourceMark"/g).length,
     1,
     '卡内唯一的 <img> 是来源图形（它不是头像位的图）',
   );
-  assert.match(plainHtml, /class="skc_cardIcon(?: skc_undefined)?"/, '仍然是同一个盒子画字母');
+  assert.match(plainHtml, /class="skc_iconTile(?: skc_undefined)?"/, '仍然是同一个盒子画字母');
 });
 
 test('K79 缺段：槽位仍在、内容不出现（不显示 0，读屏也读不到）', () => {
@@ -1153,7 +1153,7 @@ test('K79 三格全缺时整行不渲染（ClawHub 列表条目可能连下载�
     });
   });
   assert.equal(html.includes('skc_marketStats'), false, '全缺 ⇒ 整行不渲染（不留三格空白）');
-  assert.ok(html.includes('skc_cardIcon'), '卡片其余部分照常');
+  assert.ok(html.includes('skc_iconTile'), '卡片其余部分照常');
   assert.ok(html.includes('skc_marketCardOpen'), '标题与点击层照常');
 });
 
@@ -1254,7 +1254,7 @@ test('K84 卡片新结构：头部三件 + 正文三块，卡片里只有两个�
   const card = html.slice(html.indexOf('class="skc_marketCard"'));
   const head = card.slice(card.indexOf('class="skc_marketHead"'), card.indexOf('class="skc_marketBody"'));
   // Head order: tile -> main(title row + meta) -> action seat. No source-name Tag, no bookmark.
-  assert.ok(head.indexOf('skc_cardIcon') < head.indexOf('class="skc_marketMain"'), '图标在头部最前');
+  assert.ok(head.indexOf('skc_iconTile') < head.indexOf('class="skc_marketMain"'), '图标在头部最前');
   assert.ok(head.indexOf('class="skc_marketMain"') < head.indexOf('class="skc_marketCardEnd"'), '两行块在动作位之前（安装在最右）');
   assert.ok(head.includes('class="skc_marketTitleRow"'), '标题行在 marketMain 里');
   assert.ok(head.includes('class="skc_marketMeta"'), '作者行也在 marketMain 里（与标题同一块）');

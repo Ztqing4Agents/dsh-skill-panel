@@ -283,7 +283,7 @@ ledger.readAll() ─────────────────┘   （R5�
 
 依据：`EX/dsh-client-ui-plugin-manager/lib/client.js`（SegmentedTabs / Switch / Button / Tooltip / StateDot / Toast 的真实调用点，见 §3.3 各条引注）；导出名在 `SHELL/index-B8miqkaN.js` 中存在（如 `IconSkillOutlineRegular`、`IconLinkOutlineRegular`、`StateDot`、`Toast`）。
 
-行图标（`.skc_cardIcon`）的**技能位不取 primitives**：它是首字母头像（技能名首字母 + 按名字散列的粉彩色块），色板与散列在 `src/client/avatar.js`，刻度见 `docs/contracts/visual-row.md` A.5 / A.9。**插件位**（内置插件块与插件页头）是例外：没有图标时画宿主 primitives 给这个面的那张图形（`PluginArtworkDefault` 36；两处插件位同图同尺寸），口径见 `docs/contracts/client.md` §3.9.2 第 7 条。
+行图标（`.skc_iconTile`）的**技能位不取 primitives**：它是首字母头像（技能名首字母 + 按名字散列的粉彩色块），色板与散列在 `src/client/avatar.js`，刻度见 `docs/contracts/visual-row.md` A.5 / A.6。**插件位**（侧栏内置包条目与 `PluginDetail` / `InstalledDetail` Hero）没有图标时画宿主 primitives 给这个面的那张图形（`PluginArtworkDefault` 36），口径见 `docs/contracts/client.md` §3.9.2 第 7 条。
 
 ## 验收
 

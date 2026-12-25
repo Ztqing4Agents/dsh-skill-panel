@@ -33,7 +33,7 @@ function SkeletonCard() {
   return (
     <li className={cn('marketCard')} aria-hidden="true">
       <div className={cn('marketHead')}>
-        <span className={cn('cardIcon', 'skeletonFill', 'skeletonIcon')} />
+        <span className={cn('iconTile', 'skeletonFill', 'skeletonIcon')} />
         <div className={cn('marketMain')}>
           <div className={cn('marketTitleRow')}>
             <span className={cn('skeletonText', 'skeletonTitle')}>

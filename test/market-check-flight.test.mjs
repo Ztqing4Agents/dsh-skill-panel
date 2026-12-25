@@ -25,7 +25,7 @@ let header;
 let t;
 
 before(async () => {
-  const modules = await loadClientModules(['page', 'header']);
+  const modules = await loadClientModules(['page', 'header', 'sidebarList']);
   page = modules.page;
   header = modules.header;
   t = await zhTranslator();
@@ -168,10 +168,11 @@ test('K178 批量在飞时点开另一行：那一行照常发一次；再点刷
 
   // ② 批量卡在 alpha 时点开 beta：beta 必须自己发一次，而不是被批量挡住。
   tree = mounted.render();
-  const betaRow = elementsOf(tree).find((element) => typeof element.props?.onOpen === 'function'
-    && element.props?.row?.name === 'beta');
-  assert.notEqual(betaRow, undefined, '找得到 beta 那一行（它的 `onOpen` 就是点行标题那条路）');
-  betaRow.props.onOpen(betaRow.props.row);
+  const sidebar = elementsOf(tree).find((element) => element.type?.name === 'SidebarList');
+  assert.notEqual(sidebar, undefined, '侧栏在页面树里');
+  const betaRow = store.getSnapshot().payload.groups.flatMap((group) => group.skills).find((entry) => entry.name === 'beta');
+  assert.notEqual(betaRow, undefined, '找得到 beta 那一行');
+  sidebar.props.onSelect({ kind: 'skill', row: betaRow });
   await flush();
   await flush();
   assert.deepEqual(calls, ['alpha', 'beta'], 'beta 自己发了一次（不再「点了没反应」）');

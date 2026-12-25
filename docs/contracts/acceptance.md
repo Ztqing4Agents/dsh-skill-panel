@@ -24,7 +24,7 @@
 | --- | --- | --- | --- |
 | **L1 纯函数** | 无 I/O、无 `Date`、无 `Math.random`、无 DOM | `lib/names.js`、`lib/loopback.js`、`lib/http.js`（`asJsonObject`）、`lib/frontmatter.js`、`lib/classify.js`、`lib/ledger.js`（解析半）、`lib/provider-toggles.js`（序列化半）、`lib/market/identity.js`、`src/client/model.js`、`src/client/market-model.js` | `node --test`，直接 import ESM，**不需要构建、不需要浏览器** |
 | **L2 需临时目录 / 假请求** | 真实读写临时文件，或手工构造 `{socket, headers}` 对象 | `lib/scan.js`、`lib/write-skill.js`、`lib/routes.js` 与 `lib/routes/**`、`lib/provider-toggles.js`（读写半） | `node --test` + `fs.mkdtemp(os.tmpdir())`，每个用例自建 fixture 树，结束时 `rm -rf` |
-| **L3 需假 DOM** | 组件树结构（不是几何） | `src/client/page.jsx`、`row.jsx`、`skeleton.jsx`、`toast.jsx` | **`renderToStaticMarkup`**（`react-dom/server`）把组件渲染成字符串再断言结构；**不用 jsdom**：我们只验 DOM 结构与 ARIA，不验样式计算 |
+| **L3 需假 DOM** | 组件树结构（不是几何） | `src/client/page.jsx`、`sidebar-list.jsx`、`welcome-pane.jsx`、`installed-detail.jsx`、`plugin-detail.jsx`、`toast.jsx` | **`renderToStaticMarkup`**（`react-dom/server`）把组件渲染成字符串再断言结构；**不用 jsdom**：我们只验 DOM 结构与 ARIA，不验样式计算 |
 | **L4 只能真机** | 像素几何、令牌解析、滚动停靠、深色模式、热刷新 | —— | 见文末「真机才能验证的项」清单，人工按 `docs/contracts/visual.md` A.9 的度量表逐项量 |
 
 > `renderToStaticMarkup` 能覆盖的边界：组件必须接受显式 props（不允许在组件里直接 `fetch` 或读 `window`）。因此 `SkillsPage` 只从 `store` + `api` props 取数据，`PageHeader` 是纯 props 的 52px sticky 页头条（无 DOM 量测、无 effect），字符串渲染即可完整覆盖结构。
@@ -66,11 +66,11 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 | **K19** | 路由方法与围栏 | `GET /toggle` ⇒ 405；非 loopback ⇒ 403 且**不触盘**（用一个会记账的 mock deps 证明没调用 `scan`） | L2 |
 | **K20** | body 上限 | 70 KiB body ⇒ 400 `E_BAD_REQUEST` | L2 |
 | **K21** | list payload 形状 | `groups` 三个 key 顺序恒为 `builtin/local/installed`；`counts.excluded` 等于被 R3 排除数 | L2 |
-| **K22** | 行结构 | `renderToStaticMarkup(<SkillRow …/>)` 含 `skc_cardIcon`、`skc_cardTitle`、`skc_cardDesc`；**可写行**含 `role="switch"` 且 `aria-label` = `启用 <name>`；**软链行**不含 `role="switch"`、含 `skc_roTag` | L3 |
-| **K23** | 分区顺序与空态 | 三个 `skc_group` 的标题顺序 = 内置/本地/已安装；空分区仍渲染区标题 + `group.*Empty` 文案 | L3 |
-| **K24** | 加载/错误态 | `status='loading'` ⇒ 4 个 `skc_skeletonBar` 且存在 `正在读取技能…`；`status='error'` ⇒ `role="alert"` + 重试按钮 | L3 |
-| **K25** | 页签 | `SegmentedTabs` 渲染两个 `role="tab"`，默认选中「已安装」；切到市场 ⇒ 只渲染 `market.placeholder`，工具栏 `hidden` | L3 |
-| **K26** | 页头不渲染计数与可见更新句 | 0.4 页头整棵树没有 `.skc_status`（无论检测结论是否齐全），HTML 里不出现「共 N 个技能」「个已停用」与旧 `updatesNote` 文案；结论只在行内 `.skc_statusTag` 与详情版本区块 | L3 · `test/view-page.test.mjs` |
+| **K22** | 侧栏条目结构 | 已安装/本地/内置三组 | `.skc_entry` 是行内唯一按钮（无开关、无 `<a>`、无第二可点区），`aria-current="page"` 选中；24px 图标槽内图 22×22 `contain`，无图/失败画 22 字母；停用行 `data-enabled=false` 文字 tertiary、图标 opacity .65；6×6 更新圆点 `role="img"` + aria-label「可更新」 | L3 |
+| **K23** | 分组与欢迎态 | payload 三组 | 侧栏组序 已安装→本地→内置；组标题 14/20/400 tertiary、组距 24、条目 gap 2；默认不自动选中首项，右侧欢迎态（有技能未选中 / 暂无技能两态，120×120 图标 + 16/24 + 14/20）；>10 默认折叠、选中不在前 10 占末位槽、展开按钮 28/触屏 44 `aria-expanded`；搜索临时展开命中、隐藏展开按钮、只留命中组 | L3 |
+| **K24** | 首屏 loading / error | 无 payload | loading 工作区显示 `.skc_workspaceLoading[role=status]`「正在读取技能…」，无旧骨架卡；error 显示 `.skc_failure` alert + 重试按钮 | L3 |
+| **K25** | 两个页签 | 默认 / 切市场 | 默认已安装（两个 `role=tab`）；切市场挂载 `.skc_marketSection`，`.skc_workspace` 退场，页头工具条整行 `hidden` | L3 |
+| **K26** | 页头不渲染计数与可见更新句 | 0.4 页头 | 整棵树没有 `.skc_status`（无论检测结论是否齐全），不出现「共 N 个技能」「个已停用」与旧 `updatesNote` 文案；结论只在侧栏 `.skc_updateDot` 与详情版本区块 | L3 · `test/view-page.test.mjs` |
 | **K27** | 不硬编码中文 | `scripts/check-i18n.mjs`：`src/client/**` 与 `lib/**` 的 CJK 计数为 0；`zh.json`/`en.json` 键集相等；`panel.label`（侧栏行）与 `meta.title`（插件名）各自取值、允许不同 | 门禁 |
 
 #### D.4 验收口径（A 组：通过标准，每条都能现场执行）

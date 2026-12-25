@@ -56,14 +56,15 @@ display: flex; flex-direction: column; align-items: center;
 .skc_page > *{ flex: none; width: 100%; max-width: 960px }
 
 .skc_pageBody{
+--skc-mine-top-offset: calc(52px + 1px);
 min-height: 0;
 width: calc(100% + 2 * var(--skc-page-inset));
 max-width: none; margin-inline: calc(-1 * var(--skc-page-inset));
-box-sizing: border-box; padding: 0 var(--skc-page-inset) 48px;
-display: flex; flex: 1; flex-direction: column; align-items: center; gap: 32px;
+box-sizing: border-box; padding: 0;
+display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 0;
 position: relative; overflow: hidden auto;
 }
-.skc_pageBody > *{ flex: none; width: 100%; max-width: 960px }
+.skc_pageBody > *{ flex: none; width: 100%; max-width: none; min-width: 0 }
 /* [PM-CSS 0.4.0-alpha.1] host workspace page bar: the single-row sticky bar.
    It shares the window chrome row with the traffic lights and keeps its own 52px height
    in flow, so the list's scroll range never depends on the scroll offset. */
@@ -171,66 +172,125 @@ width: 32px; min-width: 32px; padding-inline: 0;
 .skc_toolbar{ flex-shrink: 0; max-width: 100% }
 }
 
-.skc_installedPanel{ flex-direction: column; gap: 32px; display: flex }
-.skc_tabPanel{ flex-direction: column; gap: 24px; display: flex }
-.skc_group{ flex-direction: column; gap: 8px; display: flex }
-.skc_groupHead{ align-items: center; gap: 8px; display: flex }
-.skc_groupTitle{ flex: 1; margin: 0; font-size: 14px; font-weight: 500; line-height: 22px }
+/* Workspace: two-column master-detail, grouped sidebar, compact mobile layout. */
+.skc_workspace{
+--skc-mine-top-offset: calc(52px + 1px);
+--skc-mine-available-height: max(0px, calc(100cqh - var(--skc-mine-top-offset)));
+--skc-mine-start-inset: 10px;
+--skc-mine-row-inset: 6px;
+--skc-mine-divider: var(--dsw-alias-border-l3);
+display: grid; grid-template-columns: var(--skc-mine-sidebar-width, 228px) minmax(0, 1fr);
+align-items: start; gap: 0; min-width: 0; width: 100%;
+}
+.skc_navigationShell{
+--skc-entry-icon-size: 24px;
+--skc-search-edge-inset: 4px;
+position: sticky; top: var(--skc-mine-top-offset); box-sizing: border-box;
+padding-inline: var(--skc-mine-start-inset); min-width: 0;
+border-inline-end: .5px solid var(--skc-mine-divider);
+}
+.skc_resizeHandle{
+position: absolute; top: 0; bottom: 0; inset-inline-end: -4px; width: 8px;
+cursor: col-resize; z-index: 2; touch-action: none;
+}
+.skc_resizeHandle:focus-visible{ outline: none }
+.skc_navigation{ position: relative; display: flex; flex-direction: column; height: var(--skc-mine-available-height); min-width: 0 }
+.skc_searchHeader{ flex: none; padding-block: 14px }
+.skc_searchField{
+display: flex; align-items: center; flex: none; box-sizing: border-box;
+height: 32px; margin-inline: var(--skc-search-edge-inset); width: calc(100% - 2 * var(--skc-search-edge-inset));
+padding: 0 4px 0 0; border: .5px solid var(--dsw-alias-border-l4);
+border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-caption);
+}
+.skc_searchLeading{ display: inline-flex; flex: none; align-items: center; justify-content: center; width: 28px; height: 32px }
+.skc_searchInput{
+flex: 1; width: 0; min-width: 0; margin-inline-start: -2px; border: 0; outline: none;
+background: transparent; font-size: 13px; line-height: 18px; color: var(--dsw-alias-label-primary);
+}
+.skc_searchInput::placeholder{ color: var(--dsw-alias-label-tertiary) }
+.skc_searchClear{
+display: inline-flex; flex: none; align-items: center; justify-content: center;
+width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm);
+background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer;
+}
+.skc_searchClear:focus-visible{ outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -1px }
+@media (hover: hover){ .skc_searchClear:not(:disabled):hover{ background: var(--dsw-alias-interactive-bg-hover) } }
+@media (pointer: coarse){ .skc_searchInput{ font-size: 16px; line-height: 24px } }
+.skc_searchEmpty, .skc_sidebarLoading{ margin: 0 6px; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px }
+.skc_scrollList{
+flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px;
+margin-inline-end: calc(2px - var(--skc-mine-start-inset));
+padding-inline-end: calc(var(--skc-mine-start-inset) - 2px);
+padding-block: calc(24px - 14px) 24px;
+}
+.skc_group{ min-width: 0; width: 100% }
+.skc_group + .skc_group{ margin-block-start: 24px }
+.skc_groupHeader{ display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 6px 8px }
+.skc_groupTitle{ margin: 0; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--dsw-alias-label-tertiary) }
+.skc_entries{ display: flex; flex-direction: column; gap: 2px }
+.skc_entryRow{ position: relative; display: flex; align-items: center }
+.skc_entryRow[data-enabled='false'] .skc_entryLabel{ color: var(--dsw-alias-label-tertiary) }
+.skc_entryRow[data-enabled='false'] .skc_entryIcon{ opacity: .65 }
+.skc_entry{
+width: 100%; min-width: 0; display: flex; align-items: center; gap: 6px;
+appearance: none; box-sizing: border-box; border: 0; border-radius: var(--dsw-radius-md);
+background: transparent; background-clip: padding-box; color: var(--dsw-alias-label-primary);
+font: inherit; font-size: 13px; font-weight: 400; text-align: start; line-height: 22px;
+padding: 5px 6px; min-height: 34px; cursor: pointer;
+}
+.skc_entry[aria-current='page']{ background-color: var(--dsw-alias-interactive-bg-hover) }
+.skc_entry:focus-visible{ outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px }
+.skc_entryRow:focus-within .skc_entry{ background-color: var(--dsw-alias-interactive-bg-hover) }
+@media (hover: hover){ .skc_entryRow:hover .skc_entry{ background-color: var(--dsw-alias-interactive-bg-hover) } }
+.skc_entry > svg{ flex: none; color: var(--dsw-alias-label-tertiary) }
+.skc_entryTitle{ display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0 }
+.skc_entryLabel{ min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.skc_entryIcon{ position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px }
+.skc_entryIconImg{ display: block; width: 22px; height: 22px; object-fit: contain; border-radius: var(--dsw-radius-sm) }
+.skc_entryLetter{
+display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+border-radius: var(--dsw-radius-sm); background: var(--skc-avatar-bg, transparent);
+color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary)); font-size: 11px; font-weight: 700; line-height: 1; text-transform: uppercase;
+}
+.skc_updateDot{ flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-business-primary) }
+.skc_expand{
+box-sizing: border-box; width: 100%; height: 28px; margin-top: 2px; padding: 0 6px; border: 0;
+border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary);
+font: inherit; font-size: 12px; line-height: 20px; text-align: start; cursor: pointer;
+}
+.skc_expand:focus-visible{ outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px }
+@media (hover: hover){ .skc_expand:hover{ color: var(--dsw-alias-label-secondary) } }
+@media (pointer: coarse){ .skc_entry, .skc_expand{ min-height: 44px } }
+.skc_workspace[data-compact]{ grid-template-columns: minmax(0, 1fr); gap: 0 }
+.skc_navigationShell[data-mobile]{ position: static; padding-inline: 0; border: 0 }
+.skc_navigation[data-mobile]{ height: auto; min-height: var(--skc-mine-available-height); overflow: visible; border: 0; padding-inline: 10px }
+.skc_navigation[data-mobile] .skc_scrollList{ flex: none; overflow: visible; margin-inline-end: 0; padding-inline-end: 0 }
+.skc_navigation[data-mobile] .skc_searchHeader{ position: sticky; inset-block-start: var(--skc-mine-top-offset); z-index: 1; background: var(--dsw-alias-bg-base) }
+.skc_navigationShell[hidden], .skc_navigation[hidden], .skc_detailPane[hidden], .skc_detailMain[hidden], .skc_detailRail[hidden]{ display: none }
+.skc_detailPane{ min-width: 0; width: 100% }
+.skc_workspaceContent{ box-sizing: border-box; padding: 44px 40px 40px; display: flex; flex-direction: column; gap: 20px; min-width: 0; width: 100% }
+.skc_workspaceContent > *{ width: 100%; max-width: 960px; margin-inline: auto; min-width: 0 }
+.skc_workspace[data-compact] .skc_workspaceContent{ padding: 20px 20px 40px }
+.skc_workspaceContent[data-empty]{ min-height: var(--skc-mine-available-height); justify-content: center; padding-block: 24px; padding-bottom: calc(24px + 2 * calc(var(--skc-mine-available-height) * .08)) }
+.skc_workspaceLoading{ margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; text-align: center }
+.skc_mobileBar{
+display: flex; align-items: center; position: sticky; top: var(--skc-mine-top-offset); z-index: 2;
+padding: 8px 20px; background: var(--dsw-alias-bg-base); border-bottom: .5px solid var(--skc-mine-divider);
+}
+.skc_back{
+display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 8px;
+margin-inline-start: -8px; border: 0; border-radius: var(--dsw-radius-md); background: transparent;
+color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 20px; cursor: pointer;
+}
+@media (pointer: coarse){ .skc_back{ min-height: 44px } }
+.skc_back:focus-visible{ outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px }
+@media (hover: hover){ .skc_back:hover{ background: var(--dsw-alias-interactive-bg-hover) } }
+.skc_welcome{ display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--dsw-alias-label-tertiary) }
+.skc_welcomeArtwork{ flex: none; width: 120px; height: 120px; margin-bottom: 12px; display: flex; align-items: center; justify-content: center }
+.skc_welcomeTitle{ margin: 0; color: var(--dsw-alias-label-primary); font-size: 16px; line-height: 24px; font-weight: 500 }
+.skc_welcomeHint{ margin: 8px 0 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere }
 
-.skc_cards{ flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; display: flex }
-.skc_card{ border-radius: var(--dsw-radius-xl); min-width: 0; margin: 0 -8px; position: relative }
-@media (hover: hover){ .skc_card:hover{ background: var(--dsw-alias-interactive-bg-hover) } }
-.skc_card:active{ background: var(--dsw-alias-interactive-bg-active) }
-.skc_cardHead{ align-items: center; gap: 14px; padding: 8px; display: flex }
-.skc_cardIcon{
-border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg);
-width: 48px; height: 48px; flex: none;
-background: var(--skc-avatar-bg, transparent); background-clip: padding-box;
-color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary));
-font-size: 17px; font-weight: 700; line-height: 1; text-transform: uppercase; user-select: none;
-justify-content: center; align-items: center; display: inline-flex;
-}
-.skc_cardMain{ flex-direction: column; flex: 1; gap: 4px; min-width: 0; display: flex }
-.skc_titleRow{ flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; display: flex }
-/* The list row's "update available" badge. The four readings are the host status tag's own
-   (18 / 0 7 / 10px / 1; the host plugin page reference records them) and they are
-   restated here, not overridden in place; the rule is doubled so it wins on specificity
-   instead of on stylesheet order (hard constraint 4). flex:none is the one value this panel
-   adds, and it is the only thing keeping the row height at 66 / 65: .skc_titleRow is
-   flex-wrap, so a badge with the default flex:0 1 auto would be squeezed with the title and
-   could wrap onto a second line in a narrow panel, which pushes the row to 84 / 83. Locking
-   the badge and letting the title give width (.skc_cardOpen is nowrap + ellipsis +
-   min-width:0) keeps the title row at 20 high, because the badge is 18. No reserved slot,
-   no transition. The badge is a direct child of .skc_titleRow, the same shape the host
-   uses; do not wrap it in a span to carry a title - that turns a flex child into inline
-   content, which aligns on the baseline instead of the centre and costs the vertical
-   centring this rule exists to keep. */
-.skc_statusTag.skc_statusTag{ flex: none; height: 18px; padding: 0 7px; font-size: 10px; line-height: 1 }
-.skc_cardTitle{
-text-overflow: ellipsis; white-space: nowrap;
-font-size: 14px; font-weight: 500; line-height: 20px; overflow: hidden;
-}
-.skc_cardDesc{
-color: var(--dsw-alias-label-tertiary); display: -webkit-box;
--webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
-font-size: 13px; line-height: 18px;
-}
-.skc_cardEnd{
-z-index: 1; flex: none; align-items: center; justify-content: flex-end; gap: 8px;
-min-width: 58px; height: 28px; display: inline-flex; position: relative;
-}
-.skc_cardOpen{
-flex: 0 1 auto; min-width: 0; max-width: 100%; padding: 0; border: 0; background: 0 0;
-color: inherit; font: inherit; text-align: left; cursor: pointer; text-overflow: ellipsis; white-space: nowrap;
-overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px;
-}
-.skc_cardOpen::after{ content: ""; border-radius: var(--dsw-radius-xl); position: absolute; inset: 0 }
-.skc_cardOpen:focus-visible{ outline: none }
-.skc_cardOpen:focus-visible::after{
-outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-outline-offset: 2px;
-}
-
+/* Shared controls, progress, skeleton and failure pieces still used by the market and page. */
 .skc_bundleToggle{ align-items: center; gap: var(--skc-toggle-gap); display: inline-flex }
 .skc_toggleProgress{ width: var(--skc-progress-size); height: var(--skc-progress-size); display: inline-flex }
 .skc_toggleProgress > svg{ width: 100%; height: 100% }
@@ -255,17 +315,18 @@ animation: 2s cubic-bezier(.36, 0, .64, 1) infinite skc-skeleton;
 .skc_skeletonHeading{ width: 48px }
 .skc_skeletonTitle{ width: min(144px, 60%) }
 .skc_skeletonDescription{ width: min(280px, 85%) }
+.skc_iconTile{
+border: .5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg);
+width: 48px; height: 48px; flex: none;
+background: var(--skc-avatar-bg, transparent); background-clip: padding-box;
+color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary));
+font-size: 17px; font-weight: 700; line-height: 1; text-transform: uppercase; user-select: none;
+justify-content: center; align-items: center; display: inline-flex;
+}
 .skc_skeletonIcon{
 border-color: #0000;
 background: var(--dsw-alias-bg-skeleton); background-clip: padding-box;
 }
-.skc_skeletonActions{ width: calc(36px + var(--skc-toggle-gap) + var(--skc-progress-size)); height: 20px }
-
-.skc_empty{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
-/* [PM-CSS] the host 0.3.0 failure card: failure / failureIcon / failureBody / failureHead /
-   failureText / failureRetry (its failureList / failureName / failureMessage blocks list
-   per-package failures, which has no counterpart on this side - A.7 records why they are not
-   transcribed instead of copying them for symmetry) */
 .skc_failure{
 display: flex; align-items: flex-start; gap: 8px; box-sizing: border-box; padding: 12px 14px;
 border: .5px solid color-mix(in srgb, var(--dsw-alias-state-error-primary) 18%, transparent);
@@ -278,13 +339,18 @@ border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-interactive-bg-
 flex: 1 1 240px; min-width: 0; margin: 0; padding-block: 4px;
 font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-primary);
 }
-.skc_failureRetry{ flex: none; white-space: nowrap }
+.skc_failureRetry.skc_failureRetry{ flex: none; white-space: nowrap }
 .skc_refreshCount{ font-variant-numeric: tabular-nums }
 .skc_reason{
 color: var(--dsw-alias-state-error-primary); overflow-wrap: anywhere; white-space: pre-wrap;
 margin: 0; font-size: 12px; line-height: 18px;
 }
-.skc_footer{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
+.skc_footer{ color: var(--dsw-alias-label-tertiary); margin: 16px 6px 0; font-size: 13px; line-height: 20px }
+.skc_tabPanel{
+width: 100%; box-sizing: border-box; padding: 32px var(--skc-page-inset) 48px;
+display: flex; flex-direction: column; align-items: center; gap: 32px;
+}
+.skc_tabPanel > *{ flex: none; width: 100%; max-width: 960px }
 
 /* market: toolbar and chips */
 .skc_marketSection{ flex-direction: column; gap: 16px; display: flex }
@@ -425,7 +491,7 @@ outline: var(--dsw-focus-ring-width) solid
 var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
 outline-offset: 2px;
 }
-.skc_marketCrumbIcon{ transform: rotate(90deg) }
+.skc_marketCrumbIcon.skc_marketCrumbIcon{ transform: rotate(90deg) }
 .skc_marketDetailHead{ align-items: center; gap: 14px; display: flex }
 .skc_marketDetailTitle{ margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 20px; font-weight: 500; line-height: 28px }
 .skc_marketDetailDesc{
@@ -460,33 +526,88 @@ font-size: 12px; line-height: 18px;
 }
 .skc_marketFileSize{ color: var(--dsw-alias-label-tertiary); flex: none; font-size: 12px; line-height: 18px }
 
-.skc_detailPage{ display: flex; flex-direction: column; min-width: 0 }
-.skc_detailDrag{ flex: none; height: var(--skc-page-top-inset) }
-[data-platform=darwin] .skc_detailDrag{ height: calc(var(--skc-page-top-inset) + var(--dsh-frame-top-clearance, 0px)) }
-.skc_detailIcon{ width: 48px; height: 48px }
-.skc_detailTop{ display: flex; justify-content: space-between; align-items: center }
-.skc_detailActions{ margin-left: auto; display: inline-flex; align-items: center; gap: 16px }
-.skc_detailIntro{ display: flex; flex-direction: column; gap: 8px; margin-top: -12px }
-.skc_detailAuthor{
-margin: 0; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code);
+/* Unified installed / builtin detail: hero, direct document, normal-flow rail. */
+.skc_detail{ width: 100%; min-width: 0; color: var(--dsw-alias-label-primary); font-size: 13px; container: skc-detail / inline-size }
+.skc_detailHero{ display: flex; flex-direction: column; align-items: flex-start; min-width: 0 }
+.skc_detailHeroIcon{
+position: relative; display: flex; flex: none; align-items: center; justify-content: center;
+width: 48px; height: 48px; margin-bottom: 14px; border-radius: var(--dsw-radius-md);
+background: var(--dsw-alias-bg-layer-2); color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary));
+font-size: 16px; font-weight: 700; line-height: 1; text-transform: uppercase;
+}
+.skc_detailHeroIcon::after{
+content: ''; position: absolute; inset: 0; border: .5px solid var(--dsw-alias-border-l2);
+border-radius: inherit; pointer-events: none;
+}
+.skc_detailHeroIcon > img, .skc_detailHeroIcon > svg{ display: block }
+.skc_detailHeroImg{ width: 100%; height: 100%; object-fit: contain; border-radius: var(--dsw-radius-sm) }
+.skc_detailIdentity{ min-width: 0; width: 100% }
+.skc_detailHeadingRow{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px }
+.skc_detailTitle{
+margin: 0; font-size: 22px; font-weight: 500; line-height: 1.35; letter-spacing: -.015em;
+overflow-wrap: anywhere;
+}
+.skc_detailCallName{
+margin: 0 0 6px; color: var(--dsw-alias-label-tertiary); font-family: var(--ds-font-family-code);
 font-size: 12px; line-height: 18px;
 }
-/* The uninstall button is the host's danger button: two declarations, the two the host's own
-   rule carries (ring at 30%, red text). Every measurement belongs to the primitive's sm -
-   restating them stops tracking it, and the hairline override this rule used to carry made the
-   ring twice as thick (the host never sets --dsh-hairline-width). The host binds its hover haze
-   by scoping --dsw-alias-interactive-bg-hover; this repo never declares a --dsw-* variable, so
-   the same 8% colour is applied as a real background instead. */
+.skc_detailDescription{
+margin: 0 0 16px; font-size: 14px; line-height: 1.7; color: var(--dsw-alias-label-secondary);
+overflow-wrap: anywhere;
+}
+.skc_detailActions{ display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+.skc_detailActionButton.skc_detailActionButton{
+box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 12px; font-size: 13px; line-height: 20px;
+}
+.skc_detailMoreAction.skc_detailMoreAction{ width: 36px; min-width: 36px; padding: 0 }
+.skc_detailSecondaryActions{ display: inline-flex; align-items: center; gap: 10px }
+@media (pointer: coarse){
+.skc_detailActionButton.skc_detailActionButton{ height: 44px; min-height: 44px }
+.skc_detailMoreAction.skc_detailMoreAction{ width: 44px; min-width: 44px }
+}
 .skc_detailDanger.skc_detailDanger{
 --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
 color: var(--dsw-alias-state-error-primary);
 }
 .skc_detailDanger.skc_detailDanger:disabled{ opacity: .4 }
 @media (hover: hover){ .skc_detailDanger.skc_detailDanger:hover:not(:disabled){ background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 8%, transparent) } }
-.skc_detailBodyBox{
-max-height: 60vh; padding: 12px 0; overflow-y: auto;
-border-top: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
-border-bottom: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
+.skc_detailSectionNavigation{ margin-top: 56px; border-bottom: .5px solid var(--dsw-alias-border-l3) }
+.skc_detailTabs.skc_detailTabs{
+position: relative; display: flex; width: fit-content; max-width: 100%; height: 38px; gap: 28px;
+padding: 0; margin: 0; border-radius: 0; background: transparent;
+}
+.skc_detailTabs.skc_detailTabs > span[aria-hidden='true']{ display: none }
+.skc_detailTabs.skc_detailTabs [role='tab']{
+flex: none; align-self: stretch; height: 100%; border: 0; border-bottom: 2px solid transparent;
+padding: 0 0 10px; border-radius: 0; background: transparent; color: var(--dsw-alias-label-secondary);
+font: inherit; font-size: 14px; cursor: pointer; transition: color 180ms ease, border-bottom-color 180ms ease;
+}
+.skc_detailTabs.skc_detailTabs [role='tab'][aria-selected='true']{ border-bottom-color: var(--dsw-alias-label-primary); color: var(--dsw-alias-label-primary); font-weight: 500 }
+.skc_detailTabs.skc_detailTabs [role='tab']:focus-visible{ outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px }
+@media (hover: hover){ .skc_detailTabs.skc_detailTabs [role='tab']:hover{ color: var(--dsw-alias-label-primary) } }
+@media (prefers-reduced-motion: reduce){ .skc_detailTabs.skc_detailTabs [role='tab']{ transition: none } }
+.skc_detailColumns{
+display: grid; grid-template-columns: minmax(0, 1fr) 260px; align-items: start;
+gap: 32px 64px; margin-top: 32px;
+}
+.skc_detailColumns[data-compact='true']{ grid-template-columns: minmax(0, 1fr) }
+.skc_detailMain{ min-width: 0 }
+.skc_detailRail{ position: static; min-width: 0; align-self: start; display: flex; flex-direction: column; gap: 20px }
+.skc_detailRailSection{ min-width: 0 }
+.skc_detailRailTitle{ margin: 0 0 12px; font-size: 15px; font-weight: 500; line-height: 20px }
+.skc_detailDocument{ min-width: 0 }
+.skc_detailDocument [data-detail-document] [role='region']{
+max-height: none; overflow: visible; border: 0; padding: 0; scrollbar-gutter: auto;
+}
+.skc_detailNoBody{ margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px }
+.skc_detailBody{ font-size: 13px; line-height: 20px }
+.skc_detailFacts{ display: flex; flex-direction: column; gap: 20px; margin: 0 }
+.skc_detailFacts div{ display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0 }
+.skc_detailFacts dt{ font-size: 12px; line-height: 20px; color: var(--dsw-alias-label-secondary) }
+.skc_detailFacts dd{ min-width: 0; max-width: 100%; margin: 0; font-size: 12px; line-height: 20px; overflow-wrap: anywhere }
+.skc_detailFacts code{
+padding: 0; border-radius: 0; background: none;
+font-family: var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: inherit;
 }
 .skc_detailVersionHead{ display: flex; align-items: center; justify-content: space-between; gap: 12px }
 .skc_detailVersionCard{ border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg); padding: 16px; display: flex; align-items: flex-start }
@@ -496,24 +617,34 @@ border-bottom: .5px solid color-mix(in srgb, var(--dsw-alias-label-primary) 5%, 
 .skc_detailVersionTitle{ margin: 0; font-size: 14px; line-height: 22px }
 .skc_detailVersionList{ display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; list-style: none }
 .skc_detailVersionItem{ display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: .5px solid var(--dsw-alias-border-l2); padding: 6px 0; font-size: 13px; line-height: 20px }
-.skc_detailRepoLink{ align-self: flex-end; display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; text-decoration: none }
+.skc_detailRepoLink{ align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; text-decoration: none }
 @media (hover: hover){ .skc_detailRepoLink:hover{ color: var(--dsw-alias-label-primary) } }
 .skc_sectionHead{ align-items: baseline; gap: 8px; display: flex }
 .skc_pluginCount{ color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px }
-.skc_pluginDesc{ display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.skc_callList{ display: flex; flex-direction: column }
 .skc_callRow{ display: flex; align-items: center; gap: 12px; padding: 10px 0; position: relative }
 .skc_callRow + .skc_callRow{ border-top: .5px solid var(--dsw-alias-border-l2) }
+.skc_callIcon{
+width: 41px; height: 41px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+border: .5px solid var(--dsw-alias-border-l3); border-radius: 12px; overflow: hidden;
+background: var(--skc-avatar-bg, transparent); color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary));
+font-size: 16px; font-weight: 700; line-height: 1; text-transform: uppercase;
+}
+.skc_callIconImg{ display: block; width: 100%; height: 100%; object-fit: contain; border-radius: calc(12px - .5px) }
+.skc_callBody{ display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 }
+.skc_callName{ margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.skc_callDesc{ margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
+.skc_detailCallEnd{ display: inline-flex; align-items: center; gap: 8px; flex: none }
 .skc_pluginState{
 color: var(--dsw-alias-label-secondary); white-space: nowrap; align-items: center; gap: 6px;
 font-size: 13px; line-height: 20px; display: inline-flex;
 }
 .skc_pluginDot{ width: 6px; height: 6px; border-radius: 999px; display: inline-block; background: var(--dsw-alias-state-success-primary) }
 .skc_pluginDotOff{ background: var(--dsw-alias-label-tertiary) }
-.skc_callIcon{ width: 41px; height: 41px; border-radius: 12px }
-.skc_callBody{ display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 }
-.skc_callName{ margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.skc_callDesc{ margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; line-height: 16px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
-.skc_detailBody{ font-size: 13px; line-height: 20px }
+@media (max-width: 767px){
+.skc_detailTitle{ font-size: 20px }
+}
+.skc_workspace[data-compact] .skc_detailColumns{ grid-template-columns: minmax(0, 1fr); gap: 24px }
 
 .skc_marketDialog.skc_marketDialog{ width: min(480px, 100vw - 32px) }
 .skc_marketConfirmBody{ flex-direction: column; gap: 12px; display: flex }

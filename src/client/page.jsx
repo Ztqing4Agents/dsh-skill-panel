@@ -5,28 +5,30 @@
  * string in a test without a browser. The bar itself is a plain sticky box in
  * `header.jsx`; there is no scroll measurement to skip.
  */
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { Button, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Button,
+  IconChevronLeftOutlineMedium,
+  IconWarningOutlineRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { PageHeader } from './header.jsx';
 import { cn } from './styles.js';
-import { useMenuScrollGuard, useStoreSelector } from './hooks.js';
+import { useCompactViewport, useMenuScrollGuard, useStoreSelector } from './hooks.js';
 import { InstalledDetail } from './installed-detail.jsx';
 import { PluginDetail } from './plugin-detail.jsx';
-import { iconBatch, iconSeeds, marketKeyOf, nameSeeds, rowTitleOf } from './market-model.js';
+import { SidebarList } from './sidebar-list.jsx';
+import { WelcomePane } from './welcome-pane.jsx';
+import { iconBatch, iconSeeds, marketKeyOf, nameSeeds } from './market-model.js';
 import { MarketPanel } from './market-panel.jsx';
 import { selectIconSync, selectSkillsView, skillsViewEqual } from './selectors.js';
 import { AddSkillDialog } from './skill-dialogs.jsx';
-import { ListSkeleton } from './skeleton.jsx';
-import { PluginBlock, SkillRow } from './row.jsx';
 import {
   TAB_INSTALLED,
   TAB_MARKET,
   checkPhaseOf,
   detailStateOf,
   detectionTargets,
-  groupEmptyKey,
-  hasUpdateOf,
   identityOf,
   identityTranslate,
   needsVersions,
@@ -39,12 +41,20 @@ import {
   toPluginBlocks,
 } from './model.js';
 import { reasonKeyOf, updateFailText } from './market-model.js';
+import {
+  SIDEBAR_DEFAULT,
+  readSidebarWidth,
+  writeSidebarWidth,
+} from './workspace.js';
 
 /** How long the refresh indicator stays up, so a fast reload does not flicker. */
 const MIN_INDICATOR_MS = 400;
 
 /** A portal needs a document; without one the menu renders in place (string render). */
 const CAN_PORTAL = typeof document !== 'undefined';
+
+/** Layout effects write scroll offsets before paint; SSR has no DOM, so fall back to useEffect. */
+const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
 /** The add dialog at rest: one shape for opening it and for closing it again. */
 const idleAdd = (open) => ({
@@ -77,9 +87,6 @@ function drainPendingReload(pendingReload, load) {
   };
   void load(pending.mode).then(settle, () => settle(null));
 }
-
-/** Writes land before the frame paints; a string render has no DOM to write to. */
-const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
 
 /**
  * Run the body of one update check for one identity.
@@ -205,6 +212,23 @@ function IconSync({ store, api }) {
 export function SkillsPage({ t = identityTranslate, store, api, agent = null }) {
   const state = useStoreSelector(store, selectSkillsView, skillsViewEqual);
   const tabsId = useId();
+  const compact = useCompactViewport();
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      return readSidebarWidth(typeof window === 'undefined' ? null : window.localStorage);
+    } catch {
+      return SIDEBAR_DEFAULT;
+    }
+  });
+  const resizeSidebar = useCallback((next) => {
+    let storage = null;
+    try {
+      storage = typeof window === 'undefined' ? null : window.localStorage;
+    } catch {
+      storage = null;
+    }
+    setSidebarWidth(writeSidebarWidth(storage, next));
+  }, []);
   const [refreshing, setRefreshing] = useState(false);
   const busy = useRef(false);
   /**
@@ -215,12 +239,24 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    */
   const pendingReload = useRef(null);
   /**
-   * Sequence of the row-open intent. A late 150ms fallback or a slow detail response from
-   * an earlier row must not replace the detail the user opened since.
+   * Generation token of the detail-content request. Every actual `loadDetail` call takes a
+   * fresh value and captures it; invalidation events (open another row, clear/back, delete,
+   * tab switch, unmount, missing row) bump it too. A response is written only while its
+   * captured value is still the latest, so a late response for the same key cannot overwrite
+   * a newer detail after close/delete/re-open.
    */
   const detailSeqRef = useRef(0);
   /** The page's scroll container: the detail view reads and restores its offset. */
   const bodyRef = useRef(null);
+  /**
+   * Compact layout scrolls the outer page body (the sidebar's inner list is overflow:visible
+   * there). Remember the list offset before selecting a row so returning/deleting/removing
+   * the selection can restore it; desktop leaves the outer body untouched (the sidebar's
+   * own scroll list keeps its own offset).
+   */
+  const compactListScrollTopRef = useRef(0);
+  const wasCompactRef = useRef(compact);
+  const wasSelectedRef = useRef(false);
   /** The scroll container for the menu guard; stable so the guard's effect keeps its listener. */
   const getBody = useCallback(() => bodyRef.current, []);
   /**
@@ -301,12 +337,16 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
 
   const loadDetail = useCallback(async (row, inFlight) => {
     const key = rowKey(row);
+    const seq = detailSeqRef.current + 1;
+    detailSeqRef.current = seq;
     store.actions.detailLoading(key);
     try {
       // `inFlight` lets the slow path reuse the request the prefetch already started.
       const data = await (inFlight === undefined ? api.skillDetail({ name: row.name }) : inFlight);
+      if (detailSeqRef.current !== seq) return;
       store.actions.detailReady(key, data ?? null);
     } catch (error) {
+      if (detailSeqRef.current !== seq) return;
       store.actions.detailFailed(key, { code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' });
     }
   }, [api, store]);
@@ -376,10 +416,11 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   }, [checkVersions, store]);
 
   /**
-   * Ask about one row's identity, only while this session has **no** answer for it - the
-   * host's `ensureVersions` (`versions[name] === undefined`). The age of an answer is never
-   * a reason to ask: there is no reuse window here, exactly as on the host.
-   * @param {object} row - the row being opened.
+   * Ask about one row's identity when this session has no fresh answer. Answers inside the
+   * five-minute in-memory TTL (`VERSION_TTL_MS`) are reused and never persisted; missing or
+   * expired answers ask again. Manual Refresh and "check again" bypass this gate and force
+   * a check. The same identity's in-flight promise is shared by `checkVersions`.
+   * @param {object} row - the row being opened or auto-checked.
    * @returns {void}
    */
   const ensureVersions = useCallback((row) => {
@@ -387,7 +428,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (upstream === null || row?.symlink === true) return;
     if (typeof row?.version !== 'string' || row.version === '') return;
     const key = marketKeyOf(upstream);
-    if (!needsVersions(store.getSnapshot().checks[key])) return;
+    if (!needsVersions(store.getSnapshot().checks[key], Date.now())) return;
     void checkVersions({ ...targetOf(upstream), installed: row.version });
   }, [checkVersions, store]);
 
@@ -396,63 +437,49 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
    * @param {object} row - the row that was clicked.
    * @returns {void}
    */
-  const openRow = useCallback(async (row) => {
-    const seq = detailSeqRef.current + 1;
-    detailSeqRef.current = seq;
-    const body = bodyRef.current;
-    const top = body === null ? 0 : body.scrollTop;
-    // Two levels remember two offsets: a row opened from a provider page has to come back to
-    // that page, not to the list, so the level it was opened from decides which one to write.
-    if (store.getSnapshot().pluginDetail === null) store.actions.rememberDetailScroll(top);
-    else store.actions.rememberPluginScroll(top);
-    // Read the text before the view changes, for at most 150 ms: a detail that opens on its
-    // final text never has a placeholder frame to move everything below the body.
-    const raw = api.skillDetail({ name: row.name });
-    const settled = raw.then(
-      (data) => ({ data: data ?? null }),
-      (error) => ({ data: { error: { code: error?.code ?? 'E_UNKNOWN' } } }),
-    );
-    const late = new Promise((resolve) => { setTimeout(() => resolve(null), 150); });
-    const first = await Promise.race([settled, late]);
-    if (detailSeqRef.current !== seq) return;
-    if (first === null) {
-      // Too slow to wait for: show the list's own loading state, reusing the request.
-      store.actions.openDetail(row);
-      ensureVersions(row);
-      void loadDetail(row, raw);
-      return;
-    }
-    store.actions.openDetail(row, first.data);
-    // Opening a detail asks this row's versions only while the session has no answer for it -
-    // the host's `ensureVersions`, called when a version section mounts.
-    ensureVersions(row);
-  }, [api, ensureVersions, loadDetail, store]);
-
-  const closeDetail = useCallback(() => {
+  const openRow = useCallback((row) => {
     detailSeqRef.current += 1;
-    store.actions.closeDetail();
-  }, [store]);
+    if (store.getSnapshot().pluginDetail !== null) store.actions.closePlugin();
+    store.actions.openDetail(row);
+    ensureVersions(row);
+    void loadDetail(row);
+  }, [ensureVersions, loadDetail, store]);
 
   const openPlugin = useCallback((key) => {
     detailSeqRef.current += 1;
-    const body = bodyRef.current;
-    store.actions.rememberDetailScroll(body === null ? 0 : body.scrollTop);
+    if (store.getSnapshot().detail !== null) store.actions.closeDetail();
     store.actions.openPlugin(key);
   }, [store]);
 
-  const closePlugin = useCallback(() => {
-    // Crash the offset to 0 before the list remounts: the page bar's compact state is derived
-    // from this offset and hides the intro, so a header mounted at the provider page's offset
-    // would swallow the offset the next effect restores (scroll anchoring pulls it back up).
-    const body = bodyRef.current;
-    if (body !== null) body.scrollTop = 0;
-    store.actions.closePlugin();
+  const selectEntry = useCallback((entry) => {
+    if (compact) {
+      const body = bodyRef.current;
+      const top = body === null ? 0 : body.scrollTop;
+      compactListScrollTopRef.current = Number.isFinite(top) && top > 0 ? top : 0;
+    }
+    if (entry?.kind === 'plugin') openPlugin(entry.block.key);
+    else if (entry?.row !== undefined) openRow(entry.row);
+  }, [compact, openPlugin, openRow]);
+
+  const clearSelection = useCallback(() => {
+    detailSeqRef.current += 1;
+    if (store.getSnapshot().pluginDetail !== null) store.actions.closePlugin();
+    else store.actions.closeDetail();
   }, [store]);
 
   useEffect(() => {
     if (store.getSnapshot().status !== 'idle') return;
     void load('initial');
   }, [load, store]);
+
+  // Desktop: automatically ask each installed market skill for its versions so an
+  // available update lights the sidebar's blue dot. The session-only TTL inside
+  // ensureVersions keeps this from repeating within five minutes; manual Refresh forces.
+  useEffect(() => {
+    if (compact || state.tab !== TAB_INSTALLED || state.payload === null) return;
+    const rows = toGroups(state.payload).find((group) => group.key === 'installed')?.skills ?? [];
+    for (const row of rows) ensureVersions(row);
+  }, [compact, ensureVersions, state.payload, state.tab]);
 
   // An install writes a new directory into the skills root, so the installed tab has to
   // re-read it - but only when the user actually goes there, and only once.
@@ -779,9 +806,25 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     setDeleteOpen(false);
   }, [detailKey]);
 
-  // "Check again" on the version block: this row's identity only, and it ignores the ten
-  // minute window - asking again is the whole point of the button. The comparison itself
-  // (two strings, equal or not, no ordering) happens where the verdict is drawn.
+  // The list is the authority: when a reload no longer carries the selected row or
+  // builtin package, selection falls back to the welcome pane instead of a dead detail.
+  useEffect(() => {
+    if (state.payload === null) return;
+    if (state.detail !== null && rowByKey(state.payload, state.detail.key) === null) {
+      detailSeqRef.current += 1;
+      store.actions.closeDetail();
+    }
+  }, [state.detail, state.payload, store]);
+  useEffect(() => {
+    if (state.payload === null || state.pluginDetail === null) return;
+    const exists = toPluginBlocks(toGroups(state.payload).find((group) => group.key === 'builtin'))
+      .some((block) => block.key === state.pluginDetail);
+    if (!exists) store.actions.closePlugin();
+  }, [state.payload, state.pluginDetail, store]);
+
+  // "Check again" on the version block: this row's identity only, and it ignores the
+  // five-minute session TTL - asking again is the whole point of the button. The comparison
+  // itself (two strings, equal or not, no ordering) happens where the verdict is drawn.
   const recheckDetail = useCallback((row) => {
     const upstream = row?.upstream ?? null;
     if (upstream === null) return;
@@ -790,24 +833,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     if (typeof row?.version !== 'string' || row.version === '') return;
     void checkVersions({ ...targetOf(upstream), installed: row.version });
   }, [checkVersions]);
-
-  // Two moves, both in a paint effect so neither is visible as a jump:
-  //   entering the detail -> 0, because the page header is gone and the detail starts at the
-  //     breadcrumb (an offset from the list would start it mid-page);
-  //   leaving it -> the offset that was read while the rows were still on screen.
-  // No request, no smooth scroll: the restore is the frame's first state, as the market does.
-  usePaintEffect(() => {
-    const body = bodyRef.current;
-    if (body === null) return;
-    if (detailKey !== null) {
-      body.scrollTop = 0;
-      return;
-    }
-    const snapshot = store.getSnapshot();
-    // Back on the provider page -> its own offset; back on the list -> the list's. Written
-    // unconditionally: 0 means "top", not "leave whatever was there".
-    body.scrollTop = snapshot.pluginDetail === null ? snapshot.detailScrollTop : snapshot.pluginScrollTop;
-  }, [detailKey, state.pluginDetail, store]);
 
   // Entering the skills tab always starts on the list - not on the detail or the provider page
   // the last visit stopped at, and not at its offset. Going back *inside* the tab still
@@ -845,11 +870,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     setAddMenu(false);
   }, [cancelAddMenu, state.tab, state.pluginDetail, detailKey]);
 
-  const groups = toGroups(state.payload);
-  const counts = state.payload?.counts;
-  const excluded = Number.isInteger(counts?.excluded) ? counts.excluded : 0;
-  const showsInstalled = state.tab === TAB_INSTALLED;
-
   /**
    * The user's refresh, as one operation - the host's `refresh()`:
    * `refreshing` covers `await load()` **and** `await checkAllVersions()`, then the list
@@ -864,8 +884,6 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     setRefreshing(true);
     const startedAt = Date.now();
     try {
-      detailSeqRef.current += 1;
-      store.actions.closeDetail();
       store.actions.progressSet({ phase: 'loading' });
       const failed = await readList('refresh');
       // The list is the authority on which identities exist: verdicts for rows that left, or
@@ -889,138 +907,101 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       drainPendingReload(pendingReload, load);
     }
   }, [checkAllVersions, load, readList, store]);
-  // The host replaces the whole page header when a plugin's detail opens, and the installed
-  // detail follows it: breadcrumb first, nothing above it. The market keeps its header and
-  // swaps only the grid - that difference is deliberate (host parity is per page).
-  const detailOpen = showsInstalled && detailKey !== null;
-  // One level below the skill detail: a provider page replaces the page body the same way.
-  const pluginOpen = showsInstalled && detailKey === null && pluginBlock !== null;
   const loadingFirst = state.status === 'loading' && state.payload === null;
   const failedFirst = state.status === 'error' && state.payload === null;
-  // The add request in flight: both toolbar buttons follow it, and the primary button says
-  // what is happening instead of what it would do.
   const addBusy = add.status === 'busy';
-  // Two phases while a refresh runs, the host's names for them: `loading` is the list being
-  // re-read (our `refreshing` state), `checking` is the version round. The button carries the
-  // short count during `checking`; the long sentence goes to the visually hidden live region.
   const progress = state.refreshProgress;
-  // The round's own stage, both halves written by it: `loading` while the list is re-read,
-  // `checking` while the version round walks the rows. Not derived from `refreshing` - that
-  // flag now covers the whole round, including the settling 400ms.
   const phase = progress === null ? null : (progress.phase === 'checking' ? 'checking' : 'loading');
   const countText = phase === 'checking' ? t('page.refreshCount', { current: progress.current, total: progress.total }) : null;
   const announcement = phase === 'checking'
     ? t('page.refreshChecking', { current: progress.current, total: progress.total })
     : (phase === 'loading' ? t('page.loading') : null);
+  const groups = toGroups(state.payload);
+  const counts = state.payload?.counts;
+  const excluded = Number.isInteger(counts?.excluded) ? counts.excluded : 0;
+  const showsInstalled = state.tab === TAB_INSTALLED;
+  const hasSelection = showsInstalled && (detailKey !== null || pluginBlock !== null);
+  const selectedEntryId = !showsInstalled
+    ? null
+    : (detailKey !== null ? detailKey : (pluginBlock !== null ? `plugin:${pluginBlock.key}` : null));
+  const hasAnySkill = groups.some((group) => group.skills.length > 0);
 
-  // The builtin partition is shown as one block per provider (the provider is the row's own
-  // field); local and installed rows stay exactly as they were.
-  const renderGroup = (group) => (
-    <section className={cn('group')} data-skc-group={group.key} key={group.key}>
-      <div className={cn('groupHead')}>
-        <h3 className={cn('groupTitle')}>{t(`group.${group.key}`)}</h3>
-      </div>
-      {group.skills.length === 0
-        ? <p className={cn('empty')}>{t(groupEmptyKey(group.key))}</p>
-        : (
-          <ul className={cn('cards')}>
-            {group.key === 'builtin'
-              ? toPluginBlocks(group).map((block) => (
-                <PluginBlock key={block.key} block={block} t={t} onOpen={openPlugin} />
-              ))
-              : group.skills.map((row) => (
-                <SkillRow
-                  key={rowKey(row)}
-                  row={row}
-                  t={t}
-                  rows={state.rows}
-                  onToggle={onToggle}
-                  onOpen={openRow}
-                  iconUrl={state.visuals[rowKey(row)]?.iconUrl ?? null}
-                  title={state.visuals[rowKey(row)]?.title ?? rowTitleOf(row, { names: {} })}
-                  hasUpdate={hasUpdateOf(row, state.checks)}
-                />
-              ))}
-          </ul>
-        )}
-    </section>
-  );
+  // Compact workspace scroll ownership: the outer page body is the real scroller while the
+  // sidebar is visible. Entering a detail lands at the top; coming back to the list (back,
+  // delete, missing row) restores the offset captured before the selection. Desktop does
+  // nothing here (the sidebar's own scroll list retains its offset), and an initial mount
+  // never restores a stale value. Layout-effect timing commits the offset before paint.
+  usePaintEffect(() => {
+    const body = bodyRef.current;
+    const wasCompact = wasCompactRef.current;
+    const wasSelected = wasSelectedRef.current;
+    wasCompactRef.current = compact;
+    wasSelectedRef.current = hasSelection;
+    if (body === null || !compact) return;
+    if (showsInstalled && hasSelection) {
+      if (!wasSelected || !wasCompact) body.scrollTop = 0;
+      return;
+    }
+    if (showsInstalled && !hasSelection && wasSelected && wasCompact) {
+      const top = compactListScrollTopRef.current;
+      body.scrollTop = Number.isFinite(top) && top > 0 ? top : 0;
+    }
+  }, [compact, hasSelection, showsInstalled]);
 
   return (
     <section className={cn('page')} data-skc-panel="" aria-busy={state.status === 'loading' || refreshing}>
       <IconSync store={store} api={api} />
       <div className={cn('pageBody')} data-skc-body="" ref={bodyRef}>
-        {detailOpen || pluginOpen ? (
-          <div className={cn('detailPage')}>
-            {/* A window drag region cannot go on the whole card: it would swallow text
-                selection and every button. An empty strip with the header's darwin inset
-                keeps the window draggable and nothing else. */}
-            <div className={cn('detailDrag')} data-window-drag="" />
-            {pluginOpen ? (
-              <PluginDetail
-                block={pluginBlock}
-                t={t}
-                rows={state.rows}
-                onBack={closePlugin}
-                onToggle={onToggle}
-              />
-            ) : (
-            <InstalledDetail
-              detail={state.detail}
-              row={detailRow}
-              rows={state.rows}
+        <PageHeader
+          t={t}
+          tab={state.tab}
+          onTabChange={selectTab}
+          tabsId={tabsId}
+          showsInstalled={showsInstalled}
+          loaded={state.payload !== null}
+          refreshing={refreshing}
+          countText={countText}
+          announcement={announcement}
+          onRefresh={() => void refreshAll()}
+          addBusy={addBusy}
+          addMenu={addMenu}
+          onOpenAdd={openAdd}
+          onToggleMenu={toggleAddMenu}
+          onCloseMenu={() => setAddMenu(false)}
+          agentReady={agentReady}
+          onStartAgent={startAgent}
+          canPortal={CAN_PORTAL}
+        />
+        {showsInstalled ? (
+          <div
+            className={cn('workspace')}
+            data-compact={compact || undefined}
+            style={{ '--skc-mine-sidebar-width': `${sidebarWidth}px` }}
+          >
+            <SidebarList
               t={t}
-              status={detailStatus}
-              check={detailCheck}
-              updating={detailIdentity !== '' && updatingKey === detailIdentity}
-              deleting={deletingKey !== null && deletingKey === detailKey}
-              iconUrl={detailRow === null ? null : (state.visuals[rowKey(detailRow)]?.iconUrl ?? null)}
-              title={detailRow === null ? '' : (state.visuals[rowKey(detailRow)]?.title ?? '')}
-              expanded={expandedVersions}
-              updateTarget={updateTarget}
-              onBack={closeDetail}
-              onRetry={retryDetail}
-              onToggle={onToggle}
-              onCheck={recheckDetail}
-              onUpdate={runUpdate}
-              onExpand={setExpandedVersions}
-              onUpdatePrompt={setUpdateTarget}
-              deleteOpen={deleteOpen}
-              onDeletePrompt={askDelete}
-              onDelete={(row) => void runRemove(row)}
+              payload={state.payload}
+              visuals={state.visuals}
+              checks={state.checks}
+              selected={selectedEntryId}
+              onSelect={selectEntry}
+              compact={compact}
+              loading={loadingFirst}
+              hidden={compact && hasSelection}
+              sidebarWidth={sidebarWidth}
+              onResizeSidebar={resizeSidebar}
+              footer={excluded > 0 ? t('footer.excluded', { count: excluded }) : null}
             />
-            )}
-          </div>
-        ) : (
-          <Fragment>
-            <PageHeader
-              t={t}
-              tab={state.tab}
-              onTabChange={selectTab}
-              tabsId={tabsId}
-              showsInstalled={showsInstalled}
-              loaded={state.payload !== null}
-              refreshing={refreshing}
-              countText={countText}
-              announcement={announcement}
-              onRefresh={() => void refreshAll()}
-              addBusy={addBusy}
-              addMenu={addMenu}
-              onOpenAdd={openAdd}
-              onToggleMenu={toggleAddMenu}
-              onCloseMenu={() => setAddMenu(false)}
-              agentReady={agentReady}
-              onStartAgent={startAgent}
-              canPortal={CAN_PORTAL}
-            />
-            {showsInstalled ? (
-              <div
-                className={cn('installedPanel')}
-                role="tabpanel"
-                id={`${tabsId}-${TAB_INSTALLED}-panel`}
-                aria-labelledby={`${tabsId}-${TAB_INSTALLED}`}
-              >
-                {loadingFirst ? <ListSkeleton label={t('page.loading')} /> : null}
+            <div className={cn('detailPane')} hidden={compact && !hasSelection}>
+              {compact && hasSelection ? (
+                <div className={cn('mobileBar')}>
+                  <button type="button" className={cn('back')} onClick={clearSelection}>
+                    <IconChevronLeftOutlineMedium size={18} aria-hidden="true" />
+                    <span>{t('sidebar.backToList')}</span>
+                  </button>
+                </div>
+              ) : null}
+              <div className={cn('workspaceContent')} data-empty={!hasSelection || undefined}>
                 {failedFirst ? (
                   <div className={cn('failure')}>
                     <IconWarningOutlineRegular className={cn('failureIcon')} />
@@ -1038,49 +1019,76 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                       </div>
                     </div>
                   </div>
-                ) : null}
-                {state.payload === null ? null : (
-                  <Fragment>
-                    {groups.map(renderGroup)}
-                    {excluded > 0 ? <p className={cn('footer')}>{t('footer.excluded', { count: excluded })}</p> : null}
-                  </Fragment>
-                )}
-                {add.open ? (
-                  <AddSkillDialog
+                ) : loadingFirst ? (
+                  <p className={cn('workspaceLoading')} role="status">{t('page.loading')}</p>
+                ) : pluginBlock !== null && detailKey === null ? (
+                  <PluginDetail
+                    block={pluginBlock}
                     t={t}
-                    status={add.status}
-                    value={add.value}
-                    code={add.code}
-                    params={add.params}
-                    result={add.result}
-                    slow={add.slow}
-                    data={add.data}
-                    onChange={(text) => setAdd((current) => ({
-                      ...current,
-                      value: text,
-                      // A rewritten spec or a retyped one is a new attempt: the refusal and
-                      // the candidate list described the old one.
-                      code: null,
-                      params: null,
-                      data: null,
-                    }))}
-                    onSubmit={() => void runAdd()}
-                    onClose={closeAdd}
+                    rows={state.rows}
+                    onToggle={onToggle}
                   />
-                ) : null}
+                ) : detailRow !== null ? (
+                  <InstalledDetail
+                    detail={state.detail}
+                    row={detailRow}
+                    rows={state.rows}
+                    t={t}
+                    status={detailStatus}
+                    check={detailCheck}
+                    updating={detailIdentity !== '' && updatingKey === detailIdentity}
+                    deleting={deletingKey !== null && deletingKey === detailKey}
+                    iconUrl={state.visuals[rowKey(detailRow)]?.iconUrl ?? null}
+                    title={state.visuals[rowKey(detailRow)]?.title ?? ''}
+                    expanded={expandedVersions}
+                    updateTarget={updateTarget}
+                    onRetry={retryDetail}
+                    onToggle={onToggle}
+                    onCheck={recheckDetail}
+                    onUpdate={runUpdate}
+                    onExpand={setExpandedVersions}
+                    onUpdatePrompt={setUpdateTarget}
+                    deleteOpen={deleteOpen}
+                    onDeletePrompt={askDelete}
+                    onDelete={(row) => void runRemove(row)}
+                  />
+                ) : (
+                  <WelcomePane hasSkills={hasAnySkill} t={t} />
+                )}
               </div>
-            ) : (
-              <div
-                className={cn('tabPanel')}
-                role="tabpanel"
-                id={`${tabsId}-${TAB_MARKET}-panel`}
-                aria-labelledby={`${tabsId}-${TAB_MARKET}`}
-              >
-                <MarketPanel store={store} api={api} t={t} />
-              </div>
-            )}
-          </Fragment>
+            </div>
+          </div>
+        ) : (
+          <div
+            className={cn('tabPanel')}
+            role="tabpanel"
+            id={`${tabsId}-${TAB_MARKET}-panel`}
+            aria-labelledby={`${tabsId}-${TAB_MARKET}`}
+          >
+            <MarketPanel store={store} api={api} t={t} />
+          </div>
         )}
+        {add.open ? (
+          <AddSkillDialog
+            t={t}
+            status={add.status}
+            value={add.value}
+            code={add.code}
+            params={add.params}
+            result={add.result}
+            slow={add.slow}
+            data={add.data}
+            onChange={(text) => setAdd((current) => ({
+              ...current,
+              value: text,
+              code: null,
+              params: null,
+              data: null,
+            }))}
+            onSubmit={() => void runAdd()}
+            onClose={closeAdd}
+          />
+        ) : null}
       </div>
     </section>
   );

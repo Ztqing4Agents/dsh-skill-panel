@@ -29,7 +29,7 @@ let modules;
 let t;
 
 before(async () => {
-  modules = await loadClientModules(['page', 'header', 'skeleton', 'row', 'toast', 'installedDetail', 'skillDialogs']);
+  modules = await loadClientModules(['page', 'header', 'sidebarList', 'welcomePane', 'toast', 'installedDetail', 'detailControls', 'skillDialogs']);
   t = await zhTranslator();
 });
 
@@ -542,15 +542,16 @@ test('K135 删除：点删除打开确认弹窗（标题/正文/目录事实）�
   tree = harness.render();
   detail = findByType(tree, 'InstalledDetail');
   assert.equal(detail.props.deleteOpen, true, '点删除之后 deleteOpen 打开');
-  const confirm = deleteConfirmOf(detail);
-  assert.ok(confirm !== null, '点删除打开确认弹窗');
-  assert.equal(confirm.props.name, 'hand-made', '标题用这个名字');
-  assert.equal(confirm.props.target, '/skills/hand-made', '事实区是这一行的目录（去掉文件名）');
+  let html = renderToStaticMarkup(tree);
+  assert.ok(html.includes('role="dialog"'), '点删除打开确认弹窗');
+  assert.ok(html.includes('卸载「hand-made」？'), '标题用这个名字');
+  assert.ok(html.includes('/skills/hand-made'), '事实区是这一行的目录（去掉文件名）');
   assert.equal(harness.api.calls.some((entry) => entry.startsWith('remove:')), false, '还没发任何删除请求');
 
-  confirm.props.onCancel();
+  detail.props.onDeletePrompt(false);
   tree = harness.render();
-  assert.equal(deleteConfirmOf(findByType(tree, 'InstalledDetail')), null, '取消关掉弹窗');
+  html = renderToStaticMarkup(tree);
+  assert.equal(html.includes('role="dialog"'), false, '取消关掉弹窗');
   assert.equal(findByType(tree, 'InstalledDetail') !== null, true, '取消后仍停在这一页详情');
   assert.equal(harness.api.calls.some((entry) => entry.startsWith('remove:')), false, '取消是零请求');
 });
@@ -561,16 +562,17 @@ test('K135 确认删除：先关弹窗再发请求；成功回列表、无 toast
   const harness = mountPage({ api });
   harness.store.actions.openDetail(harness.store.getSnapshot().payload.groups[1].skills[0]);
   let tree = harness.render();
-  findByType(tree, 'InstalledDetail').props.onDeletePrompt(true);
+  let detail = findByType(tree, 'InstalledDetail');
+  detail.props.onDeletePrompt(true);
   tree = harness.render();
-  const confirm = deleteConfirmOf(findByType(tree, 'InstalledDetail'));
-  assert.ok(confirm !== null, '确认弹窗在');
+  assert.ok(renderToStaticMarkup(tree).includes('role="dialog"'), '确认弹窗在');
+  detail = findByType(tree, 'InstalledDetail');
 
   const listedBefore = api.calls.filter((entry) => entry === 'list').length;
-  confirm.props.onConfirm();
+  detail.props.onDelete(detail.props.row);
   // 请求还在飞：弹窗必须已经关了（不能一边删一边还挂着「取消」）。
   tree = harness.render();
-  assert.equal(deleteConfirmOf(findByType(tree, 'InstalledDetail')), null, '请求发出前弹窗已关（先关后发）');
+  assert.equal(renderToStaticMarkup(tree).includes('role="dialog"'), false, '请求发出前弹窗已关（先关后发）');
   assert.deepEqual(api.calls.filter((entry) => entry.startsWith('remove:')), ['remove:hand-made'],
     '请求带 name（path 由页面从行上取）');
   assert.equal(findByType(tree, 'InstalledDetail') !== null, true, '请求中详情还在原地（不转骨架、不跳页）');
@@ -594,9 +596,10 @@ test('K135 删除失败：留在详情、行内 .skc_reason 有专属文案、E_
   const harness = mountPage({ api });
   harness.store.actions.openDetail(harness.store.getSnapshot().payload.groups[1].skills[0]);
   let tree = harness.render();
-  findByType(tree, 'InstalledDetail').props.onDeletePrompt(true);
+  const detail = findByType(tree, 'InstalledDetail');
+  detail.props.onDeletePrompt(true);
   tree = harness.render();
-  deleteConfirmOf(findByType(tree, 'InstalledDetail')).props.onConfirm();
+  detail.props.onDelete(detail.props.row);
 
   const listedBefore = api.calls.filter((entry) => entry === 'list').length;
   failing.reject(Object.assign(new Error('the skill file moved since the panel loaded'), {
@@ -608,8 +611,8 @@ test('K135 删除失败：留在详情、行内 .skc_reason 有专属文案、E_
 
   tree = harness.render();
   assert.equal(findByType(tree, 'InstalledDetail') !== null, true, '失败留在详情页');
-  assert.equal(deleteConfirmOf(findByType(tree, 'InstalledDetail')), null, '弹窗没有再弹回来');
   const html = renderToStaticMarkup(tree);
+  assert.equal(html.includes('role="dialog"'), false, '弹窗没有再弹回来');
   assert.ok(html.includes('class="skc_reason"'), '行内原因出现在详情里');
   assert.match(html, /role="alert"/, '行内原因以 alert 播报');
   assert.ok(html.includes(t('error.E_STALE_PATH')), '文案是 E_STALE_PATH 的专属句（不是 E_UNKNOWN 兜底）');
@@ -633,7 +636,7 @@ test('K133 页面级：软链行与内置行的详情头都没有删除位（唯
     // 页面把四条件判据交给组件，所以这里验的是「页面没给删除入口」：
     const html = renderToStaticMarkup(detail);
     assert.equal(html.includes(t('detail.uninstall')), false, `${seedRow.name} 没有删除位`);
-    assert.equal(deleteConfirmOf(detail), null, '也没有确认弹窗（deletable 为 false 时不渲染）');
+    assert.equal(html.includes('role="dialog"'), false, '也没有确认弹窗（deletable 为 false 时不渲染）');
   }
 });
 
@@ -1110,15 +1113,15 @@ test('K148⑥ 降级：座位缺失 / start 抛错 ⇒ 第二行禁用 + 换副�
   assert.equal(brokenHints[1], t('add.createWithAgentOff'), '副行同步换成降级那句');
 });
 
-test('K148⑦ 字典 197 键，四枚新键各自非空且中英都有', async () => {
+test('K148⑦ 字典 212 键，四枚新键各自非空且中英都有', async () => {
   const { readFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const root = join(import.meta.dirname, '..');
   const zh = JSON.parse(await readFile(join(root, 'locale', 'zh.json'), 'utf8'));
   const en = JSON.parse(await readFile(join(root, 'locale', 'en.json'), 'utf8'));
   const keys = (dict) => Object.keys(dict).filter((key) => key !== 'meta');
-  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 197, 'zh 共 197 项');
-  assert.equal(keys(en).length + Object.keys(en.meta).length, 197, 'en 共 197 项');
+  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 212, 'zh 共 212 项');
+  assert.equal(keys(en).length + Object.keys(en.meta).length, 212, 'en 共 212 项');
   for (const key of ['add.fromPath', 'add.fromPathHint', 'add.createWithAgent', 'add.createWithAgentHint', 'add.createWithAgentOff']) {
     assert.equal(typeof zh[key], 'string', `zh 有 ${key}`);
     assert.equal(zh[key].length > 0, true, `zh 的 ${key} 非空`);

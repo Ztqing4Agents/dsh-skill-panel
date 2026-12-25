@@ -1,35 +1,31 @@
 /**
- * The installed tab's inline detail: the local facts of one skill, plus the text read from
- * disk when it was opened.
- *
- * It replaces the three partitions in place, the way the market's detail replaces its grid:
- * the list snapshot stays in the store, so "back to the installed tab" lands on the same
- * rows at the same scroll offset without re-reading anything, while the body - the one part
- * that can change under the user - is read once, when the row is opened.
- *
- * The facts come from the row the list already carries; nothing here decides anything about
- * a skill, it only draws what the host said. A symlinked skill has no switch anywhere in the
- * panel (hard constraint 5), so this page shows its read-only marker and its real location
- * instead of pretending a control exists.
- *
- * The version block is the one place with a verdict of its own: it reads a cached answer
- * keyed by upstream identity and compares that answer's first row against **this row's**
- * version, so two directories holding the same skill can disagree without either being
- * wrong.
+ * The unified installed-skill detail: hero identity + actions, a direct skill description
+ * document, and a normal-flow metadata/version rail. On a narrow container (<=740px,
+ * observed with ResizeObserver) the rail becomes a second segmented tab.
  */
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   Button,
+  DetailDocument,
+  FailureNotice,
+  Menu,
+  MenuItemButton,
+  SegmentedTabs,
   StateDot,
   Tag,
+  detailDocumentState,
+  useDetailDocumentLabels,
+  useRetryNotice,
   IconCheckOutlineRegular,
-  IconChevronDownOutlineRegular,
+  IconEllipsisOutlineRegular,
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular,
   IconTrashOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
+import { EnableControl, ReadonlyTag } from './detail-controls.jsx';
 import { IconTile } from './icon-tile.jsx';
-import { MarkdownBlock } from './markdown.jsx';
+import { MarkdownBoundary } from './markdown.jsx';
 import { UpdateConfirm } from './market-confirm.jsx';
 import { DeleteConfirm } from './skill-dialogs.jsx';
 import { cn } from './styles.js';
@@ -44,75 +40,89 @@ import {
   switchMode,
   verdictOf,
 } from './model.js';
-import { EnableSwitch, ReadonlyTag } from './row.jsx';
+import { safeExternalUrl } from './workspace.js';
 
-/**
- * The one way back: a chevron and the word "skills". Shared by both installed views, so the
- * provider page and a skill page can never drift apart on their breadcrumb.
- * @param {{t: Function, onBack: Function}} props - translate and the back handler.
- * @returns {import('react').ReactElement} the crumb button.
- */
-export function DetailCrumb({ t, onBack }) {
-  return (
-    <button type="button" className={cn('marketCrumb')} onClick={onBack}>
-      <IconChevronDownOutlineRegular size={14} className={cn('marketCrumbIcon')} aria-hidden="true" />
-      <span>{t('detail.back')}</span>
-    </button>
-  );
-}
+/** The detail rail becomes a tab when the columns container is this narrow or narrower. */
+const NARROW_DETAIL_WIDTH = 740;
 
 /**
  * Render the detail view of one installed skill.
- *
- * Deliberately hook-free: the tests - and the page's own two-level back - read this
- * component by calling it, so the two bits of view state it needs (is the version list
- * open, is the update dialog up) are props the page owns. Neither belongs in the store:
- * both are sub-states of "an update is available", and a store field could contradict it.
- * @param {{detail: object|null, row: object|null, rows: Map<string, object>, t: Function,
- *   status: string, check?: object|null, updating?: boolean, deleting?: boolean,
- *   iconUrl?: string|null, title?: string, expanded?: boolean, updateTarget?: string|null,
- *   deleteOpen?: boolean, onBack: Function, onRetry: Function, onToggle: Function,
- *   onCheck?: Function, onUpdate?: Function, onExpand?: Function, onUpdatePrompt?: Function,
- *   onDeletePrompt?: Function, onDelete?: Function}} props - the detail state, the row the
- *   list still carries (null once it is gone), per-row write state, translate, the detail
- *   status, this identity's cached verdict, whether an update or a delete of it is in
- *   flight, the row's icon and visible title, the three view flags, and the back / retry /
- *   switch / check / update / expand / update-dialog / delete-dialog handlers.
+ * @param {object} props - detail state, row, runtime rows, translator, verdict and handlers.
  * @returns {import('react').ReactElement} the detail view.
  */
 export function InstalledDetail({
   detail, row, rows, t, status, check = null, updating = false, deleting = false, iconUrl = null,
-  title, expanded = false, updateTarget = null, deleteOpen = false, onBack, onRetry, onToggle,
+  title, expanded = false, updateTarget = null, deleteOpen = false, onRetry, onToggle,
   onCheck, onUpdate, onExpand, onUpdatePrompt, onDeletePrompt, onDelete,
 }) {
-  const crumb = <DetailCrumb t={t} onBack={onBack} />;
-  // The row can disappear under the page (someone deleted the directory); the way back is
-  // the only thing left to offer, and saying so beats an exception.
+  const tabsId = useId();
+  const columnsRef = useRef(null);
+  const [compact, setCompact] = useState(false);
+  const [detailTab, setDetailTab] = useState('overview');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const key = row === null || row === undefined ? '' : rowKey(row);
+
+  const documentLabels = useDetailDocumentLabels({
+    title: t('detail.documentTitle'),
+    loading: t('detail.loading'),
+    retry: t('detail.retry'),
+    copy: t('markdown.codeCopy'),
+    copied: t('markdown.codeCopied'),
+    codeBlock: t('markdown.codePlain'),
+    wrap: t('markdown.codeWrap'),
+    unwrap: t('markdown.codeUnwrap'),
+    footnotes: t('markdown.footnotes'),
+  });
+  const retryNotice = useRetryNotice(
+    status === 'error' ? t('detail.error') : undefined,
+    status === 'loading',
+    () => onRetry?.(),
+  );
+
+  useEffect(() => {
+    setDetailTab('overview');
+    setMenuOpen(false);
+  }, [key]);
+
+  useEffect(() => {
+    const node = columnsRef.current;
+    if (node === null || node === undefined) return undefined;
+    const apply = (width) => {
+      if (Number.isFinite(width) && width > 0) setCompact(width <= NARROW_DETAIL_WIDTH);
+    };
+    const measure = () => {
+      try {
+        apply(node.getBoundingClientRect?.().width ?? 0);
+      } catch {
+        // No layout in SSR/node.
+      }
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries?.[0]?.contentRect?.width ?? entries?.[0]?.contentRect?.inlineSize;
+      if (Number.isFinite(width)) apply(width);
+      else measure();
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
   if (row === null || row === undefined) {
     return (
-      <div className={cn('marketDetail')} data-skc-detail-missing="">
-        {crumb}
-        <p className={cn('marketError')} role="alert">
-          <StateDot state="error" />
-          {t('error.E_NOT_FOUND')}
-        </p>
+      <div className={cn('detail')} data-skc-detail-missing="">
+        <FailureNotice message={t('error.E_NOT_FOUND')} />
       </div>
     );
   }
-  const key = rowKey(row);
+
   const data = status === 'ready' ? detail?.data ?? null : null;
   const body = typeof data?.body === 'string' && data.body.trim() !== '' ? data.body : null;
-  // An empty reason is "no reason": the store clears a failure by writing one, and the row
-  // styles treat that as idle too.
   const rawReason = rows?.get?.(key)?.reason ?? null;
   const reason = typeof rawReason === 'string' && rawReason !== '' ? rawReason : null;
   const mode = switchMode(row);
   const upstream = row.upstream ?? null;
   const version = typeof row.version === 'string' && row.version !== '' ? row.version : null;
-  // Where the code comes from, in the host's own four shapes: a package spec for a market
-  // install, "link:<dir>" for a symlink, the plain directory otherwise, and the word for a
-  // row that has no file at all. Built here, not on the host: it is one string, and a new
-  // field on the detail payload would ripple into the route contract for nothing.
   const base = typeof row.realPath === 'string' && row.realPath !== ''
     ? row.realPath
     : (typeof row.path === 'string' && row.path !== '' ? row.path : null);
@@ -122,20 +132,14 @@ export function InstalledDetail({
     : (upstream === null
       ? (row.symlink === true ? `link:${dir}` : dir)
       : (version === null ? `${upstream.owner}/${upstream.slug}` : `${upstream.owner}/${upstream.slug}@${version}`));
-  // The verdict belongs to the identity, not the row: the store keys them by
-  // `source:owner:slug`, so a verdict left over from another skill cannot paint here, and
-  // the same verdict can read "up to date" on one directory and "available" on the next.
+  const sourceLabel = upstream !== null
+    ? t(`market.source.${upstream.sourceId}`)
+    : (row.partition === 'builtin' ? t('detail.sourceBuiltin') : t('detail.sourceLocal'));
   const identity = upstream === null ? '' : identityOf(upstream);
   const verdict = identity !== '' && check !== null && check.key === identity ? check : null;
   const busy = verdict?.busy === true;
   const face = version === null ? 'failed' : verdictOf(verdict, version);
-  // The candidate is always the first row of the version list; when the namespace was renamed
-  // upstream that list is the read-side fallback's answer, so the version table, the "update
-  // to" buttons and the dialog's author row are all describing the same real package.
   const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
-  // The header button names the version it would install, in its text *and* in its accessible
-  // name - that is the host's own reading of its package-level update button. `detail.update`
-  // ("Update") stays the market card's/dialog's word; this page uses `detail.updateTo`.
   const updateLabel = t(updating ? 'detail.updating' : 'detail.updateTo', { version: candidate });
   const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
   const checkedAt = clockText(Number.isFinite(verdict?.at) ? verdict.at : null);
@@ -148,206 +152,288 @@ export function InstalledDetail({
         ? t('detail.checkOffline')
         : (face === 'failed' ? t('detail.checkFailed') : t('detail.checking'))));
   const showMark = face === 'upToDate';
-  // Same premise as the version block's own render condition: a symlinked skill gets no
-  // block, and the action group must not offer a write the block does not back (the host
-  // would answer it with E_SYMLINK_READONLY - a control that looks live and does nothing).
   const showUpdate = face === 'available' && candidate !== '' && row.symlink !== true;
-  // The box holds one element in every state, so the host's "only the README is boxed" shape
-  // stays true: loading / failure / empty all render in place instead of above the document.
-  let bodyContent;
-  if (status === 'loading') {
-    bodyContent = <p className={cn('marketScope')}>{t('detail.loading')}</p>;
-  } else if (status === 'error') {
-    bodyContent = (
-      <div className={cn('marketFailure')}>
-        <p className={cn('marketError')} role="alert">
-          <StateDot state="error" />
-          {t('detail.error')}
-        </p>
-        <Button variant="outline" size="sm" onClick={onRetry}>{t('detail.retry')}</Button>
-      </div>
+  const canUninstall = deletable(row);
+  const directUninstall = canUninstall && reason !== null;
+  const repoUrl = safeExternalUrl(data?.repoUrl);
+  const showVersion = upstream !== null && row.symlink !== true;
+
+  let document;
+  if (status === 'error') {
+    document = (
+      <FailureNotice
+        message={retryNotice.message ?? t('detail.error')}
+        retryLabel={t('detail.retry')}
+        retryBusy={retryNotice.retryBusy}
+        retryFailed={retryNotice.retryFailed}
+        onRetry={retryNotice.onRetry}
+      />
+    );
+  } else if (status === 'loading') {
+    document = (
+      <DetailDocument
+        state={detailDocumentState({ status: 'loading' })}
+        labels={documentLabels}
+        onRetry={() => onRetry?.()}
+      />
     );
   } else if (body === null) {
-    bodyContent = <p className={cn('marketScope')}>{t('detail.noBody')}</p>;
+    document = <p className={cn('detailNoBody')}>{t('detail.noBody')}</p>;
   } else {
-    bodyContent = (
-      <div className={cn('detailBody')}>
-        <MarkdownBlock text={body} fallbackClassName="detailBody" t={t} />
-        {data?.truncated === true ? <p className={cn('marketScope')}>{t('detail.truncated')}</p> : null}
-      </div>
+    document = (
+      <MarkdownBoundary key={body} text={body} fallback={<p className={cn('detailBody')}>{body}</p>}>
+        <DetailDocument
+          state={detailDocumentState({ status: 'ready', markdown: body })}
+          labels={documentLabels}
+          onRetry={() => onRetry?.()}
+        />
+      </MarkdownBoundary>
     );
   }
-  return (
-    <div className={cn('marketDetail')} data-skc-installed-detail={key}>
-      {crumb}
-      <div className={cn('detailTop')}>
-        <IconTile iconUrl={iconUrl} title={row.name} className="detailIcon" />
-        <div className={cn('detailActions')}>
-          {/* The action group's order is the host's: update, uninstall, switch. Update is
-              rendered only when there is something to install - a permanently disabled
-              button would be one more control that never works (the add-skill button's
-              disabled treatment is reserved for features that will exist). */}
-          {showUpdate ? (
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={updating || busy || deleting}
-              onClick={() => onUpdatePrompt?.(candidate)}
-              aria-label={updateLabel}
-              icon={updating
-                ? <StateDot state="ongoing" size={13} />
-                : <IconRefreshOutlineRegular size={13} />}
-            >
-              {updateLabel}
-            </Button>
-          ) : null}
-          {/* Delete sits between update and the switch, which is the host's own order. The
-              key is still `detail.uninstall`: only its value changed, so the copy is a
-              dictionary edit. Rendered only where there is something this panel may remove
-              (`deletable`) - a control that exists and refuses is worse than no control. */}
-          {deletable(row) ? (
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn('detailDanger')}
-              disabled={deleting || updating || busy}
-              onClick={() => onDeletePrompt?.(true)}
-              icon={<IconTrashOutlineRegular size={13} />}
-            >
-              {t('detail.uninstall')}
-            </Button>
-          ) : null}
-          {mode === null
-            ? (row.readonlyReason === 'symlink' ? <ReadonlyTag row={row} t={t} /> : null)
-            : (
-              <EnableSwitch
-                row={row}
-                t={t}
-                pending={isPending(rows, key) || updating || deleting}
-                onToggle={onToggle}
-              />
-            )}
-        </div>
+
+  const versionBlock = showVersion ? (
+    <section className={cn('detailRailSection')} data-skc-version-face={face}>
+      <div className={cn('detailVersionHead')}>
+        <h3 className={cn('detailRailTitle')}>{t('detail.sectionVersion')}</h3>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy || updating}
+          onClick={() => onCheck?.(row)}
+          icon={busy || updating
+            ? <StateDot state="ongoing" size={13} />
+            : <IconRefreshOutlineRegular size={13} />}
+        >
+          {t(updating ? 'detail.updating' : (busy ? 'detail.checking' : 'detail.checkAgain'))}
+        </Button>
       </div>
-      <div className={cn('detailIntro')}>
-        <div className={cn('marketTitleRow')}>
-          <h3 className={cn('marketDetailTitle')}>{title ?? row.name}</h3>
-          {typeof row.version === 'string' && row.version !== ''
-            ? <Tag tone="neutral">{t('market.metaVersion', { version: row.version })}</Tag>
+      <div className={cn('detailVersionCard')}>
+        <div className={cn('detailVersionRow')}>
+          {showMark
+            ? <span className={cn('detailVersionMark')} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
             : null}
-          {/* The host keeps its status tags in this row, and this is the one status this page
-              knows: the same word as the list row's badge, decided by the same `face` the
-              version block below uses - so the two can never disagree. It also appears on a
-              symlinked skill, because it states where upstream stands, not what this panel may
-              write (the host's rule for status tags). */}
-          {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
+          <div className={cn('detailVersionText')}>
+            <p className={cn('detailVersionTitle')}>{faceText}</p>
+            {showAt ? <p className={cn('marketScope')}>{t('detail.checkedAt', { time: checkedAt })}</p> : null}
+          </div>
         </div>
-        {/* The call name sits where the author line used to be: it is what a person types to
-            invoke the skill, so it belongs in the title group. The upstream identity still
-            drives source, update check and repo link. */}
-        <p className={cn('detailAuthor')}><code>{row.name}</code></p>
-        {row.description === '' ? null : <p className={cn('marketDetailDesc')}>{row.description}</p>}
       </div>
-      {reason === null ? null : <p className={cn('reason')} role="alert">{reason}</p>}
-      <div className={cn('detailBodyBox')}>{bodyContent}</div>
-      {upstream === null || row.symlink === true ? null : (
-      <section className={cn('marketDetailSection')} data-skc-version-face={face}>
-        <div className={cn('detailVersionHead')}>
-          <h4 className={cn('marketSectionTitle')}>{t('detail.sectionVersion')}</h4>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || updating}
-            onClick={() => onCheck?.(row)}
-            icon={busy || updating
-              ? <StateDot state="ongoing" size={13} />
-              : <IconRefreshOutlineRegular size={13} />}
-          >
-            {t(updating ? 'detail.updating' : (busy ? 'detail.checking' : 'detail.checkAgain'))}
-          </Button>
-        </div>
-        <div className={cn('detailVersionCard')}>
-          <div className={cn('detailVersionRow')}>
-            {showMark
-              ? <span className={cn('detailVersionMark')} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
-              : null}
-            <div className={cn('detailVersionText')}>
-              <p className={cn('detailVersionTitle')}>{faceText}</p>
-              {showAt ? <p className={cn('marketScope')}>{t('detail.checkedAt', { time: checkedAt })}</p> : null}
-            </div>
-          </div>
-        </div>
-        {face === 'available' && newer.count > 0 ? (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-expanded={expanded}
-            onClick={() => onExpand?.(!expanded)}
-          >
-            {expanded ? t('detail.collapse') : t('detail.newVersionCount', { count: newer.count })}
-          </Button>
-        ) : null}
-        {face === 'available' && expanded ? (
-          <ul className={cn('detailVersionList')}>
-            {newer.items.map((entry, index) => {
-              const current = entry.version === version;
-              const offered = index === 0 && entry.version === candidate;
-              return (
-                <li className={cn('detailVersionItem')} key={entry.version}>
-                  <span>
-                    {t('market.metaVersion', { version: entry.version })}
-                    {Number.isFinite(entry.publishedAt)
-                      ? <span className={cn('marketScope')}> {t('detail.publishedAt', { date: dateText(entry.publishedAt) })}</span>
-                      : null}
-                  </span>
-                  {current
-                    ? <Tag tone="neutral">{t('market.installed')}</Tag>
-                    : (offered
-                      ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={updating || busy}
-                          onClick={() => onUpdatePrompt?.(entry.version)}
-                        >
-                          {t('detail.updateTo', { version: entry.version })}
-                        </Button>
-                      )
-                      : null)}
-                </li>
-              );
-            })}
-            {newer.more > 0 ? (
-              <li className={cn('detailVersionItem')}>
-                <span className={cn('marketScope')}>{t('detail.moreNewVersions', { count: newer.more })}</span>
+      {face === 'available' && newer.count > 0 ? (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-expanded={expanded}
+          onClick={() => onExpand?.(!expanded)}
+        >
+          {expanded ? t('detail.collapse') : t('detail.newVersionCount', { count: newer.count })}
+        </Button>
+      ) : null}
+      {face === 'available' && expanded ? (
+        <ul className={cn('detailVersionList')}>
+          {newer.items.map((entry, index) => {
+            const current = entry.version === version;
+            const offered = index === 0 && entry.version === candidate;
+            return (
+              <li className={cn('detailVersionItem')} key={entry.version}>
+                <span>
+                  {t('market.metaVersion', { version: entry.version })}
+                  {Number.isFinite(entry.publishedAt)
+                    ? <span className={cn('marketScope')}> {t('detail.publishedAt', { date: dateText(entry.publishedAt) })}</span>
+                    : null}
+                </span>
+                {current
+                  ? <Tag tone="neutral">{t('market.installed')}</Tag>
+                  : (offered
+                    ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={updating || busy}
+                        onClick={() => onUpdatePrompt?.(entry.version)}
+                      >
+                        {t('detail.updateTo', { version: entry.version })}
+                      </Button>
+                    )
+                    : null)}
               </li>
-            ) : null}
-          </ul>
-        ) : null}
-      </section>
-      )}
-      <section className={cn('marketDetailSection')}>
-        <h4 className={cn('marketSectionTitle')}>{t('detail.sectionSource')}</h4>
-        <dl className={cn('marketFacts')}>
-          <div>
-            <dt>{t('detail.factCodeSource')}</dt>
-            <dd>{codeSource === null ? t('detail.sourceBuiltin') : <code>{codeSource}</code>}</dd>
-          </div>
+            );
+          })}
+          {newer.more > 0 ? (
+            <li className={cn('detailVersionItem')}>
+              <span className={cn('marketScope')}>{t('detail.moreNewVersions', { count: newer.more })}</span>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </section>
+  ) : null;
+
+  const rail = (
+    <aside className={cn('detailRail')} hidden={compact && detailTab !== 'versions'}>
+      {versionBlock}
+      <section className={cn('detailRailSection')}>
+        <h3 className={cn('detailRailTitle')}>{t('detail.sectionInfo')}</h3>
+        <dl className={cn('detailFacts')}>
           {version === null ? null : (
             <div>
               <dt>{t('detail.factVersion')}</dt>
               <dd><code>{version}</code></dd>
             </div>
           )}
+          <div>
+            <dt>{t('detail.factSource')}</dt>
+            <dd>{sourceLabel}</dd>
+          </div>
+          {upstream === null ? null : (
+            <div>
+              <dt>{t('detail.factCodeSource')}</dt>
+              <dd><code>{codeSource}</code></dd>
+            </div>
+          )}
+          {dir === null ? null : (
+            <div>
+              <dt>{t('detail.factInstallPath')}</dt>
+              <dd><code>{dir}</code></dd>
+            </div>
+          )}
         </dl>
       </section>
-      {typeof data?.repoUrl !== 'string' ? null : (
-        <a className={cn('detailRepoLink')} href={data.repoUrl} target="_blank" rel="noopener noreferrer">
+      {repoUrl === null ? null : (
+        <a className={cn('detailRepoLink')} href={repoUrl} target="_blank" rel="noopener noreferrer">
           {t('detail.viewRepo')}
           <IconLinkOutlineRegular size={12} aria-hidden="true" />
         </a>
       )}
-      {deleteOpen && deletable(row) ? (
+    </aside>
+  );
+
+  return (
+    <div className={cn('detail')} data-skc-installed-detail={key}>
+      <header className={cn('detailHero')}>
+        <IconTile
+          iconUrl={iconUrl}
+          title={row.name}
+          baseClass="detailHeroIcon"
+          imageClass="detailHeroImg"
+        />
+        <div className={cn('detailIdentity')}>
+          <div className={cn('detailHeadingRow')}>
+            <h3 className={cn('detailTitle')}>{title ?? row.name}</h3>
+            {version === null ? null : <Tag tone="neutral">{t('market.metaVersion', { version })}</Tag>}
+            {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
+          </div>
+          <p className={cn('detailCallName')}><code>{row.name}</code></p>
+          {row.description === '' ? null : <p className={cn('detailDescription')}>{row.description}</p>}
+        </div>
+      </header>
+      {reason === null ? null : <p className={cn('reason')} role="alert">{reason}</p>}
+      <div className={cn('detailActions')}>
+        {showUpdate ? (
+          <Button
+            variant="primary"
+            size="md"
+            className={cn('detailActionButton')}
+            disabled={updating || busy || deleting}
+            onClick={() => onUpdatePrompt?.(candidate)}
+            aria-label={updateLabel}
+            icon={updating
+              ? <StateDot state="ongoing" size={13} />
+              : <IconRefreshOutlineRegular size={13} />}
+          >
+            {updateLabel}
+          </Button>
+        ) : null}
+        {mode === null
+          ? (row.readonlyReason === 'symlink' ? <ReadonlyTag row={row} t={t} /> : null)
+          : (
+            <EnableControl
+              row={row}
+              t={t}
+              pending={isPending(rows, key) || updating || deleting}
+              onToggle={onToggle}
+              primary={!showUpdate}
+            />
+          )}
+        {directUninstall ? (
+          <Button
+            variant="outline"
+            size="md"
+            className={cn('detailDanger', 'detailActionButton')}
+            disabled={deleting || updating || busy}
+            onClick={() => onDeletePrompt?.(true)}
+            aria-label={t('detail.uninstall')}
+            icon={deleting
+              ? <StateDot state="ongoing" size={13} />
+              : <IconTrashOutlineRegular size={13} />}
+          >
+            {t('detail.uninstall')}
+          </Button>
+        ) : null}
+        {canUninstall && !directUninstall ? (
+          <span className={cn('detailSecondaryActions')}>
+            <Menu
+              open={menuOpen}
+              onClose={() => setMenuOpen(false)}
+              align="end"
+              portal={typeof document !== 'undefined'}
+              autoFocus
+              anchor={(
+                <Button
+                  variant="outline"
+                  size="md"
+                  className={cn('detailActionButton', 'detailMoreAction')}
+                  aria-label={t('detail.moreActions')}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  disabled={deleting || updating || busy}
+                  onClick={() => setMenuOpen((open) => !open)}
+                  onKeyDown={(event) => {
+                    if (menuOpen || event.key !== 'ArrowDown') return;
+                    event.preventDefault();
+                    setMenuOpen(true);
+                  }}
+                >
+                  <IconEllipsisOutlineRegular size={16} aria-hidden="true" />
+                </Button>
+              )}
+            >
+              <MenuItemButton
+                danger
+                disabled={deleting || updating || busy}
+                icon={<IconTrashOutlineRegular size={16} />}
+                onSelect={() => {
+                  setMenuOpen(false);
+                  onDeletePrompt?.(true);
+                }}
+              >
+                {t('detail.uninstall')}
+              </MenuItemButton>
+            </Menu>
+          </span>
+        ) : null}
+      </div>
+      {compact ? (
+        <div className={cn('detailSectionNavigation')}>
+          <SegmentedTabs
+            className={cn('detailTabs')}
+            label={t('detail.tabsLabel')}
+            value={detailTab}
+            onChange={setDetailTab}
+            items={[
+              { value: 'overview', label: t('detail.tabOverview'), id: `${tabsId}-overview`, panelId: `${tabsId}-overview-panel` },
+              { value: 'versions', label: t('detail.sectionVersion'), id: `${tabsId}-versions`, panelId: `${tabsId}-versions-panel` },
+            ]}
+          />
+        </div>
+      ) : null}
+      <div className={cn('detailColumns')} data-compact={compact || undefined} ref={columnsRef}>
+        <div className={cn('detailMain')} hidden={compact && detailTab === 'versions'} role="tabpanel">
+          <div className={cn('detailDocument')}>{document}</div>
+          {data?.truncated === true ? <p className={cn('marketScope')}>{t('detail.truncated')}</p> : null}
+        </div>
+        {rail}
+      </div>
+      {deleteOpen && canUninstall ? (
         <DeleteConfirm
           name={title ?? row.name}
           target={dir ?? ''}
@@ -367,8 +453,6 @@ export function InstalledDetail({
           toOwner={typeof verdict?.resolvedOwner === 'string' ? verdict.resolvedOwner : ''}
           t={t}
           busy={updating}
-          /* The dialog closes only after the write settles — the host keeps its update dialog
-             open and unclosable while the update runs. */
           onCancel={() => onUpdatePrompt?.(null)}
           onConfirm={async () => {
             const to = updateTarget;

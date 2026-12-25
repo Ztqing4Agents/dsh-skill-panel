@@ -327,11 +327,11 @@ test('K59 六组色板不随主题走：字面量写死在模块里，样式只�
   }
 
   // 2) 样式侧只通过两个自定义属性接住这两个值：底色走 background，字母走 color。
-  const iconRule = css.slice(css.indexOf('.skc_cardIcon{'), css.indexOf('}', css.indexOf('.skc_cardIcon{')) + 1);
+  const iconRule = css.slice(css.indexOf('.skc_iconTile{'), css.indexOf('}', css.indexOf('.skc_iconTile{')) + 1);
   assert.match(iconRule, /background: var\(--skc-avatar-bg, transparent\)/, '底色取自定义属性（缺省透明）');
   assert.match(iconRule, /color: var\(--skc-avatar-ink, var\(--dsw-alias-label-secondary\)\)/, '字母色取自定义属性（缺省次要文字色）');
-  assert.equal(/prefers-color-scheme[^{]*\{[^}]*skc_cardIcon/.test(css), false, '没有给 .skc_cardIcon 写深色覆盖');
-  assert.equal(/\.skc_cardIcon[^{]*\{[^}]*--skc-avatar-bg:/.test(css), false, '样式表不自己定义这两个属性（只由组件内联写）');
+  assert.equal(/prefers-color-scheme[^{]*\{[^}]*skc_iconTile/.test(css), false, '没有给 .skc_iconTile 写深色覆盖');
+  assert.equal(/\.skc_iconTile[^{]*\{[^}]*--skc-avatar-bg:/.test(css), false, '样式表不自己定义这两个属性（只由组件内联写）');
 
   // 3) 组件传的是同一对值，深浅主题都一模一样（函数没有主题入口）。
   assert.deepEqual(avatarOf('ui-design', 'dark'), avatarOf('ui-design', 'light'), '深色与浅色拿到同一对值');

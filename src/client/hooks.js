@@ -4,7 +4,7 @@
  * Kept in one module so the page and the market toolbar use the same implementation;
  * no JSX and no DOM at import time, so node can import it directly.
  */
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 /** The host Menu's focus hand-back scrolls the body ~12ms after close; guard for 150ms. */
 const MENU_SCROLL_GUARD_MS = 150;
@@ -94,4 +94,44 @@ export function useMenuScrollGuard(open, getBody) {
     top.current = 0;
   }, []);
   return { remember, cancel };
+}
+
+/**
+ * Whether the viewport is in the compact (single-column) layout: max-width 767px.
+ * SSR and node renders default to the desktop two-column workspace.
+ * @returns {boolean} true below 768px.
+ */
+export function useCompactViewport() {
+  const query = '(max-width: 767px)';
+  const read = () => {
+    try {
+      return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia(query).matches
+        : false;
+    } catch {
+      return false;
+    }
+  };
+  const [compact, setCompact] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    let media;
+    try {
+      media = window.matchMedia(query);
+    } catch {
+      return undefined;
+    }
+    const update = () => setCompact(media.matches === true);
+    update();
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', update);
+      return () => media.removeEventListener('change', update);
+    }
+    if (typeof media.addListener === 'function') {
+      media.addListener(update);
+      return () => media.removeListener(update);
+    }
+    return undefined;
+  }, []);
+  return compact;
 }

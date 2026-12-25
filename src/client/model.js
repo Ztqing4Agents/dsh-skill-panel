@@ -5,6 +5,9 @@
  * plus the page store, so the whole decision surface can be unit-tested in node
  * without a browser.
  */
+import { VERSION_TTL_MS, needsVersionCheck } from './workspace.js';
+
+export { VERSION_TTL_MS };
 
 /** The tab that lists skills. */
 export const TAB_INSTALLED = 'installed';
@@ -164,14 +167,6 @@ export function deletable(row) {
     && row.readonlyReason === null;
 }
 
-/**
- * The empty-state translation key for a partition.
- * @param {string} key - partition key.
- * @returns {string} e.g. 'group.localEmpty'.
- */
-export function groupEmptyKey(key) {
-  return `group.${key}Empty`;
-}
 
 /**
  * The inline reason for a failed write, already localized.
@@ -219,9 +214,9 @@ export function detailStateOf(state, key) {
 /* -------------------------------------------------------------- update checks */
 
 /*
- * The cache is the host's: one entry per identity, asked again only while the entry is
- * absent (`ensureVersions`), on a manual refresh, or after an update of that identity.
- * There is no reuse window and no round budget here - the host has neither.
+ * The cache is the host's shape plus a session-only reuse window: one entry per identity,
+ * asked again while absent, after VERSION_TTL_MS (5 minutes), on a manual refresh, or after
+ * an update of that identity. Nothing is persisted.
  */
 
 /** How many rows the expanded version list prints. */
@@ -294,16 +289,17 @@ export function detectionTargets(rows) {
 }
 
 /**
- * Whether one identity has to be asked about - the host's `ensureVersions` gate.
+ * Whether one identity has to be asked about - the `ensureVersions` gate.
  *
- * A missing answer is the **only** reason to ask: there is no reuse window and no round
- * budget (the host has neither), so an identity that answered once keeps its answer until
- * the identity itself changes or the user asks again.
+ * An absent entry asks; an answer inside the five-minute TTL is reused; an older answer,
+ * an in-flight checking entry, or a failure older than the TTL asks again. Manual refresh
+ * bypasses this gate.
  * @param {object|null|undefined} check - the cached verdict.
- * @returns {boolean} true when no answer exists yet.
+ * @param {number} [now] - current epoch milliseconds (injectable for tests).
+ * @returns {boolean} true when the identity needs a check.
  */
-export function needsVersions(check) {
-  return check === undefined;
+export function needsVersions(check, now = Date.now()) {
+  return needsVersionCheck(check, now);
 }
 
 /**

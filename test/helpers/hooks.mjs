@@ -98,3 +98,90 @@ export function mountHooks(component, initialProps) {
   };
   return { render };
 }
+
+/**
+ * Mount one function component with effects and cleanup, for behavior that lives in an
+ * effect rather than an event handler (scroll restoration, automatic version checks).
+ * Effects run after each render when their dependency list changes; callers still call
+ * `render()` after an asynchronous store update because this harness has no scheduler.
+ * @param {Function} component - the component to drive.
+ * @param {object} initialProps - props of the first render.
+ * @returns {{render: (nextProps?: object) => object, unmount: () => void}} effect-aware handle.
+ */
+export function mountHooksWithEffects(component, initialProps) {
+  const slots = [];
+  const refs = [];
+  const effectSlots = [];
+  const holder = dispatcherHolder();
+  const previous = holder.current;
+  let props = initialProps;
+  const render = (nextProps) => {
+    if (nextProps !== undefined) props = nextProps;
+    let index = 0;
+    let refIndex = 0;
+    let idIndex = 0;
+    let effectIndex = 0;
+    const pending = [];
+    const queueEffect = (create, deps) => {
+      const at = effectIndex;
+      effectIndex += 1;
+      pending.push({ at, create, deps });
+    };
+    const dispatcher = {
+      useEffect: queueEffect,
+      useLayoutEffect: queueEffect,
+      useCallback: (callback) => callback,
+      useMemo: (factory) => factory(),
+      useId: () => {
+        const at = idIndex;
+        idIndex += 1;
+        return `:skc-test-r${at}:`;
+      },
+      useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
+      useRef(initial) {
+        const at = refIndex;
+        refIndex += 1;
+        if (!(at in refs)) refs[at] = { current: initial };
+        return refs[at];
+      },
+      useState(initial) {
+        const at = index;
+        index += 1;
+        if (!(at in slots)) slots[at] = typeof initial === 'function' ? initial() : initial;
+        const set = (next) => {
+          slots[at] = typeof next === 'function' ? next(slots[at]) : next;
+        };
+        return [slots[at], set];
+      },
+    };
+    let tree;
+    try {
+      holder.current = dispatcher;
+      tree = component(props);
+    } finally {
+      holder.current = previous;
+    }
+    for (const effect of pending) {
+      const previousSlot = effectSlots[effect.at];
+      const changed = previousSlot === undefined
+        || effect.deps === undefined
+        || previousSlot.deps === undefined
+        || effect.deps.length !== previousSlot.deps.length
+        || effect.deps.some((dep, at) => !Object.is(dep, previousSlot.deps[at]));
+      if (!changed) continue;
+      if (typeof previousSlot?.cleanup === 'function') previousSlot.cleanup();
+      effectSlots[effect.at] = {
+        deps: effect.deps === undefined ? undefined : [...effect.deps],
+        cleanup: effect.create(),
+      };
+    }
+    return tree;
+  };
+  const unmount = () => {
+    for (const slot of effectSlots) {
+      if (typeof slot?.cleanup === 'function') slot.cleanup();
+      if (slot !== undefined) slot.cleanup = null;
+    }
+  };
+  return { render, unmount };
+}

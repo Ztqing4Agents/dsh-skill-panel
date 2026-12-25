@@ -124,10 +124,10 @@ classDiagram
         -refresh() void
         -onToggle(row, enabled) void
     }
-    class SkillRow {
+    class SidebarList {
         +render() ReactElement
     }
-    class EnableSwitch {
+    class WelcomePane {
         +render() ReactElement
     }
     class PageHeader {
@@ -152,8 +152,8 @@ classDiagram
     ClientPlugin --> ToastHost : registers in shell.overlay
     SkillsPage --> PageStore : reads/writes
     SkillsPage --> SkillCenterApi : fetches
-    SkillsPage --> SkillRow : renders
-    SkillRow --> EnableSwitch : renders
+    SkillsPage --> SidebarList : renders
+    SkillsPage --> InstalledDetail : renders
     SkillsPage --> HeaderScroll : measures header
     PageStore --> PageState : snapshot
 ```

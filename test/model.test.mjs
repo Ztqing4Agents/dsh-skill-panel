@@ -16,7 +16,6 @@ import {
   dateText,
   deletable,
   detectionTargets,
-  groupEmptyKey,
   identityOf,
   needsVersions,
   newerVersions,
@@ -30,6 +29,7 @@ import {
   toGroups,
   packageOf,
   toPluginBlocks,
+  VERSION_TTL_MS,
 } from '../src/client/model.js';
 import { iconBatch } from '../src/client/market-model.js';
 import { readDictionary, translator } from './helpers/ssr.mjs';
@@ -109,12 +109,6 @@ test('isPending 只看真正在飞的那一行', () => {
   assert.equal(isPending(rows, 'filesystem#a'), true, '在飞的行被认出');
   assert.equal(isPending(rows, 'filesystem#b'), false, '别的行不受影响');
   assert.equal(isPending(new Map(), 'filesystem#a'), false, '没有状态时不是 pending');
-});
-
-test('groupEmptyKey 拼出三个分区的空态文案键', () => {
-  assert.equal(groupEmptyKey('builtin'), 'group.builtinEmpty', 'builtin 的空态键');
-  assert.equal(groupEmptyKey('local'), 'group.localEmpty', 'local 的空态键');
-  assert.equal(groupEmptyKey('installed'), 'group.installedEmpty', 'installed 的空态键');
 });
 
 test('reasonText 用错误码取行内文案，未知码回落 E_UNKNOWN', async () => {
@@ -320,13 +314,16 @@ test('K118 detectionTargets 只收「市场装 ∧ 非软链 ∧ 有版本」，
   assert.equal(twoSources.length, 2, '同 owner/slug 的两个源是两个 identity（两份包）');
 });
 
-test('K118 needsVersions：只有「没有答案」才查（宿主的 ensureVersions 门）', () => {
-  assert.equal(needsVersions(undefined), true, '没有条目 ⇒ 要查');
-  assert.equal(needsVersions({ phase: 'ready', candidate: '2.0.0', installed: '1.0.0' }), false, '有答案 ⇒ 不查');
-  assert.equal(needsVersions({ phase: 'offline' }), false, '失败也是答案：不自动重试');
-  // 没有 TTL、没有预算：答案只由「身份变了」或用户再次要求作废（宿主同）。
-  const old = { phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: 1 };
-  assert.equal(needsVersions(old), false, '再老的答案也不因时间被丢弃');
+test('K118 needsVersions：五分鐘会话内 TTL，过期或未答才再查', () => {
+  const now = 1_000_000_000;
+  assert.equal(needsVersions(undefined, now), true, '没有条目 ⇒ 要查');
+  assert.equal(needsVersions({ phase: 'ready', candidate: '2.0.0', installed: '1.0.0', at: now - 1000 }, now), false, 'TTL 内的答案复用');
+  assert.equal(needsVersions({ phase: 'offline', at: now - 1000 }, now), false, '失败也在 TTL 内复用');
+  assert.equal(needsVersions({ phase: 'ready', candidate: '2.0.0', at: now - VERSION_TTL_MS + 1 }, now), false, 'TTL 最后一毫秒仍复用');
+  assert.equal(needsVersions({ phase: 'ready', candidate: '2.0.0', at: now - VERSION_TTL_MS }, now), true, '满五分鐘 ⇒ 再查');
+  assert.equal(needsVersions({ phase: 'failed', at: now - VERSION_TTL_MS - 1 }, now), true, '过期失败 ⇒ 再查');
+  assert.equal(needsVersions({ phase: 'checking' }, now), true, 'checking 没有答案时间，交给 in-flight 去重');
+  assert.equal(needsVersions({ phase: 'ready', candidate: '2.0.0' }, now), true, '缺 at 的旧形状按过期处理');
 });
 
 test('K118 checkPhaseOf：只有「连不上源」的码落 offline，其余落 failed', () => {

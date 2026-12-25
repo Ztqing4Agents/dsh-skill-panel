@@ -29,7 +29,7 @@
  * `loading="eager"` does request and fire `onload` (a `loading="lazy"` one never does), and
  * the visible image that follows reuses the decoded bitmap - one network request in total.
  *
- * The container is the host's own `.skc_cardIcon` (48 content box, .5px hairline drawn
+ * The container is the host's own `.skc_iconTile` (48 content box, .5px hairline drawn
  * outside it - so it renders 50, which is what the host's own tile renders - 16px radius,
  * padding-box background). Nothing here changes it: the image is a flex child that fills
  * the *content* box, which is what keeps the hairline painted on top of it - except on a
@@ -61,7 +61,10 @@ import { cn } from './styles.js';
  *   the two image handlers.
  * @returns {import('react').ReactElement} the tile.
  */
-export function tileElement({ iconUrl = null, title = '', className, artwork = null }, state) {
+export function tileElement({
+  iconUrl = null, title = '', className, artwork = null,
+  baseClass = 'iconTile', imageClass = 'marketIconImg',
+}, state) {
   const avatar = avatarOf(title);
   // A package seat keeps the letter only while its icon is still being probed (the generic
   // "never empty" rule); once the answer is known - no icon, or a URL that failed - it draws
@@ -70,7 +73,7 @@ export function tileElement({ iconUrl = null, title = '', className, artwork = n
   const letterShown = !state.showIcon && (artwork === null || state.probe !== null);
   return (
     <span
-      className={cn('cardIcon', className)}
+      className={cn(baseClass, className)}
       // The pastel exists to carry the letter. A package seat drawing a figure keeps the
       // host's own frame - transparent inside the border - because a 36px icon centred in a
       // 48px tinted box would wear a coloured ring the host does not have. Skill seats keep
@@ -96,7 +99,7 @@ export function tileElement({ iconUrl = null, title = '', className, artwork = n
         <img
           // The package seats run their image at the host's 36px content size; the skill and
           // market seats keep the 100% fill of the box.
-          className={cn('marketIconImg', artwork === null ? null : 'pluginIconImg')}
+          className={cn(imageClass, artwork === null ? null : 'pluginIconImg')}
           src={iconUrl}
           alt=""
           loading="lazy"
@@ -141,6 +144,9 @@ export function useIconState(iconUrl) {
  *   box, and the host's default package figure for a package seat.
  * @returns {import('react').ReactElement} the tile.
  */
-export function IconTile({ iconUrl = null, title = '', className, artwork = null }) {
-  return tileElement({ iconUrl, title, className, artwork }, useIconState(iconUrl));
+export function IconTile({
+  iconUrl = null, title = '', className, artwork = null,
+  baseClass = 'iconTile', imageClass = 'marketIconImg',
+}) {
+  return tileElement({ iconUrl, title, className, artwork, baseClass, imageClass }, useIconState(iconUrl));
 }

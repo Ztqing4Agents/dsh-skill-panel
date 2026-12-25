@@ -20,7 +20,7 @@
  * which opens the detail view. That is the one arrangement where nothing looks clickable
  * without being clickable.
  *
- * The avatar is the installed tab's own tile (`.skc_cardIcon` + `avatar.js`): the container
+ * The avatar is the installed tab's own tile (`.skc_iconTile` + `avatar.js`): the container
  * keeps the host's border, radius and 48px box, unchanged. When the upstream item carries a
  * real icon it is drawn inside that box and the letter is only what is left when there is
  * none - see `MarketIcon`.

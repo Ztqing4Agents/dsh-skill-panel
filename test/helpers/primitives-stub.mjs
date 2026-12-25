@@ -42,6 +42,7 @@
  * *structure and prop wiring*, not that the host paints the same pixels.
  * Geometry, dark mode and docking stay in the real-machine checklist.
  */
+import { useMemo, useState } from 'react';
 import { jsx, jsxs } from 'react/jsx-runtime';
 
 /**
@@ -394,3 +395,125 @@ export const IconCopyOutlineRegular = iconOf('copy');
 export const IconDownloadOutlineRegular = iconOf('download');
 export const IconAgentPresetOutlineRegular = iconOf('agent-preset');
 export const IconCheckOutlineRegular = iconOf('check');
+export const IconCloseFillRegular = iconOf('close-fill');
+export const IconChevronRightOutlineRegular = iconOf('chevron-right');
+export const IconChevronLeftOutlineMedium = iconOf('chevron-left');
+export const IconDisableOutlineRegular = iconOf('disable');
+export const IconEnableFillMedium = iconOf('enable');
+export const IconEllipsisOutlineRegular = iconOf('ellipsis');
+
+/**
+ * The host DetailDocument state mapping, transcribed from the 0.4 primitives package.
+ * @param {{status?: string, markdown?: string, message?: string}|undefined} read - owner read.
+ * @returns {{status: string, markdown?: string, message?: string}} display state.
+ */
+export function detailDocumentState(read) {
+  if (read?.status === 'ready') {
+    return read.markdown === undefined ? { status: 'none' } : { status: 'found', markdown: read.markdown };
+  }
+  return read?.status === 'error' ? read : { status: 'loading' };
+}
+
+/**
+ * Reference-stable labels for DetailDocument, shaped like the host hook's result.
+ * @param {object} copy - translated strings.
+ * @returns {object} labels.
+ */
+export function useDetailDocumentLabels(copy) {
+  return useMemo(() => ({
+    title: copy.title,
+    loading: copy.loading,
+    retry: copy.retry,
+    markdown: {
+      code: {
+        copyLabel: copy.copy,
+        copiedLabel: copy.copied,
+        toolbarLabels: {
+          codeLabel: copy.codeBlock,
+          wrapLabel: copy.wrap,
+          unwrapLabel: copy.unwrap,
+        },
+      },
+      footnotes: copy.footnotes,
+    },
+  }), [copy.title, copy.loading, copy.retry, copy.copy, copy.copied, copy.codeBlock, copy.wrap, copy.unwrap, copy.footnotes]);
+}
+
+/**
+ * Minimal retry-notice state for the node stub.
+ * @param {string|undefined} message - localized failure, absent while loading/recovered.
+ * @param {boolean} loading - whether a read is pending.
+ * @param {Function} retry - starts the read again.
+ * @returns {{message: string|undefined, retryBusy: boolean, retryFailed: boolean, onRetry: Function}} feedback.
+ */
+export function useRetryNotice(message, loading, retry) {
+  const [held, setHeld] = useState(undefined);
+  return {
+    message: message ?? held,
+    retryBusy: held !== undefined || loading,
+    retryFailed: false,
+    onRetry: () => {
+      setHeld(message);
+      retry?.();
+    },
+  };
+}
+
+/**
+ * Render the host FailureNotice shape used by detail loading failures.
+ * @param {{message: string, retryLabel?: string, retryBusy?: boolean, retryFailed?: boolean,
+ *   onRetry?: Function, className?: string, children?: unknown}} props - notice props.
+ * @returns {import('react').ReactElement} the notice.
+ */
+export function FailureNotice({ message, retryLabel, retryBusy, retryFailed, onRetry, className, children }) {
+  return jsxs('div', {
+    className: className === undefined ? 'stub_failureNotice' : `stub_failureNotice ${className}`,
+    'data-stub-failure-notice': '',
+    'data-retry-failed': retryFailed === true ? '' : undefined,
+    role: 'alert',
+    children: [
+      jsx('span', { className: 'stub_failureMessage', children: message }),
+      children === undefined ? null : jsx('span', { className: 'stub_failureDetails', children }),
+      retryLabel !== undefined && onRetry !== undefined
+        ? jsx('button', {
+          type: 'button',
+          'aria-busy': retryBusy === true,
+          disabled: retryBusy === true,
+          onClick: onRetry,
+          children: retryLabel,
+        })
+        : null,
+    ],
+  });
+}
+
+/**
+ * Render the host DetailDocument shape in node: loading skeleton, document region,
+ * none (null), or a FailureNotice on error.
+ * @param {{state: object, labels: object, images?: object, onRetry?: Function}} props - document props.
+ * @returns {import('react').ReactElement|null} the document section.
+ */
+export function DetailDocument({ state, labels, onRetry }) {
+  if (state?.status === 'none') return null;
+  let body;
+  if (state?.status === 'error') {
+    body = jsx(FailureNotice, { message: state.message, retryLabel: labels?.retry, onRetry });
+  } else if (state?.status === 'found') {
+    body = jsx('div', {
+      className: 'stub_detailDocument',
+      role: 'region',
+      'aria-label': labels?.title,
+      tabIndex: 0,
+      children: jsx(MarkdownText, { text: state.markdown, variant: 'body', labels: labels?.markdown }),
+    });
+  } else {
+    body = jsx('div', {
+      className: 'stub_detailSkeleton',
+      role: 'status',
+      'aria-label': labels?.loading,
+      'aria-busy': 'true',
+      children: jsx('span', { className: 'stub_detailSkeletonBar' }),
+    });
+  }
+  return jsx('section', { 'data-detail-document': '', children: body });
+}

@@ -65,18 +65,21 @@
 | `src/client/index.jsx` | `apply(ctx)`：注册 locale 字典、注入样式表、注册 `sidebar.panellist` + `main` + `shell.overlay`（toast），返回 disposer |
 | `src/client/api.js` | `SkillCenterApi`：`list()` / `toggle({name,path,enabled})` / `toggleProvider({provider,name,enabled})` / `skillDetail({name})`；文档相对 URL；把 `{code,data,message}` 归一成 `ApiError{code}` |
 | `src/client/state.js` | 模块级 store（`createStore` 形状：`getSnapshot`/`subscribe`/`actions`）：`tab` / `payload` / `status` / `error` / `rows` / `notice` / `detail`（详情三态）/ `detailScrollTop` |
-| `src/client/model.js` | **纯函数**：`toGroups(payload)`、`rowViewState(row, rows)`、`isPending(rows, key)`、`groupEmptyKey(key)`、`rowByKey(payload, key)`、`detailStateOf(state, key)`、`identityTranslate(key)`（无 locale 座位的恒等翻译，page / toast / markdown 共用这一份） |
-| `src/client/hooks.js` | **共享 hook**：`useStoreSelector(store, selector, isEqual = shallowEqual)`（缓存同时记 state 与 selector 引用，选中值未变时 `getSnapshot` 返回旧引用；`useSyncExternalStore` 第三参传同一个 `getSnapshot`）、`shallowEqual(a, b)`、`useMenuScrollGuard(open, getBody)`（宿主 Menu 关闭后的 150ms 滚动保护，守 P-3：打开时 `remember`、关闭后只认 `scrollTop === 0` 写回、`cancel` 解除） |
+| `src/client/model.js` | **纯函数**：`toGroups(payload)`、`rowViewState(row, rows)`、`isPending(rows, key)`、`rowByKey(payload, key)`、`detailStateOf(state, key)`、`needsVersions(check, now)`（5 分钟会话内 TTL）、`identityTranslate(key)`（无 locale 座位的恒等翻译，page / toast / markdown 共用这一份） |
+| `src/client/hooks.js` | **共享 hook**：`useStoreSelector`、`shallowEqual`、`useMenuScrollGuard`、`useCompactViewport`（`(max-width: 767px)`，SSR 默认桌面） |
+| `src/client/workspace.js` | **纯函数**：侧栏宽度 `clampSidebarWidth` / `readSidebarWidth` / `writeSidebarWidth`（键 `dsh.skill-panel.sidebar-width`，全 try/catch）、`normalizeSearch` / `entryMatches` / `filterEntries`（小写子串，零正则）、`collapsedEntries`（>10 折叠 + 选中占末位）、`safeExternalUrl`（仅 http/https）、`needsVersionCheck`（TTL） |
 | `src/client/selectors.js` | **纯函数 selector**：`selectSkillsView(state)`（只含 `tab/status/payload/rows/detail/pluginDetail/checks/refreshProgress/visuals`，不含任何市场浏览字段；`visuals = installedVisualsOf(payload, icons, names)` 按 `rowKey` 投影 iconUrl/title）、`skillsViewEqual(a, b)`（前 8 字段 `Object.is` + visuals 逐键值等）、`selectIconSync(state)`（`{payload, market}`，供 headless `IconSync`）、`installedVisualsOf(payload, icons, names)` |
 | `src/client/avatar.js` | **纯函数（无 React）**：`SKC_AVATAR_TONES`（6 组 `{bg, ink}` 粉彩，对齐 skillhub.cn 的 accent 10% 底 + 实色字）+ `avatarOf(name)`（首个 `\p{L}`/`\p{N}` 大写字母 + FNV-1a 散列选色），node 可直接测 |
-| `src/client/page.jsx` | 页面组件：`page` → `pageBody` → `PageHeader` + 两个 `tabPanel`；骨架/空/错/页脚的组装。`SkillsPage` 经 `useStoreSelector(store, selectSkillsView, skillsViewEqual)` 窄订阅已安装侧字段（市场浏览态不触发其重渲染），顶层恒定挂 headless 子组件 `IconSync`（订阅 `{payload, market}` 做图标播种/补批，返回 null） |
-| `src/client/row.jsx` | `SkillRow`（首字母头像/标题/描述/`cardEnd`）、`EnableSwitch`（`bundleToggle` + `toggleProgress` + primitives `Switch`）、`ReadonlyTag`（软链只读标记） |
-| `src/client/skeleton.jsx` | 加载态：区标题占位 + 4 行骨架卡（规格见 `docs/contracts/visual-row.md` A.6） |
+| `src/client/page.jsx` | 顶层编排：`page` → `pageBody` → `PageHeader` +（已安装）`.skc_workspace`（`SidebarList` + 详情屏 / 欢迎态）或（市场）`.skc_tabPanel`；`IconSync`、添加 / 更新 / 删除弹窗、刷新与版本检查编排、`useCompactViewport`、侧栏宽度持久化 |
+| `src/client/sidebar-list.jsx` | `SidebarList` / `buildSidebarGroups` / `SidebarResizeHandle`：已安装→本地→内置分组、搜索、折叠、34px 紧凑条目、更新蓝点、拖拽 / 键盘宽度手柄 |
+| `src/client/welcome-pane.jsx` | `WelcomePane`：120×120 图标 + 16/24 主标题 + 14/20 提示，有技能未选中 / 暂无技能两态 |
+| `src/client/detail-controls.jsx` | `EnableControl`（`Button role=switch`，启用/停用图标与 busy StateDot）、`ReadonlyTag`（软链只读标记） |
 | `src/client/header.jsx` | `PageHeader`：0.4.0-alpha.1 的 52px 单行 sticky 页头（标题 / 下划线页签 / 已安装页签工具条：刷新与添加组）；纯 props，无 DOM 量测 |
 | `src/client/styles.js` | 单一 CSS 字符串（`docs/contracts/visual.md` 的全文）+ `injectStyles()`（按 `data-plugin-css` 去重） |
 | `src/client/toast.jsx` | `shell.overlay` 占位者：渲染刷新失败 toast（primitives `Toast`），离开页面后仍可见 |
-| `src/client/icon-tile.jsx` | `IconTile` / `tileElement()` / `useIconState()`：头像槽的唯一画法（有上游图标画图标；没有画首字母，插件位则由调用方传 `artwork` 画宿主的默认插件图形），拆成「无 hook 的纯函数 + 两个状态的 hook」两种入口，行 / 详情 / 插件页共用；容器仍是 `.skc_cardIcon`（48 框），不改它——插件位只改框内内容尺寸（36） |
-| `src/client/plugin-detail.jsx` | `PluginDetail({block, t, rows, onBack, onToggle})`：内置 provider 的第二级页（一个包里的技能逐行可开关，行本身只读、没有下一级），没有**独立的**版本区块与仓库链接（版本只出现在来源事实的一行里） |
+| `src/client/icon-tile.jsx` | `IconTile` / `tileElement()` / `useIconState()`：头像槽唯一画法；`baseClass` / `imageClass` 参数化（市场卡 `.skc_iconTile`、详情 Hero `.skc_detailHeroIcon`、插件行 `.skc_callIcon`），远程图 `referrerPolicy="no-referrer"`；旧 `.skc_cardIcon` 已改名 `.skc_iconTile` |
+| `src/client/installed-detail.jsx` | `InstalledDetail`：统一详情（Hero / 动作区 / `DetailDocument` 正文 / 右轨事实与版本 / 窄容器页签 / 更新与删除弹窗） |
+| `src/client/plugin-detail.jsx` | `PluginDetail({block, t, rows, onToggle})`：内置包统一详情（Hero + 技能行 `EnableControl` + 元数据右轨），无面包屑 / 旧卡片 |
 | `src/client/skill-dialogs.jsx` | 已安装页签的两个弹窗：`AddSkillDialog`（一条路径输入 + 三态 + 就地报因）与 `DeleteConfirm`（标题 + 正文 + 一行路径事实）；座位与 `market-confirm.jsx` 同一套 `Modal`，规范见 `docs/contracts/client.md` §3.9.7 |
 | `src/client/` 下的 `market-*` 文件 | 市场页的纯函数模块与 6 个组件（列表 / 筛选 / 卡片 / 详情 / 骨架 / 确认）加图形单元（品牌位图与三段字形）；职责见 `docs/contracts/file-map.md` 附录 G。`src/client/installed-detail.jsx`（已安装详情页）与 `src/client/markdown.jsx`（两页共用的正文渲染 + 兜底）见 `docs/contracts/installed-detail.md` |
 
