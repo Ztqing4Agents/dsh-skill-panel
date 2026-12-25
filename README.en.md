@@ -4,18 +4,18 @@
 
 [![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.4.0--alpha.1-4B6EF5)](#installation) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
-Skill panel for the DSH GUI: built-in, local and market-installed skills in one list, each with its own switch.
+Skill panel for the DSH GUI: a two-column workspace for built-in, local and market-installed skills, plus a Discover market with list and grid views.
 
-It adds a **Skills** entry to the sidebar and gathers **built-in skills**, **local skills**, and **market-installed skills** into one view, with an integrated skill market powered by the [SkillHub](https://skillhub.cn) mirror supporting search, installation, in-place updates, and lossless on/off control.
+It adds a **Skills** entry to the sidebar with a **My skills** two-column workspace for **built-in skills**, **local skills**, and **market-installed skills**, plus a **Discover** skill market powered by the [SkillHub](https://skillhub.cn) mirror supporting list/grid views, search, installation, in-place updates, and lossless on/off control.
 
-![Skills page: built-in skills grouped by plugin, local symlink rows read-only, one switch per installed row](docs/assets/installed-page.png)
+![My skills workspace: a left sidebar grouped into Installed / Local / Built-in, and a unified detail pane with Enable / Disable actions on the right](docs/assets/installed-page.png)
 
 ## Features
 
-- **Native look and feel**: layout, 52px single-row sticky page header, responsive step-down, detail view structure, and row height all align with DSH's native **Plugins** panel for a seamless experience.
+- **Native look and feel**: the **My skills / Discover** tab names, layout, 52px single-row sticky page header, responsive step-down, two-column detail structure, and sidebar row height all align with DSH's native **Plugins** panel for a seamless experience.
 - **Three sources, accurate grouping**: automatically classifies skills into built-in / local / installed based on symlinks, the install ledger, and metadata; duplicate names are deduplicated by host priority so the list always reflects the active copy.
-- **Lossless on/off control**: toggling a local or installed skill rewrites only the `disable-model-invocation` field in `SKILL.md`, preserving original line endings (CRLF/LF), BOM, comments, and line order; built-in skill states are persisted in plugin storage.
-- **Built-in skill market (SkillHub mirror)**: switch across **All sources / SkillHub / ClawHub** with debounced search, category filters, multi-dimensional sorting, and infinite scrolling; market-installed skills inherit upstream icons and display names.
+- **Lossless on/off control**: using **Enable skill / Disable skill** on a local or installed skill in its detail pane rewrites only the `disable-model-invocation` field in `SKILL.md`, preserving original line endings (CRLF/LF), BOM, comments, and line order; built-in skills are toggled individually with a `Switch` in the plugin detail's **Included skills** list, with their states persisted in plugin storage.
+- **Discover skill market (SkillHub mirror)**: switch across **All sources / SkillHub / ClawHub** with keyword search, category filters, multi-dimensional sorting, a manual refresh button, and infinite scrolling, plus **List (default) / Grid** views; market-installed skills inherit upstream icons and display names.
 - **Flexible import and in-place updates**: import third-party skills from local directories or GitHub repository URLs (including subdirectories); market-installed skills support in-place updates from both market cards and detail pages (preserving enabled state with automatic rollback on failure) and complete uninstallation.
 
 ## Installation
@@ -46,22 +46,22 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 
 ## Usage
 
-### 1. Managing installed skills
+### 1. My skills two-column workspace
 
-- **Grouped list**: displays all available skills in the order of Built-in skills (grouped by plugin) → Local skills → Installed skills, with an independent toggle on each row.
-- **Skill details**: click any row title under **Installed** to view the rendered `SKILL.md` body, invocation name (selectable and copyable), real disk path, source repository, and version metadata.
+- **Two-column workspace**: the left sidebar lists all available skills in the order Installed → Local → Built-in, with live search by name / description / source / plugin name, collapsible groups (folded when a group has more than 10 entries, keeping the selected one visible), and drag-to-resize width (228–320px, saved independently); the right pane shows the unified detail view, starting from a welcome state, and on narrow screens opens the detail screen with a back bar.
+- **Skill details and toggles**: select any skill in the sidebar to see the rendered `SKILL.md` body, invocation name (selectable and copyable), real disk path, source repository, and version metadata on the right; the detail header provides **Enable skill / Disable skill** actions (outline when enabled; the black primary button is reserved for enabling a disabled skill without an available update), and built-in plugin details offer an independent `Switch` for each skill under **Included skills**.
 - **Import third-party skills**: click **＋ Add skill** in the toolbar using any of the following inputs:
   - **Local directory**: e.g. `~/my-skills/demo-skill` (copied into `$DSH_HOME/skills/` after validation)
   - **GitHub shorthand**: `github:owner/repo`
   - **Full GitHub URL**: `https://github.com/owner/repo` or a branch subdirectory `https://github.com/owner/repo/tree/<branch>/<subdir>`
 - Click the dropdown arrow next to the button to open the host's **Let the Agent create a skill** mode.
 
-### 2. Skill market
-![Skill market: search bar, source and sort menus, category filters, and equal-width card grid](docs/assets/market-page.png)
+### 2. Discover skill market
+![Discover: toolbar (source, search, sort, refresh, list / grid toggle), category filters, and the default single-column list](docs/assets/market-page.png)
 
-- **Browse and search**: switch between data sources (All sources (default) / SkillHub / ClawHub) with keyword search, category filters, and sorting (default / recently updated / downloads / favorites).
+- **Browse and search**: switch between data sources (All sources (default) / SkillHub / ClawHub) with keyword search, category filters, sorting (Default / Recently updated / Downloads / Favorites), and a toolbar **Refresh** button that re-reads the first page while keeping the current keyword, filters, and sort; the toolbar's right side switches between **List (default)** and **Grid** views, with the choice saved independently for next time.
 - **Installation path and activation**: skills install into `$DSH_HOME/skills/<name>` (default `~/.dsh/skills/<name>`), named after the `name` field in `SKILL.md`. **Newly installed skills are immediately available in new chat sessions** (existing open sessions keep their previous snapshot).
-- **Updates and uninstallation**: opening the **Installed** tab or a skill's detail page checks upstream versions automatically; when an update is available, click **Update** directly on the market card or at the top right of the detail page (replaces the skill directory while preserving its enabled state); click **Uninstall** to remove both the directory and the ledger record.
+- **Updates and uninstallation**: opening a skill's detail page checks upstream versions automatically with a 5-minute session cache (on desktop, My skills also checks installed market skills automatically and lights up the update dot); click **Refresh** in the toolbar or **Re-check** in the detail pane to force a check. When an update is available, click **Update** on the market card / list row or in the detail pane (replaces the skill directory while preserving its enabled state); click **Uninstall** to remove both the directory and the ledger record. Installed or up-to-date entries offer **View in My skills**, which jumps back to My skills at the same skill; the detail's **Discover** back button returns to the market with the previous search, filters, sort, and scroll position preserved.
 
 ## How it works and known limits
 
@@ -83,7 +83,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 - **Built-in switch scope**: built-in skill toggle states are tracked within this panel only; actual model injection remains controlled by the owning plugin.
 - **No version rollback**: updates overwrite the directory in place; to revert to an older version, remove the directory and reinstall manually.
 - **Local-only access**: all backend routes enforce loopback connections and browser same-origin checks and are never exposed externally.
-- **Offline mode affects the market only**: the **Installed** tab remains fully functional offline; on the market tab, initial load failures show a full-page error while failed refreshes preserve loaded cards with an inline retry banner.
+- **Offline mode affects Discover only**: the **My skills** tab remains fully functional offline; on the Discover tab, initial load failures show a full-page error while failed refreshes preserve loaded cards with an inline retry banner.
 - **Ledger write failure recovery**: if a skill directory installs successfully but the ledger write fails, re-installing is blocked by duplicate-name protection; remove the skill directory and install again to recover.
 
 ## Local development
@@ -102,7 +102,7 @@ For local debugging, link the plugin in a test profile's `package.json` via `"@z
 
 ## Recommended skills
 
-Once installed, you can try the author's engineering-standards skill directly from the skill market or via **＋ Add skill**:
+Once installed, you can try the author's engineering-standards skill directly from **Discover** or via **＋ Add skill**:
 
 - **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)** ([GitHub source](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)) — a standardized documentation writing and organization guide for Agents to produce clear, consistent technical docs.
 
