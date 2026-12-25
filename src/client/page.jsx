@@ -457,9 +457,54 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
       const top = body === null ? 0 : body.scrollTop;
       compactListScrollTopRef.current = Number.isFinite(top) && top > 0 ? top : 0;
     }
+    store.actions.detailOriginSet(null);
     if (entry?.kind === 'plugin') openPlugin(entry.block.key);
     else if (entry?.row !== undefined) openRow(entry.row);
-  }, [compact, openPlugin, openRow]);
+  }, [compact, openPlugin, openRow, store]);
+
+  /** Locate the installed row for a market ledger record by its host-given name. */
+  const findInstalledRow = useCallback((record) => {
+    const name = typeof record?.name === 'string' ? record.name : '';
+    if (name === '') return null;
+    const payload = store.getSnapshot().payload;
+    if (payload === null) return null;
+    for (const group of toGroups(payload)) {
+      const found = group.skills.find((row) => row?.name === name);
+      if (found !== undefined) return found;
+    }
+    return null;
+  }, [store]);
+
+  /**
+   * Cross-tab action: the market's installed/latest button switches to the installed tab
+   * and opens the same skill's detail. If the list is one read old, refresh once then open.
+   */
+  const openInstalledFromMarket = useCallback((item, record) => {
+    const open = (row) => {
+      store.actions.marketDetailClose();
+      store.actions.openDetailFromMarket(row);
+      ensureVersions(row);
+      void loadDetail(row);
+    };
+    const row = findInstalledRow(record);
+    if (row !== null) {
+      open(row);
+      return;
+    }
+    if (record === null || record === undefined) return;
+    void load('refresh').then(() => {
+      if (store.getSnapshot().tab !== TAB_MARKET) return;
+      const found = findInstalledRow(record);
+      if (found !== null) open(found);
+    });
+  }, [ensureVersions, findInstalledRow, load, loadDetail, store]);
+
+  /** Return from a market-opened installed detail to the market list at its old offset. */
+  const returnToMarket = useCallback(() => {
+    detailSeqRef.current += 1;
+    store.actions.closeDetail();
+    store.actions.setTab(TAB_MARKET);
+  }, [store]);
 
   const clearSelection = useCallback(() => {
     detailSeqRef.current += 1;
@@ -846,6 +891,13 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     }
     if (entered.current) return;
     entered.current = true;
+    // A cross-tab market action already wrote the selected detail atomically; keep it and
+    // only land the shared outer scroller at the top of the detail.
+    if (store.getSnapshot().detailOrigin === 'market' && store.getSnapshot().detail !== null) {
+      const body = bodyRef.current;
+      if (body !== null) body.scrollTop = 0;
+      return;
+    }
     store.actions.resetPage();
     const body = bodyRef.current;
     if (body !== null) body.scrollTop = 0;
@@ -854,6 +906,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
   /** Switch the visible tab; any pending row open belongs to the page just left. */
   const selectTab = useCallback((next) => {
     detailSeqRef.current += 1;
+    store.actions.detailOriginSet(null);
     store.actions.setTab(next);
   }, [store]);
 
@@ -925,6 +978,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
     ? null
     : (detailKey !== null ? detailKey : (pluginBlock !== null ? `plugin:${pluginBlock.key}` : null));
   const hasAnySkill = groups.some((group) => group.skills.length > 0);
+  const detailOrigin = store.getSnapshot().detailOrigin;
+  const fromMarket = detailOrigin === 'market';
 
   // Compact workspace scroll ownership: the outer page body is the real scroller while the
   // sidebar is visible. Entering a detail lands at the top; coming back to the list (back,
@@ -995,9 +1050,13 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
             <div className={cn('detailPane')} hidden={compact && !hasSelection}>
               {compact && hasSelection ? (
                 <div className={cn('mobileBar')}>
-                  <button type="button" className={cn('back')} onClick={clearSelection}>
+                  <button
+                    type="button"
+                    className={cn('back')}
+                    onClick={fromMarket ? returnToMarket : clearSelection}
+                  >
                     <IconChevronLeftOutlineMedium size={18} aria-hidden="true" />
-                    <span>{t('sidebar.backToList')}</span>
+                    <span>{t(fromMarket ? 'market.detailBack' : 'sidebar.backToList')}</span>
                   </button>
                 </div>
               ) : null}
@@ -1051,6 +1110,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
                     deleteOpen={deleteOpen}
                     onDeletePrompt={askDelete}
                     onDelete={(row) => void runRemove(row)}
+                    origin={compact ? null : (fromMarket ? 'market' : null)}
+                    onBackToMarket={returnToMarket}
                   />
                 ) : (
                   <WelcomePane hasSkills={hasAnySkill} t={t} />
@@ -1065,7 +1126,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
             id={`${tabsId}-${TAB_MARKET}-panel`}
             aria-labelledby={`${tabsId}-${TAB_MARKET}`}
           >
-            <MarketPanel store={store} api={api} t={t} />
+            <MarketPanel store={store} api={api} t={t} onOpenInstalled={openInstalledFromMarket} />
           </div>
         )}
         {add.open ? (

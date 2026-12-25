@@ -17,6 +17,7 @@ import {
   useDetailDocumentLabels,
   useRetryNotice,
   IconCheckOutlineRegular,
+  IconChevronLeftOutlineMedium,
   IconEllipsisOutlineRegular,
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular,
@@ -54,6 +55,7 @@ export function InstalledDetail({
   detail, row, rows, t, status, check = null, updating = false, deleting = false, iconUrl = null,
   title, expanded = false, updateTarget = null, deleteOpen = false, onRetry, onToggle,
   onCheck, onUpdate, onExpand, onUpdatePrompt, onDeletePrompt, onDelete,
+  origin = null, onBackToMarket,
 }) {
   const tabsId = useId();
   const columnsRef = useRef(null);
@@ -309,6 +311,12 @@ export function InstalledDetail({
 
   return (
     <div className={cn('detail')} data-skc-installed-detail={key}>
+      {origin === 'market' ? (
+        <button type="button" className={cn('detailBack')} onClick={() => onBackToMarket?.()}>
+          <IconChevronLeftOutlineMedium size={16} aria-hidden="true" />
+          <span>{t('market.detailBack')}</span>
+        </button>
+      ) : null}
       <header className={cn('detailHero')}>
         <IconTile
           iconUrl={iconUrl}

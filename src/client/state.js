@@ -31,6 +31,7 @@ const MARKET_SNAPSHOT_LIMIT = 8;
  * @property {{key: string, status: 'loading'|'ready'|'error', data: object|null, code: string|null}|null} detail
  *   the installed tab's detail view: one skill's key plus the text route's three states
  * @property {number} detailScrollTop                list offset remembered when the detail opened
+ * @property {'market'|null} detailOrigin            detail opened from the market tab (not persisted)
  * @property {Record<string, object>} checks         update verdicts by upstream identity
  * @property {object} market                        the market sub-state (see `initialMarket`)
  */
@@ -111,6 +112,9 @@ function initialState() {
     // list, leaving the tab must not lose the text, and coming back must not re-request it.
     detail: null,
     detailScrollTop: 0,
+    // Non-persisted navigation origin: only a detail opened from the market shows the
+    // "back to market" action. Leaving the tab or resetting the page clears it.
+    detailOrigin: null,
     // One level up from a skill detail: the block key (the shipping package) that was opened.
     // The list offset is `detailScrollTop`; this level has its own so coming back from a skill
     // lands where the provider page was.
@@ -260,7 +264,32 @@ export function createStore() {
      * @returns {void}
      */
     setTab: (tab) => {
-      set({ tab });
+      set({ tab, ...(tab === TAB_INSTALLED ? {} : { detailOrigin: null }) });
+    },
+    /**
+     * Open one installed skill's detail straight from the market action. Tab, origin and
+     * loading detail land in one store update so the tab-entry reset cannot race the open.
+     * @param {object} row - the installed row matching the market ledger record.
+     * @returns {void}
+     */
+    openDetailFromMarket: (row) => {
+      const key = rowKey(row);
+      set({
+        tab: TAB_INSTALLED,
+        detailOrigin: 'market',
+        pluginDetail: null,
+        detail: { key, status: 'loading', data: null, code: null },
+      });
+    },
+    /**
+     * Mark the open detail as entered from the market (or clear that origin).
+     * @param {'market'|null} origin - navigation origin.
+     * @returns {void}
+     */
+    detailOriginSet: (origin) => {
+      const next = origin === 'market' ? 'market' : null;
+      if (state.detailOrigin === next) return;
+      set({ detailOrigin: next });
     },
     /**
      * A list request is in flight.
@@ -403,8 +432,8 @@ export function createStore() {
      * @returns {void}
      */
     closeDetail: () => {
-      if (state.detail === null) return;
-      set({ detail: null });
+      if (state.detail === null && state.detailOrigin === null) return;
+      set({ detail: null, detailOrigin: null });
     },
     /**
      * Open one builtin provider's page.
@@ -420,7 +449,7 @@ export function createStore() {
      * @returns {void}
      */
     resetPage: () => {
-      set({ detail: null, pluginDetail: null, detailScrollTop: 0, pluginScrollTop: 0 });
+      set({ detail: null, pluginDetail: null, detailScrollTop: 0, pluginScrollTop: 0, detailOrigin: null });
     },
     /** Leave the plugin page, back to the list (or to whatever is below it). @returns {void} */
     closePlugin: () => {
@@ -830,11 +859,11 @@ export function createStore() {
      * lands rather than the restored count plus one.
      * @returns {void}
      */
-    marketListLoading: () => {
+    marketListLoading: (reset = false) => {
       setMarket({
         listStatus: 'loading',
         page: { status: 'loading', code: null, message: null },
-        ...(state.market.stale === null ? {} : { pages: 0 }),
+        ...(state.market.stale === null && reset !== true ? {} : { pages: 0 }),
       });
     },
     /**

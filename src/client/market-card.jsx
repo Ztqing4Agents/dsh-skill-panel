@@ -1,5 +1,9 @@
 /**
- * One market card: a head row and a body block.
+ * One market entry: the default list row and the optional grid card share this component.
+ * Both views use the same item, install state machine and click boundary; only the layout
+ * class changes (`marketRow` for list). List rows put title, one-line summary and a compact
+ * metadata line in the middle, while grid cards keep the full body (3-line summary, tags,
+ * three figures).
  *
  * The head is `[48px tile][title row (title + source mark) / author line][install seat]` in
  * a single row, so the action sits at the top right exactly where the sketch puts it. The
@@ -71,7 +75,9 @@ const BUSY_LABELS = {
  *   button size, extra class, and the install / update handlers.
  * @returns {import('react').ReactElement} the action.
  */
-export function InstallAction({ item, market, t, size = 'sm', className, onInstall, onUpdate }) {
+export function InstallAction({
+  item, market, t, size = 'sm', className, onInstall, onUpdate, onOpenInstalled,
+}) {
   const view = installViewOf(market, marketKeyOf(item), item);
   const name = item.displayName || item.slug || '';
   if (view.state === 'installing' || view.state === 'updating') {
@@ -90,6 +96,23 @@ export function InstallAction({ item, market, t, size = 'sm', className, onInsta
     );
   }
   const done = view.state === 'installed' || view.state === 'latest';
+  // Installed / latest are not dead ends: in the market they switch to the installed tab
+  // and select the same skill. When the caller has no installed navigation (e.g. a dialog),
+  // keep the historical inert button.
+  if (done && typeof onOpenInstalled === 'function') {
+    return (
+      <Button
+        variant="ghost"
+        size={size}
+        className={className}
+        aria-label={t('market.openInstalled', { name })}
+        title={view.state === 'installed' && view.path !== '' ? t('market.installedTitle', { path: view.path }) : undefined}
+        onClick={() => onOpenInstalled(item)}
+      >
+        {t(VIEW_LABELS[view.state])}
+      </Button>
+    );
+  }
   // A failed update retries the update: installing over a directory that already exists is the
   // `E_ALREADY_INSTALLED` refusal, not a retry.
   const run = view.state === 'update' || view.mode === 'update' ? (onUpdate ?? onInstall) : onInstall;
@@ -118,32 +141,59 @@ export function InstallAction({ item, market, t, size = 'sm', className, onInsta
  *   and an extra class for the box.
  * @returns {import('react').ReactElement} the tile.
  */
-export function MarketIcon({ item, title, market, className }) {
+export function MarketIcon({ item, title, market, className, imageClass }) {
   const iconUrl = iconUrlOf(item, market);
-  return tileElement({ iconUrl, title, className }, useIconState(iconUrl));
+  return tileElement({ iconUrl, title, className, imageClass }, useIconState(iconUrl));
 }
 
 /**
- * Render one card of the market grid.
- * @param {{item: object, market: object, t: Function, onOpen: Function, onInstall: Function,
- *   onUpdate: Function}} props - the market item, the market state, translate, and the three
- *   handlers.
- * @returns {import('react').ReactElement} the card.
+ * The compact metadata line of a list row: version, source and the present figures.
+ * Missing fields drop out without placeholders; the whole line is omitted when empty.
+ * @param {object} item - market item.
+ * @param {object} market - market state (locale).
+ * @param {Function} t - translator.
+ * @returns {string} the metadata line.
  */
-export function MarketCard({ item, market, t, onOpen, onInstall, onUpdate }) {
+function listMetaText(item, market, t) {
+  const parts = [];
+  if (typeof item.version === 'string' && item.version !== '') parts.push(t('market.metaVersion', { version: item.version }));
+  const source = sourceLabelOf(item.sourceId, t);
+  if (source !== '') parts.push(source);
+  for (const slot of statSegments(item, market.locale)) {
+    if (slot.present) parts.push(t(slot.labelKey, { [slot.param]: slot.value }));
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * Render one market entry in the current view.
+ * @param {{item: object, market: object, t: Function, view?: 'list'|'grid', onOpen: Function,
+ *   onInstall: Function, onUpdate?: Function, onOpenInstalled?: Function}} props - item,
+ *   market state, translate, layout view and handlers.
+ * @returns {import('react').ReactElement} the entry.
+ */
+export function MarketCard({
+  item, market, t, view = 'list', onOpen, onInstall, onUpdate, onOpenInstalled,
+}) {
   const key = marketKeyOf(item);
   const title = item.displayName || item.slug || '';
+  const list = view === 'grid' ? false : true;
   const segments = metaSegments(item);
   const stats = statSegments(item, market.locale);
-  // One defensive read: the normalization rules (cap, dedupe, truncation) live in the Host
-  // and are not copied here.
   const tags = Array.isArray(item.tags) ? item.tags : [];
-  const view = installViewOf(market, key, item);
+  const srcView = installViewOf(market, key, item);
   const source = sourceLabelOf(item.sourceId, t);
+  const metaText = list ? listMetaText(item, market, t) : '';
   return (
-    <li className={cn('marketCard')} data-skc-market-id={key}>
+    <li className={cn('marketCard', list ? 'marketRow' : null)} data-skc-market-id={key}>
       <div className={cn('marketHead')}>
-        <MarketIcon item={item} title={title} market={market} />
+        <MarketIcon
+          item={item}
+          title={title}
+          market={market}
+          className={list ? 'marketRowIcon' : undefined}
+          imageClass={list ? 'marketRowIconImg' : undefined}
+        />
         <div className={cn('marketMain')}>
           <div className={cn('marketTitleRow')}>
             <button
@@ -155,9 +205,13 @@ export function MarketCard({ item, market, t, onOpen, onInstall, onUpdate }) {
             >
               {title}
             </button>
-            <SourceMark sourceId={item.sourceId} label={source} />
+            {list ? null : <SourceMark sourceId={item.sourceId} label={source} />}
           </div>
-          {segments.length === 0 ? null : (
+          {list ? (
+            typeof item.summary === 'string' && item.summary !== ''
+              ? <p className={cn('marketDesc', 'marketRowDesc')}>{item.summary}</p>
+              : null
+          ) : (segments.length === 0 ? null : (
             <p className={cn('marketMeta')}>
               {segments.map((segment, index) => (
                 <span key={segment.key}>
@@ -166,44 +220,54 @@ export function MarketCard({ item, market, t, onOpen, onInstall, onUpdate }) {
                 </span>
               ))}
             </p>
-          )}
+          ))}
+          {list && metaText !== '' ? <p className={cn('marketMeta', 'marketRowMeta')}>{metaText}</p> : null}
         </div>
         <div className={cn('marketCardEnd')}>
-          <InstallAction item={item} market={market} t={t} onInstall={onInstall} onUpdate={onUpdate} />
+          <InstallAction
+            item={item}
+            market={market}
+            t={t}
+            onInstall={onInstall}
+            onUpdate={onUpdate}
+            onOpenInstalled={onOpenInstalled}
+          />
         </div>
       </div>
-      <div className={cn('marketBody')}>
-        {typeof item.summary === 'string' && item.summary !== ''
-          ? <p className={cn('marketDesc')}>{item.summary}</p>
-          : null}
-        {tags.length === 0 ? null : (
-          <ul className={cn('marketTags')}>
-            {tags.map((tag) => <li key={tag} className={cn('marketTag')} title={tag}>{tag}</li>)}
-          </ul>
-        )}
-        {stats.every((slot) => slot.present === false) ? null : (
-          <p className={cn('marketStats')}>
-            {stats.map((slot) => (slot.present
-              ? (
-                <span
-                  key={slot.slot}
-                  className={cn('marketStat')}
-                  role="img"
-                  aria-label={t(slot.labelKey, { [slot.param]: slot.value })}
-                  title={slot.slot === 'rating'
-                    ? t('market.metaRatingHint')
-                    : t(slot.labelKey, { [slot.param]: slot.value })}
-                >
-                  <StatMark slot={slot.slot} />
-                  <span className={cn('marketStatValue')}>{slot.value}</span>
-                </span>
-              )
-              : <span key={slot.slot} className={cn('marketStat')} aria-hidden="true" />))}
-          </p>
-        )}
-      </div>
-      {view.state === 'failed' && view.reason !== ''
-        ? <p className={cn('reason')} role="alert">{view.reason}</p>
+      {list ? null : (
+        <div className={cn('marketBody')}>
+          {typeof item.summary === 'string' && item.summary !== ''
+            ? <p className={cn('marketDesc')}>{item.summary}</p>
+            : null}
+          {tags.length === 0 ? null : (
+            <ul className={cn('marketTags')}>
+              {tags.map((tag) => <li key={tag} className={cn('marketTag')} title={tag}>{tag}</li>)}
+            </ul>
+          )}
+          {stats.every((slot) => slot.present === false) ? null : (
+            <p className={cn('marketStats')}>
+              {stats.map((slot) => (slot.present
+                ? (
+                  <span
+                    key={slot.slot}
+                    className={cn('marketStat')}
+                    role="img"
+                    aria-label={t(slot.labelKey, { [slot.param]: slot.value })}
+                    title={slot.slot === 'rating'
+                      ? t('market.metaRatingHint')
+                      : t(slot.labelKey, { [slot.param]: slot.value })}
+                  >
+                    <StatMark slot={slot.slot} />
+                    <span className={cn('marketStatValue')}>{slot.value}</span>
+                  </span>
+                )
+                : <span key={slot.slot} className={cn('marketStat')} aria-hidden="true" />))}
+            </p>
+          )}
+        </div>
+      )}
+      {srcView.state === 'failed' && srcView.reason !== ''
+        ? <p className={cn('reason')} role="alert">{srcView.reason}</p>
         : null}
     </li>
   );

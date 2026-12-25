@@ -105,9 +105,10 @@ test('K99 结构：× 在搜索框容器内，不再是工具栏上的独立按�
   assert.equal(input > field, true, '搜索框在容器里');
   assert.equal(clear > input, true, '清除按钮在搜索框之后、同一个容器里（DOM 顺序：输入框 → ×）');
   assert.equal(fieldEnd > clear, true, '按钮在容器闭合之前（不是容器的兄弟）');
-  // And the toolbar no longer holds a bare ghost button between the field and the menus.
+  // 0.4 Discover order: the market/source menu precedes search; × stays inside the field.
   const toolbar = html.slice(html.indexOf('skc_marketToolbar'), field);
-  assert.equal(toolbar.includes('<button'), false, '工具栏在搜索框之前没有任何按钮');
+  assert.ok(toolbar.includes('skc_marketSelect'), '来源菜单位于搜索框之前（0.4 Discover 工具条顺序）');
+  assert.equal(toolbar.includes('skc_marketClear'), false, '× 不在搜索框外');
 });
 
 test('K99 × 只在有文字时渲染，且带可读的名字', async () => {

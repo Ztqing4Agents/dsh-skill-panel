@@ -18,6 +18,48 @@ export const SIDEBAR_STORAGE_KEY = 'dsh.skill-panel.sidebar-width';
 /** Version-check answers are reused for five minutes in memory (never persisted). */
 export const VERSION_TTL_MS = 5 * 60 * 1000;
 
+/** Independent storage key for the market view mode (list default, grid opt-in). */
+export const MARKET_VIEW_STORAGE_KEY = 'dsh.skill-panel.market-view';
+
+/**
+ * Accept only the two supported market views.
+ * @param {unknown} value - stored or requested value.
+ * @returns {'list'|'grid'} the normalized view.
+ */
+export function normalizeMarketView(value) {
+  return value === 'grid' ? 'grid' : 'list';
+}
+
+/**
+ * Read the persisted market view. Any storage failure or unknown value falls back to list.
+ * @param {{getItem?: Function}|null|undefined} storage - usually window.localStorage.
+ * @returns {'list'|'grid'} the saved view, or list.
+ */
+export function readMarketView(storage) {
+  try {
+    const raw = storage?.getItem?.(MARKET_VIEW_STORAGE_KEY);
+    return raw === 'grid' || raw === 'list' ? raw : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
+/**
+ * Persist one market view, ignoring storage failures.
+ * @param {{setItem?: Function}|null|undefined} storage - usually window.localStorage.
+ * @param {unknown} value - candidate view.
+ * @returns {'list'|'grid'} the normalized view that was written.
+ */
+export function writeMarketView(storage, value) {
+  const next = normalizeMarketView(value);
+  try {
+    storage?.setItem?.(MARKET_VIEW_STORAGE_KEY, next);
+  } catch {
+    // Storage is an enhancement; the in-memory view still applies.
+  }
+  return next;
+}
+
 /**
  * Round and clamp one sidebar width to the supported range.
  * @param {unknown} value - candidate width.

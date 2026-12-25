@@ -1113,19 +1113,26 @@ test('K148⑥ 降级：座位缺失 / start 抛错 ⇒ 第二行禁用 + 换副�
   assert.equal(brokenHints[1], t('add.createWithAgentOff'), '副行同步换成降级那句');
 });
 
-test('K148⑦ 字典 212 键，四枚新键各自非空且中英都有', async () => {
+test('K148⑦ 字典 216 键，阶段 3 新键各自非空且中英都有', async () => {
   const { readFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const root = join(import.meta.dirname, '..');
   const zh = JSON.parse(await readFile(join(root, 'locale', 'zh.json'), 'utf8'));
   const en = JSON.parse(await readFile(join(root, 'locale', 'en.json'), 'utf8'));
   const keys = (dict) => Object.keys(dict).filter((key) => key !== 'meta');
-  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 212, 'zh 共 212 项');
-  assert.equal(keys(en).length + Object.keys(en.meta).length, 212, 'en 共 212 项');
+  assert.equal(keys(zh).length + Object.keys(zh.meta).length, 216, 'zh 共 216 项');
+  assert.equal(keys(en).length + Object.keys(en.meta).length, 216, 'en 共 216 项');
   for (const key of ['add.fromPath', 'add.fromPathHint', 'add.createWithAgent', 'add.createWithAgentHint', 'add.createWithAgentOff']) {
     assert.equal(typeof zh[key], 'string', `zh 有 ${key}`);
     assert.equal(zh[key].length > 0, true, `zh 的 ${key} 非空`);
     assert.equal(typeof en[key], 'string', `en 有 ${key}`);
+    assert.equal(en[key].length > 0, true, `en 的 ${key} 非空`);
+  }
+  for (const key of ['market.refresh', 'market.viewList', 'market.viewGrid', 'market.openInstalled']) {
+    assert.equal(typeof zh[key], 'string', `zh 有 ${key}`);
+    assert.equal(zh[key].length > 0, true, `zh 的 ${key} 非空`);
+    assert.equal(typeof en[key], 'string', `en 有 ${key}`);
+    assert.equal(en[key].length > 0, true, `en 的 ${key} 非空`);
   }
   assert.equal(zh['add.fromPath'], '安装第三方技能', '第一行标题就是这句');
   assert.equal(zh['add.createWithAgent'], '让 Agent 创建技能', '第二行标题就是这句');

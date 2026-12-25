@@ -177,10 +177,10 @@ test('A.9 插件位内容 36：.skc_pluginIconImg 只两条声明，且排在 .s
   assert.match(ruleBody(css, '.skc_marketIconImg'), /width:\s*100%/);
 });
 
-test('K136 类名总数与既有挂点的规则条数（阶段2 实测）', async () => {
+test('K136 类名总数与既有挂点的规则条数（阶段3 实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 177, `skc_ 类名总数 177（实际 ${classes.length}）`);
+  assert.equal(classes.length, 185, `skc_ 类名总数 185（实际 ${classes.length}）`);
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
   assert.equal(counts('skc_addPrimary'), 5);

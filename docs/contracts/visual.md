@@ -6,7 +6,7 @@
 > 更新触发：宿主改版（先重采 reference）或改任何 px / 令牌 / 类名时，同时改 `styles.js` 与本文件；行内元素同步改 `docs/contracts/visual-row.md`
 > 规模上限：300
 
-**编号 A.1–A.9 保持原值**，阶段 2 新增 A.10（工作区、侧栏与统一详情）；A.5 / A.6 在 `docs/contracts/visual-row.md`。市场刻度（筛选栏 / 网格 / 卡片 / 详情 / 确认弹窗）阶段 2 不动，仍在 `docs/contracts/market.md` 附录 F。
+**编号 A.1–A.9 保持原值**，阶段 2 新增 A.10（工作区、侧栏与统一详情）；A.5 / A.6 在 `docs/contracts/visual-row.md`。阶段 3 起市场页签的容器、工具栏、list 默认视图、网格保留视图与详情原语复用见 `docs/contracts/market.md` 附录 F。
 
 > **唯一允许的取值来源**：`--dsw-*` 令牌 + 宿主 primitive 组件。本文件里的 px 是字号/行高/尺寸刻度，不是颜色。规则体逐字来自 0.4.0-alpha.1 宿主源码（`PluginManagerPage.module.css`、`MyPluginsWorkspace.module.css`、`UnifiedPluginDetail.module.css`）或我们的阶段 2 明确适配（下文逐条标注）。**不允许在别处再声明同名 `--dsw-*` 变量。**
 
@@ -118,7 +118,7 @@
 
 ### A.4 页签内容容器
 
-- 已安装页签渲染 `.skc_workspace`（A.10）；市场页签渲染 `.skc_tabPanel`：`padding: 32px var(--skc-page-inset) 48px; display:flex; flex-direction:column; align-items:center; gap:32px`，直接子元素 `max-width:960px; width:100%`。市场网格 / 卡片 / 详情原样保留（阶段 3 再对齐）。
+- 已安装页签渲染 `.skc_workspace`（A.10）；市场页签渲染 `.skc_tabPanel`：`width:100%; max-width:1000px; margin:0 auto; box-sizing:border-box; padding:20px 20px 48px; display:flex; flex-direction:column; align-items:center; gap:16px`，直接子元素 `max-width:960px; width:100%`。市场默认 list 对齐 0.4 Discover，grid 保留原网格（A.11，刻度见 `market.md` 附录 F）。
 
 ### A.7 欢迎态 / 错误态 / 行内原因 / 页脚
 
@@ -149,7 +149,7 @@
 | 元素 | 值 | 来源 |
 | --- | --- | --- |
 | 页内边距 | `clamp(24px,4vw,48px)`；≤767px 时 20px | `.skc_page` |
-| 内容最大宽 | 工作区内容 960px（`.skc_workspaceContent > *`）；市场 `.skc_tabPanel > *` 960px | `.skc_workspaceContent>*` / `.skc_tabPanel>*` |
+| 内容最大宽 | 工作区内容 960px（`.skc_workspaceContent > *`）；市场 `.skc_tabPanel` 外盒上限 1000px，直接子元素 960px | `.skc_workspaceContent>*` / `.skc_tabPanel` |
 | 页头条 | 52px 单行；`sticky top:0 z-index:5`、`bg-base`、底线 `.5px solid border-l3`、`padding-inline: 20px 16px`、`container: plugin-page-bar / inline-size`；darwin 收起侧栏左内距 `calc(var(--dsh-frame-leading-clearance,0px)+8px)`；页头行 `min-height:52px;padding-block:8px;grid minmax(0,1fr) auto;gap:12px` | `.skc_pageBar` / `.skc_pageHead` |
 | 标题 | **16px / 24px / 500**，占 36px；有页签时 `clip-path: inset(50%)` 视觉隐藏（h1 仍留给读屏） | `.skc_pageTitle` / `.skc_pageBarWithTabs .skc_pageHeading` |
 | 副标题 / ⓘ | 0.4 页头已移除（`.skc_pageIntro` / `.skc_infoButton` 与 `page.intro` / `page.info*` 文案键一并退场） | —— |
@@ -163,7 +163,7 @@
 | 图标瓦片 | `.skc_iconTile` 48 内容盒（content-box，无 `box-sizing`）、`.5px border-l3`、radius-lg、17/700；`.skc_marketIconImg` 100% `contain`；插件位 `.skc_pluginIconImg` 36×36 | `docs/contracts/visual-row.md` A.6 |
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
 | 骨架动画 | 2s `cubic-bezier(.36,0,.64,1)` infinite，1 → .6 → 1 | `@keyframes skc-skeleton` |
-| **市场页** | 筛选栏 / 网格 / 卡片 / 详情 / 确认弹窗的刻度 | 见 `docs/contracts/market.md` 附录 F（本表不重复维护市场行） |
+| **市场页** | 容器 / 工具栏 / list 行 / grid 保留 / 详情原语化的刻度 | 见 `docs/contracts/market.md` 附录 F（本表不重复维护市场行） |
 | **覆盖宿主 primitive 的规则** | 一律双类选择器（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画容器 | `test/styles.test.mjs` K154 |
 
 ### A.10 工作区、侧栏与统一详情（阶段 2，0.4.0-alpha.1 宿主实测）
@@ -212,7 +212,15 @@
 - **紧凑 ≤767**：单列；未选中只显侧栏；选中隐藏侧栏 + 详情屏 + `.skc_mobileBar`（sticky top 53 z2、padding 8 20、底线 `.5px border-l3`、返回按钮高 32 / coarse 44 + `IconChevronLeftOutlineMedium 18`）。返回恢复列表滚动；跨 768 缩窄/拉宽按选中态切列，已选中保留详情。
 - **统一详情**：`.skc_detailHeroIcon` 48×48 `radius-md` `bg-layer-2` 内描边 `.5px border-l2`；标题 22/500（≤767 20）、描述 14/1.7；动作区 gap 10、按钮高 36（coarse 44）；`.skc_detailColumns` 宽 >740 为 `minmax(0,1fr) 260px` gap `32px 64px`，右轨普通流不 sticky；≤740 由 `ResizeObserver` 切「概述 / 版本信息」下划线页签（高 38、gap 28、2px 选中下划线），选版本信息隐藏正文显示右轨。`dl.skc_detailFacts` 无分割线，代码等宽回退 `var(--dsh-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)`。详见 `docs/contracts/installed-detail.md`。
 
+### A.11 市场页签：默认 list、可选 grid 与详情原语（阶段 3）
+
+- `.skc_tabPanel`：`max-width:1000px; margin:0 auto; padding:20px 20px 48px; gap:16px`（内层最大宽 960px）。
+- `.skc_marketToolbar`：`display:flex; flex-wrap:wrap; align-items:center; gap:8px`；来源 / 排序 / 刷新为 `ghost/sm`，搜索容器 `flex:1; min-width:120px`、输入高 32px；`.skc_marketViewSwitch{margin-left:auto}`，激活视图按钮 `aria-pressed='true'` 用 `interactive-bg-hover`。
+- `.skc_marketGrid` 默认 `display:flex; flex-direction:column; gap:2px`；`[data-view='grid']` 保留 `repeat(auto-fill,minmax(280px,1fr)); gap:12px`。list 行 `.skc_marketRow`：`flex-direction:row; align-items:center; gap:14px; margin:0 -8px; padding:8px; border-radius:var(--dsw-radius-xl)`、无边框；中间标题 14/20/500 单行、描述 13/18 单行、元数据 12/18 单行；右侧动作 `z-index:1` 垂直居中（Button sm 28px）。
+- list 图标槽 `.skc_marketRowIcon`：48×48 `box-sizing:border-box`、`.5px solid border-l3`、`radius-lg`；内图 `.skc_marketRowIconImg` 36×36 `object-fit:contain`。grid 保留原 `.skc_iconTile` + `.skc_marketIconImg`。
+- 市场详情：`.skc_marketDetailDocument` 内 `DetailDocument` 区域摊平（`max-height:none; overflow:visible; border:0; padding:0`）；加载为 `DetailDocument` 骨架、失败为 `FailureNotice` + `useRetryNotice`，无旧 `.skc_marketFailure` 容器。已安装详情从市场进入的返回条 `.skc_detailBack` 为 12.5px tertiary 文本按钮。
+
 ## 验收
 
 - `test/styles.test.mjs` 逐条守本表与 `styles.js` 的取值对应；`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-row.test.mjs`、`test/view-installed-detail.test.mjs` 守 A.2 / A.3 / A.7 / A.10 的结构面。
-- A.9 / A.10 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`（阶段 3），再改本表与 `styles.js`。
+- A.9 / A.10 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`（已按 0.4.0-alpha.1 重采），再改本表与 `styles.js`。市场 list/grid 与详情原语化的刻度在 `market.md` 附录 F 与 `test/market-phase3.test.mjs` 对照。

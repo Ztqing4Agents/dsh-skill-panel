@@ -215,6 +215,12 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 
 ### 附录 F 市场视觉刻度
 
+> **阶段 3（0.4.0-alpha.1 对齐）**：市场页签默认 **list**（0.4 Discover `.cards` / `.card` 行式刻度），可选 **grid** 保留原 `repeat(auto-fill, minmax(280px,1fr))` 三列网格（下方旧表保留作为 grid 口径）。容器 `.skc_tabPanel` 宽上限 1000px（960 + 2×20）居中，padding `20px 20px 48px`，内部 gap 16；工具栏 `.skc_marketToolbar` 为 `flex-wrap:wrap; align-items:center; gap:8px`，来源 / 排序 / 刷新均 `ghost/sm`、搜索容器 `flex:1; min-width:120px` 且输入高 32px、分类 chips gap 6；`.skc_marketViewSwitch` 右对齐，两个图标按钮带 `aria-pressed` / `aria-label` / Tooltip，偏好存独立键 `dsh.skill-panel.market-view`（仅 `'list'|'grid'`，默认 list，读写 try/catch，非法值回退 list）。
+>
+> **list 行（默认）**：`.skc_marketGrid` 为 `display:flex; flex-direction:column; gap:2px`；`.skc_marketRow` 为 `flex-direction:row; align-items:center; gap:14px; margin:0 -8px; padding:8px; border-radius:var(--dsw-radius-xl)`，无边框，hover 只在 `@media (hover:hover)` 用 `interactive-bg-hover`；左侧 `.skc_marketRowIcon` 48×48 `box-sizing:border-box` + `.5px solid border-l3` + `radius-lg`，内图 `.skc_marketRowIconImg` 36×36 `contain`；中间标题 14/20/500 单行省略（`.skc_marketCardOpen`）、描述 13/18 tertiary 单行（`.skc_marketRowDesc`）、元数据 12/18 tertiary 单行（`.skc_marketMeta` 的版本 / 来源 / 精简统计）；右侧 `.skc_marketCardEnd` `position:relative; z-index:1` 垂直居中 `Button size="sm"`（高 28px）。整行点击仍只靠 `.skc_marketCardOpen::after{inset:0; border-radius:var(--dsw-radius-xl)}`。list 骨架 4 行（48 图标 + 两条骨架 bar）；grid 骨架保留首屏 6 卡与尾部 3 卡，骨架分段 12px 高。
+>
+> **市场详情**：原 `.skc_marketDetailSection` 概览正文改由 primitives `DetailDocument` + `detailDocumentState` + `useDetailDocumentLabels` 渲染，外层保留 `MarkdownBoundary` 兜底（`.skc_marketDetailDocument` 摊平内部滚动区），加载为骨架、失败为 `FailureNotice` + `useRetryNotice`；删除旧 `.skc_marketFailure` 容器与重复发丝线。操作按钮：已安装 / 已是最新（有台账且不在安装/更新中）为可点 `ghost/sm`，`aria-label` 用 `market.openInstalled`「在我的技能中查看 {name}」，点击切到已安装页签并选中该技能，详情返回可回市场列表（保留原搜索 / 筛选 / 排序 / 滚动）。新增文案键 `market.refresh`、`market.viewList`、`market.viewGrid`、`market.openInstalled`（zh/en 216 键总数）。
+>
 市场样式全部落在 `src/client/styles.js` 的 `skc_market*` 类里，取值逐字取自宿主插件市场的 `DiscoverSection` 规则体（宿主类名是构建哈希，只作证据，不进选择器）；**三处例外**（搜索框容器 / 搜索框 / 框内清除按钮）取自 `dsh-market` 的 `SearchInput`，每行都标了理由。市场**不新增任何颜色字面量**。
 
 | 类 | 取值（逐字） | 取自宿主哪条 |

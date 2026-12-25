@@ -125,6 +125,24 @@ function renderStore(store) {
   return renderToStaticMarkup(createElement(page.SkillsPage, { store, api: API_STUB, t }));
 }
 
+/** Render one already-seeded store in the optional grid view via the persisted key. */
+function renderStoreGrid(store) {
+  const previous = globalThis.window;
+  globalThis.window = {
+    ...(previous ?? {}),
+    localStorage: {
+      getItem: (key) => (key === 'dsh.skill-panel.market-view' ? 'grid' : null),
+      setItem: () => {},
+    },
+  };
+  try {
+    return renderStore(store);
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+}
+
 /**
  * A store parked on the market tab, ready to be seeded.
  * @param {Function} [seed] - mutates the store before it is returned.
@@ -144,6 +162,26 @@ function marketStore(seed) {
  * @returns {string} the markup.
  */
 function renderMarket(seed) {
+  // Existing card/grid cases opt into the optional grid view through the persisted key;
+  // the list view's default behavior is covered by renderMarketList and the phase-3 cases.
+  const previous = globalThis.window;
+  globalThis.window = {
+    ...(previous ?? {}),
+    localStorage: {
+      getItem: (key) => (key === 'dsh.skill-panel.market-view' ? 'grid' : null),
+      setItem: () => {},
+    },
+  };
+  try {
+    return renderStore(marketStore(seed));
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+}
+
+/** Render the market tab in its default list view (no stored preference). */
+function renderMarketList(seed) {
   return renderStore(marketStore(seed));
 }
 
@@ -321,7 +359,8 @@ test('K38 已安装 / 安装中 / 失败三态：按钮文案与禁用、行内�
   });
   assert.ok(installedHtml.includes('>已安装<'), '台账说装过时按钮写「已安装」');
   assert.ok(installedHtml.includes('title="已安装到 /tmp/skills/dev-god"'), 'title 给出安装路径');
-  assert.ok(/<button[^>]*disabled=""[^>]*>已安装</.test(installedHtml), '已安装的按钮禁用（没有覆盖入口）');
+  assert.match(installedHtml, /aria-label="在我的技能中查看 Dev God"/, '已安装按钮的可读名指向「在我的技能中查看」');
+  assert.equal(/<button[^>]*disabled=""[^>]*>已安装</.test(installedHtml), false, '已安装按钮不再禁用，可跨页签打开详情');
 
   const installingHtml = renderMarket((store) => {
     store.actions.marketPageAppended({
@@ -417,9 +456,10 @@ test('K39 详情三种失败/空态：加载中、加载失败可重试、无概
     store.actions.marketDetailOpen(detailItem);
     store.actions.marketDetailFailed({ code: 'E_SOURCE_TIMEOUT', message: 'timeout' });
   });
-  assert.ok(failed.includes('class="skc_marketFailure"'), '详情失败用同一个失败容器');
-  assert.ok(/role="alert"[^>]*>[\s\S]*?详情/.test(failed) || failed.includes('role="alert"'), '详情失败以 alert 播报');
-  assert.ok(failed.includes('>重试<'), '详情失败给重试按钮');
+  assert.ok(failed.includes('data-stub-failure-notice'), '详情失败走 primitives FailureNotice');
+  assert.ok(failed.includes('role="alert"'), '详情失败以 alert 播报');
+  assert.ok(failed.includes('读不到这个技能的详情'), '失败提示来自 market.detailError');
+  assert.ok(failed.includes('重试'), '详情失败给重试按钮');
   assert.ok(failed.includes('class="skc_marketCrumb"'), '失败时返回仍然可用');
 
   const sparse = renderMarket((store) => {
@@ -729,11 +769,9 @@ const MARKET_ACTIONS = [
   'marketUpdateStart',
 ].sort();
 
-test('K49 「技能市场」页签没有页头刷新，store 里也没有 marketReload（重取由面板自己驱动）', () => {
-  // 页头那一行（状态位 / 刷新 / 添加组）只属于已安装面——宿主在自己的市场页签上也是
-  // `hidden={!onInstalled}`。市场的重取入口是它自己的搜索 / 范围 / 排序 / 分类，以及整页
-  // 错误态里的「重试」。`marketReload()` 这个 action **保留**（面板仍用它清分页），只是页头
-  // 不再有它的入口。
+test('K49 市场页头整行工具条 hidden；工具栏刷新走面板回调，store 无市场重载 action', () => {
+  // 0.4 页头工具条整行只属于已安装面；阶段3 起市场在自己的 MarketFilters 工具栏提供
+  // 刷新按钮（调用面板 refresh 回调），不新增 store action。marketReload 仍不存在。
   const busy = renderMarket((store) => { store.actions.marketListLoading(); });
   assert.match(busy, /<div class="skc_toolbar" hidden="">/, '市场加载中页头工具条整行 hidden（0.4 宿主 hidden={!onInstalled}）');
   assert.equal(busy.includes('class="skc_status"'), false, '市场页签没有状态位');
@@ -814,14 +852,14 @@ test('K156 切语言后 chips 与详情事实表换列：同一份 categories，
     s.actions.marketLocale('zh');
   });
 
-  const zhHtml = renderStore(store);
+  const zhHtml = renderStoreGrid(store);
   assert.ok(zhHtml.includes('>办公效率<'), '中文界面：分类 chip 读 name');
   assert.equal(zhHtml.includes('Office Efficiency'), false, '中文界面不出现英文列');
   assert.ok(zhHtml.includes('>254万<') && zhHtml.includes('>14万<'), '中文界面：chip 计数用万（全部 = total、分类 = count）');
   assert.ok(zhHtml.includes('>1.2万<'), '中文界面：卡片收藏格同样用万（statSegments 传了 locale）');
 
   store.actions.marketLocale('en');
-  const enHtml = renderStore(store);
+  const enHtml = renderStoreGrid(store);
   assert.ok(enHtml.includes('>Office Efficiency<'), '英文界面：同一份数据换成 nameEn');
   assert.equal(enHtml.includes('办公效率'), false, '英文界面不出现中文列');
   assert.equal(enHtml.includes('skc_marketChipCount'), true, '换列不动数量位（数字照旧在）');
@@ -1195,7 +1233,8 @@ test('K79 没有品牌图的来源：不画 <img>、也不留空盒，标题行�
   assert.equal(matches(html, /class="skc_marketSourceMark"/g).length, 0, '没有品牌图就不渲染图形位');
   assert.equal(html.includes('<img'), false, '也不留下一个坏图或空 <img>');
   assert.ok(html.includes('skc_marketCardOpen'), '标题锚点照常（整卡仍可点）');
-  assert.equal(html.includes('aria-pressed'), false, '卡片本来就没有收藏控件（U5），更不依赖来源图');
+  const futureCard = html.slice(html.indexOf('data-skc-market-id'), html.indexOf('</li>', html.indexOf('data-skc-market-id')));
+  assert.equal(futureCard.includes('aria-pressed'), false, '卡片本来就没有收藏控件（U5），更不依赖来源图');
   assert.ok(html.includes('aria-label="下载 12"'), '三段数字照常');
 });
 
@@ -1564,7 +1603,7 @@ test('K102 追加下一页（pages > 0）期间：尾部 3 张占位卡与「加
     });
     it.actions.marketPageStart();
   });
-  const html = renderStore(store);
+  const html = renderStoreGrid(store);
   const market = store.getSnapshot().market;
   assert.equal(market.pages, 1, '已经加载过一页');
   assert.equal(market.page.status, 'loading', '追加请求在飞');

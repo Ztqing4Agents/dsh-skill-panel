@@ -1,5 +1,7 @@
 /**
- * The market toolbar: search box, source menu, sort menu, category chips.
+ * The market toolbar: source menu, search box, sort menu, manual refresh, list/grid switch
+ * and category chips. The order follows the host 0.4 Discover toolbar; the view switch is
+ * the local list/grid addition, kept on the right edge.
  *
  * The search box is debounced here, not in the store: the store holds the text and the
  * committed keyword, and this component owns the one timer that bridges them (the host
@@ -16,8 +18,13 @@ import {
   Input,
   Menu,
   Pill,
+  StateDot,
+  Tooltip,
   IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
+  IconCompactOutlineRegular,
+  IconFlatListOutlineRegular,
+  IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
@@ -86,7 +93,9 @@ function Select({ name, label, value, items, menu, className, onToggle, onSelect
  *   onFilter: Function}} props - market state, translate, and the three handlers.
  * @returns {import('react').ReactElement} the toolbar.
  */
-export function MarketFilters({ market, t, onInput, onCommit, onFilter }) {
+export function MarketFilters({
+  market, t, onInput, onCommit, onFilter, view = 'list', onView, onRefresh, refreshing = false,
+}) {
   const [menu, setMenu] = useState(null);
   /** The field container, so the clear button can hand focus back to the input. */
   const fieldRef = useRef(null);
@@ -181,6 +190,16 @@ export function MarketFilters({ market, t, onInput, onCommit, onFilter }) {
   return (
     <>
       <div className={cn('marketToolbar')}>
+        <Select
+          name="source"
+          label={t('market.sourceLabel')}
+          value={selectedSource}
+          items={sourceItems}
+          menu={menu}
+          className={cn('marketSelect')}
+          onToggle={onToggle}
+          onSelect={onSelect}
+        />
         <span className={cn('marketSearchField')} ref={fieldRef}>
           <Input
             className={cn('marketSearch')}
@@ -226,25 +245,51 @@ export function MarketFilters({ market, t, onInput, onCommit, onFilter }) {
           )}
         </span>
         <Select
-          name="source"
-          label={t('market.sourceLabel')}
-          value={selectedSource}
-          items={sourceItems}
-          menu={menu}
-          className={cn('marketSelect')}
-          onToggle={onToggle}
-          onSelect={onSelect}
-        />
-        <Select
           name="sort"
           label={t('market.sortLabel')}
           value={selectedSort}
           items={sortItems}
           menu={menu}
-          className={cn('marketSelect', 'marketSelectTrailing')}
+          className={cn('marketSelect')}
           onToggle={onToggle}
           onSelect={onSelect}
         />
+        <Tooltip label={t('market.refresh')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t('market.refresh')}
+            disabled={refreshing === true}
+            onClick={() => onRefresh?.()}
+            icon={refreshing === true
+              ? <StateDot state="ongoing" size={13} />
+              : <IconRefreshOutlineRegular size={14} />}
+          />
+        </Tooltip>
+        <span className={cn('marketViewSwitch')}>
+          <Tooltip label={t('market.viewList')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn('marketViewButton')}
+              aria-label={t('market.viewList')}
+              aria-pressed={view === 'list'}
+              onClick={() => onView?.('list')}
+              icon={<IconFlatListOutlineRegular size={14} />}
+            />
+          </Tooltip>
+          <Tooltip label={t('market.viewGrid')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={cn('marketViewButton')}
+              aria-label={t('market.viewGrid')}
+              aria-pressed={view === 'grid'}
+              onClick={() => onView?.('grid')}
+              icon={<IconCompactOutlineRegular size={14} />}
+            />
+          </Tooltip>
+        </span>
       </div>
       {chips.visible ? (
         <div className={cn('marketChips')} role="group" aria-label={t('market.categoriesLabel')}>

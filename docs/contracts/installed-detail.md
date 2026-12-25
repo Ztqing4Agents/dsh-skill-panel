@@ -10,7 +10,7 @@
 
 已安装页签在阶段 2 改为「左侧技能列表 + 右侧统一详情」工作区（`docs/contracts/visual.md` A.10）。本页规定右侧详情（技能详情 `InstalledDetail` 与内置包详情 `PluginDetail`）：Hero、动作区、正文、右轨元数据 / 版本、窄容器页签、删除与更新口径。左侧列表、搜索、分组折叠、宽度拖拽与欢迎态见 `docs/contracts/visual-row.md` 与 `docs/contracts/client.md` §3.9.2。
 
-不覆盖：市场页的网格 / 详情（阶段 3 再对齐，`docs/contracts/market.md` 附录 F 仍是市场当前刻度）；服务端版本路由与写路由（`routes.md` / `market-routes.md`）。
+不覆盖：技能市场的 list/grid 双视图、工具栏刷新、市场详情的 `DetailDocument` 复用与跨页签返回（见 `docs/contracts/client.md` §3.9 与 `docs/contracts/market.md` 附录 F）；服务端版本路由与写路由（`routes.md` / `market-routes.md`）。
 
 ## 条款
 
@@ -38,7 +38,8 @@
 
 - 与技能详情共用 `.skc_detail` / `.skc_detailHero` / `.skc_detailColumns` / `.skc_detailRail` / `.skc_detailFacts`；Hero 画宿主 `PluginArtworkDefault`（36 在 48 盒内，不挂粉彩底）与包名、版本 Tag、包描述。
 - 主列是「包含的技能」`sectionHead`（标题 + `plugin.countRunning` 计数）与 `callRow` 行（41px 图标、两行裁切描述、状态点 + `EnableControl`）；右轨事实表为包名（`detail.factPackage`）、版本（`detail.factVersion`，有时）、来源=内置。
-- 旧 `DetailCrumb` / `.skc_marketCrumb` 面包屑（仅市场详情仍用自己的 `.skc_marketCrumb`）、旧卡片列表与 `.skc_detailPage` 整页替换一并退役。
+- 旧 `DetailCrumb` 与旧单栏卡片详情退役；市场详情仍用 `.skc_marketCrumb`。从市场「已安装」动作进入的已安装详情新增 `.skc_detailBack`（桌面详情顶部返回市场），≤767 由 `.skc_mobileBar` 的返回按钮承担（文案 `market.detailBack`）；普通进入不显示返回市场。
+- **跨页签**：市场卡/详情的已安装、已是最新动作调用 `openDetailFromMarket(row)`，原子写入 `tab='installed'`、`detailOrigin='market'`、`detail` loading 与 `pluginDetail=null`；页面进入已安装 effect 遇到 `detailOrigin==='market'` 不执行 `resetPage`。`detailOrigin` 只在内存、不持久化；返回市场 `closeDetail()` + `setTab('market')` 清掉 origin，市场搜索 / 筛选 / 排序 / 已加载页 / `scrollTop` 原样保留。
 
 ### 更新检测与页头
 
@@ -92,13 +93,13 @@
 
 ### 文案（`locale/*.json`，单层扁平点号键，本页 45 个）
 
-本页 `detail.*` 共 **45** 个键（`checkAgain`、`checking`、`upToDate`、`checkedAt`、`newerVersion`、`checkFailed`、`checkOffline`、`sectionVersion`、`sectionInfo`、`factVersion`、`factSource`、`factCodeSource`、`factInstallPath`、`factPackage`、`sourceBuiltin`、`sourceLocal`、`viewRepo`、`retry`、`error`、`loading`、`noBody`、`truncated`、`uninstall`、`update`、`updating`、`updateTitle`、`updateBody`、`updateOk`、`updateFailed`、`updateRolledBack`、`updateLost`、`updateUnknown`、`updateRemoveFailed`、`updateKeptDetail`、`updateTo`、`publishedAt`、`newVersionCount`、`collapse`、`moreNewVersions`、`enableAction`、`disableAction`、`moreActions`、`documentTitle`、`tabsLabel`、`tabOverview`）。另有 4 个 `delete.{title,body,confirm,factDir}` 与 `markdown.*` 六个 chrome 键（见 `client.md` §8.3），不计入这 45 个。全字典键数以 `check:i18n` 输出为准（212 键）。退役键：`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.uninstallSoon`、`status.count`、`status.offSuffix`、`status.updates*`、`page.intro`、`page.info*`——都不会再回来。
+本页 `detail.*` 共 **45** 个键（`checkAgain`、`checking`、`upToDate`、`checkedAt`、`newerVersion`、`checkFailed`、`checkOffline`、`sectionVersion`、`sectionInfo`、`factVersion`、`factSource`、`factCodeSource`、`factInstallPath`、`factPackage`、`sourceBuiltin`、`sourceLocal`、`viewRepo`、`retry`、`error`、`loading`、`noBody`、`truncated`、`uninstall`、`update`、`updating`、`updateTitle`、`updateBody`、`updateOk`、`updateFailed`、`updateRolledBack`、`updateLost`、`updateUnknown`、`updateRemoveFailed`、`updateKeptDetail`、`updateTo`、`publishedAt`、`newVersionCount`、`collapse`、`moreNewVersions`、`enableAction`、`disableAction`、`moreActions`、`documentTitle`、`tabsLabel`、`tabOverview`）。另有 4 个 `delete.{title,body,confirm,factDir}` 与 `markdown.*` 六个 chrome 键（见 `client.md` §8.3），不计入这 45 个。全字典键数以 `check:i18n` 输出为准（216 键；阶段 3 新增 `market.refresh` / `market.viewList` / `market.viewGrid` / `market.openInstalled`）。退役键：`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`detail.checkUnavailable`、`detail.checkIdle`、`detail.uninstallSoon`、`status.count`、`status.offSuffix`、`status.updates*`、`page.intro`、`page.info*`——都不会再回来。
 
 ### 点击边界
 
 - 侧栏行是普通 `<button class="skc_entry">`（`aria-current="page"` 选中），行内没有开关、没有 `<a>`、没有 `::after` 点击层；点行只负责选中并打开右侧详情。
 - 详情页内部的面包屑已删除；启用/停用、更新、重新检查、重试、更多菜单、卸载都是普通按钮 / 菜单项。`EnableControl` 是 `role="switch"` 的按钮，不是整区可点。
-- 市场详情仍用自己那套 `.skc_marketCardOpen::after` + `.skc_marketCardEnd{z-index:1}`（阶段 3 再改）；两页都没有复制入口。
+- 市场列表行 / 网格卡与市场卡详情同样使用 `.skc_marketCardOpen::after{inset:0}` + `.skc_marketCardEnd{z-index:1}` 的唯一点击层与唯一动作位；已安装 / 已是最新按钮为可点 `ghost/sm`（跨页签），不再是禁用死按钮；两页都没有复制入口。
 
 ## 验收
 

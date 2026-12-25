@@ -12,7 +12,7 @@
  * failure and gets the error state with a retry - while an empty list is not a failure,
  * it is an empty state.
  */
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, StateDot, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
 import { cn } from './styles.js';
@@ -38,6 +38,7 @@ import { MarketConfirm, UpdateConfirm } from './market-confirm.jsx';
 import { MarketDetail } from './market-detail.jsx';
 import { MarketFilters } from './market-filters.jsx';
 import { MarketChipsSkeleton, MarketSkeleton, MarketTailSkeleton } from './market-skeleton.jsx';
+import { readMarketView, writeMarketView } from './workspace.js';
 
 /** How close to the bottom the next page starts loading, in pixels. */
 const PREFETCH_PX = 200;
@@ -64,10 +65,11 @@ const UPDATE_RELOAD_CODES = new Set([
 
 /**
  * Render the market tab.
- * @param {{store: object, api: object, t: Function}} props - page store, API client, translate.
+ * @param {{store: object, api: object, t: Function, onOpenInstalled?: Function}} props -
+ *   page store, API client, translate and the cross-tab installed-detail handler.
  * @returns {import('react').ReactElement} the panel.
  */
-export function MarketPanel({ store, api, t }) {
+export function MarketPanel({ store, api, t, onOpenInstalled }) {
   const getSnapshot = useCallback(() => store.getSnapshot().market, [store]);
   const market = useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
   const rootRef = useRef(null);
@@ -75,6 +77,15 @@ export function MarketPanel({ store, api, t }) {
   /** The last scroll offset the list itself showed; valid even after the DOM is swapped. */
   const lastScroll = useRef(0);
   const detailOpen = market.detail !== null;
+  const [view, setView] = useState(() => {
+    try {
+      return readMarketView(typeof window === 'undefined' ? null : window.localStorage);
+    } catch {
+      return 'list';
+    }
+  });
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshInFlight = useRef(false);
 
   /**
    * The scroll container of the page, found from the panel's own box.
@@ -169,12 +180,12 @@ export function MarketPanel({ store, api, t }) {
    *     (and from clearing its stale notice).
    * @returns {Promise<void>}
    */
-  const loadFirst = useCallback(async () => {
+  const loadFirst = useCallback(async (reset = false) => {
     firstToken.current += 1;
     const token = firstToken.current;
     const current = store.getSnapshot().market;
     const key = marketQueryKeyOf(current);
-    store.actions.marketListLoading();
+    store.actions.marketListLoading(reset === true);
     try {
       const page = await fetchPage({
         source: current.filters.source,
@@ -291,6 +302,42 @@ export function MarketPanel({ store, api, t }) {
       store.actions.marketDetailFailed({ code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' });
     }
   }, [api, store]);
+
+  /** Persist the chosen view under the independent key; storage errors keep it in memory. */
+  const changeView = useCallback((next) => {
+    let storage = null;
+    try {
+      storage = typeof window === 'undefined' ? null : window.localStorage;
+    } catch {
+      storage = null;
+    }
+    setView(writeMarketView(storage, next));
+  }, []);
+
+  /** Manual refresh: re-read the current first page and installed ledger without clearing the query. */
+  const refresh = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    setRefreshing(true);
+    try {
+      await Promise.all([loadFirst(true), loadInstalled()]);
+    } finally {
+      refreshInFlight.current = false;
+      setRefreshing(false);
+    }
+  }, [loadFirst, loadInstalled]);
+
+  /** Open the installed detail for an installed/latest card, saving the list offset first. */
+  const openInstalled = useCallback((item) => {
+    const current = store.getSnapshot().market;
+    if (current.detail === null) {
+      const body = scrollBody();
+      const top = body === null ? lastScroll.current : body.scrollTop;
+      lastScroll.current = top;
+      store.actions.marketSetScroll(top);
+    }
+    onOpenInstalled?.(item, ledgerRecordFor(current, item));
+  }, [onOpenInstalled, store]);
 
   /** Open the inline detail view, remembering the list's scroll offset first. @param {object} item - the market item. @returns {void} */
   const openDetail = useCallback((item) => {
@@ -510,12 +557,17 @@ export function MarketPanel({ store, api, t }) {
           onRetry={() => void loadDetail(market.detail?.item ?? {})}
           onInstall={askInstall}
           onUpdate={askUpdate}
+          onOpenInstalled={openInstalled}
         />
       ) : (
         <Fragment>
           <MarketFilters
             market={market}
             t={t}
+            view={view}
+            onView={changeView}
+            onRefresh={refresh}
+            refreshing={refreshing || market.listStatus === 'loading'}
             onInput={(text) => store.actions.marketSetInput(text)}
             onCommit={(text) => store.actions.marketCommitKeyword(text)}
             onFilter={(patch) => store.actions.marketSetFilter(patch)}
@@ -523,7 +575,7 @@ export function MarketPanel({ store, api, t }) {
           {(market.categoriesLoading && !chipsRow) || (market.boot === 'loading' && market.sources.length === 0)
             ? <MarketChipsSkeleton />
             : null}
-          {loadingFirst ? <MarketSkeleton label={t('market.loading')} /> : null}
+          {loadingFirst ? <MarketSkeleton label={t('market.loading')} view={view} /> : null}
           {/* The refresh failed but a previous answer for this query is still here: one line
               above the grid says so, and the grid below it is that older answer. Deliberately
               not the whole-page error state (nothing is missing that the reader can see), and
@@ -570,19 +622,21 @@ export function MarketPanel({ store, api, t }) {
             </span>
           ) : null}
           {market.items.length === 0 ? null : (
-            <ul className={cn('marketGrid')} aria-busy={market.page.status === 'loading'}>
+            <ul className={cn('marketGrid')} data-view={view} aria-busy={market.page.status === 'loading'}>
               {market.items.map((item) => (
                 <MarketCard
                   key={marketKeyOf(item)}
                   item={item}
                   market={market}
                   t={t}
+                  view={view}
                   onOpen={openDetail}
                   onInstall={askInstall}
                   onUpdate={askUpdate}
+                  onOpenInstalled={openInstalled}
                 />
               ))}
-              {loadingTail ? <MarketTailSkeleton /> : null}
+              {loadingTail ? <MarketTailSkeleton view={view} /> : null}
             </ul>
           )}
           {/* The "loading more" row belongs to the list, not to the toolbar: as a fourth

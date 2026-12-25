@@ -134,6 +134,8 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
    - 「让 Agent 创建技能」真机只验到「会话区切到创造模式草稿 + 输入区出现」（`data-agent-preset` / `data-preset` 在真机上是空的、屏幕文字里没有 `cordis`），别指望验到更多。
    - 判插件名用**精确相等**（`includes('技能')` 会被「技能面板」蒙混）；切语言走应用内「设置 → 通用 → 语言」，`resolveText` 即时换、不用重载。
 
+**v1.3.0 阶段 3（市场双视图、跨 Tab 与参考重采）**：`test/market-phase3.test.mjs` 覆盖 view 偏好独立键读写 / 异常回退、list 默认与 grid 保留、工具栏刷新第一页 + installed 重读（保留 keyword / filters / sort、进行中 disabled）、市场详情 `DetailDocument` + `FailureNotice` 三态、市场已安装动作切回已安装详情并返回时保留搜索 / 筛选 / 排序 / 已加载页 / scrollTop、≤767 详情屏与 mobileBar 返回市场、以及 list 行 / grid / tabPanel / detailBack 的样式刻度；`docs/reference/host-plugin-page.md` 已按本机 0.4.0-alpha.1 asar 整份重采（52px 单行页头、双栏工作区、统一详情、Discover 列表实测声明值）。真实像素、暗色与 coarse 指针仍按 L4 人工复核。
+
 **K75–K85 的红绿**：K75 / K76 / K77 / K85 已随阶段 A 全链路退役（无落点、号不复用；其负向门禁由 K181 接管），K80 更早已退役；其余 K78 / K79 / K81–K84 全部进 `npm test`（K78 与 K82 为 L1/L2，K79 与 K83–K84 含渲染半边，K81 为门禁），没有一条靠真机抽查；真机口径见上面第 8 条。
 
 ## 验收

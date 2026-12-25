@@ -146,5 +146,7 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // welcome pane and unified detail with DetailDocument/FailureNotice. The artifact is
   // 210736 B, so the old 210 KB ceiling was crossed by real feature code, not a bundled
   // React (which would add >=130 KB). Raise the tripwire only, never turn it into a budget.
-  assert.equal(size < 215_000, true, `产物不超过 215 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  // 225 KB: stage 3 added the list/grid market, DetailDocument in market detail, manual
+  // refresh and cross-tab return. The artifact is 220361 B; same tripwire, same rationale.
+  assert.equal(size < 225_000, true, `产物不超过 225 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

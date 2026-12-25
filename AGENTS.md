@@ -58,7 +58,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 7. **frontmatter 改写只能走 `lib/frontmatter.js`**：现成实现（含 skill-explorer 的
    `setFrontmatterField`）会把 CRLF 洗成 LF。本机 `indiv-guipi--find-skills/SKILL.md` 就是 CRLF 样本。
 8. **`exports["./client"]` 必须是字符串 `"./client.js"`**：宿主 `clientExportOf()` 硬契约。
-9. **点击边界按页签划（阶段 2 起）**：「已安装」工作区的侧栏条目 `.skc_entry` 是普通 `<button>`（`aria-current="page"` 选中，行内没有开关、没有 `<a>`、没有 `::after` 覆盖层），点击只负责选中并打开右侧统一详情；详情里的更新 / 启用停用（`Button role=switch`）/ 更多菜单 / 卸载都是普通按钮，**没有第二可点区、没有复制入口**；「技能市场」页签阶段 2 不改，仍是 `marketCardOpen::after{inset:0}` 铺满整卡 + `marketCardEnd{z-index:1}` 唯一动作位（阶段 3 再对齐）。两页都不许用 JS 拦冒泡代替层级，行 hover 只出现在可点的行上。
+9. **点击边界按页签划（阶段 3 起）**：「已安装」工作区的侧栏条目 `.skc_entry` 是普通 `<button>`（`aria-current="page"` 选中，行内没有开关、没有 `<a>`、没有 `::after` 覆盖层），点击只负责选中并打开右侧统一详情；详情里的更新 / 启用停用（`Button role=switch`）/ 更多菜单 / 卸载都是普通按钮，**没有第二可点区、没有复制入口**；「技能市场」默认 `list`（可选 `grid`）同样以标题按钮 `.skc_marketCardOpen::after{inset:0}` 铺满条目 + 唯一动作位 `.skc_marketCardEnd{z-index:1}`（已安装 / 已是最新为可点 `ghost/sm`，点击切回已安装并定位详情）；两页都不许用 JS 拦冒泡代替层级，行 hover 只出现在有悬停媒体查询下。
 10. **不写别人的存储**：`~/.dsh/skills-manager/state.json`、`skill-market/*`、`.skills-lock.json` 只读。
 11. **Client 半部 `inject` 与 `ctx.*` 严格对齐**：读到未声明的服务会抛 `cannot get property "X" without inject`，
     后果是**整页 web boot 失败**（不是单个面板不显示），宿主还会把 entry 打成 `disabled: true`。`ctx.effect` 是核心能力、不要写进 inject；

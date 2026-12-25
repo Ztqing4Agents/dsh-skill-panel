@@ -82,7 +82,7 @@ market = {
 | `bootstrap` 成功 | `boot=ready` | 填 `sources/categories`；`categoriesOk=false` 时分类行换成一句说明 |
 | `bootstrap` 失败 | `boot=ready`（**不是 error**） | `sources` 回落内置三 scope，列表照打，分类行换成一句说明 |
 | 关键词变化 | 250ms 防抖后提交；**IME 组字期间先攒着，组字结束才提交**（否则中文用户会被半成品过滤） | 请求中**保留旧 items**（`aria-busy`），不换骨架；工具栏不动；尾部也不插占位卡（`pages` 已归零，那是首屏重取不是追加）；**提交那一刻 `scrollTop` 写 0**（见下条落点） |
-| ~~页头「刷新」（市场页签）~~ **已删除** | 市场页签不渲染页头工具条（见 §3.5 的组件树），且 `marketReload()` 这个 action 已按用户裁决**一并删除**（零调用方不留，见 `docs/contracts/decisions.md` 附录 S-16）：**市场重取只由面板自身的 effect（切回页签 / 搜索 / 筛选变化）与整页错误态的「重试」驱动**；相邻几行「保留 `items` 与图标、只清分页与详情」的口径与 `clearedPaging`/`pages=0` 语义不变，只是现在挂在这些 driver 上。**市场重取只有四条路**：①切回页签的面板 effect ②搜索落定（`marketCommitKeyword`）③筛选变化（`marketSetFilter`）④整页错误态的「重试」——没有第五条，也没有页头刷新 | —— |
+| 页头「刷新」（市场页签） | —— | 页头工具条整行仍 `hidden={!onInstalled}`，`marketReload()` action 仍已删除（零调用方）；**阶段 3 起市场工具栏自带 `ghost/sm` 刷新按钮**，点它手动重取当前查询第一页 + `market/installed`（不切页签、不离开市场；`loadFirst(true)` 把 `pages` 归 0 后走第一页，保留筛选 / 搜索 / 排序；答案落地后 `pages=1`、`stale=null`，按钮进行中 disabled + `StateDot ongoing`）。面板初始 effect 仍只在 `pages===0` 时取第一页，切走再回来（`pages>0`）不重取；「重试」入口、搜索 / 筛选驱动照旧 |
 | 回车（非组字）/ 点 × / 清空输入 | 立刻提交，不经防抖（× 与回车都取消在飞的防抖） | × 在**框内**（`.skc_marketSearchField` 里绝对定位），同时清 `input` 与 `keyword` 并把焦点送回输入框；不动 scope 与分类 |
 | 切 scope / 分类 / 排序 | 清 `pages/cursors/exhausted`、关详情；**`items` 保留**（旧卡直出，`clearedPaging` 按「有 items 就 ready」给 `listStatus`）；`bootScope !== filters.source` 时补一次 `bootstrap?source=`（带 token 守卫，旧响应不覆盖新数字） | 值没变时不重拉；重取期间不换骨架，答案落地时整表替换（`loadFirst` 不带 `existing`，旧卡不会串进新查询）；切 scope 时 chips 行留着旧数字就地换新，**只有还没有 chips 行时才画 chips 骨架**；落点见下一条 |
 | 落点：`source`/`category`/`sort`/`keyword` 任一真的变化 | —— | 面板的 paint effect（`useLayoutEffect`；字符串渲染时降级成 `useEffect`）瞬时把**面板自己那个滚动容器**的 `scrollTop` 写 **0**，不做平滑滚动、不等浏览器夹取：跳变是那一帧的初始状态，不是动画。三条筛选与搜索的落点因此由我们决定、与答案长短无关（真机四条路径都落在 0，且换表那一帧 `scrollTop` 就已经是 0）。刷新**不在**这条里（保留原位置）；翻页、加载态、详情往返也不在（键没变）。落地后首卡在吸顶页头之下 150px，不会被压住 |
@@ -110,34 +110,31 @@ market = {
 #### 3.9.2 组件树与文件
 
 ```text
-SkillsPage (page.jsx：PageHeader (header.jsx，0.4.0-alpha.1 的 52px 单行 sticky 页头条) + 两个页签)
-├─ PageHeader：标题 h1（有页签时 clip-path 视觉隐藏）｜下划线 SegmentedTabs（36px 高、gap 22、≤767 gap 18、滑块隐藏、选中 2px 下划线）｜toolbar：**整行留在 DOM，市场页签挂 `hidden={!onInstalled}`**（0.4 宿主同形）＝视觉隐藏刷新播报位（`role=status`，仅刷新轮 `loading`/`checking` 有字）｜刷新（详情打开时 = 关详情 + 重拉）｜`＋ 添加技能 ⌄`（可用：主按钮直接开弹窗，chevron 开两项菜单「安装第三方技能」/「让 Agent 创建技能」（见 §3.9.7）——**菜单是浮层，不属于「整区可点」**，与刷新/面包屑同级）。可见的 `updatesNote` 状态句、副标题与 ⓘ 都不在 0.4 页头；「技能市场」页签的市场工具栏是搜索 / 范围 / 排序 / 分类，重取由面板自己的 effect 与整页错误态的「重试」驱动
-├─ workspace（已安装页签）：`.skc_workspace` 双栏 = `SidebarList`（分组 已安装→本地→内置、搜索、折叠、34px 紧凑条目、更新蓝点、拖拽手柄；桌面 sticky 独立滚动）+ 右侧详情屏（未选中 `WelcomePane` 两态；选中 `InstalledDetail` 统一详情 / `PluginDetail` 内置包详情；≤767 选中隐藏侧栏 + sticky 返回栏）。默认不自动选中首项；搜索过滤掉选中项时详情保持；删除选中后清空选中退欢迎态（窄屏退列表）并 `detailSeqRef++`。
+SkillsPage (page.jsx：PageHeader 52px sticky 单行页头 + 两个页签；market↔installed 返回上下文在 store 非持久字段 detailOrigin)
+├─ PageHeader：标题 h1 / SegmentedTabs / toolbar（市场页签 hidden={!onInstalled}）｜刷新（详情打开时 = 关详情 + 重拉）｜＋ 添加技能 ⌄（详见 §3.9.7）；0.4 页头无可见 updatesNote、副标题与 ⓘ
+├─ workspace（已安装页签）：`.skc_workspace` 双栏 = SidebarList（分组 / 搜索 / 折叠 / 34px 条目 / 更新蓝点 / 拖拽手柄；桌面 sticky 独立滚动）+ 右侧 InstalledDetail / PluginDetail / WelcomePane；≤767 选中隐藏侧栏 + sticky mobileBar（从市场进入时返回文案为「返回市场」，否则「返回技能列表」）。
 └─ tabPanel(market) → MarketPanel (market-panel.jsx)
-    ├─ MarketFilters (market-filters.jsx)：Input(250ms 防抖，× 在框内) / Menu(来源 = 所有来源｜SkillHub｜ClawHub) / Menu(排序) —— **工具栏恒三个子元素** / Pill(分类 chips + 数量)
-    ├─ 首屏骨架｜整页错误态（当前 scope 失败）｜空态
-    ├─ ul.skc_marketGrid → MarketCard (market-card.jsx) × N（**头部 = 48 头像 + 标题行（标题 + 来源图）/ 作者行 + 动作位**；正文 = 描述 3 行 / 标签 chips / 三段 `评分·下载·收藏`；动作位只有一个座位（安装｜更新｜安装中…｜正在更新…｜已安装｜已是最新版本｜失败重试，七态见 §3.9.1）；**追加下一页时**尾部 3 张骨架；头像位是 MarketIcon → tileElement）
-    ├─ ul 之后：加载更多一行（`skc_marketLoadMore` = 圆点 + `market.loadingMore`，**视觉件 `aria-hidden`**，只在「已有卡片 + 正在追加」时出现；播报仍由上面那条 sr-only `role="status"` 负责）
-    ├─ MarketDetail (market-detail.jsx)：面包屑 + 头（同一个动作位）+ 事实表 + 概览 + 文件
-    └─ MarketConfirm (market-confirm.jsx)：Modal（width:min(480px,100vw - 32px)）——安装确认；更新确认复用同文件的 `UpdateConfirm`（已安装详情页那个，零新增组件）
-SkillDialogs (skill-dialogs.jsx)：`AddSkillDialog`（已安装页签工具栏打开的输入弹窗，三态见 §3.9.7）/ `DeleteConfirm`（详情页头的卸载确认，一行路径事实 + 取消/卸载）
-MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)
-icon-tile.jsx：IconTile / tileElement / useIconState（共用视觉单元）；plugin-detail.jsx：PluginDetail（内置 provider 页，第二级详情）
-markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情共用同一段正文渲染与同一条兜底；换 `text`（切技能/切页签）时边界随 `text` 复位，前一段的失败不传染给后一段）
+    ├─ MarketFilters (market-filters.jsx)：工具栏 flex-wrap gap8 = 来源 Menu(ghost/sm) → 搜索 Input(250ms 防抖，× 在框内，高 32px) → 排序 Menu(ghost/sm) → 刷新 Button(ghost/sm, aria-label+Tooltip) → 视图切换（list/grid，ghost/sm，aria-pressed+aria-label+Tooltip）；分类 Pill chips(gap6)。
+    ├─ 首屏骨架（list 4 行 / grid 6 卡）｜整页错误态｜空态
+    ├─ MarketCard (market-card.jsx) × N：默认 list（`ul.skc_marketGrid[data-view='list']` flex column gap2；每行 `.skc_marketCard.skc_marketRow`：48 图标槽内图 36×36 + 标题/单行描述/单行版本·来源·统计 + 右侧动作位）；可选 grid（`data-view='grid'`，保留原 3 列网格卡：描述 3 行 / 标签 / 三段统计）；同一 MarketIcon → tileElement、同一 InstallAction 七态；追加下一页时 list 2 行 / grid 3 卡尾部骨架。
+    ├─ ul 之后：加载更多一行（`skc_marketLoadMore`，aria-hidden；播报由 sr-only role=status 负责）；到底 / 追加失败页脚
+    ├─ MarketDetail (market-detail.jsx)：面包屑 + 头（同一个动作位）+ 事实表 + `DetailDocument` 正文（`detailDocumentState` + `useDetailDocumentLabels`，外层 MarkdownBoundary；加载骨架 / 失败 FailureNotice + useRetryNotice）+ 文件
+    └─ MarketConfirm / UpdateConfirm (market-confirm.jsx)：Modal；安装确认与更新确认
+MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（IconTile / tileElement / useIconState）；markdown.jsx（MarkdownBoundary / MarkdownBlock）
 ```
 
 八条结构约束：
 
-1. **整卡可点只有一个手段**：标题按钮 `.skc_marketCardOpen::after{inset:0}` 铺满整卡，**唯一的动作位**用显式层级浮在上面——安装位 `.skc_marketCardEnd{z-index:1}`（坐在头部右侧）；卡片里只有这一个动作位，其余区域（含**标签行**与三段数字）都落在点击层上、点的都是「进详情」。不做 `<a href>`、不加第二个可点区域、不用 JS 拦冒泡代替层级。**「已安装」的行用同一条手段**：标题按钮 `.skc_cardOpen::after{inset:0}` 铺满整行、开关位 `.skc_cardEnd{z-index:1}` 浮起，软链行的 `roTag` 不浮起、不可点；两处都不许出现「看着能点、点了没反应」。
-2. **两种详情替换范围不同，是刻意的**：市场详情就地替换网格（页头保留）；**已安装详情替换整页页头 + 列表**（`PageHeader` 整块不渲染，详情从面包屑开始，顶端只留一条拖窗口的空条），与宿主的插件详情同构。两者返回都不重拉任何东西。
-3. 详情正文用宿主 primitives 的 `MarkdownText` 渲染（与对话里的第三方 markdown 同一个渲染器，不自造 sanitizer）；渲染抛错或正文为空时回落纯文本 + `market.detailNoOverview`。
+1. **点击层只有一个手段**：市场卡片 / 列表行的标题按钮 `.skc_marketCardOpen::after{inset:0}` 铺满整卡（list 行圆角同 xl），**唯一动作位** `.skc_marketCardEnd{z-index:1}` 浮在头部右侧；标签、描述、统计都落在点击层之下，不做 `<a href>`、不加第二个可点区、不用 JS 拦冒泡。已安装区侧栏 `.skc_entry` 是原生 button（无覆盖层），详情控件全是普通按钮；两页都没有复制入口。
+2. **两种详情替换范围不同**：市场详情就地替换列表（页头保留）；已安装详情在桌面只替换右侧 `.skc_detailPane`、窄屏隐藏侧栏显示详情屏。市场已安装 / 已是最新动作可切到已安装页签并选中同一技能（桌面右侧直接加载详情，≤767 直接进详情屏），返回市场恢复列表、搜索 / 筛选 / 排序、已加载页与 `scrollTop`；不重新请求列表。
+3. 正文统一用宿主 primitives `DetailDocument` 管线（`detailDocumentState` / `useDetailDocumentLabels`；市场详情与已安装详情都保留 `MarkdownBoundary` 兜底）；加载失败用 `FailureNotice` + `useRetryNotice`，不自造 sanitizer，不新增局部失败容器。
 4. 组件只读 props（`store/api/t`）写 `store.actions`，不直接 `fetch`；只有滚动位置恢复与触底预取读 DOM，且都在 `useEffect` 里（字符串渲染不触发）。
 5. **一次只问一个 scope**：来源菜单是 `所有来源`（默认）/`SkillHub`/`ClawHub` 三项——`all` 上游就是一次不带 `source` 的请求，所以仍不存在「两源同屏」「部分源失败提示条」，当前 scope 失败即整页错误态（可重试）。分类行三个 scope 都渲染（同一张 12 类表，计数按 scope 各算），menu 选项与计数来自 `bootScope` 那一份；`all` 下不判「这个来源暂时没有技能」。
 6. **分类 chip 带数量、名字按语言取槽**：`全部` 用 `bootstrap.total`，各分类用 `categories[].count`；`count` 为 `null` 时数字位整段不渲染（不写 0、不写破折号），`countsOk:false` 时所有数字位都不出现。格式是 `countText(value, locale)` → `Intl.NumberFormat(<locale>, {notation:'compact'})`，`locale` 就是上面那个宿主 active locale（空串/缺省退回运行时默认，`try/catch` 兜底成原数字）：同一份数字中文写 `254万`、英文写 `2.5M`。卡片三段里的两格计数用同一条规则（`statSegments(item, locale)`），**评分格不走 Intl**——`ratingTextOf` 的 `toFixed(1)` 恒给点号（德语/法语会写成 `4,6`，理由写在 `market-model.js` 的注释里）。样式见 §8.5。**名字**走 `categoryLabelOf()`（`market-model.js`，与详情事实表同一函数）：`bootstrap` 的 `categories[]` 两列都下发（`name` / `nameEn`，上游 13 条全带真英文名），`locale` 是 `en`（含 `en-GB` 这类区域写法）时按 `nameEn → name → key` 取，其余语言按 `name → nameEn → key` 取——**英文界面显示英文是本站有意偏离站点**（站点只读 `name`），口径与理由见 `docs/contracts/market.md` §7.4 ⑤。`locale` 由 `apply` 写进 store（`marketLocale`）：挂载时读一次 `ctx.locale.getLocale().active`、再用 `ctx.locale.subscribe` 跟随切换，**不许新增 `inject` 项**（`locale` 早已声明），也不许只在挂载时读一次——面板跨页签存活，那样会一直停在旧语言。
 7. **头像三种取值：技能位两态，插件位第三态**（卡片、详情头、确认弹窗共用一个 `MarketIcon`）：**瓦片任何时候都不空**——URL 有值但还没 `onload` 时画字母 + 一张 `display:none` + `loading="eager"` 的探测图（同 `src`/同 `referrerPolicy`），图片只在 `onload` 之后才换成可见的 `<img class="skc_marketIconImg">`；探测图与可见图同一个 URL，浏览器只发一次请求（实测 `display:none` 的 eager 图会加载并触发 `onload`，`loading="lazy"` 的不会）。取值顺序 **`item.iconUrl` → `market.icons[marketKeyOf(item)]` → `null`**（`iconUrlOf()`，纯函数），拿到非空字符串就画图（`<img>` + `skc_marketIconImg`、`alt=""`、`loading="lazy"`、`referrerPolicy="no-referrer"`），否则画首字母；**图片 `onError` 也回落首字母**，任何情况下都不留空白方块。
    **插件位是第三种取值**（侧栏内置包条目与 `PluginDetail` / `InstalledDetail` Hero）：这里的 subject 是「包」而不是「技能」，所以图标缺失或解码失败都画宿主那张默认插件图形（primitives 的 `PluginArtworkDefault`，`size={36}`；两处同图同尺寸，都是宿主卡片 / 详情头那一档）而不是首字母；探测期间仍画字母占位（「瓦片不空」在插件位同样成立），`onload` 后换成图片（列表块与页头都是 48 内容盒框内 36）。行高因此是 50 + 8×2 = **66**（基线 DPR 1；基线 DPR 2 下 65 = 49 + 8×2），与技能行逐字相同（2026-11-28 真机实测 head 66 / 65、padding 8，刻度见 `docs/contracts/visual.md` A.9）。插件位画图或画默认图形时**不挂粉彩底**（`tileElement` 只在画字母那一帧写 `--skc-avatar-*`），因为宿主那张框是透明的；技能行、市场卡、安装确认弹窗、插件页里的技能行（`callIcon`）全部逐字不变。
    ClawHub 的图标是**后到的**：列表先给 `iconUrl:null`，页面渲染完成后由 `market/icons` 批量补齐，所以同一张卡会先字母、后换图。
-8. **图标补齐不阻塞渲染**：`market/list` 回来后先画卡片，再由面板 effect 把「ClawHub + 无图标 + 本会话没问过」的条目打包（≤24）调 `market/icons`；**同一 id 只问一次**（`iconsTried` 同时记正负结果），请求失败静默保持字母；切来源 / 搜索 / 页头刷新都**不清**已拿到的图标（缓存按身份键，重问同一个身份不会得到不同答案；清掉只会让卡片先回退成字母再换图，还会多打一轮 `market/icons`）。技能位与市场位的图片是 `.skc_cardIcon` 的 flex 子项、只填满内容盒（插件位按第 7 条跑 36），所以宿主那条 `.5px` 描边始终压在图片之上；头像盒既有声明（48×48 / `border .5px` / `radius-lg` / `background-clip: padding-box` / 粉彩底）一字不改。
+8. **图标补齐不阻塞渲染**：`market/list` 回来后先画卡片，再由面板 effect 把「ClawHub + 无图标 + 本会话没问过」的条目打包（≤24）调 `market/icons`；**同一 id 只问一次**（`iconsTried` 同时记正负结果），请求失败静默保持字母；切来源 / 搜索 / 页头刷新都**不清**已拿到的图标（缓存按身份键，重问同一个身份不会得到不同答案；清掉只会让卡片先回退成字母再换图，还会多打一轮 `market/icons`）。技能位与市场位的图片是 `.skc_iconTile` 的 flex 子项、只填满内容盒（插件位按第 7 条跑 36；市场 list 行内层为 `.skc_marketRowIconImg` 36×36），所以宿主那条 `.5px` 描边始终压在图片之上；头像盒既有声明（48×48 / `border .5px` / `radius-lg` / `background-clip: padding-box` / 粉彩底）保留，list 行按市场契约用 border-box 48×48 槽。
 
 #### 3.9.3 store action（`src/client/state.js`）
 
@@ -150,7 +147,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | `marketSetInput(text)` | string | 只改 `input` |
 | `marketCommitKeyword(text)` | string | `keyword=input=text`，清分页；**保留 items** |
 | `marketSetFilter({source?,category?,sort?})` | 部分 filters | 合并 + 清分页 + 关详情；**`items` 保留**（重取期间卡片留在屏上，`clearedPaging` 给出 `listStatus`）；切 scope 时 `categoriesLoading=true`；值没变就什么都不做 |
-| `marketListLoading()` / `marketListFailed({key,code,message})` | —— / 错误 + 发请求时的查询键 | 整页态：前者进 `loading`（`stale !== null` 时把 `pages` 归 0——重取的是第一页，尾部不许当追加）；后者**本查询有快照 ⇒ 回填 `items`/`pages`/`cursors`/`exhausted` + `stale` + `listStatus:'ready'`**，无快照才清空进 `error`；`key` 与当前查询不等 ⇒ 丢弃（读者已离开那次查询，新列表没有理由背它的错） |
+| `marketListLoading(reset=false)` / `marketListFailed({key,code,message})` | —— / 错误 + 发请求时的查询键 | 整页态：前者进 `loading`（`stale !== null` 或手动刷新 `reset=true` 时把 `pages` 归 0——重取的是第一页，尾部不许当追加）；后者**本查询有快照 ⇒ 回填 `items`/`pages`/`cursors`/`exhausted` + `stale` + `listStatus:'ready'`**，无快照才清空进 `error`；`key` 与当前查询不等 ⇒ 丢弃（读者已离开那次查询，新列表没有理由背它的错） |
 | `marketInstallStart(id)` / `marketUpdateStart(id)` | id | 座位进 `installing` / `updating`；**两侧同一个闸**：座位已在途（`installing` 或 `updating`）⇒ 直接返回，不 `seq += 1`、不换座位——连点只发一次，且「安装」点不到「正在更新」的座位上（两张卡共用一个动作位，「一次只做一件事」在两侧同语义）。`marketInstallConfirm` 读同一道闸，在途时不开弹窗 |
 | `marketUpdateFail(id,reason)` | 本地化原因 | `failed` + `mode:'update'`（重试回到更新弹窗，不再走「安装」） |
 | `marketInstalledVersion(id,version,runtime='installed',claimKey='')` | 新版本 + 座位 + 认领键 | 静默把台账 `installed[id].version` 写成新版本并置 `installedDirty`；`runtime='installed'` 时卡面落「已安装」，传 `null` 则不留座位（`E_ALREADY_UP_TO_DATE` 用）；`claimKey` 是记录来自 `claims` 时的键——记录搬到精确键、别名删掉，否则卡片下次还读旧版本 |
@@ -160,6 +157,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 | `marketInstalledLoaded(map,claims)` | `{[id]:{…}}` 与 `{[slugKey]:{…,owner,identity}}` | 填 `installed` + `claims` + `installedReady=true`（`skillFile` 是 #16 要的那个 `SKILL.md`，见 `market-routes.md` §3.7.1 #8；`claims` 缺省读作空表） |
 | `marketDetailOpen(item)` | MarketItem | `detail={id,item,status:'loading'}` |
 | `marketDetailReady(data)` / `marketDetailFailed({code,message})` / `marketDetailClose()` | MarketDetail / 错误 / —— | 详情三态与关闭 |
+| `openDetailFromMarket(row)` / `detailOriginSet(origin)` | 已安装 row / `'market'\|null` | 跨页签原子写 `tab='installed'`、`detailOrigin='market'`、detail loading 与 `pluginDetail=null`（不持久化）；`resetPage` / `closeDetail` / 非 installed 的 `setTab` 清 origin |
 | `marketInstallConfirm(id,mode)` / `marketInstallCancel(id)` | id + `'install'\|'update'` | 确认弹窗开关（**不发请求**）；`mode` 只说画哪个弹窗（安装确认 / 更新确认），两个在途状态都挡住重复点击 |
 | `marketInstallOk(id,{name,path,version})` | —— | `installed` + `installed[id]` + `installedDirty` + 推 `notice{kind:'install-ok', name, path, seq}`；这一行台账的 `skillFile` 是 **`null`（未知）**——`SKILL.md` 这一层由 Host 拼、客户端不拼，卡面靠运行时座位说「已安装」，下一次 `market/installed` 才带真值 |
 | `marketInstallFail(id, reason)` | 本地化原因 | `state='failed'` + `reason` |
@@ -191,11 +189,12 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 全部走既有 `request()`：文档相对 URL + 信封解包 + `ApiError{code, message, data}`（`data` 是信封里的 `data`，安装失败时用来取冲突路径与声明名）。安装永不自动重试。
 
-#### 3.9.5 详情就地替换网格的返回契约
+#### 3.9.5 市场详情、双视图与跨页签返回契约
 
-「返回市场」必须逐项恢复，且**不重拉**：`items` 与 `pages` 不动、`filters` 与 `keyword` 不动、`scrollTop` 写回滚动容器、`detail` 置 `null`。列表顺序同样不动——顺序就是各源各自的分页顺序，客户端不二次排序（见 §8.4）。这是结构保证（状态在 store 里），不是补丁：面板卸载/重挂都不影响。
-
-市场用例（K28–K51）与 PRD 的 A1–A17 对照见 `docs/contracts/acceptance-cases.md` 的附录 D.5（由 QA 落地）。
+- **list / grid**：`MarketPanel` 本地 `view` 读独立键 `dsh.skill-panel.market-view`（只接受 `'list'|'grid'`，默认 `list`，读写全 try/catch，非法值回退 list，写入失败仅保留内存值）；两种视图共用 `market-model.js`、筛选 / 分页 / 详情 / 确认与 `MarketCard` / `InstallAction`，只切 `data-view` 与行布局，不复制业务组件。
+- **详情往返**：打开详情先记 `market.scrollTop`；返回 `detail=null` 后恢复该偏移、不重拉。市场详情正文用 `DetailDocument` 三态（加载 / ready / error→FailureNotice）。
+- **跨页签**：市场已安装 / 已是最新按钮（未在安装 / 更新中）点击后切回「已安装」并选中对应行；`detailOrigin='market'` 非持久。市场离开前若在详情页先关市场详情；返回市场时 `closeDetail()` + `setTab('market')` 清 origin，`keyword` / `filters` / `items` / `pages` / `cursors` / `scrollTop` 原样保留，市场面板重挂后恢复偏移。市场按钮的 `aria-label` 为 `market.openInstalled`；compact 下返回动作在 mobileBar，桌面在详情顶部 `.skc_detailBack`。
+- **存储**：侧栏宽与市场视图偏好都用独立键、全 try/catch；不写宿主或其他插件存储。
 
 #### 3.9.6 已安装行的图标解析
 
@@ -276,7 +275,7 @@ markdown.jsx：MarkdownBoundary / MarkdownBlock（市场详情与已安装详情
 
 ### 8.5 样式字面量单点
 
-尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**，也不改 `.skc_cardIcon` 的任何一条声明。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:contain`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；`contain` 是因为上游图标尺寸从 256×64 的横版 logo 到 1024×1024 都有，`cover` 会把横版裁成怪形状。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/styles.test.mjs`；把刻度搬进组件时那条用例先红。
+尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**；旧 `.skc_cardIcon` 已退役，市场图标统一复用 `.skc_iconTile`（list 行附加 `.skc_marketRowIcon` 与内图 `.skc_marketRowIconImg`），grid 仍用 `.skc_marketIconImg`。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:contain`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；`contain` 是因为上游图标尺寸从 256×64 的横版 logo 到 1024×1024 都有，`cover` 会把横版裁成怪形状。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/styles.test.mjs`；把刻度搬进组件时那条用例先红。
 
 ### 3.2.5 `src/client/model.js`
 

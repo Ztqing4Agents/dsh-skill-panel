@@ -374,7 +374,18 @@
 | AE-3 | **删除与旧代码清理**：`row.jsx`、`skeleton.jsx`、`DetailCrumb` 与全部 `.skc_card*` / `.skc_detailPage` / `.skc_detailBodyBox` 退役；删除/卸载收进 36×36 `…` Menu（`MenuItemButton danger`），仅异常态外露危险按钮；删选中技能清空选中退欢迎态并 `detailSeqRef++` | 旧单栏卡片与面包屑不再保留；`EnableControl`/`ReadonlyTag` 收进 `detail-controls.jsx`；市场页阶段 3 再改，只把图标容器改名 `.skc_iconTile` |
 | AE-4 | **版本检查加入会话内 5 分钟 TTL**：`VERSION_TTL_MS = 300000`，`needsVersions(check, now)` 复用 TTL 内答案（不持久化），`ensureVersions` 由桌面侧栏自动触发点亮更新圆点，手动刷新与重新检查强制重查；同 identity 在飞 Promise 去重 | 宿主 0.4 无 TTL，但阶段 2 要求自动点亮蓝点又不能让侧栏反复请求；TTL 仅内存、不落盘；失败在 TTL 内也视为答案 |
 | AE-5 | **产物体量门禁 210000 → 215000**（阶段 2）：双栏工作区、紧凑侧栏、欢迎态与统一详情/DetailDocument 接入后实测 210736 B，顶穿旧线 | 只防「误把 react/react-dom 打进产物」的构建事故（那样会 ≥130 KB 增量），不是压体积预算；同轮更新 `test/bundle-contract.test.mjs`、`test/market-gates.test.mjs` K115/K125 与 `docs/contracts/acceptance-cases.md` 当前门禁行；上限仍只在 bundle-contract 写一次 |
-| AE-5 | **字典 212 键**：新增 sidebar.* 9、welcome.* 4、detail.* 10（enable/disable/more/documentTitle/tabsLabel/tabOverview/sectionInfo/factSource/factInstallPath/factPackage/sourceLocal）等；退役 `group.*Empty`、`row.applying`、`row.open`、`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`plugin.skillsCount` | zh/en 同步、零 CJK 硬编码；`detail.*` 45 键，K115 逐处核 |
+| AE-6 | **字典 212 键**：新增 sidebar.* 9、welcome.* 4、detail.* 10（enable/disable/more/documentTitle/tabsLabel/tabOverview/sectionInfo/factSource/factInstallPath/factPackage/sourceLocal）等；退役 `group.*Empty`、`row.applying`、`row.open`、`detail.back`、`detail.sectionSource`、`detail.filesTruncated`、`plugin.skillsCount` | zh/en 同步、零 CJK 硬编码；`detail.*` 45 键，K115 逐处核 |
+
+## 附录 AF v1.3.0 阶段 3：市场双视图、跨页签返回与 0.4 参考重采（2026-12-25）
+
+| # | 事项 | 依据 / 取舍 |
+| --- | --- | --- |
+| AF-1 | **市场双视图**：默认 `list`（0.4 Discover 行式刻度：48 槽内图 36、标题/单行描述/单行版本·来源·统计、右侧 z1 动作位），`grid` 保留原 `repeat(auto-fill,minmax(280px,1fr))` 3 列网格；两视图共享 `market-model.js`、筛选/分页/详情/确认和 `MarketCard`/`InstallAction`，只切 `data-view` 与行布局 | 视图偏好独立键 `dsh.skill-panel.market-view`（仅 `'list'\|'grid'`，默认 list，读写全 try/catch，非法回退 list）；不复制业务组件；样式刻度见 `market.md` 附录 F 与 `visual.md` A.11 |
+| AF-2 | **市场工具栏对齐 0.4 Discover + 手动刷新**：`MarketFilters` 顺序为来源菜单（ghost/sm）→ 搜索框（flex1 min120，高 32）→ 排序菜单 → 刷新图标按钮（ghost/sm，aria-label + Tooltip）→ list/grid 切换（aria-pressed + Tooltip，右对齐）；分类 Pill gap 6 | 刷新由面板回调执行 `loadFirst(true)`（`marketListLoading(true)` 把 pages 归 0）+ `loadInstalled()`，不新增 store action、不删 `marketReload` 的既有裁决；保留 keyword/filters/sort，切走再回 `pages>0` 仍不自动重取 |
+| AF-3 | **市场已安装 / 已是最新动作跨页签**：`InstallAction` 在有 `onOpenInstalled` 时渲染可点 `ghost/sm`，`aria-label` 为 `market.openInstalled`；点击切到已安装并打开同技能详情（桌面右侧直接加载，≤767 进详情屏）；原子 action `openDetailFromMarket(row)` 写 `tab/detailOrigin/detail/pluginDetail`，`detailOrigin` 非持久 | 返回市场用 `closeDetail()` + `setTab('market')`，保留市场 keyword/filters/items/pages/cursors/scrollTop；桌面已安装详情顶部 `.skc_detailBack`，紧凑态 `.skc_mobileBar` 文案改 `market.detailBack`；普通进入/切页签/删除清 origin |
+| AF-4 | **市场详情原语化**：概览改走 primitives `DetailDocument` / `detailDocumentState` / `useDetailDocumentLabels`，外层 `MarkdownBoundary` 兜底；加载为骨架、失败 `FailureNotice` + `useRetryNotice`，删除旧 `.skc_marketFailure` 与重复发丝线；`.skc_marketDetailDocument` 摊平内部滚动 | 与已安装详情共用同一正文管线与失败原语，不造第二套 sanitizer；样式断言见 `test/market-phase3.test.mjs` |
+| AF-5 | **体量门禁 215000 → 225000 与字典 216 键**：阶段3 产物实测以 `check:client` 为准（约 220 KB），顶穿 215000；新增 `market.refresh` / `market.viewList` / `market.viewGrid` / `market.openInstalled` 四键（zh/en 同轮） | 同 AE-5 口径只防误打包 React，不是压字节预算；同轮更新 `test/bundle-contract.test.mjs`、`test/market-gates.test.mjs` K115/K125、`test/view-skill-dialogs.test.mjs` K148、`test/styles.test.mjs` K136 与 `acceptance-cases.md` |
+| AF-6 | **参考整份重采**：`docs/reference/host-plugin-page.md` 按本机 0.4.0-alpha.1 asar 重写（整包 248 513 279 B；52px 单行 sticky 页头、双栏 workspace、统一详情、ui-plugin-market Discover 读数与稳定钩子） | 采集方式为 node 读 asar（`scripts/asar-read.mjs`）+ 源码 CSS 声明值，未另起真机像素复量；0.3 旧读数不保留；K115 已改为新事实断言 |
 
 ## 验收
 

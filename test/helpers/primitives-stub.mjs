@@ -401,6 +401,8 @@ export const IconChevronLeftOutlineMedium = iconOf('chevron-left');
 export const IconDisableOutlineRegular = iconOf('disable');
 export const IconEnableFillMedium = iconOf('enable');
 export const IconEllipsisOutlineRegular = iconOf('ellipsis');
+export const IconFlatListOutlineRegular = iconOf('flat-list');
+export const IconCompactOutlineRegular = iconOf('compact');
 
 /**
  * The host DetailDocument state mapping, transcribed from the 0.4 primitives package.

@@ -67,10 +67,10 @@
 | `src/client/state.js` | 模块级 store（`createStore` 形状：`getSnapshot`/`subscribe`/`actions`）：`tab` / `payload` / `status` / `error` / `rows` / `notice` / `detail`（详情三态）/ `detailScrollTop` |
 | `src/client/model.js` | **纯函数**：`toGroups(payload)`、`rowViewState(row, rows)`、`isPending(rows, key)`、`rowByKey(payload, key)`、`detailStateOf(state, key)`、`needsVersions(check, now)`（5 分钟会话内 TTL）、`identityTranslate(key)`（无 locale 座位的恒等翻译，page / toast / markdown 共用这一份） |
 | `src/client/hooks.js` | **共享 hook**：`useStoreSelector`、`shallowEqual`、`useMenuScrollGuard`、`useCompactViewport`（`(max-width: 767px)`，SSR 默认桌面） |
-| `src/client/workspace.js` | **纯函数**：侧栏宽度 `clampSidebarWidth` / `readSidebarWidth` / `writeSidebarWidth`（键 `dsh.skill-panel.sidebar-width`，全 try/catch）、`normalizeSearch` / `entryMatches` / `filterEntries`（小写子串，零正则）、`collapsedEntries`（>10 折叠 + 选中占末位）、`safeExternalUrl`（仅 http/https）、`needsVersionCheck`（TTL） |
+| `src/client/workspace.js` | **纯函数**：侧栏宽度 `clampSidebarWidth` / `readSidebarWidth` / `writeSidebarWidth`（键 `dsh.skill-panel.sidebar-width`，全 try/catch）、`normalizeSearch` / `entryMatches` / `filterEntries`（小写子串，零正则）、`collapsedEntries`（>10 折叠 + 选中占末位）、`safeExternalUrl`（仅 http/https）、`needsVersionCheck`（TTL）、`normalizeMarketView` / `readMarketView` / `writeMarketView`（键 `dsh.skill-panel.market-view`，仅 `'list'|'grid'`、异常全吞） |
 | `src/client/selectors.js` | **纯函数 selector**：`selectSkillsView(state)`（只含 `tab/status/payload/rows/detail/pluginDetail/checks/refreshProgress/visuals`，不含任何市场浏览字段；`visuals = installedVisualsOf(payload, icons, names)` 按 `rowKey` 投影 iconUrl/title）、`skillsViewEqual(a, b)`（前 8 字段 `Object.is` + visuals 逐键值等）、`selectIconSync(state)`（`{payload, market}`，供 headless `IconSync`）、`installedVisualsOf(payload, icons, names)` |
 | `src/client/avatar.js` | **纯函数（无 React）**：`SKC_AVATAR_TONES`（6 组 `{bg, ink}` 粉彩，对齐 skillhub.cn 的 accent 10% 底 + 实色字）+ `avatarOf(name)`（首个 `\p{L}`/`\p{N}` 大写字母 + FNV-1a 散列选色），node 可直接测 |
-| `src/client/page.jsx` | 顶层编排：`page` → `pageBody` → `PageHeader` +（已安装）`.skc_workspace`（`SidebarList` + 详情屏 / 欢迎态）或（市场）`.skc_tabPanel`；`IconSync`、添加 / 更新 / 删除弹窗、刷新与版本检查编排、`useCompactViewport`、侧栏宽度持久化 |
+| `src/client/page.jsx` | 顶层编排：`page` → `pageBody` → `PageHeader` +（已安装）`.skc_workspace`（`SidebarList` + 详情屏 / 欢迎态）或（市场）`.skc_tabPanel`；`IconSync`、添加 / 更新 / 删除弹窗、刷新与版本检查编排、`useCompactViewport`、侧栏宽度持久化、市场已安装动作的跨页签定位与返回（`detailOrigin` 非持久） |
 | `src/client/sidebar-list.jsx` | `SidebarList` / `buildSidebarGroups` / `SidebarResizeHandle`：已安装→本地→内置分组、搜索、折叠、34px 紧凑条目、更新蓝点、拖拽 / 键盘宽度手柄 |
 | `src/client/welcome-pane.jsx` | `WelcomePane`：120×120 图标 + 16/24 主标题 + 14/20 提示，有技能未选中 / 暂无技能两态 |
 | `src/client/detail-controls.jsx` | `EnableControl`（`Button role=switch`，启用/停用图标与 busy StateDot）、`ReadonlyTag`（软链只读标记） |
@@ -160,11 +160,11 @@ Client 半部（`src/client/`，纯逻辑模块 node 可直接 import）：
 | 文件 | 职责 |
 | --- | --- |
 | `src/client/market-model.js` | **纯函数**：`marketKeyOf` / `marketQueryKeyOf` / `mergeBatches` / `metaSegments` / `visibleCategories` / `chipList` / `installViewOf` / `updateFailKeyOf` / `emptyKindOf` / `detailFacts` / `reasonKeyOf` |
-| `src/client/market-panel.jsx` | `MarketPanel`：工具栏 / 分类 chips / 网格 / 尾部（骨架 / 重试 / 没有更多了）/ 整页态 / 详情切换 / 确认弹窗 / 触底预取 |
-| `src/client/market-filters.jsx` | 搜索框（250ms 防抖 + 回车立即 + 清空复位）、来源选择、排序选择、分类 chips、分类作用域说明 |
-| `src/client/market-card.jsx` | 一张卡：头像（复用 `avatar.js`）+ 标题按钮（`skc_marketCardOpen` 铺满整卡）+ 来源品牌图 + 作者行 + 描述（3 行）+ 三段等宽数字 + 安装动作位 |
-| `src/client/market-detail.jsx` | 内嵌详情：面包屑返回 + 头（头像/标题/版本 Tag/动作）+ 事实表 + 概览 + 文件清单 + 三种失败态 |
-| `src/client/market-skeleton.jsx` | 首屏 6 张卡骨架 + 分类 chips 占位；尾部 3 张骨架 |
+| `src/client/market-panel.jsx` | `MarketPanel`：默认 list / 可选 grid 双视图、工具栏（刷新 + 视图切换）、分类 chips、骨架 / 尾部（重试 / 到底）、整页态、`DetailDocument` 详情切换、确认弹窗、触底预取、市场滚动保存与已安装跨页签回调 |
+| `src/client/market-filters.jsx` | 搜索框（250ms 防抖 + 回车立即 + 清空复位）、来源菜单（ghost/sm）、排序菜单、手动刷新（ghost/sm）、list/grid 切换（aria-pressed + Tooltip）、分类 chips、分类作用域说明 |
+| `src/client/market-card.jsx` | 一个市场条目：list 行（`skc_marketRow`：48 图标槽内图 36 + 标题/单行描述/单行版本·来源·统计 + 动作位）与 grid 卡（描述 3 行 + 标签 + 三段数字）共用；`MarketIcon` / `InstallAction` 七态（已安装/已是最新可点跨页签） |
+| `src/client/market-detail.jsx` | 内嵌详情：面包屑返回 + 头（头像/标题/版本 Tag/动作）+ 事实表 + `DetailDocument` 正文（`MarkdownBoundary` 兜底；加载骨架 / `FailureNotice` + `useRetryNotice`）+ 文件清单 |
+| `src/client/market-skeleton.jsx` | list 4 行 / grid 6 卡首屏骨架、分类 chips 占位；list 2 行 / grid 3 卡尾部骨架 |
 | `src/client/market-confirm.jsx` | 安装确认（primitives `Modal` + 头像 + 名称 + 版本 + 事实表 + 第三方提示） |
 | `src/client/market-marks.jsx` | 两枚来源品牌位图（data URI 常量）+ 三段字形；无 hook、无状态 |
 

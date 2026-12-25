@@ -6,6 +6,22 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+### Changed
+
+- **【不兼容 · 环境要求】宿主支持面升级至 DSH `>=0.4.0-0 <0.5.0-0`**：七条宿主 peer 与 `engines.dsh` 统一到 0.4 代际，基线为本机 `0.4.0-alpha.1`；仍使用 DSH 0.3.x 的用户请安装并停留在 **`@ztqing4agents/dsh-skill-panel@1.2.2`**（1.2.2 保持未废弃），升级宿主后再升级本插件。
+- **页头改为 52px 单行 sticky 工具条**：页签与右侧操作同排，窗口变窄时页签下划线与工具条按 0.4 宿主收拢；移除旧的多行标题、副标题、信息按钮与可见更新状态句。
+- **「已安装」页签改为双栏工作区**：左侧可搜索、可折叠、可拖拽调宽的技能侧栏，右侧统一详情；默认不选中首项并显示欢迎态，窄屏选择后直接进入详情屏并提供返回栏。侧栏宽度独立保存（228–320px），旧单栏卡片列表与旧详情面包屑退役。
+- **统一详情页与宿主原语**：活动作、更新、启停与更多菜单收进详情头部；正文改用宿主 `DetailDocument` 文档渲染与 `FailureNotice` 失败提示（失败可重试），窄栏自动把右轨切换为「概述 / 版本信息」页签。
+- **技能市场支持列表（默认）与网格双视图**：工具栏对齐 0.4 Discover（来源菜单、搜索框、排序、手动刷新、分类 chips、右侧列表 / 网格切换）；视图偏好独立保存（`dsh.skill-panel.market-view`），默认列表，非法值回退列表。网格保留原三列卡片布局。
+- **市场已安装动作可跨页签定位**：已安装 / 已是最新按钮改为可点，点击回到「已安装」页签并打开同一技能详情（宽屏右侧加载，窄屏进入详情屏）；详情提供「返回市场」，返回后恢复原搜索、筛选、排序、已加载列表与滚动位置。市场详情概览改用 `DetailDocument` 与 `FailureNotice`。
+- **文档与参考读数更新**：按 DSH `0.4.0-alpha.1` 整份重采 `docs/reference/host-plugin-page.md`，同步视觉、客户端、验收契约与本版 Release 文档。
+
+### Fixed
+
+- **市场筛选/搜索/排序与滚动状态**：手动刷新只重取当前第一页与已安装映射，不清空关键词、筛选与排序；返回市场恢复原滚动位置且不重拉；已安装 / 已是最新按钮不再是无响应的禁用状态。
+
 ## [1.2.2] - 2026-12-23
 
 ### Changed
@@ -174,7 +190,8 @@
 - **字节保真写入**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 的 `disable-model-invocation` 字段，完整保留原有换行符（CRLF/LF）、BOM 与行序。
 - **软链只读保护与边界提示**：符号链接引入的技能标记为「软链·只读」并禁用写操作；页脚统计并提示位于项目级或其他未扫描目录中的技能数量。
 
-[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.1.5...v1.2.0
