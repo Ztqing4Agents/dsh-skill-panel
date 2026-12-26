@@ -8,7 +8,7 @@
 
 编号 §3.1 / §3.2 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号 `EX/` `PROF/` `SHELL/` `HIDDER/` 的定义见 `docs/reference/host-plugin-page.md` §1。
 
-2026-11-29 拆分：§3.2.5（`src/client/model.js`）迁入 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）迁入 `docs/contracts/routes.md`，§3.8（市场类型与归一化）迁入 `docs/contracts/market-data.md`，编号不变。
+§3.2.5（`src/client/model.js`）见 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）见 `docs/contracts/routes.md`，§3.8（市场类型与归一化）见 `docs/contracts/market-data.md`，编号不变。
 
 ## 范围
 
@@ -20,143 +20,7 @@
 
 ### 3.1 类型总览（classDiagram）
 
-```mermaid
-classDiagram
-    direction LR
-
-    class HostPlugin {
-        +string name
-        +string[] inject
-        +apply(ctx, config) void
-        -resolveDshHome(config) string
-    }
-    class RouteTable {
-        +makeRoutes(ctx, deps) WebRoute[]
-        +ROUTES Map~string,string~
-        -guard(req, res, method) bool
-        -resolveScannedRow(name, path) ScanCandidate
-    }
-    class LoopbackFence {
-        <<module>>
-        +isLoopbackAddress(address) bool
-        +isLoopbackHostname(host) bool
-        +isProxiedRequest(req) bool
-        +isLoopbackRequest(req) bool
-    }
-    class SkillScanner {
-        +scanUserSkills(skillsRoot) ScanCandidate[]
-        -readCandidate(dirEntry) ScanCandidate
-        -lstatEntry(absPath) bool
-    }
-    class RegistryReader {
-        +snapshotRegistry(skills, cwd) RegistryView
-        +rankOfSummary(summary) int
-    }
-    class InstallLedger {
-        +readLedger(dshHome, skillsRoot) LedgerFacts
-        -readJsonDegrading(file) any
-    }
-    class Classifier {
-        <<pure>>
-        +rankOf(level) int
-        +classifySkill(input) Classification
-        +mergeCatalog(input) Catalog
-        +buildGroups(skills) Group[]
-    }
-    class FrontmatterCodec {
-        <<pure>>
-        +parseFrontmatter(text) Frontmatter
-        +stripFrontmatter(text) string
-        +setDisableModelInvocation(bytes, disabled) Buffer
-    }
-    class AtomicWriter {
-        +writeDisableFlag(file, disabled) WriteResult
-        -fingerprint(stat) Fingerprint
-        -verify(file, expected) void
-    }
-    class ProviderToggleStore {
-        +read(dshHome) ProviderToggleDoc
-        +setEnabled(dshHome, identity, enabled) ProviderToggleDoc
-        +deserialize(raw) ProviderToggleDoc
-        +serialize(doc) string
-    }
-    class ScanCandidate {
-        +string dirName
-        +string declaredName
-        +string description
-        +string instructionPath
-        +string realPath
-        +bool symlink
-        +bool disableModelInvocation
-        +string metaEvidence
-    }
-    class Classification {
-        +string partition
-        +string rule
-        +string confidence
-        +string evidence
-    }
-    class ClientPlugin {
-        +apply(ctx) () => void
-        -registerPanel(ctx) () => void
-        -registerToast(ctx) () => void
-    }
-    class SkillCenterApi {
-        +list() ListPayload
-        +toggle(payload) ToggleResult
-        +toggleProvider(payload) ProviderToggleResult
-    }
-    class PageStore {
-        +getSnapshot() PageState
-        +subscribe(listener) () => void
-        +actions
-    }
-    class PageState {
-        +string tab
-        +string status
-        +ListPayload payload
-        +ApiError error
-        +Map rows
-        +Notice notice
-    }
-    class SkillsPage {
-        +render() ReactElement
-        -refresh() void
-        -onToggle(row, enabled) void
-    }
-    class SidebarList {
-        +render() ReactElement
-    }
-    class WelcomePane {
-        +render() ReactElement
-    }
-    class PageHeader {
-        +render() ReactElement
-    }
-    class ToastHost {
-        +render() ReactElement
-    }
-
-    HostPlugin --> RouteTable : builds
-    RouteTable --> LoopbackFence : fence
-    RouteTable --> SkillScanner : re-scan for identity
-    RouteTable --> Classifier : merge
-    RouteTable --> AtomicWriter : write
-    RouteTable --> ProviderToggleStore : write
-    SkillScanner --> ScanCandidate : produces
-    RegistryReader --> Classifier : summaries + rank
-    InstallLedger --> Classifier : R5 facts
-    Classifier --> Classification : produces
-    FrontmatterCodec <-- AtomicWriter : uses
-    ClientPlugin --> SkillsPage : registers in main slot
-    ClientPlugin --> ToastHost : registers in shell.overlay
-    SkillsPage --> PageStore : reads/writes
-    SkillsPage --> SkillCenterApi : fetches
-    SkillsPage --> SidebarList : renders
-    SkillsPage --> InstalledDetail : renders
-    SkillsPage --> HeaderScroll : measures header
-    PageStore --> PageState : snapshot
-```
+Host / Client 两半的模块与数据流总览见 `docs/contracts/architecture.md` §1；`SkillSummary` / `ListPayload` 的字段与展示字段见 `docs/contracts/routes.md` §3.3.1，rank 反推表见 `docs/contracts/architecture.md` §1.4.3；前端状态形状见 `docs/contracts/client.md` §3.2.5 §3.5。
 
 ### 3.2 纯函数契约（QA 可直接单测）
 
@@ -179,8 +43,20 @@ isSafeRelativePath(value: string): boolean
 isUpstreamIdentity(sourceId: string, handle: string, slug: string): boolean   // 判形状，不判语义；调用方喂的是 `ownerHandle ?? publisherId`（历史拼法见下）
 // 三段同时过 UPSTREAM_SOURCE_ID / UPSTREAM_OWNER / UPSTREAM_SLUG，且都不含 '..'；`market/query.js` 的上游白名单就是这三个常量的别名（一处定义两处消费，别抄第二份）
 // 真: ('skillhub','ake','dev-god')    假: ('nope!','a','b') | ('clawhub','../x','y') | (undefined,…)
-// Row 的三个**展示**字段（都不进 classifySkill），全由同一个「包根」推导：`originPath` = 宿主 `SkillSummary.resourceBase.path`；`pluginPackage` = 该包 `package.json` 的 `name`（内置块的分组键与标题，`link:` 安装靠它——包不在 node_modules 下时向上最多 6 层找最近的 manifest）；`pluginVersion` = 该包 `package.json.version`、`pluginDescription` = 它的 `description`（截断到 200 字符），两者非空字符串才算数值；`pluginIcon` = 该包 `package.json.icon`（或没有它时的 `exports["./icon"]` 指向的图片文件）读成的 base64 data URL（`lib/plugin-icon.js`，≤256 KiB / svg·png·jpg·jpeg·webp / 不跟随软链 / 不出包根 / 绝不加载模块式导出）。三者失败都是 null。
-// `ScanCandidate.upstream` = `{sourceId, publisherId, ownerHandle, owner, slug}`，读自 `_meta.json` 的平铺键（读到 R9 那轮的 `_skc` 子对象就先拍平再读），过本判据后给出（handle = `ownerHandle ?? publisherId`，`owner` 是 ownerHandle 的浏览器拼法，供 `source:owner:slug` 缓存键原样使用）。**一层平铺，我们的八个键**：`schemaVersion`（恒 `2`）/`source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`（epoch 毫秒，与上游 `publishedAt` 同形，读侧兼容旧 ISO 字符串），包里原有的键（上游数值 `ownerId`、`publishedAt`、任何未知键）与之同层共存、值逐字不动；上游的数值 `ownerId` 那套 id 本插件解析不了，**永不参与身份**。**三种历史形态由启动迁移（`lib/market/migrate.js`）就地改造，只改形态不补身份**：R9 嵌套（`_skc`）⇒ 拍平，`publisherId` 取 `_skc.publisherId ?? _skc.ownerId`；R8 平铺且 `ownerId` 非纯数字、又没有 `ownerHandle` ⇒ 那是 handle（最早的形态）⇒ `ownerHandle` 取它、`publisherId` 留 `""`；R8 平铺且 `ownerHandle` 在场 ⇒ 那个 `ownerId` 是本次插件的稳定 id ⇒ 搬进 `publisherId`；已是平铺但缺 `schemaVersion` ⇒ 只补版本号并把 `installedAt` 归一到毫秒。纯上游文档（没有 `source`/`installedAt`）**一个字节都不动**；`version`/`slug`/`name`/`ownerHandle` 永不改写；内容与目标一致就不写（幂等）。`publisherId` 留空的记录（上游当初没给命名空间）由下一次 `market/versions` 解析顺手补上（读侧与写侧 `plan()` 用同一个 `publisherIdOf(ref, fromBody)` 钩子，两侧不会给出不同的 id）（`lib/market/backfill.js`，只填空值、失败不影响响应）。读侧 `publisherId` 提示（`market/versions`、`market/icons`）的校验比 `owner` 宽松：非空、无空白/控制字符、≤128 字符即可，非法值按「没有提示」处理、不报错——它是命名空间的内部标识，形态不归本插件规定。身份判据不变：**不从目录名反推**、不按名字 join，也不进任何分区判据（不变式见 routes.md §3.3.1）
+// Row 的展示字段不进 classifySkill，均由同一个「包根」推导（详见 docs/contracts/routes.md §3.3.1）：
+//   originPath = SkillSummary.resourceBase.path；pluginPackage = 包根 package.json 的 name（向上最多 6 层）
+//   pluginVersion / pluginDescription = 包根 manifest 的 version / description（截断到 200 字符）
+//   pluginIcon = package.json 的 icon 或 exports["./icon"] 指向的图片，lib/plugin-icon.js 读成 base64 data URL
+//     （≤256 KiB / svg·png·jpg·jpeg·webp / 不跟随软链 / 不出包根 / 绝不加载模块式导出）；任何一步失败都是 null。
+// ScanCandidate.upstream = {sourceId, publisherId, ownerHandle, owner, slug}，读自 _meta.json 平铺键：
+//   handle = ownerHandle ?? publisherId；owner 是 ownerHandle 的浏览器拼法（source:owner:slug 缓存键）。
+// 身份落盘与迁移（现行口径真源：AGENTS.md 硬约束 19、docs/contracts/decisions.md 附录 AD）：
+//   _meta.json 一层平铺，我们只写 schemaVersion(2)/source/publisherId/ownerHandle/slug/version/name/installedAt；
+//   上游数值 ownerId、publishedAt 及未知键原样保留，ownerId 永不参与身份。
+//   启动迁移 lib/market/migrate.js 只改形态不补身份（_skc 拍平、R8 形态归一、幂等、原子、纯上游文档不动）。
+//   publisherId 留空由 lib/market/backfill.js 在 market/versions 响应后顺手补空值（只填空、失败不影响响应）。
+//   读侧 publisherId 提示（market/versions、market/icons）校验比 owner 宽松：非空、无空白/控制字符、≤128；
+//   非法按「没有提示」处理。身份判据不变：不从目录名反推、不按名字 join、不进分区判据（routes.md §3.3.1）。
 ```
 
 #### 3.2.2 `lib/classify.js`

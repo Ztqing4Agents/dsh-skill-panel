@@ -2,11 +2,11 @@
 
 > 类型：契约
 > 读者：验收人（人或 agent）——回答「怎样算通过」「编号怎么发」
-> 真源：`npm test` 与 `npm run check` 的七道门；本文件只解释分层与编号规则，不记用例数
+> 真源：`npm test` 与 `npm run check` 的八道门；本文件只解释分层与编号规则，不记用例数
 > 更新触发：新增门禁、改分层或改验收口径时同步改本文件；新增用例编号落在 `docs/contracts/acceptance-cases.md`
 > 规模上限：300
 
-编号 附录 D.1–D.4 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。2026-11-29 拆分：D.5–D.16 迁入 `docs/contracts/acceptance-cases.md`，编号不变、不许重排（此后继续按族追加）。
+编号 附录 D.1–D.4 保持原值（原件见 `git show a8141eb:docs/system_design.md`）；D.5–D.16 在 `docs/contracts/acceptance-cases.md`，编号不变、不许重排。
 
 ## 范围
 
@@ -32,7 +32,7 @@
 #### D.2 `test/fixtures/` 需要的四棵树
 
 ```
-fixtures/skills-plain/       ← 本机五条真实样本的最小复刻（含 _meta.json 两种写法，采集于 2026-11-08）
+fixtures/skills-plain/       ← 本机五条真实样本的最小复刻（含 _meta.json 两种写法）
 fixtures/skills-crlf/        ← 一个 CRLF 的 SKILL.md（照抄本机 indiv-guipi--find-skills 的首两行）
 fixtures/skills-symlink/     ← 一个指向 fixtures/target-repo/ 的软链（git 仓库形态，只读）
 fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录、非法 name、超长描述、
@@ -41,7 +41,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 
 #### D.3 用例编号（测试头注按此编号锚定）
 
-**编号有门禁**：`check-docs` 的 R14 逐行读下面的用例表行（`| **K123** | …` 这种），要求每个号都在某个测试标题的**开头**出现——`test('K123 …')`、`test('K6 / A1 …')`、`test('K25/K28 …')` 都算，正文里顺带提到不算；反向也查：测试标题里的号必须在本文件有用例行。抓不到的是「标题带着号但断言搬去了别处」和断言内容对不对——那是评审的活。两批号有意不进 `npm test`，写在 R14 的豁免集里并注了理由：退役的 K33/K58/K60/K75/K76/K77/K80/K85、真机抽查的 K50/K51/K109；豁免会自己失效——那些号一旦有了落点，门禁就报「豁免已失效」要求删掉那一行。
+**编号有门禁**：`check-docs` 的 R14 逐行读下面的用例表行（`| **K123** | …` 这种），要求每个号都在某个测试标题的**开头**出现，反向也查：测试标题里的号必须在 `docs/contracts/acceptance-cases.md` 有用例行。抓不到的是「标题带着号但断言搬去了别处」和断言内容对不对——那是评审的活。两批号有意不进 `npm test`，写在 R14 的豁免集里并注了理由：退役的 K33/K58/K60/K75/K76/K77/K80/K85、真机抽查的 K50/K51/K109；豁免会自己失效——那些号一旦有了落点，门禁就报「豁免已失效」要求删掉那一行。
 
 | ID | 目标 | 断言（可直接写成 `assert`） | 层 |
 | --- | --- | --- | --- |
@@ -93,24 +93,23 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 ### 真机才能验证的项（不进自动化测试）
 
 1. 像素几何：内边距、页签 34px、行高 66px（基线 DPR 1）/ 65px（基线 DPR 2）、图标 48 内容盒（外框 50 / 49）、开关 36×20（`HIDDER/AGENTS.md` 的教训：几何只能由真实浏览器量）。
-2. 深色模式：所有 `--dsw-*` 解析成功（失败表现为「透明边框 / 看不见的文字」，`HIDDER/docs/reference/settings-ui.md` 的 9 节）。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP，`Emulation.setEmulatedMedia`）**：市场页 12 张卡在浅色与深色下「有可见边框的节点」43/43、「有可见文字的节点」158/158，两个集合逐条相等（只在某一侧出现的都是 0）；`styles.js` 引用的 25 个 `--dsw-*` 名字里 24 个解析出值，唯一未定义的 `--dsw-focus-ring-color` 四处引用都带 fallback（`var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary))`）；两主题各有同一批 40 个 `rgba(0, 0, 0, 0)` 边框（宿主 Button 的透明边框，逐节点相同），零透明文字。
+2. 深色模式：所有 `--dsw-*` 解析成功（失败表现为「透明边框 / 看不见的文字」，`HIDDER/docs/reference/settings-ui.md` 的 9 节）。
 3. 页头是 **52px sticky 单行**（`top:0 z-index:5`、不透明底、`.5px` 底边、`min-height:52px`、`padding-block:8px`、`grid minmax(0,1fr) auto`、`gap:12px`），滚动时标题由 `clip-path: inset(50%)` 视觉隐藏、下划线页签与工具条留在同一行；列表滚动范围不随滚动变化，无旧 `data-compact` / `data-natural` 中间态。
 4. darwin 标题栏安全区（含侧栏收起时的 8px 特例）。
 5. 打开任意会话 → 主区回到会话正文；回到「技能」→ 页签保持。
 6. 改完 frontmatter 后模型目录热刷新（`skill-filesystem` 的 `watch`）：停用一个技能后，下一轮会话的可用技能列表减少。
-7. `prefers-reduced-motion: reduce` 下骨架不呼吸、页签指示块无位移过渡。**结果：通过（2026-11-27，0.2.3-alpha.2 隔离实例 + CDP，`Emulation.setEmulatedMedia`）**：reduce 下 `.skc_skeletonFill` 的 computed `animation-name: none`、`animation-duration: 0s`，页内 rAF 157 帧 opacity 唯一值 `{1}`（探针 `.skc_marketSkeletonAction` 与 `.skc_marketSkeletonChip` 同），相隔 1s 两张截图 sha256 相同；**同一节点**切回 no-preference 后 `animation-name: skc-skeleton` / `2s`、157 帧 51 个不同 opacity、min 0.6 / max 1（t≈807ms 触底 0.6、t≈1607ms 回到 0.998）且两张截图 sha 不同 ⇒ 对照组确在呼吸，reduce 的「不动」不是「压根没动画」；页签指示块 no-preference 的 `transition-duration: 0.18s`、切换期 43 帧量到 12 个不同 x，reduce 下 `transition-property: none` / `0s`、44 帧只有 2 个 x（瞬时跳位）。
-8. 市场卡片：深浅两主题下两枚来源图形的可见性与 16px 辨识度；同一屏任意两张卡，`.skc_marketStat` 的 `getBoundingClientRect().left` 逐格相等（280px 窄屏一列与 960px 三列各量一次），**并量任意两张卡的 `.skc_marketTag` 行左沿相等**；安装四态（安装 / 已安装 / 安装中… / 重试）各截一张，确认标题只在变宽时收缩、动作位不换行。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP）**：栅格口径按**栅格内容宽**量——视口 280（栅格 235）一列、栅格 960（视口 1336）三列、视口 960（栅格 822.23）两列，所以「960px 三列」指栅格宽而非视口宽；两档下 8 张卡的 `.skc_marketStat` 卡内相对左沿恒为 14/94/174、`.skc_marketTag` 行左沿恒 14，跨卡逐值相等；两枚来源图形在深浅两主题、两档宽度下都可见：SkillHub 12/12、ClawHub 12/12，均 16×16、naturalWidth 32、未出卡；安装四态按钮宽 46 / 67.66 / 56 px，窄卡（栅格 235）下标题 89.34 → 66.34 并出现省略号、动作位回到 56 时标题复原 89.34，动作位高度恒 28、头部恒 48、零换行；1440 视口三列卡宽 312 时卡高 198——198 是 **DPR 1 布局**的读数（那次实例的基线 DPR 是 1；`Emulation` 设 dpr 不参与边框取整），K109 的 197 来自基线 DPR 2 的实例，两值差的是 DPR 不是视口，见 `docs/contracts/market.md` 附录 F 的量取口径与「真机采集手法」第 2 组。
-9. **卸载一个正在被当前会话使用的技能**（队长裁决：**不加**「本会话正在使用」守卫，宿主的 `stop-profile` / `bundle-in-use` 两层不搬）：确认目录删除成功、面板那一行消失、**下一次 `list` 不含该行**；同时观察当前会话里模型是否仍能调用它（观察到「面板没了但仍可调用」才算登记过的事实，不改判据）。**结果：通过（2026-11-12，隔离实例 + CDP）**：卸载后目录消失、面板行消失，随后一次带 cache-busting 的 `list` 不含该行（35 行 → 34 行，注册表没有把它复活成幽灵行）。
-10. **添加 `2000` 个条目的上限边界**：造一个 `2001` 项的源目录 ⇒ `422 E_PACKAGE_INVALID` 且 `skills/<name>` 不存在、`.skc-install-*` 不存在、台账逐字节未变；造恰好 `2000` 项 ⇒ 成功（上限是「≤2000」）。同样的边界各量一次单文件 8 MiB 与总计 64 MiB。**结果：通过（2026-11-12）**：`2001` 条目 ⇒ `422 E_PACKAGE_INVALID` 且 `∄ skills/<name>` / `∄ .skc-install-*` / 台账逐字节未变；恰好 2000 ⇒ `200` 并落盘。同族边界同轮量过：单文件恰好 8 MiB 成功、8 MiB+1 字节 `422`；总量恰好 64 MiB 成功、64 MiB+1 `422`（两者都是零残留）。
-11. **真 repo 克隆 / 多候选 / 无 git 环境**。**结果：通过（2026-11-12/13，隔离实例 + CDP，17/17）**，覆盖如下三条：① 一个把技能放在**子目录**的仓库（`anthropics/skills#path:skills/pdf`）走完整链路——按钮文案 `添加 → 正在添加… → 正在从 GitHub 取仓库… → 完成`、结局屏显示 `github.com/anthropics/skills@main`、副本里**没有 `.git`**、克隆目录已删、台账 `repo`/`ref`/`commit` 有值；② **多候选**：同一仓库不带 `#path:` ⇒ 20 个 `SKILL.md`，错误行 + **前 10 项候选按钮**（按路径排序）+「另有 10 个未列出」，`add` 请求计数仍是 **1**；点一条后输入改写成 `github:anthropics/skills#path:skills/academy-guide` 且**不发第二次请求**，再手动提交能真装上（落位 `skills/academy-guide/SKILL.md`、台账 `source=github`）；③ **无 git 环境**（`PATH` 指空目录）⇒ `500 E_GIT_MISSING` + 中文文案 + **零残留目录**。**未覆盖、只有 L2 的那一支**：「**仓库根目录直接放 `SKILL.md`**」——探了 `anthropics/skills`（20 个）、`obra/superpowers`（15）、`simonw/skills`（4）、`steipete/agent-scripts`（54）、`davepoon/buildwithclaude`（423），**没有一个把 `SKILL.md` 放在仓库根**，所以这条分支**没有真机样本**，只由 `test/local-git.test.mjs` 的 **K143** 用真实目录树钉（点名子目录 / 根 / 单命中 / 多命中 / 深度 4 / 软链）。
+7. `prefers-reduced-motion: reduce` 下骨架不呼吸、页签指示块无位移过渡。
+8. 市场卡片：深浅两主题下两枚来源图形的可见性与 16px 辨识度；同一屏任意两张卡，`.skc_marketStat` 的 `getBoundingClientRect().left` 逐格相等（280px 窄屏一列与 960px 三列各量一次），**并量任意两张卡的 `.skc_marketTag` 行左沿相等**；安装四态（安装 / 已安装 / 安装中… / 重试）各截一张，确认标题只在变宽时收缩、动作位不换行。
+9. **卸载一个正在被当前会话使用的技能**（队长裁决：**不加**「本会话正在使用」守卫，宿主的 `stop-profile` / `bundle-in-use` 两层不搬）：确认目录删除成功、面板那一行消失、**下一次 `list` 不含该行**；同时观察当前会话里模型是否仍能调用它（观察到「面板没了但仍可调用」才算登记过的事实，不改判据）。
+10. **添加 `2000` 个条目的上限边界**：造一个 `2001` 项的源目录 ⇒ `422 E_PACKAGE_INVALID` 且 `skills/<name>` 不存在、`.skc-install-*` 不存在、台账逐字节未变；造恰好 `2000` 项 ⇒ 成功（上限是「≤2000」）。同样的边界各量一次单文件 8 MiB 与总计 64 MiB。
+11. **真 repo 克隆 / 多候选 / 无 git 环境**：子目录仓库（`anthropics/skills#path:skills/pdf`）走完整链路且副本无 `.git`；不带 `#path:` 的多候选举前 10 项、点一条只改写输入不二次提交；无 git 环境 ⇒ `500 E_GIT_MISSING` + 中文文案 + 零残留。仓库根直接放 `SKILL.md` 无真机样本，仅 K143 用 L2 目录树钉。
+12. **宿主升级后的 boot 冒烟 + 安装链路**（每换一个宿主代际的当轮必做）：起隔离实例走一遍——侧栏入口在、「技能」页可开、控制台无 `cannot get property … without inject`、插件没被宿主打成 `disabled: true`、`/api/dsh-skill-panel/health` 通；再真装一个包走完 添加 → 落盘 → 台账 → 卸载。契约面比对（`docs/reference/host-plugin-page.md` §1 的五条计数 + 注入服务与座位的形状）只能证明「形状没变」，证不了 boot。执行方式见 `scripts/test-compat.mjs`；历次结果见 `CHANGELOG.md` 与 `git log`。
 
-12. **宿主升级后的 boot 冒烟 + 安装链路**（每换一个宿主代际、当前为 `0.4.x` 的当轮必做）：起隔离实例走一遍——侧栏入口在、「技能」页可开、控制台无 `cannot get property … without inject`、插件没被宿主打成 `disabled: true`、`/api/dsh-skill-panel/health` 通；再真装一个包走完 添加 → 落盘 → 台账 → 卸载。契约面比对（`docs/reference/host-plugin-page.md` §1 的五条计数 + 注入服务与座位的形状）只能证明「形状没变」，证不了 boot。**最近一次 boot 冒烟通过：2026-12-25（`0.4.0-alpha.1`）**，`node scripts/test-compat.mjs --host 0.4.0-alpha.1` 8/8 全绿（H1 基线一致、H6 seed 3 项、H8 provides 5 项、`health` 回 `OK` 且 `complete:true`、`[data-skc-panel]` 挂载、宿主插件侧栏里本包条目非 `disabled`、控制台 error 0 条、十五条路由无凭据可达）；**最近一次真装 / 卸载链路通过：2026-11-25（`0.2.3-alpha.2`）**，`skillhub:ake:dev-god@1.2.4` 落盘 → 台账 → 卸载全绿，此后 `0.3.0-rc.1`–`rc.4` 与 `0.4.0-alpha.1` 只重跑 boot 冒烟、安装链路代码面未变。历史各轮（rc.5 的 5 项、`0.2.3-alpha.2` 的 7 项、rc.1 / rc.2 的 8 项，以及 2026-12-15 的更新弹窗 S1–S3 验收）交 `git log -S 结果：通过 -- docs/contracts/acceptance.md` 与 `CHANGELOG.md`。
-
-13. **弱网首屏骨架**：`Network.emulateNetworkConditions` 限速（1500ms / 50 KB/s）后进「技能市场」页签，首屏要截到 **6 张卡骨架 + 6 个 chip 占位**且真卡 0（K38 口径按占位专属类计数，别按 `skc_marketCard`），骨架盒刻度按 A.6 / A.9 逐项量。**结果：通过（2026-11-27，0.2.3-alpha.2 隔离实例 + CDP）**：`.skc_marketSkeletonChip` 6 / `.skc_marketSkeletonAction` 6、网格子元素 6 个全无 `data-skc-market-id`、真卡 0、`role=status` + `aria-busy=true` +「正在读取技能市场…」；骨架条高 12、图标盒 48×48、tag 48×19、stat 56×12、chip 64×26、卡 312×**149（DPR 1）/ 150（DPR 2）**（差在 `.skc_skeletonText` 的 `1lh` 取整：DPR 2 落到 19、DPR 1 落到 18）；市场动作位是 **64×24**（`market.md` ⑤ 对齐 `Button size="sm"`），A.6 的 **58×20** 属已安装页签的 `.skc_skeletonActions`，另起一次运行量到 4 个座位恰为 58×20；骨架在截帧后又存活 1643ms 才被真卡替换，截的是真实等待态。
-14. **触底连续加载与「短页 + next 非空」**：滚到底连续加载三轮（真卡按 `data-skc-market-id` 数、id 不重复、scrollTop 不被拉回、请求页号递增），再验上游给短页但 `total` 未到时**继续加载**而不是画「没有更多了」——`nextPage()` 以 `total` 为准，短页本身不是到底的证据。**结果：通过（2026-11-27，0.2.3-alpha.2 隔离实例 + CDP）**：卡数 12 → 24 → 36 → 48 严格递增、每轮 id 唯一、scrollTop 0 → 236 → 1076 → 1916 三次都零回拉（差异 0px）、`market/list` 页号 1/2/3/4；短页一侧按第 11 条的临时副本先例，让第 1 页只回 3 行（`items` 加 `.slice(0, page === 1 ? 3 : undefined)`，`next` 仍读 `data.skills.length` 与 `data.total`），逐帧轨迹 t=254ms 3 卡 + 3 张尾部骨架 +「正在加载更多」→ t=638ms 15 卡，页号 1、2，全程未出现「没有更多了」。
+13. **弱网首屏骨架**：`Network.emulateNetworkConditions` 限速（1500ms / 50 KB/s）后进「技能市场」页签，首屏要截到 **6 张卡骨架 + 6 个 chip 占位**且真卡 0（K38 口径按占位专属类计数，别按 `skc_marketCard`），骨架盒刻度按 A.6 / A.9 逐项量。
+14. **触底连续加载与「短页 + next 非空」**：滚到底连续加载三轮（真卡按 `data-skc-market-id` 数、id 不重复、scrollTop 不被拉回、请求页号递增），再验上游给短页但 `total` 未到时**继续加载**而不是画「没有更多了」——`nextPage()` 以 `total` 为准，短页本身不是到底的证据。
 15. **已安装行 >12 时的渐进换图**：已安装页签里放 **>12 行有上游身份、且上游确实有图**的技能（两源各 ≥13 行更严格），图标由 `market/icons` 分批补——客户端**每源每批 ≤12、合计 ≤24** 是选批口径（`docs/contracts/client.md` §3.9.2 第 8 条），服务端只认合计 ≤24（`docs/contracts/market-routes.md` §3.7.5）。要验：每批落地时**行高 66（基线 DPR 1）/ 65（基线 DPR 2）与图标盒 48 内容盒不变**（换图不引起行跳动）、字母头像在被替换前**一直在位**（「瓦片不空」：探测图 `display:none`、`onload` 后才换可见图）、批次跑完后**凡是有图的身份都换成了真图**、没有本该换却卡在字母态的行、控制台 0 error。判据：按 `Network.responseReceived` 的 `market/icons` 划批，逐批数 `.skc_cardIcon` 里的**可见**真图（`.skc_marketIconImg`）与字母两种行数——真图逐批**只增不减**、字母逐批**只减不增**、两列之和恒等于行数；别用截图肉眼判。
 16. **上游坏 JSON 时图标失败只落在图标位**：照第 11 条的**临时副本**先例改本地入口（不碰仓库里的生产代码），把**图标这条请求**的上游响应改成非 JSON（`market/icons` 背后的 detail / 列表查询回一段 HTML 或截断的 JSON）。要验：已安装行不退化成空白、**保持首字母头像**（`docs/contracts/market.md` §7.4：`iconUrl` 缺失与加载失败都回落字母，破图由 `onError` 兜住），列表本身照常可用（能滚动、能点进详情），失败只体现在图标位；按 §3.7.5 的失败隔离，一个源整体失败只让**该源条目 `null`**、`#11` 仍 `200`，客户端整批失败也只记 `iconsTried`（负结果同样只问一次）。判据：**整页错误态不出现**（`market.errorTitle` / `.skc_marketFailure` 不在已安装页签），`E_SOURCE_BAD_RESPONSE` 全程不出现——它只属于 #6/#7，图标这条路上本就没有这个码（出现了即违规）；可见图 `.skc_marketIconImg` 要么不存在、要么 `naturalWidth > 0`，**不许**出现「可见图在、`naturalWidth === 0`」的破图（探测图是 `display:none` 的 eager `<img>`，按设计允许 `naturalWidth` 为 0，判破图只看可见图）。
-17. **M2/M3 的四处界面读数**（陈旧行滚动锚定、更新弹窗焦点、深色对比度、40 字防御句在卡内的排布）。**结果：通过（2026-11-28，0.2.3-alpha.2 隔离实例 + 插件 1.1.4@acea5ba，CDP；几何成对记 DPR）**：① **陈旧态可达**，入口是筛选往返（同键重取只有「筛选 A→B→A」与陈旧行「重试」两条路；切页签不重取，实测 `/market/list` 计数 3→3）；长列表 36 张真卡进入陈旧态时卡片 id 序列与离开前逐字相同、`scrollTop` 复位 0、首卡顶 280→**324**（+44 = 陈旧行 28 + 网格间距 16，DPR 2/1 × 1440/1320 三组一致）；中部（900）点重试再失败 **900→900、首卡顶 −576→−576、集合不变**；重试成功后陈旧行消失、`scrollTop` 900→**856**（−44，浏览器锚定补偿）、首卡顶不动、列表回 24 张；生产路径上陈旧行只出现在 offset 0（每条进入路径都先按 §3.9.1 复位），「中部被推走」不可达。② **更新弹窗**：`aria-label="更新 编程大神.Skill"`、`aria-modal=true`，footer 次按钮「取消」在左、主按钮「更新」在右，DOM 顺序＝视觉顺序（DPR 2 取消 x=815/57×36、更新 x=880/56×36，y=598；DPR 1 取消 x=814/58×36、更新 x=880/56×36，y=599）；打开后焦点＝主按钮（`autoFocus`）；`Tab` 6/6 与 `Shift+Tab` 3/3 全在弹窗内；`Esc` 关闭、焦点落 `body`（宿主 Modal 行为，契约未要求还原）。③ **深色陈旧行对比度**（DPR 2/1440 一档跑深色）：浅色底 `#FFFFFF`、文字与错误点 `rgb(236,19,19)` ⇒ **4.498:1**、「重试」`rgb(15,17,21)` ⇒ 18.896:1；深色底 `rgb(21,21,23)`、文字与点 `rgb(242,90,90)` ⇒ **5.545:1**、「重试」`rgb(249,250,251)` ⇒ 17.451:1；浅色 4.498 与整页错误态同 token 同值，属既有取值（非本轮引入），AA 差 0.002 记在案；该色由宿主的主题令牌提供（`styles.js` 六处全是 `var(--dsw-alias-state-error-primary)`，零定义、零颜色字面量，底色也是宿主的），读数即宿主取值——**不要在本面板里改它**（硬约束 4），要调只能由宿主侧换令牌。④ **40 字防御句**（`error.E_NOT_MARKET_INSTALLED`，D23）：用隔离实例的安装产物触发 P5（改 `skills/dev-god/_meta.json` 的 `slug`，不动代码）⇒ `POST market/update` 回 `409 E_NOT_MARKET_INSTALLED`（一次请求）；句子进卡后 DPR 2 卡高 197→**241**、DPR 1 198→**242**（+44），同行三卡被网格拉到同高、下一行不变；两视口都是 **2 行**（36px），文本宽 284（1440）/ 277（1320）、右侧余量 14（正好内边距）、无截断无溢出；动作位坐标与尺寸前后一致（45×28 @DPR 2 / 46×28 @DPR 1），按钮由「更新」变「重试」。截图与原始读数留在当轮 V9 的真机现场（瞬态、不入库）。
+17. **陈旧行滚动锚定、更新弹窗焦点、深色对比度、40 字防御句在卡内的排布**：陈旧行只出现在 offset 0；弹窗 DOM 顺序与视觉一致、焦点与 Tab 循环受控；深色行底色与错误令牌均来自宿主（不得改色）；40 字防御句两行不溢出、动作位尺寸不变。
 
 ### 真机采集手法：上面那些条目怎么复现
 
@@ -133,10 +132,6 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
    - 0.4 页头是纯 CSS sticky（无滚动量测）；工具条整行在市场页签带 `hidden` 属性（仍在 DOM），L3 可断言 `hidden`，像素几何仍只在真机量。
    - 「让 Agent 创建技能」真机只验到「会话区切到创造模式草稿 + 输入区出现」（`data-agent-preset` / `data-preset` 在真机上是空的、屏幕文字里没有 `cordis`），别指望验到更多。
    - 判插件名用**精确相等**（`includes('技能')` 会被「技能面板」蒙混）；切语言走应用内「设置 → 通用 → 语言」，`resolveText` 即时换、不用重载。
-
-**v1.3.0 阶段 3（市场双视图、跨 Tab 与参考重采）**：`test/market-phase3.test.mjs` 覆盖 view 偏好独立键读写 / 异常回退、list 默认与 grid 保留、工具栏刷新第一页 + installed 重读（保留 keyword / filters / sort、进行中 disabled）、市场详情 `DetailDocument` + `FailureNotice` 三态、市场已安装动作切回已安装详情并返回时保留搜索 / 筛选 / 排序 / 已加载页 / scrollTop、≤767 详情屏与 mobileBar 返回市场、以及 list 行 / grid / tabPanel / detailBack 的样式刻度；`docs/reference/host-plugin-page.md` 已按本机 0.4.0-alpha.1 asar 整份重采（52px 单行页头、双栏工作区、统一详情、Discover 列表实测声明值）。真实像素、暗色与 coarse 指针仍按 L4 人工复核。
-
-**K75–K85 的红绿**：K75 / K76 / K77 / K85 已随阶段 A 全链路退役（无落点、号不复用；其负向门禁由 K181 接管），K80 更早已退役；其余 K78 / K79 / K81–K84 全部进 `npm test`（K78 与 K82 为 L1/L2，K79 与 K83–K84 含渲染半边，K81 为门禁），没有一条靠真机抽查；真机口径见上面第 8 条。
 
 ## 验收
 

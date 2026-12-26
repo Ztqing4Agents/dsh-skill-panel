@@ -1,299 +1,243 @@
 # 各轮用例编号（K28–K184）
 
 > 类型：契约
-> 读者：写测试头注、要核「这条用例归哪一轮、覆盖什么」的人
+> 读者：写测试头注、要核「每个 K 号归哪一轮、落在哪个测试」的人
 > 真源：`test/*.test.mjs` 的头注与实际断言；分层与编号规则在 `docs/contracts/acceptance.md` D.1–D.4
-> 更新触发：新增用例、退役编号或改某轮覆盖范围时同步改本文件；编号只增不复用
+> 更新触发：新增用例或退役编号时同步改本文件；编号只增不复用
 > 规模上限：300
 
 ## 范围
 
-**K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役，号不复用**；真机项（K50 / K51 / K109）不进 `npm test`。
+用例编号与落点索引。断言细节与夹具以测试文件为唯一真源；L4 真机判据保留在 `docs/contracts/acceptance.md` 的真机清单。
+K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役；K50 / K51 / K109 为真机抽查，不进 `npm test`。
 
 ## 条款
 
 ### 附录 D 用例族（K28–K184）
 
+编号只增不复用；改判据改测试与用例目标，不改号。
+
 #### D.5 市场轮用例编号（K28–K61）
-技能市场（双源发现 / 跨源搜索 / 筛选 / 排序 / 懒加载 / 内嵌详情 / 一键安装）的验收编号。K28 接 D.3 的 K27 往后排，全仓库唯一；每一行的「落点」就是跑它的测试文件（或真机），编号也写在该文件的头注里。
 
-| ID | 目标 | 夹具 | 断言要点 | 层 / 落点 |
-| --- | --- | --- | --- | --- |
-| **K28** | 市场页签挂载 | 一个 `ListPayload` + `setTab('market')` | 占位文案消失、`skc_marketSection` 挂载、已安装面整块退场（无分区 / 无状态行 / 无添加按钮），工具栏保留 | L3 · `test/view-page.test.mjs` |
-| **K29** | 查询白名单与游标 | 手工构造的 `URLSearchParams` / 记录对象 | `sort` 三档白名单、`source` 必填且只过文法、`limit` 夹 1..24（非数字才 400）、`keyword ≤ 64`、`owner/slug/version` 过正则且拒 `..`、游标往返一致且坏游标 400、`buildUrl` 用 `searchParams` 且 origin 逃逸走 500 | L1 · `test/market-query.test.mjs` |
-| **K30** | 错误码 → 状态表 | `MARKET_STATUS` 与 `docs/contracts/market-routes.md` §8.6 的表格 | 十九条逐条一致、`asMarketError` 兜底成 `E_INTERNAL`、已知 code 保留、`detail` 透传、契约文本与代码对表 | L1 · `test/market-errors.test.mjs` |
-| **K31** | 归一化与「缺 = null」 | 两源六种上游形状（列表 / 详情 / 搜索）+ 四类 `iconUrl` 样例 | 十三个字段恒存在且无 `undefined`、`id` 三元组、`downloads` 缺不补 0、`version` 缺不补 latest、ClawHub 也从镜像拿版本与分类（缺值才是 `null`，不再「恒无版本 / 恒 null」）、`iconUrl` 只要求「绝对 `https` 且可解析」（两个图床都收，没有 host / path 白名单；非 https / 相对 / 空串 / 非字符串 ⇒ null，坏地址交给 `onError`）、`overview` 由 `SKILL.md` 派生且不含 frontmatter、`sortByUpdatedDesc` 稳定 | L1 · `test/market-normalize.test.mjs` |
-| **K32** | 包内路径闸 | 真 / 假路径样例 | `isSafeRelativePath` 接受 `SKILL.md` / `a/b/c.md` / `.gitignore`，拒绝 `/x`、`C:`、`\`、`..`、`.`、`//`、控制字符、单段 >100、整体 >240 | L1 · `test/names.test.mjs` |
-| **K33**（**已退役 2026-11-09**） | ZIP 读取器 | —— | ClawHub 的包形态从 `zip` 改成 `files`（全部走镜像）后，原来的 zip 读取模块无消费者，整模块与其夹具辅助模块一并删除；**编号不复用** | 退役 · 无落点 |
-| **K34** | 安装链路十四阶段 | 临时 `dshHome` / `skillsRoot` + 假适配器 + 假 io | 成功（`SKILL.md` + `_meta.json` 里我们那八个键平铺 `{schemaVersion:2,source,publisherId,ownerHandle,slug,version,name,installedAt}` + 台账被 `lib/ledger.js` 读成 `own-record`）；同名 409 带 `data.path` / `existing`；坏声明名 422 且只取 1 个清单文件、目录集合不变；上游失败 502/503/504 且无 `.skc-install-*`、无台账；并发同名 429；包内 `_meta.json` 的上游键逐字保留、我们只补自己的八个键（一层平铺），**不再另存** `_meta.upstream.json`（目录里只有清单文件 + 一份 `_meta.json`） | L2 · `test/market-install.test.mjs` |
-| **K35** | 五条路由的围栏 | 两个假适配器 + 临时 DSH home | 每条只认一个方法（错方法 405 `E_METHOD`）、非 loopback 403 `E_FORBIDDEN` 且零上游调用、`bootstrap` 恰好七键（`source`/`sources`/`categories`/`categoriesOk`/`categoriesStale`/`total`/`countsOk`）、`categories[].count` 逐项透传、分类失败不报错（`categoriesOk:false`） | L2 · `test/market-routes.test.mjs` |
-| **K36** | 四条数据路由的参数围栏与信封 | 同上 | `list` 七键、未知 `source` / `all` / 缺参 / 坏游标 / 非数字 `limit` 均 400 `E_BAD_QUERY`、上游失败用 502/503/504 且 `data:null`、`detail` 八键且顶层 `iconUrl` 与 `item.iconUrl` 恒等、`detail` 补 `installTo`、`installed` 无台账 `readable:false`、install body >64 KiB 400、body 里的 `path/files/name` 不生效、失败信封的 `data` 例外只属于市场 | L2 · `test/market-routes.test.mjs` |
-| **K37** | 市场纯函数 | 手造 `MarketItem` 与 market 子状态 | `mergeBatches` **按来源顺序分块拼接**（第 1 轮 `[a1 a2 a3｜b1 b2 b3]`、第 2 轮尾部接 `[a4 a5｜b4]`），`existing` 恒在前、按 id 去重保留首次出现、**客户端不跨源重排**（传不传 `sort` 输出逐字相同）、短页照收；**短页 + `next !== null` 不算耗尽**；`installViewOf` 四态且运行时优先于台账；`emptyKindOf` 三分类；`metaSegments` 缺项少段；`visibleCategories` 选 ClawHub 整行隐藏；`chipList` / `detailFacts` | L1 · `test/market-model.test.mjs` |
-| **K38** | 市场首屏与卡片（含陈旧结果） | 页面 + 播种 store（骨架 / 卡片 / 三类失败 / 三种空态 / 工具栏） | 默认 list 首屏 4 行（grid 显式偏好 6 卡）+ 6 chip + `role=status`；list 行 48 槽内图 36 + 标题/单行描述/元数据 + 可点已安装/已是最新跨页签；grid 保留旧卡结构；卡片头像 / 标题锚点 / 来源 Tag / 描述 / 元信息 / 动作位；动作位七态文案（安装 / 已安装可点 / 安装中… / 重试，更新侧三档见 K161）；整页失败 / 追加失败 / 空态各就各位；**M3 陈旧结果**：本查询有上次非空结果的路径 ⇒ 上次的 `items`/`pages`/`cursors`/`exhausted` 回填、`listStatus:'ready'`、`stale` 非空，屏上**只**多一条 `data-skc-market-stale` 行（`page.refreshError` + `market.retry`，容器仍是 `.skc_marketFailure`）；**反向断言**：不出整页错误态、不出尾部「加载失败，点此重试」、「重试」走第一页请求且成功后 `stale=null`；没有可回填的旧结果（从未成功，或上次成功是空列表）⇒ 仍进整页错误态（空 ≠ 有结果可留）；快照按 `marketQueryKeyOf` 隔离、跨 scope 保留、最多 8 份（第 9 个查询挤掉最久未写的那个），`clearedPaging` 落 `stale:null`；有陈旧结果时**不许**出现尾部追加骨架（`pages` 归 0）；**迟到答案整条丢弃**：请求飞出去之后查询变了（搜 `a` → 在飞 → 改 `b`）⇒ `a` 的答案既不写 `b` 的快照、也不换 `items`、更不清 `stale`，同键旧答案被第一页令牌挡住（**反向断言**：`b` 的陈旧行下不得出现 `a` 的结果，`snapshots` 里不得凭空多出 `b` 的键）；失败侧同理——**迟到失败不画整页错误态**（`listStatus` 停在 `idle`/`ready`，不是 `error`）、**迟到追加失败不画「加载失败，点此重试」**、迟到追加成功不改新查询的 `cursors`/`stale`；工具栏来源锚点显示当前**范围**（默认「所有来源」，「所有来源」就是菜单第一项，范围共三项）；chips 数字位随 `total`/`count` 出现；到底与追加互斥 | L1 + L3 · `test/market-view.test.mjs` + `test/state.test.mjs` |
-| **K39** | 内嵌详情与确认弹窗 | 同上 + `marketDetailReady` / `marketInstallConfirm` | 返回面包屑、标题与版本 Tag、事实表六行（未知写「未知」、`installTo` 用 `code`）、概览交给宿主 `MarkdownText`、文件清单配 `fileSizeText`；详情加载 / 失败 / 空概览 / 空文件 / 坏声明名五种；确认弹窗 `role=dialog` + `aria-modal` + 三项事实 + 第三方提示 + 两按钮 | L3 · `test/market-view.test.mjs` |
-| **K40** | 三道门禁与市场刻度 | 仓库本身 | `check:i18n` / `check:client` / `check:docs` 全 exit 0（0 warn；份数以 `check:docs` 自报为准，K40 只断言份数**只增不减**、不写死具体份数）、`§3.7` `§3.8` `§3.9` `§7` `§8.6` `附录 E` `附录 F` `附录 G` 各恰好一处、`styles.js` 无 `xxxxxx_` 形式的宿主哈希类名、附录 F 的阶段3 list 刻度（以及保留的 grid 旧刻度）逐条落在 `skc_market*` 上 | 门禁 · `test/market-gates.test.mjs` |
-| **K41** | 三条「不许再犯」+ 上游 origin 的边界 | 源码与产物 | 市场块无颜色字面量、`dependencies` 为空、点击边界按页签划（市场用 `cardOpen`，已安装行仍不是按钮）；**`src/client/**` 代码里一个 URL 都没有**（浏览器半部零直连，注释里提站点名不算）；**`lib/market/**` 里认上游主机的文件恰好两个、常量恰好两条**：`sources/mirror.js` 的 `ORIGIN = api.skillhub.cn`（市场面唯一 origin）与 `upstream.js` 的 COS 重定向白名单；`clawhub.ai` / `cdn.jsdelivr.net` 在 `lib/**` 与 `src/client/**` 里**零出现**；两个适配器只 import 那份 `ORIGIN`、不各写一份；`normalize.js` 零 origin | 门禁 · `test/market-gates.test.mjs` |
-| **K42** | 源注册表与装配 | 注册表本身 + 注入的假 io | 注册顺序 `skillhub → clawhub`、六个函数与 caps 齐备、描述符形状与 §7.2 一致、`makeMarketDeps` 注入 io 时不自建客户端；**两源 `packageKind` 都是 `files`**、**三个 scope 都是 `hasCategories: true`**，两个适配器都有 `categories`/`counts`（ClawHub 也有分类与计数） | L1 · `test/market-sources.test.mjs` |
-| **K43** | 上游出口与 302 白名单 | 常量 + 手工构造的 `location` | 四个超时与两个字节上限逐条对齐、只跟一跳、只跟 `*.cos.accelerate.myqcloud.com` 的 https、`createUpstream` 的四个键 | L1 · `test/market-upstream.test.mjs` |
-| **K44** | 客户端 api 六个市场方法（含 `marketIcons`，批量的语义细节见 K57；本地收藏写路由已全链路退役） | 记录调用的 fetch 桩 | URL 文档相对且带 `market/` 前缀、空参数不发送、`version` 缺省不传、install 正文只有 `source/owner/slug/version`、`marketIcons` 正文是 `{items:[{source,owner,slug}]}`、失败信封的 `data` 交给调用方 | L1 · `test/api.test.mjs` |
-| **K45** | store 的 market 子状态与全部 market action（清单是闭集，写死在用例里） | `createStore()` | 初始筛选（`source:'skillhub'`、`total:null`、`countsOk:true`）、`marketSetFilter` 空操作过滤、关键词落定不闪骨架、`reload` 只清分页不清列表（重取期间旧列表直出）、首屏失败与追加失败语义不同、详情四步不丢列表、安装四步幂等、滚动值归一、boot 兜底、一源失败不影响另一源 | L1 · `test/state.test.mjs` |
-| **K46** | 安装成功复用浮层座位 | `marketInstallOk` 之后渲染 `ToastHost` | 顶层 `notice{kind:'install-ok'}` 存在 → 主行「已安装 <name> · 新会话生效」+ 副行 `skc_marketToastHint` 给路径；与 `refresh-failed` 按 `kind` 分流；`dismissNotice(seq)` 只关当前那一条 | L3 · `test/view-toast.test.mjs` |
-| **K47** | 详情往返不丢已加载页数 | 两页已加载 + 打开详情再返回 | 返回后 `items` / `cursors` / `pages` 不变、`scrollTop` 留在 store、卡片数不退回第一页 | L3 · `test/market-view.test.mjs` |
-| **K48** | 已安装页签零回归 | 两个页签各渲染一次 | 已安装页签有状态行与「添加技能」、不挂市场面板、行仍不可点（K22 照旧）；市场页签反之 | L3 · `test/market-view.test.mjs` |
-| **K49** | 市场页头工具条整行 hidden；store 无 `marketReload`；市场工具栏刷新走面板回调 | 市场页签渲染 + `store.actions` 键集 + 新 phase3 刷新用例 | 页头 `.skc_toolbar` 整行 `hidden`（工具条只服务已安装）；市场工具栏含刷新 `ghost/sm`（手动作第一页重取 + installed 重读，不离开市场、不丢查询），没有页头状态句 / 可见 `updatesNote`；`store.actions` 无 `marketReload`；切走再回 `pages>0` 仍不自动重取；「重试」与搜索/筛选驱动照旧 |
-| **K50** | 真机：当前范围的卡片与深色 | 隔离 `DSH_HOME` + 真机 host + 无头 Chrome | 市场页签只渲染**当前范围**的卡片（三个范围轮换时外观一致）、每张卡带**来源标记**与来源 Tag、分类 chips 正常；浅色与深色各截一张，令牌全部解析（无透明边框 / 看不见的文字） | L4 · 真机抽查（不进 `npm test`：像素级命中与真实上游要真机，做法同 K51） |
-| **K51** | 真机：装一个真实技能 + 断网降级 | 同一个隔离实例 | 确认弹窗 → 安装成功 toast 给路径 → `DSH_HOME/skills/<name>` 出现 `SKILL.md` 与 `_meta.json` → 刷新已安装页签后出现在「已安装技能」组；把上游域名黑洞后市场页签报错而**已安装页签照常**。**结果：通过（2026-11-25，隔离实例 + CDP）**：把仓库整份复制到临时目录、只把 `lib/market/sources/mirror.js` 的 `ORIGIN` 换成不可达的 `https://api.skillhub.invalid` 并把 profile 的 `node_modules/<包名>` 软链指向该副本（等价域名黑洞，仓库源码未动）——`market/list` 回 `503`、信封 `{"code":"E_SOURCE_UNAVAILABLE","data":null,"message":"upstream is unreachable (ENOTFOUND)"}`，「发现」页签进 `.skc_marketError`（「无法连接发现源」+「重试」、`role=alert`、零卡片），而「我的」页签照常 2 行、`list` 仍 200；详情页版本区块 `data-skc-version-face=offline` 印「无法连接安装源」，页头「部分技能检查更新失败」（`data-tone=error`） | L4 · 真机抽查（A 级端到端判据） |
-| **K52** | 市场头像三态（`MarketIcon`） | 有效 `iconUrl` / `null` / 404 三种 + 卡片·详情·确认弹窗三处 | ① 有效 → `<img class="skc_marketIconImg">`，`src` 原样、`alt=""`、`loading=lazy`、`decoding=async`、`referrerPolicy=no-referrer`；样式里 `width/height:100%` + `object-fit`（取值见 K56）+ 同心内圆角，`.skc_cardIcon` 的 48px 盒与 0.5px 描边一字未动 ② `null` / 非字符串 → 首字母头像，无 `<img>`、无空瓦片 ③ **同一实例遇到 404**（`onError` 触发）→ 回落首字母、盒子几何不变；失败按 URL 记，换一张图能重新尝试；卡片 / 详情头 / 确认弹窗三处同一组件，同一条目不会一处有图一处没图 | L3 · `test/market-view.test.mjs` |
-| **K53** | 分类计数（chips 的数字从哪来） | 假 io（13 个 `pageSize=1` 请求）+ 路由级假适配器 | 适配器：恰好 13 个请求（每类一次 + 「全部」一次）、并发 ≤ 6、10 分钟缓存且**不完整的一轮不进缓存**、单项失败/超预算 ⇒ 该项 `null`、`data.total` 缺失不猜 0、`resetCountCache` 可清；路由：`categories[].count` 与 `total` 逐项透传、`countsOk` 反映齐不齐、计数失败仍 200 且列表可用、非整数/字符串一律 `null` | L1 + L2 · `test/market-counts.test.mjs` + `test/market-routes.test.mjs` |
-| **K54** | chips 数量与格式（后缀跟界面语言） | `countText(value, locale)` 四态 + `chipList(categories,{total,countsOk})` + 渲染 | `locale` 原样交给 `Intl.NumberFormat(<locale>,{notation:'compact'})`，空串/缺省仍退回运行时默认：中文界面 `254万` / `14万`、英文界面 `2.5M` / `137K`、`en-GB` 按它自己的小写 `k`、坏标签兜底原数字；真实 `0` 照常显示、`null`/非有限/负数 ⇒ 不渲染数字；没有 total 时「全部」不带数字；`countsOk:false` ⇒ 一个数字都不渲染而 chips 仍可点；数字在 pill 内不换行（真机量高度）；切语言后 chips 与卡片两格数字当场换后缀，**评分格不走 Intl**（恒一位小数的点号，见 K79） | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` |
-| **K55** | 单范围：默认「所有来源」、菜单三项、一次仍只问一个范围 | `queriedSources` / `pagedSources` + 工具栏渲染 | 缺省 `filters.source === 'all'`、菜单三项（`所有来源` / `SkillHub` / `ClawHub`）、`queriedSources` 恒为一个 scope（`all` 走「不带 `source`」的那次请求，不是扇出）、游标为 `null` 才不翻；来源锚点显示 `所有来源`；ClawHub 档**有**分类行（`hasCategories: true`），三个 scope 都渲染，只是数字按 scope 各算 | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` |
-| **K56** | 图标在 48 框内全幅铺满（object-fit: cover） | 样式表 + 宽幅图条目 | `.skc_marketIconImg` 的声明逐条等于 `border-radius: calc(var(--dsw-radius-lg) - .5px)` / `width: 100%` / `height: 100%` / `object-fit: cover` / `display: block`（列表与网格统一全幅铺满，不再有 6px 白边） | L3 + L4 · `test/market-view.test.mjs` + 真机专项 |
-| **K57** | ClawHub 图标：列表零额外请求 + 批量补齐 | 假 io（镜像列表即查询端点）+ 两种 `iconUrl` 形态 + 路由层批量 | 归一只有两种形态：绝对 `https` 原样／其余 `null`（`lucide:` 与上传图标形态不存在）；`list`/`search` 各**一次**请求、`items[i].iconUrl` 等于镜像给的值、**零额外请求**；`icons()` 每条一次列表查询、并发 ≤6、整批 6s、单条失败只 `null`、`icons`/`names` 逐键同序；正向 10min / 负向 60s 缓存与 `reset` | L3 + L2 · `test/market-icons.test.mjs` + `test/market-icons-names.test.mjs` |
-| **K58**（**已退役 2026-11-09**） | Lucide 图标代理（第 10 条 exact） | —— | `clawhub.ai` 的 `lucide:<Name>` 形态随它退场，路由与 `LUCIDE_*` 常量、`createLucideIcons` 一并删除；**编号不复用** | 退役 · 无落点 |
-| **K59** | 六组色板不随主题走 | `src/client/avatar.js` 与 `styles.js` 源码 | 色板六组是字面量（`rgba()` / `#RRGGBB`），不含 `--dsw-*`、`var()`、`currentColor`、`prefers-color-scheme`，也不读 DOM/计算样式；样式侧只通过 `--skc-avatar-bg` / `--skc-avatar-ink` 两个自定义属性接住，`.skc_cardIcon` 没有深色覆盖、也不自己定义这两个属性；`avatarOf` 传不传主题参数结果相同 | L1 + 门禁 · `test/avatar.test.mjs` |
-| **K60**（**已退役 2026-11-09**） | `clawhub-icon` 代理（第 12 条 exact） | —— | 镜像给的是可直连的绝对 `https`，那条代理与 `CLAWHUB_ICON_*` 一并删除；**编号不复用** | 退役 · 无落点 |
-| **K61** | 客户端渐进补齐（先字母后换图） | `market-model.js` 纯函数 + 真 store | 取值优先级 `item.iconUrl` → `market.icons[id]` → null（空串按「无」）；`iconCandidates` 只挑「ClawHub + 没图标 + 没问过 + owner/slug 齐全」，默认 ≤24、顺序随列表；`marketIconsReady` 只把非空值写进 `icons` 但**每个 id 都记 `iconsTried`（null 也记）**；`marketIconsAttempted` 整批失败只记 tried、`icons`／分页态／列表态一动不动；切来源/搜索/追加页（原 `marketReload` 是同口径路径，已按 S-16 删除）一样**保留**已拿到的 `icons`/`iconsTried`（只清分页）；空 batch 不改状态对象 | L1 · `test/market-icons-client.test.mjs` |
-| **K75**（**已退役 2026-12-20**） | 收藏 store（原收藏存储模块） | —— | 阶段 A 本地收藏全链路下线：收藏存储模块已删除，`favorites.json` 不再读写，本用例**不再有落点**；负向门禁由 K181 接管，**编号不复用** | 退役 · 无落点（原 test/market-favorites.test.mjs） |
-| **K76**（**已退役 2026-12-20**） | `POST market/favorite`（原第 13 条 exact 路由） | —— | 阶段 A 本地收藏全链路下线：该路由与 `ROUTES.marketFavorite` 一并删除，#13 留空不复用，本用例**不再有落点**；负向门禁由 K181 接管 | 退役 · 无落点（原 `test/market-routes.test.mjs`） |
-| **K77**（**已退役 2026-12-20**） | `bootstrap` 的 `favorites` / `favoritesOk` | —— | 阶段 A：`bootstrap` 出参收敛为七键，两键删除，本用例**不再有落点**；负向门禁由 K181 接管，**编号不复用** | 退役 · 无落点（原 `test/market-routes.test.mjs`） |
-| **K78** | `saves` / `score` 的两源取数与缺值口径 | 两源原始条目的四种形状 | SkillHub 的 `raw.stars`/`raw.score` 与 `stats.stars`/`stats.score` 两个取数位都生效；ClawHub 从镜像拿 `stars`/`score`（列表与详情都有，缺值才是 `null`）；非有限数 ⇒ `null`；上游真给 `0` ⇒ `0`（不是缺值）；`score` **不截断**（`95757.41562195931` 原样）；`rating` **不在** payload 里（Host 只给原料） | L1 · `test/market-normalize.test.mjs` |
-| **K79** | 卡片结构与三段刻度 | 纯函数 + 渲染两半 | 纯函数：`statSegments` 恒三元素且**顺序是 `rating·downloads·saves`**、`present` 由 `Number.isFinite` 决定、`ratingOf` 四例不变（`100000⇒5.0` / `95757.4⇒5.0` / `55385⇒4.6` / `0⇒null`）、`authorTextOf` 三级回落（`owner/slug` → `owner` → `author`）、`metaSegments` 只剩作者与版本。渲染：头部是 `skc_marketHead`（`cardIcon` + `marketMain`[标题行 + 作者行] + `marketCardEnd`）、来源 `<img class="skc_marketSourceMark" alt="" title="SkillHub">`、作者行 `@ake/dev-god · v1.0.0`、三段 `aria-label` 依次「评分 4.6」「下载 12」「收藏 99」、`<button>` **恰好两个**（详情锚点 + 安装）、`skc_cardIcon` 仍在 | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` |
-| **K80**（**已退役 2026-11-09**） | 收藏的乐观翻转与代次防乱序 | —— | 卡片上没有收藏入口（按用户决定撤除）：客户端 `marketFavoriteToggle/Ok/Fail`、代次与回滚一并删除，本用例**不再有落点**；后端收藏链路亦于 2026-12-20 全链路退役（K75 / K76 / K77 同批退役，K181 负向门禁接管），**号不复用** | 退役 · 无落点（原 `test/state.test.mjs`） |
-| **K81** | 点击层级门禁（一个动作位） | `src/client/**` 源码 + 样式表 | `.skc_marketCardOpen::after` 有 `inset: 0`；`.skc_marketCardEnd` 有 `z-index: 1` **且没有 `align-self`**；**整个样式表里没有 `.skc_marketFavorite`**；`.skc_marketTags` 与 `.skc_marketStats` 都不带 `z-index`（点标签/点数字 = 进详情）；卡片里没有 `<a>`、没有第二个动作位类、`<li>` 上没有 `onClick` / `role="button"` / `tabindex`、`stopPropagation` 零 | 门禁 · `test/market-gates.test.mjs` |
-| **K82** | `tags` 的两源取数与归一化 | 两源六种上游形状（列表 / 搜索 / 详情，各缺/有 tags） | SkillHub 取 `subCategories[].name`（**不是 `key`**）且**保留大小写**（`Bug` / `API` 有意义）；ClawHub 也取 `subCategories[].name` 且**保留大小写**（两源同一张分类表，`topic` 转小写那一档不存在）；ClawHub 的 `tags:{latest}` **不是标签**；≤3 条、单条 ≤24 字符（`clampLine` 的 ASCII `...`）、同值去重（逐字相同才合并）、空串/非字符串元素丢弃、非数组 ⇒ `[]`；`tags` 恒存在且**不是 `null`**；详情里的 `item.tags` 与列表同形 | L1 · `test/market-normalize.test.mjs` |
-| **K83** | 标签行渲染与刻度 | 有 3 枚 / 有 1 枚 / `[]` 三张卡 | 有 tag ⇒ `<ul class="skc_marketTags">` + 每枚 `<li class="skc_marketTag" title="…">`（纯文本，**不是** button / a）；`[]` ⇒ 整行不渲染（`marketTags` 不出现）；标签在 `marketBody` 内、在描述之后三段之前；样式表逐字：`.skc_marketTags` 的 `flex-wrap:wrap; gap:6px; list-style:none`、`.skc_marketTag` 的 `border:.5px solid var(--dsw-alias-border-l2)` / `border-radius:var(--dsw-radius-sm)` / `padding:1px 6px` / `font-size:11px; line-height:16px` / `white-space:nowrap; text-overflow:ellipsis; overflow:hidden`；市场块零颜色字面量（K41 照旧） | L3 + 门禁 · `test/market-view.test.mjs` + `test/market-gates.test.mjs` |
-| **K84** | 卡片新结构：头部两行块 + 单一动作位 + 三段新顺序 | 一张 SkillHub 卡 + 一张 ClawHub 卡（三段缺两格）；安装四态各一版 | 头部 DOM 顺序 = `cardIcon` → `marketMain`（内含 `marketTitleRow`[标题 + 来源图] + `marketMeta`）→ `marketCardEnd`（内含安装）；描述 / 标签 / 三段在 `marketBody` 内、是卡片的**直接子块**（不在 `marketMain` 里）；`<button>` **恰好 2 个**（详情锚点 + 安装）；三段顺序 `rating·downloads·saves`（ClawHub 卡渲染成「空 / 下载 / 空」且空格无文本）；安装四态文案与 `disabled` 与 K38 的四态一致；`.skc_marketCardEnd` 有 `z-index:1`、`.skc_marketHead` 无 `z-index`、`<li>` 无 `role` / `tabindex` / `onClick` | L3 + 门禁 · `test/market-view.test.mjs` + `test/market-gates.test.mjs` |
-| **K85**（**已退役 2026-12-20**） | 原「撤掉客户端收藏、保住后端」负向门禁 | —— | 阶段 A 本地收藏全链路下线后「保住后端」不再成立：旧门禁由 K181 取代（收藏模块 / 路由 / 状态 / 文案 / 旧测试文件全部消失的负向断言），本用例**不再有落点**、**编号不复用** | 退役 · 无落点（原 `test/market-gates.test.mjs`） |
-| **K181** | 收藏全链路下线（负向门禁） | 源码树、`locale/*.json`、`ROUTES` 与 `test/market-gates.test.mjs` | 收藏模块（原 lib/market/favorites.js）与旧测试（原 test/market-favorites.test.mjs）均已删除；`ROUTES.marketFavorite` 键与 `/market/favorite` 路由消失，`Object.keys(ROUTES).length === 15` 且市场面恰好 8 条；`MARKET_STATUS`、前端 `MARKET_ERROR_CODES` 均无 `E_FAVORITE_FULL` / `E_FAVORITE_IO`，两份字典均无 `error.E_FAVORITE_FULL` / `error.E_FAVORITE_IO`；前端 `favorites` / `favoritesOk` 状态、`marketFavoritesLoaded` 与 `checkStart` / `checkFinish` / `checkRun` / `versionsReplace` / `refreshStage` 均消失；`scripts/test-compat.mjs` 不再探测该路由；上游 `market.sort.stars` / `market.metaSaves` 两键保留 | 门禁 · `test/market-gates.test.mjs` |
-
-| **K86** | 镜像条目的归一化与身份兜底 | 假 `io` 返回 SkillHub 形状的 `source=clawhub` 页（含 `upstream_owner_login`、`clawhub_` 前缀、两者皆缺、`slug` 空四类） | `owner` 取 `upstream_owner_login`；缺则剥 `clawhub_` 前缀；剥不出来或 `slug` 空 ⇒ **丢条目**（`items` 里没有它、也不抛）；`id` = `clawhub:<owner>:<slug>`（与图标缓存键、已安装行 `_meta.json` 逐字相同）；`downloads` / `saves`(stars) / `score` **不再是 `null`**；`iconUrl` 是绝对 `https`（`skillhubIconUrl` 判据）；`tags` = `subCategories[].name`（保留大小写）；`category` 非 `null`；`version` 只接受 `versionLike`（`a1b2c3…` 这类 id ⇒ `null`）；`packageKind` 恒 `files` | L1 · `test/market-normalize.test.mjs` |
-| **K87** | 镜像分页、游标与末页判定 | 假 `io` 记录 URL | `list` 只打一次 `GET {镜像}/api/skills`，参数含 `page`、`pageSize`、`sortBy`/`order`、`source=clawhub`、`keyword`（搜索时）、`category`（有值时）；游标是 `{page}`；`page*limit >= total` ⇒ `next === null`；**丢条目造成的短页仍给下一页**（`12` 个条目里丢 `2` 个、total 100 ⇒ `next` 非 `null`）；空页 ⇒ `next === null`；非法游标（`{cursor:"x"}` / `{page:0}`）⇒ `E_BAD_QUERY`；`data.skills` 不是数组 ⇒ `E_SOURCE_BAD_RESPONSE`；`total` 透传数字；空关键词的 `search` 本端拒绝（`E_BAD_QUERY`，不发请求） | L2 · `test/market-sources.test.mjs` |
-| **K88** | 单源边界：目录 / 详情 / 安装包全部只走 `api.skillhub.cn` | 假 `io` 分别记录 URL 与失败注入 | `list`/`search`/`detail`/`plan`/`fetchFile` 的每一次上游调用**主机只有 `api.skillhub.cn`**（出现 `clawhub.ai` 即红，`lib/**` 里也零出现）；`detail` 的第 1 个请求是 `GET /api/skills?...keyword=<slug>&pageSize=20&source=clawhub`，它**同时**解析出 `namespace` 与 `score`，第 2 个才是 `GET /api/v1/skills/<slug>?namespace=`；一次 detail 的上游请求数恒为 **4**（解析 + 详情 + 清单 + `SKILL.md`），`item` 的 `downloads`/`saves`/`category`/`iconUrl` 来自镜像自己的详情载荷；**同名不同 owner 的两条并存时只认 `upstream_owner_login` 相同的那条**（slug 单独不唯一）；**零命中 ⇒ `E_SOURCE_BAD_RESPONSE`（502）且不再发详情/清单请求**（宁可不给详情，也不猜 namespace）；**仍不抛、键在值 `null` 的只有 `icons()` 的坏行/零命中**（见 K92） | L2 · `test/market-clawhub-mirror.test.mjs` |
-| **K89** | 图标管道与分类开关不回归（负向门禁） | `lib/market/sources/clawhub.js` / `index.js` 文本 + `descriptors()` | `clawhubSource.icons` 仍是函数、`icons()` 仍按 `clawhub:<owner>:<slug>` 出 `{icons, names}`（K57 第二段的既有断言照跑）；`ROUTES.marketIcons` 仍在、`marketLucide` / `marketClawhubIcon` 已删、路由共 15 个端点（含 `detail`）；`descriptors()` 里两源 `hasCategories === true`、`packageKind === 'files'`，`SCOPES` 三项且 `all` 无适配器；`bootstrap` 只算**被问的那一档**（`sourceParam` 参与 `pageSize=1`，缓存按档分开，`countsOk` 语义不变） | 门禁 · `test/market-gates.test.mjs` |
-
-| **K90** | 镜像包的完整性闸（`E_PACKAGE_INVALID` 全表） | 假 `io`：`files` 为非数组 / 空数组 / 无 `SKILL.md` / 含 `../x` / 同一路径两次 | 非数组 ⇒ `E_SOURCE_BAD_RESPONSE`（上游违约）；空清单与无 `SKILL.md` ⇒ `E_PACKAGE_INVALID`（`plan()` 与 `install.js` 各拦一次）；`../x` 与重复路径 ⇒ 安装阶段 `E_PACKAGE_INVALID`（`isSafeRelativePath` / 去重）；**任何一条路径都不得在 `skills/` 下留目录、也不得留 `.skc-install-*`**；`plan().packageKind === 'files'`、`meta === null` | L2 · `test/market-clawhub-mirror.test.mjs` |
-| **K91** | `fetchFile` 的 302 白名单与失败面 | 假 `getBytes`：白名单域 / 非白名单域 / 连续两次 302 / 超时 / 0 字节 / 清单外路径 | 白名单域 ⇒ 返回字节；非白名单与两次 302 ⇒ `E_PACKAGE_INVALID`；超时 ⇒ `E_SOURCE_TIMEOUT`；0 字节照实返回（由安装器按 `E_PACKAGE_INVALID` 拒）；**清单外的 `path` 连请求都不发** | L2 · `test/market-clawhub-mirror.test.mjs` |
-| **K92** | `icons()` 的双匹配、并发、缓存与降级 | 假 `io`：同名不同 owner 两行、零命中、缺 `iconUrl`、24 项批量、按时钟 | 只认 `slug` 与 `upstream_owner_login` **同时相等**的那行；零命中 ⇒ 键在、两张图都 `null`、**不抛**；并发 ≤6、按请求顺序返回、`icons`/`names` 逐键同序；正向 10min 命中不重发、负向 60s（空答案才走负向档） | L2 · `test/market-clawhub-mirror.test.mjs` |
-| **K93** | 单源退场（负向门禁） | `lib/**`、`src/client/**`、`index.js`、`descriptors()`、`docs/contracts/**` | `lib/**` 与 `src/client/**` 文本里 **`clawhub.ai` 零出现**；`readZipEntries` / `readZipEntry` / `createLucideIcons` / `createClawhubIconProxy` / `lucideProxyUrl` / `clawhubIconUrl` / `fromClawhubDetail` **全为零引用**；`index.js` 注册 **15** 条且不含 `market/lucide` / `market/clawhub-icon`；`descriptors()` 两源都是 `packageKind:'files'`；**契约里不再出现「`https://` + 退役域名」的写法**（退役域名只许作历史叙述，一旦带 scheme 就等于又被当成端点） | 门禁 · `test/market-gates.test.mjs` |
-
-| **K94** | 范围轴：`source` 的缺省与映射 | `parseListQuery` 直喂（无 / `all` / `skillhub` / `clawhub` / `bogus` / `community`） | 缺省与 `all` ⇒ `scope:'all'`、`sourceParam:null`；`skillhub` ⇒ `community`；`clawhub` ⇒ `clawhub`；`bogus`/`community` ⇒ `E_BAD_QUERY`；**`all` 传给 `detail`/`install`/`icons` ⇒ `E_BAD_QUERY`（三个白名单必须分开）**；`bootstrap` 的 `sources[]` 三项且第一项是 `all`、回显 `source` | L1/L2 · `test/market-query.test.mjs` + `test/market-routes.test.mjs` |
-| **K95** | 身份轴：按行折叠与键空间 | `fromMirrorRow` 直喂混合行（`community` / `enterprise` / `clawhub` / 缺 / `''` / 未知 / 非字符串） | 折叠成 `skillhub`/`skillhub`/`clawhub`；缺与未知 ⇒ **丢条目**；`enterprise` 行 owner 取 `namespace.handle`、`clawhub` 行取 `upstream_owner_login`；**同一技能跨 scope 的 `id` 逐字相同**；折出来的身份必在 `SOURCE_IDS` 里（永不为 `all`） | L1 · `test/market-normalize.test.mjs` |
-| **K96** | 按 scope 的计数与缓存 | 假 `io` 记录 URL；三档三个不同数 | 三档的 `pageSize=1` 请求分别带 `source` 空 / `community` / `clawhub`；同一分类三个不同数字；**缓存按 `sourceParam` 分开**（切回上一档 0 请求）；一档失败不污染别档；`refresh=1` 清该档 | L2 · `test/market-counts.test.mjs` |
-| **K97** | 排序四项与映射 | `SORT_PARAMS` + `buildUrl` | `stars` ⇒ `sortBy=stars&order=desc`；四档逐个对齐；`sort=bogus` ⇒ `E_BAD_QUERY`；`source`+`category`+`sort` 三参数同时在 URL 里，`all` 那档不带 `source` | L1 · `test/market-query.test.mjs` |
-| **K98** | 客户端：三个 scope + 四个排序 | 纯函数 + store | `MARKET_DEFAULT_SOURCE === 'all'`；`MARKET_FALLBACK_SOURCES` 三项且 `clawhub.hasCategories === true`；`MARKET_SORTS` 四项含 `stars`；`visibleCategories` 三档都可见；`emptyKindOf('all')` **永不**返回 `'source'`；切 scope ⇒ `cursors` 清空、**`items` 保留**（重取期间旧卡直出）+ `categoriesLoading` 置位 + `bootScope` 未换时补一次 bootstrap，新数字到达后 `bootScope`/`total` 跟着换 | L1/L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` + `test/state.test.mjs` |
-
-| **K99** | 搜索框：× 在框内、清空即提交、IME 不误提交 | 字符串渲染 + hooks 直驱（无 DOM） | `.skc_marketSearchField` 在工具栏里、宿主 `Input` 与 `button` 都是它的子节点、按钮在容器闭合之前（不是工具栏的兄弟）；× 只在有文字时渲染、`type=button` + `aria-label`/`title`；样式断言：容器 `position:relative`/`flex:1`/`min-width:120px`、搜索框 `padding-right:32px`+`box-sizing:border-box`+`width:100%`（且不再自己吃 `flex:1`）、按钮 `position:absolute;right:5px;top:50%;translateY(-50%)`+24×24+`border:0`+无颜色字面量；点 × ⇒ `onInput('')` 后 `onCommit('')`，store 的 `input` 与 `keyword` 同时为空，且焦点回到输入框（`querySelector('input').focus()`）；组字中回车不提交、`onCompositionEnd` 后回车立即提交、`keyCode 229` 也算组字、非 Enter 键永不提交 | L3 · `test/market-search.test.mjs` |
-
-| **K100** | 工具栏恒三子元素；加载更多提示在列表底部 | 字符串渲染（同一 store 的加载 / 空闲两态） | 工具栏的子元素恰好 3 个（搜索框 + 来源菜单 + 排序菜单）；工具栏里**没有**状态圆点、也没有加载提示；**加载态与空闲态的工具栏逐字相同**（搜索框不再被挤窄 21px）；`.skc_marketLoadMore` 出现在 `</ul>` 之后、带 `aria-hidden="true"`、文案复用 `market.loadingMore`；同一状态下 `role="status"` 只比空闲态多一条（sr-only 播报，视觉件不重复朗读）；`items` 为空的首屏加载**不画**这一行（那是骨架的事） | L3 · `test/market-view.test.mjs` |
-
-| **K101** | 市场重取期间不换骨架、不插尾部占位卡 | 字符串渲染（真 store：已加载一页 → `marketSetFilter({source:'clawhub'})`——面板重取的 driver，`marketReload` 已删除见 K49；它同样只清分页、保留 `items` → `marketListLoading`） | `items` 留 1 条、`listStatus='loading'`（**不是 idle**）、`page.status='loading'`、`pages=0`；真卡片 1 张、**占位卡 0 张**（`skc_marketSkeletonAction` 计数）、没有带 `role="status"` 的 `ul.skc_marketGrid`（不是整页骨架）、没有 `.skc_marketLoadMore`、也没有到底/重试页脚；`ul.skc_marketGrid` 与 `.skc_marketSection` 都 `aria-busy="true"`；播报只有一条「正在读取…」 | L3 · `test/market-view.test.mjs` |
-
-| **K102** | 追加下一页仍画尾部 3 张占位卡与「加载更多」行（不许回退） | 同上：`pages=1` + `marketPageStart` | 真卡 1 张 + 尾部占位 **3 张**（`skc_marketSkeletonAction` 计数，挂在 `ul.skc_marketGrid` 内、真卡之后）、**不是**整页骨架；`.skc_marketLoadMore` 恰好 1 行且在 `</ul>` 之后；「正在加载更多」出现 2 次（视觉行 + sr-only，视觉行 `aria-hidden`） | L3 · `test/market-view.test.mjs` |
-
-| **K103** | 重取与追加互斥：任何一刻 `role="status"` 最多一条 | 字符串渲染，四态（首屏 / 重取第一页 / 追加 / 空闲） | 首屏（列表为空）：6 张骨架 + **只有骨架那一条** status（叠加的 `skc_progressAnnouncement` 为 0，改前是 2 条）；重取第一页（列表还在）：恰好 1 条、是 sr-only 播报器、文案「正在读取」、不说「加载更多」；追加：恰好 1 条、文案「正在加载更多」、播报器在视觉行之前；空闲：0 条 | L3 · `test/market-view.test.mjs` |
-
-| **K104** | 搜索重取（关键词落定）期间同样只留旧列表 | 同上：两页已加载 → `marketCommitKeyword('ui')` → `marketListLoading` | `keyword='ui'`、`items` 2 项留着、`pages=0`、`page.status='loading'`；真卡 2 张、**尾部占位卡 0 张**（改前这里是让文档长高一行 ≈206px 的原因）、没有 `.skc_marketLoadMore`、不换整页骨架；只有一条「正在读取」播报、不混用「正在加载更多」 | L3 · `test/market-view.test.mjs` |
-
-| **K105** | 切筛选（来源 / 分类 / 排序）保留列表、只清分页 | 真 store：一页卡 + 详情已开，三条路径各打一次补丁 | 三条路径都：`items` **同一数组引用**（卡片不重挂）、`listStatus='ready'`、`pages=0`、`cursors={}`、`exhausted={}`、`page.status='idle'`、`detail=null`；`categoriesLoading` **只在换 scope 时**置位（换分类/排序不碰 chips）；随后 `marketListLoading()` ⇒ `listStatus='loading'` 而 `items` 仍 2 条（骨架判据「loading + 空列表」不成立）；三个筛选都是原值时状态对象一动不动 | L1 · `test/state.test.mjs` |
-
-| **K106** | 换来源的等待期不换骨架、不插尾部占位；答案落地整表替换 | 字符串渲染（真 store：一页卡 + boot 已答 → `marketSetFilter({source})` → `marketListLoading`） | 等待期：真卡 1 张、**占位卡 0 张**（`skc_marketSkeletonAction` 计数）、没有带 `role="status"` 的 `ul.skc_marketGrid`、没有 `.skc_marketLoadMore`、网格 `aria-busy="true"`、`role="status"` 恰好 1 个播报且不是「加载更多」；答案落地后只有 1 张卡、是新 scope 的 id、旧 scope 的 id 不在 DOM 里（`loadFirst` 不带 `existing`，旧卡不串进新查询） | L3 · `test/market-view.test.mjs` |
-
-| **K107** | 换来源时 chips 行只有一行：旧数字就地换新，不叠占位行 | 字符串渲染（`categoriesLoading` 两态：已有 chips 行 / 首屏还没有） | `categoriesLoading && chips 行在` ⇒ `skc_marketSkeletonChip` **0 根**、`skc_marketChips` 恰好 1 行且是 `role="group"` 的真 chip 行、旧计数仍在（「全部」+ 各分类各一个 `skc_marketChipCount`）；首屏（没有 chips 行）⇒ 仍画 **6 根** `skc_marketSkeletonChip` 且没有真 chip 行 | L3 · `test/market-view.test.mjs` |
-
-| **K108** | 落点键（`source\|category\|sort\|keyword`）只被筛选与搜索改动 | 真 store（面板 paint effect 的依赖面） | 默认键 `all\|null\|recommended\|`；**刷新 / 第一页在飞 / 追加在飞 / 一页落地 / 开详情 / 详情落地 / 关详情 / 记滚动 / 安装成功** 九个动作后键一字不变（所以「刷新保住原位置」成立）；换分类、搜索、换来源+排序各自改键。落点本身（写 `scrollTop=0`）要真 DOM，归 K50 那类真机验证 | L1 · `test/state.test.mjs` |
-
-| **K109** | 描述三行真的画出来、块内三处间距对不对、卡片没被撑歪 | 真机：1320×940 隔离实例，三列网格、24 张卡 | `.skc_marketDesc` 的描述盒高 ≤ **60px**（3 × 20px，行距 13/20；短摘要 1/2 行 ⇒ **20 / 40**，**80 从不出现**）且 **上下 `margin` 都是 **0**（UA `margin:1em` 没漏回来，间距只由 `gap` 给）**，长描述在**第三行末尾**截断（省略号、不溢出卡片、不出现第四行）；块内三处间距实测（**8 / 8 / 8**，各自只有一个来源）：**头→描述 8px**（卡片 `gap`）、**描述→标签 8px**、**标签→三段 8px**（后两条都来自正文 `gap`；描述 `margin` 上下都是 0，「4 + 描述下边距 4」那一版不存在）；**`summary` 为空的卡片头→标签也是 8px**（现在完全靠正文 `gap`，不依赖描述的下边距）；同一行卡片等高、卡高 **198px**（DPR 2）/ **200px**（DPR 1）（旧值 197 / 198；2026-11-28 图标盒改回 content-box 后各 +1 / +2）——2026-11-27 复量：`0.5px` 描边两侧各占一个设备像素（1 / DPR CSS px），标签行随之差 1px，**差的是 DPR 不是视口**（见 `docs/contracts/market.md` 附录 F 的量取口径）；③ 的 `padding` 取 8 而不是 4，头→描述与描述→标签两处各 +4；标签行与三段数字都在卡片内、三段三格仍对齐同一 x（14/94/174）；工具栏恒 3 子元素宽 944px、网格恒 3 列、搜索框 768px。**取值本身**（`-webkit-line-clamp: 3` + **13/20** + `margin:0` + 卡片 `gap:8px` + 正文 `gap:8px`）由 K40 在门禁里钉死，本条只验几何 | L4 · 真机抽查（不进 `npm test`：几何要真机，做法同 K50/K51） |
-
-| **K110** | 侧栏条目可点、滚动容器与 0.4 对齐 | `view-row` / `styles` | 条目唯一入口是 `.skc_entry` 原生按钮（无 `<li>`/`<a>`/stopPropagation）；选中底色 `--dsw-alias-interactive-bg-hover`、hover 只在 `@media (hover:hover)`、coarse 44；`.skc_pageBody` 不含 `scrollbar-gutter`（0.4 `.pageBody` 无 stable），保留 `overflow: hidden auto` / `position: relative` 且无 `overflow-y: scroll`；`.skc_page` 有 `container: skc-page / size`，`.skc_pageBar` 为 sticky top0 z5 / bg-base / `.5px border-l3` / `container: plugin-page-bar / inline-size` | L3 + 门禁 · `test/view-row.test.mjs` + `test/styles.test.mjs` |
-| **K111** | 详情就地替换、返回不重拉、跨页签存活、刷新关详情 | 真 store：`openDetail(row, top)` → `detailLoading/detailReady` → `closeDetail`；切页签；点刷新 | `openDetail` 后 `detail={key,status:'loading'}` 且 `detailScrollTop` = 传入值，**`payload` 与 `market.pages` 一字不动**；`detailReady(key,data)` 落地为 `ready`，**旧 key 的响应被丢弃**（`detail.key !== key` 时状态不变）；`closeDetail()` 后 `detail=null` 而 `payload` 引用不变（不重拉）；`setTab('market')` 再切回，`detail` 仍在；详情打开时点页头刷新 = `detail=null` + `load('refresh')` 走一次 `list` | L1 · `test/state.test.mjs` + `test/view-page.test.mjs` |
-| **K112** | 统一详情正文与截断 | ready / truncated / 空正文 | 正文由 primitives `DetailDocument`（`detailDocumentState` + `useDetailDocumentLabels`）直接显示在左列，不再有 `.skc_detailBodyBox` 滚动框与上下发丝线；`truncated` 文案在正文之后，`filesTruncated` 不再上屏；正文为 null 显示 `detail.noBody` 纯文案（非错误、无重试）；`MarkdownBoundary` 抛错回落同文本纯段落 | L3 · `test/view-installed-detail.test.mjs` |
-| **K113** | 详情三态与失败重试 | loading / ready / error | loading 用 `DetailDocument` 骨架（`role=status`，aria-label=「正在读取技能正文…」）；ready 走 `MarkdownText`；error 改 `FailureNotice`（role=alert）+ `useRetryNotice` 重试按钮，点它重新发 `skillDetail`；两页共用 `markdown.jsx` 边界 | L3 · `test/view-installed-detail.test.mjs` |
-| **K114** | 版本 Tag | 有 / 无 version | 有字符串版本才画 `<span data-tone="neutral">v{version}</span>`（走 `market.metaVersion`），无版本 / 非字符串不画空壳 | L3 · `test/view-installed-detail.test.mjs` |
-| **K115** | 契约自洽门禁 | 仓库文本 | `docs/contracts/routes.md` §3.3 头注说十五条、两张路由表合计 15 行（#1–#4、#14、#17、#18 + 市场八条，含 #15 `market/versions` 与 #16 `market/update`）、有 #14 行与 §3.3.3 §3.3.4，`docs/contracts/market-routes.md` 有 §3.7.7，§8.1 有 `E_ADD_NOT_FOUND`/`E_ADD_NOT_SKILL_DIR`/`E_ADD_SHADOWED`/`E_DELETE_IO` 四个新码，§8.6 有 `E_NOT_MARKET_INSTALLED`/`E_ALREADY_UP_TO_DATE`/`E_UPDATE_RESTORED`/`E_UPDATE_LOST`/`E_UPDATE_UNCONFIRMED` 五个新码，且 `docs/contracts/market-routes.md` §3.7 头注的条数与共用 `guard()` 的名单跟表格一致；`docs/contracts/decisions.md` 有附录 Q 与附录 R（R-1 发布于上屏 / R-2 候选判据 / R-3 宿主四分支删除）；`docs/reference/host-plugin-page.md` 已按 `0.4.0-alpha.1` 整份重采（采集日期 2026-12-25、整包 248 513 279 B、PM/MK/PRIM 产物字节与 sha 前 12 位、52px sticky 页头、双栏工作区、统一详情、市场 Discover 4 行列表骨架与 48/36 图标读数）；K115 断言新事实并禁止旧 0.3 字节值（246 219 346 B / 421 131 B / 438 450）回流，且 §7 不出现我方实现词；`docs/contracts/visual-row.md` A.5 有 `.skc_entry` 与行底色的现取值（`--dsw-alias-interactive-bg-hover` / `--dsw-alias-interactive-bg-active` 两个令牌）；`test/bundle-contract.test.mjs` 上限已抬到 **230000**（上限是常量，**当前实测以 `npm run check:client` 输出为准**，阶段 3 与精修批抬档理由见 `docs/contracts/decisions.md` 的 AF-5、AF-7）；`npm run check:i18n` 报 **218** 键（216 个扁平键 + `meta` 两项） | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` + `npm run check` |
-
-**红绿口径**：K28–K115 全部绿（**K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役、号不复用**；K94–K109 的落点见上表末十六行）。编号是**增量**：新用例接在前一个之后，从不重排、不复用。**改值不改号**：既有用例只就地改写原有的那条断言，编号不动，**现行判据只以测试文件为准**（本表不复述断言细节，写在这里就会与代码打架）。**不进 `npm test` 的三条**是 K50 / K51 / K109（像素命中、真实上游、滚动容器与几何），由 agent 驱动无头浏览器在隔离 `DSH_HOME` 上验。用例总数与通过率**不写在这里**（每加一条就漂）；产物体积上限也不是 K 号，它是门禁（`test/bundle-contract.test.mjs`）。
-
-#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172、K174–K180）
-
-「已安装」页签的自动更新检测与详情页的「更新」动作（覆盖安装 + 失败回滚）。设计取舍见 `docs/contracts/decisions.md` 附录 R，规范见 `docs/contracts/market-routes.md` §3.7.7 §8.6、`docs/contracts/market.md` §7.10 §7.11 与 `docs/contracts/installed-detail.md`。K116 接 K115 往后排、全仓库唯一；**K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役、号不复用**。 **D16（真机）不新增 K 号**：端到端（装旧版 → 页头出「N 个技能可更新」→ 更新 → Tag/卡面/停用状态都对 → 断网时区块说「无法连接安装源」而已安装列表照常）按 K50 / K51 / K109 的先例留在真机抽查、不进 `npm test`。**结果：通过（2026-11-25，0.2.3-alpha.2 隔离实例 + CDP）**：装 `dev-god@1.2.4` → 停用 → 把 `skills/dev-god/_meta.json` 与自有台账 `$DSH_HOME/dsh-skill-panel/installed.json` 的 version 同改成 1.2.3（检测读 `row.version`，台账同改只为保持一致）→ 页头刷新后「1 个技能可更新」（`data-tone=info`）、详情「可更新到 1.2.4 / 1 个新版本」，「重新检查」后读数不变 → 更新弹窗 `aria-modal=true`、正文「将从 1.2.3 更新到 1.2.4」→ 约 10.4s 后 Tag `v1.2.4`、卡面「已是最新版本」、`_meta.json` 与台账都回填 1.2.4（73 文件 / 385900 B）、`SKILL.md` 仍带 `disable-model-invocation: true` 且开关仍关，回列表页头「所有技能均为最新版本」；断网一侧的「无法连接安装源」见 K51 行。
-
-| 编号 | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K116** | `versions()` 适配器（§7.10） | 只打 `GET …/versions?namespace=`（SkillHub 的 namespace 就是 owner ⇒ 0 额外请求；ClawHub 首次那次 `keyword=` 解析照跑、之后命中缓存）；`publishedAt` 由 `createdAt` 归一（不可解析 ⇒ `null`，绝不补 0 / now）；`total` 是上游原始条数、`versions` 保留前 50 条；新在前**不重排**；`changelog`/`versionId`/`securityReports` 不出现在出参；`body.versions` 不是数组 ⇒ `E_SOURCE_BAD_RESPONSE`；两源同一实现 | L1 · `test/market-sources.test.mjs` |
-| **K117** | `market/versions` 路由（§3.7.1 #15） | `ROUTES.marketVersions` 路径逐字；`source` 必填、传 `all` ⇒ `400 E_BAD_QUERY`、坏 `owner`/`slug` ⇒ `400`；正常 ⇒ 200 + `{source, owner, slug, namespace, latest, versions, total}`；上游 502/503/504 透传；非 loopback 403、`POST` 405 | L2 · `test/market-routes.test.mjs` |
-| **K118** | 版本检查的移植口径（宿主 1:1 + 会话内 TTL） | `detectionTargets` 只收「`upstream !== null` ∧ `symlink !== true` ∧ `version` 非空」；`checkVersions` 按身份在飞去重（`versionChecks` Map，重复调用返回同一 Promise）、该身份正在更新则跳过、`checking` 先写后写答案；`checkAllVersions` 串行且 `report(index+1,total)` 在 await 之前（**1-based**）；`ensureVersions` 在无答案、checking 无在飞或超过 `VERSION_TTL_MS`（5 分钟会话内，内存不持久化）时查（**无总预算、无 skipped**）；桌面侧栏自动为已安装市场技能触发并受 TTL 与在飞去重约束，手动 Refresh 与「重新检查」强制重查；`dropStaleVersions` 丢掉行没了/不可查/`installed` 版本不符的结论（`checking` 与未记版本保留）；一行 5xx 只让该行 `offline`、其余照落；同一 identity 多目录只发一次请求 | L1 + L3 · `test/model.test.mjs` + `test/view-page.test.mjs` + `test/workspace-phase2.test.mjs` |
-| **K119** | 0.4 页头无可见更新提示 | 可更新 / 部分失败 / 全部最新 / 未查完四种结论态都不渲染 `.skc_status`（宿主 0.4.0-alpha.1 已移除可见 `updatesNote`）；页头没有旧 `data-skc-header-part` 挂点、旧 `status.updates*` 文案不上屏；结论仍有落点——可更新行挂 `.skc_statusTag[data-tone=info]`；页头工具条整行只在已安装页签可见（市场页签 `hidden`） | L3 · `test/view-page.test.mjs` |
-| **K120** | 版本区块五态（右轨普通流） | 五面 + 软链/串台 | 右轨 `.skc_detailRail`（不 sticky）内 `data-skc-version-face` = checking / upToDate / available / offline / failed；软链与无 upstream 整块不渲染；`check.key` 不等于本行 identity 按 checking；只比相等不排序；upToDate 带 `IconCheckOutlineRegular`；检查中按钮 disabled + StateDot | L3 · `test/view-installed-detail.test.mjs` |
-| **K121** | 新版本展开列表 | available + expanded | 收起态只显示「N 个新版本」；展开态最多 5 行：候选行「更新到 v」、当前行挂 `market.installed` Tag、日期 `YYYY-MM-DD`（无相对时间）、超出显示 `detail.moreNewVersions`；非 available 即使 expanded 也不画 | L3 · `test/view-installed-detail.test.mjs` |
-| **K122** | 更新按钮与确认弹窗 | available / updating / updateTarget | 更新按钮只在 available 且非软链渲染，primary 优先于 Enable；更新中文案「正在更新…」+ disabled + StateDot；点击打开 `UpdateConfirm`（role=dialog aria-modal、标题、from→to、事实行、作者漂移行） | L3 · `test/view-installed-detail.test.mjs` + `test/view-skill-dialogs.test.mjs` |
-| **K123** | 更新成功与启用状态往返（D8/D13） | 成功后版本 Tag = `{to}`、卡面「已是最新版本」、展开器收起、正文重拉一次、列表后台重扫一次（两件事失败不报错）；停用 → 更新 → 新版 `SKILL.md` 仍停用、开关仍关；启用同理；CRLF/BOM 样本按 `lib/frontmatter.js` 保真 | L1/L2 · `test/market-install.test.mjs` + `test/model.test.mjs` |
-| **K124** | 回滚四路与不变式（D9–D12/D14） | 暂存失败 ⇒ `SKILL.md`/`_meta.json`/台账逐字节等于更新前、无 `.skc-update-*`；交换失败回滚成功 ⇒ `E_UPDATE_RESTORED` 且旧版本完整；回滚也失败 ⇒ `E_UPDATE_LOST` 且目录不在、`.skc-backup-*` 保留；台账失败 ⇒ `E_UPDATE_UNCONFIRMED` 且目录是**新版本**；软链 409 `E_SYMLINK_READONLY`、身份不符 409 `E_NOT_MARKET_INSTALLED`、同版本 409 `E_ALREADY_UP_TO_DATE`、坏 path 409 `E_STALE_PATH`，四种都字节零改动 | L2 · `test/market-install.test.mjs` + `test/market-routes.test.mjs` |
-| **K125** | 门禁同步（D15） | `Object.keys(ROUTES).length === 15`；§3.3 说十五条、§3.7.1 八条、§8.6 是十九个单码行（四个新码在 §8.1）；`check:i18n` 报 **218** 且 zh/en 键集相等；`check:client` 逐字节；产物 ≤ **230000** B（**当前实测以 `npm run check:client` 输出为准**）；`check:docs`/`check:board` 0 warn | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` |
-| **K172** | `_meta.json` 的「只补不改」：一层平铺，我们只写八个键（`schemaVersion: 2` 领头） | ① 顶层上游键只读：包自带 `_meta.json`（ClawHub 形状 `{ownerId:"820028", publishedAt:1795886930890, slug, version}`）装完后上游独有的键逐字原值仍在（`slug`/`version` 与上游重叠时以本机为准），`Object.keys` = 包的键 ∪ 我们的八个键，`publisherId` 是 `plan()` 给的稳定 id 而不是那个数值 id；② R8 的平铺记录（`ownerId` 槽里是 handle）被更新后仍是平铺：我们八个键换成新值，而**陈旧 `ownerId` 被丢掉**（文档是我们写的且它不纯数字 ⇒ 那是我们的旧 handle，留着会和 `publisherId` 并列出两个 id 形状的键）；③ `existingVersion` 先拍平再读 `version`（R9 的 `_skc` 旧形状也认，读侧只作兼容）：顶层没有 `version` 时同名冲突仍报出已装版本（不会回落成 `null`、也不回显请求版本），两处都没有才 `null`；④ 装与更新都**不再生成** `_meta.upstream.json`、也不写回嵌套（目录里只有清单文件 + 一份 `_meta.json`），旧版本残留的那份随整目录替换消失、不另存副本；⑤ 那条窄规则的三条边界：文档是我们的 + `ownerId` 是**数字** `820028` ⇒ 保留；是我们的 + `ownerId` 是**纯数字字符串** `"820028"` ⇒ 保留；**纯上游文档**（无 `source` / `installedAt`）+ `ownerId: "indiv-ztqing"` ⇒ 保留（规则不参与）；⑥ 「保留键逐个原值仍在」的回读闸按 `JSON.stringify` 逐值比、失败即 `E_INSTALL_IO` —— 两份事实出自同一次 `writeMeta`，负向分支从包数据注入不到，故只做代码级断言（与 K124 的 `E_UPDATE_RESTORED` 同体例），不写成假绿 | L1 · `test/market-install.test.mjs` |
-| **K174** | `installedAt` 的形状：写侧只出一种（epoch 毫秒），读侧三态容忍 | ① 写侧：`_meta.json` 顶层的 `installedAt` 与台账 `installs[].installedAt` 都是**数字**且等于注入时钟（与上游 `publishedAt` 同形，读侧不再拼 ISO 串）；② 读侧三态（`deserializeStore` 的注入时钟）：数字原样（含 `0` —— 合法时刻，不当成「没有」）、旧 ISO 字符串解析成毫秒、缺失 / 空串 / 解析不出的串一律落 `now()`（不当成 1970）；三种读出来都是数字；③ `isLegacyOwnDocument` 对「旧平铺七键 + **数字** `installedAt`」与「旧平铺 + ISO」同样判为我们自己的文档 ⇒ 更新后顶层仍是我们八个键（旧值换新，不多出一层）；④ 上游顶层四键（`ownerId: 820028` / `publishedAt` / `slug` / `version`）逐字原样，`installedAt` 改类型不牵连它们；`installedAt` 与上游 `publishedAt` 是两个不同的数字（安装 ≠ 发布） | L1 · `test/market-install.test.mjs` |
-| **K175** | 平铺回退的两个真空：`_skc` 迁移与无 meta 包的键继承 | ① R9 的嵌套文档（顶层上游 `ownerId`/`publishedAt` + `_skc` 里我们的键、版本还是旧值）被更新一次 ⇒ **`_skc` 消失**、上游两个键与值原样仍在、`version` 变成本次实际装的、`installedAt` 是数字，顶层键 = 上游键 ∪ 我们八个键；② 包**不自带** `_meta.json` 时更新：目标目录里已有的上游键（`ownerId`/`publishedAt`）会被继承、更新后仍在（整目录替换若不吃掉它们就是回归；实现取自目标目录的 `_meta.json` 作为 `metaBytes`） | L1 · `test/market-install.test.mjs` |
-| **K176** | 启动静默迁移 + 检查更新时顺手补空身份 | ① 迁移（`lib/market/migrate.js` + `meta-schema.js`，纯函数与目录级各验一遍）：R8 A 态（`ownerId` 装 handle、无 `ownerHandle`）⇒ handle 落到 `ownerHandle`、`publisherId` 空串、`ownerId` 消失、`schemaVersion: 2`、ISO 转毫秒；R8 B 态（`ownerHandle` 在场、`ownerId` 是稳定 id）⇒ 搬进 `publisherId`；R9 嵌套 ⇒ 拍平、`_skc` 消失、上游数值 `ownerId` 原值仍在；**纯上游文档一个字节都不动**（`changed === false`，目录级 `written === 0` 且文件逐字不变）；**红线**：`version`/`slug`/`name`/`ownerHandle` 一律不改写（迁移不是更新）；**幂等**：连跑两次，第二次 `written === 0` 且两份文件逐字不变；只读目录 ⇒ 计一次跳过、其余照常、日志只跳过码不带路径；台账有记录而目录不存在 ⇒ 静默跳过且**不改台账**（只抬 `version: 2`）；② 回写（`lib/market/backfill.js`，挂在 `market/versions` 上）：空 `publisherId` 且解析到真值 ⇒ `_meta.json` 与台账同值补上、`version`/`installedAt` 不动、顺带带到当前 schema，**回写前后两次响应逐字相同**；**台账 `ownerHandle` 空、handle 只在磁盘上时也要命中**（判据从文件的 `ownerHandle` 取，这正是真实旧记录的形状），反过来**磁盘 handle 与请求的 `owner`/`resolvedOwner` 都不等 ⇒ 一个字节都不写**（同源同 slug 的别人不许被认领）；回写在 `writeJson` 之后仍 **`await`**（响应先落盘、写盘在 handler 返回前完成，所以「一次调用返回即写完」可判；该顺序由一条源码级断言钉住，改回 fire-and-forget 即红）；启动迁移另会**只填空地**把文件里的 handle/`source` 同步进台账（台账记录两个字段都空时）；已有 `publisherId` ⇒ 不覆盖；解析不到 ⇒ 一个字节都不写；`market/icons` 不回写；③ 迁移与更新解耦：迁移后 `version` 与迁移前逐字相等 | L1 + L2 · `test/market-migrate.test.mjs` + `test/market-routes.test.mjs` |
-| **K177** | 写入路径的并发与围栏（评审修复的验收） | ① 台账并发：6 路不同技能的 `store.patch` 同时发起 ⇒ 六条记录全在（无丢更新）、`installed.json` 可解析、无 `EEXIST`、六路都是 `changed: true`；并发 patch 与 append 混跑 ⇒ 五条都在且各自的 id 不互相覆盖；同目录同前缀 **40 路** `writeAtomic` ⇒ 全部成功、落盘是某一路的完整内容、目录里没有残留临时文件；② 软链第三层（硬约束 5）：`skills/<name>` 是指向外部目录的软链 ⇒ 回写 `written: 0`、**外部 `_meta.json` 逐字节不变**、台账不写、日志只有一条 `E_BACKFILL_SKIP`（`reason: symlink`，不带路径）；③ `publisherId` 提示：128 字符原样通过、129 字符**退化成「无提示」而不报错**、含空白/控制字符同样退化，而 `owner` 的 `OWNER` 白名单**没有跟着放宽**（含空白或 `../` 仍 400 `E_BAD_QUERY`）；④ `scan` 不把上游数值 `ownerId` 当身份：v2 文档 + 数值 id + 空 `publisherId` + 有 handle ⇒ `upstream.publisherId` 为 `null`（v2 文档一律只看 `publisherId`；老形状的纯数字 `ownerId` 同样不算），有真 id 时照读 | L1 + L2 · `test/market-concurrency.test.mjs` + `test/market-routes.test.mjs` + `test/scan-upstream.test.mjs` |
-| **K178** | 评审四条修复 + 产物闸抬到 200000 | ① 批量与单条的在飞拆分（真组件 + hook 夹具驱动）：批量卡在 alpha 时点开 beta ⇒ beta **自己发一次**（不再「点了没反应」）；beta 在飞时再点刷新 ⇒ **不新增请求**；批量走到该身份时会再问一次（宿主只在「在飞」时去重，没有缓存门）；② `gitEnvironment()` 两向表：代理（`HTTP(S)_PROXY`/`ALL_PROXY`/`NO_PROXY` 大小写各一份）与 CA（`SSL_CERT_FILE`/`GIT_SSL_CAINFO`/`NODE_EXTRA_CA_CERTS`）**透传**，`GIT_SSH_COMMAND`/`GIT_PROXY_COMMAND`/`GIT_ALLOW_PROTOCOL`/`GIT_CONFIG_GLOBAL`/`GIT_EXEC_PATH` **一个都不带**，我们自己的 `GIT_CONFIG_COUNT/KEY_0(credential.helper)/VALUE_0(空串)` 三件套保留；③ TLS 卡死：`net` 只 accept 不握手 + 连接预算 1s + 总预算 8s ⇒ `E_SOURCE_TIMEOUT`、耗时 < 4s、message 提到 connect（专防有人把 `secureConnect` 改回 `connect`——那样 TCP 早已连上、预算被提前释放，只能等 8s 总预算）；④ `publisherId` 断链已接回：`detectionTargets` 与 `iconBatch` 的条目都带 `publisherId`（缓存键仍按 handle），`market/versions` 的 URL 里出现 `publisherId=`；产物闸 195000 → **200000**（K115/K125 与 T-16 同步）；⑤ 更新失败文案按宿主两段式：`E_INSTALL_IO` 在更新语境说「无法移除 {from}」+「{from} 未被移除，仍在使用。」，其它码仍是一把键（K182，2026-12-15） | L1 + L2 + L3 · `test/market-check-flight.test.mjs` + `test/local-git.test.mjs` + `test/market-upstream.test.mjs` + `test/model.test.mjs` |
-| **K180** | 刷新是一个原子轮次：整轮 disabled/aria-busy，进行中再点无效，结束才恢复 | 用 `mountHeaderRun` 真组件 + 受控 `api.list` / `api.marketVersions`（都返回挂起的 promise）：点一次刷新 ⇒ 列表重读发出**一次**、按钮立刻 `disabled` + `aria-busy`（loading 相位文案仍是「刷新」）；**进行中再点 ⇒ 不排第二轮**（宿主 `refresh()` 的 early return，列表与逐版调用都不增加）；列表回来 ⇒ **同一轮**继续逐版检查（一次一条），按钮文案换成短计数、仍然禁用；checking 相位再点同样无效；两个身份都答完并补足 400ms 下限后**才**恢复可点、`aria-busy` 清掉、`refreshProgress` 清空；整轮只重读一次列表、每个身份按宿主的去重口径至多一次在飞请求。把 early return 去掉或把 `refreshing` 退回只包 `load()`，这条必须红 | L3 · test/view-page.test.mjs |
-| **K179** | 刷新进度：按钮短计数 + 视觉隐藏播报（0.4 同形） | `refreshProgress` **只由刷新轮写**（`progressSet`，`refreshAll` 里 `loading` → `checking{current,total}`（1-based）→ `null`），其它调用（`checkVersions` / `ensureVersions`）一律不写。**两把键不许混用**：按钮只放短计数 `page.refreshCount`（`.skc_refreshCount` 只给 `tabular-nums`），长句 `page.refreshChecking` 只进 `.skc_progressAnnouncement` 视觉隐藏播报（`loading` 档说 `page.loading`）；静止态与各进度档都没有可见状态句。刷新轮内 `disabled` / `aria-busy` 跟整轮（K180）。单条检查不写进度；把长句放回按钮，这条必须红 | L1 + L3 · test/view-page.test.mjs |
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K28** | 市场页签挂载 | L3 · `test/view-page.test.mjs` |
+| **K29** | 查询白名单与游标 | L1 · `test/market-query.test.mjs` |
+| **K30** | 错误码 → 状态表 | L1 · `test/market-errors.test.mjs` |
+| **K31** | 归一化与「缺 = null」 | L1 · `test/market-normalize.test.mjs` |
+| **K32** | 包内路径闸 | L1 · `test/names.test.mjs` |
+| **K33** | ZIP 读取器 | 退役 · 无落点 |
+| **K34** | 安装链路十四阶段 | L2 · `test/market-install.test.mjs` |
+| **K35** | 五条路由的围栏 | L2 · `test/market-routes.test.mjs` |
+| **K36** | 四条数据路由的参数围栏与信封 | L2 · `test/market-routes.test.mjs` |
+| **K37** | 市场纯函数 | L1 · `test/market-model.test.mjs` |
+| **K38** | 市场首屏与卡片（含陈旧结果） | L1 + L3 · `test/market-view.test.mjs` + `test/state.test.mjs` |
+| **K39** | 内嵌详情与确认弹窗 | L3 · `test/market-view.test.mjs` |
+| **K40** | 三道门禁与市场刻度 | 门禁 · `test/market-gates.test.mjs` |
+| **K41** | 三条「不许再犯」+ 上游 origin 的边界 | 门禁 · `test/market-gates.test.mjs` |
+| **K42** | 源注册表与装配 | L1 · `test/market-sources.test.mjs` |
+| **K43** | 上游出口与 302 白名单 | L1 · `test/market-upstream.test.mjs` |
+| **K44** | 客户端 api 六个市场方法（含 `marketIcons`，批量的语义细节见 K57；本地收藏写路由已全链路退役） | L1 · `test/api.test.mjs` |
+| **K45** | store 的 market 子状态与全部 market action（清单是闭集，写死在用例里） | L1 · `test/state.test.mjs` |
+| **K46** | 安装成功复用浮层座位 | L3 · `test/view-toast.test.mjs` |
+| **K47** | 详情往返不丢已加载页数 | L3 · `test/market-view.test.mjs` |
+| **K48** | 已安装页签零回归 | L3 · `test/market-view.test.mjs` |
+| **K49** | 市场页头工具条整行 hidden；store 无 `marketReload`；市场工具栏刷新走面板回调 | 页头 `.skc_toolbar` 整行 `hidden`（工具条只服务已安装）；市场工具栏含刷新 `ghost/sm`（手动作第一页重取 + installed 重读，不离开市场、不丢查询），没有页头状态句 / 可见 `updatesNote`；`store.actions` 无 `marketReload`；切走再回 `pages>0` 仍不自动重取；「重试」与搜索/筛选驱动照旧 |
+| **K50** | 真机：当前范围卡片与深浅色令牌全部解析 | L4 · 真机抽查（不进 `npm test`） |
+| **K51** | 真机：装一个真实技能 + 断网降级（确认弹窗→落盘→台账→刷新可见；黑洞上游后「发现」报错而「我的」照常） | L4 · 真机抽查（不进 `npm test`） |
+| **K52** | 市场头像三态（`MarketIcon`） | L3 · `test/market-view.test.mjs` |
+| **K53** | 分类计数（chips 的数字从哪来） | L1 + L2 · `test/market-counts.test.mjs` + `test/market-routes.test.mjs` |
+| **K54** | chips 数量与格式（后缀跟界面语言） | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` |
+| **K55** | 单范围：默认「所有来源」、菜单三项、一次仍只问一个范围 | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` |
+| **K56** | 图标在 48 框内全幅铺满（object-fit: cover） | L3 + L4 · `test/market-view.test.mjs` + 真机专项 |
+| **K57** | ClawHub 图标：列表零额外请求 + 批量补齐 | L3 + L2 · `test/market-icons.test.mjs` + `test/market-icons-names.test.mjs` |
+| **K58** | Lucide 图标代理（第 10 条 exact） | 退役 · 无落点 |
+| **K59** | 六组色板不随主题走 | L1 + 门禁 · `test/avatar.test.mjs` |
+| **K60** | `clawhub-icon` 代理（第 12 条 exact） | 退役 · 无落点 |
+| **K61** | 客户端渐进补齐（先字母后换图） | L1 · `test/market-icons-client.test.mjs` |
 
 #### D.6 已安装行图标与标题用例编号（K62–K74）
 
-已安装行的图标与市场卡片共用一条端点、一套缓存、一个视觉单元（`icon-tile.jsx`）。这一组用例守的是「身份只从 `_meta.json` 来、判据零改动、失败不升级」三条线；设计见 `docs/contracts/client.md` §3.9.6、`docs/contracts/routes.md` §3.3.1 与 `docs/contracts/market-routes.md` §3.7.5。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K62** | 身份透出：`ScanCandidate.upstream` | L2 · `test/scan-upstream.test.mjs` |
+| **K63** | R1–R7 判据零回归 | L1 · `test/classify-upstream.test.mjs` |
+| **K64** | `POST icons` 收 per-item source | L2 · `test/market-routes.test.mjs` |
+| **K65** | SkillHub `icons()` | L1 · `test/market-icons-skillhub.test.mjs` |
+| **K66** | 单源失败不连坐 | L2 · `test/market-routes.test.mjs` |
+| **K67** | `iconBatch` 选择器 | L1 · `test/market-icons-batch.test.mjs` |
+| **K68** | 图标瓦片三态与容器 | L3 · `test/view-icon-tile.test.mjs` |
+| **K69** | 图标播种（`iconSeeds` / `marketIconsSeeded`） | L1 · `test/market-icons-client.test.mjs` |
+| **K70** | 瓦片任何一帧都不空 | L3 · `test/view-icon-tile.test.mjs` |
+| **K71** | `names` 契约（两源同形） | L1 · `test/market-icons-names.test.mjs` |
+| **K72** | 标题优先级 `rowTitleOf` | L1 · `test/market-names.test.mjs` |
+| **K73** | 嵌套 `metadata.displayName` | L1 · `test/frontmatter.test.mjs` |
+| **K74** | 侧栏行标题渲染 | L3 · `test/view-row.test.mjs` |
 
-| 编号 | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K62** | 身份透出：`ScanCandidate.upstream` | 我们写的 `_meta.json`（顶层 `source` + `publisherId` + `slug` 齐备；R9 的 `_skc` 嵌套与 R8 的平铺 `ownerId` 同样认）⇒ `upstream` 五键（`sourceId`/`publisherId`/`ownerHandle`/`owner`/`slug`）逐字等于文件里的值，A 态 `publisherId` 给 `null`；缺 `source`（外来记录 / Convex id）⇒ `null`；`owner:'../../x'`、`slug:'../etc'`、`a..b`、大写 `source`、`owner` 是数字、缺 `slug`、超长 ⇒ `null`（形状闸）；只有 `_skillhub_meta.json` ⇒ `null`（但 `metaSource` 仍为真）；`_meta.json` 是坏 JSON ⇒ `null` 且扫描不挂；真实 handle（含 `.` `_` `-`）与 slug 仍可信；`isUpstreamIdentity` 本体逐条（`..` 即使过字符类也拒） | L2 · `test/scan-upstream.test.mjs` |
-| **K63** | R1–R7 判据零回归 | 九条判据各一条 fixture：加 `upstream` 前后 `partition`/`rule`/`confidence`/`evidence` 逐字段相同；**管线全表 32 组**（`mergeCatalog` 里 symlink×ledgerHit×metaSource×metaRelease×有身份）里 `upstream !== null ⇒ rule ∈ {R4,R5,R6}`（R4 落 local、R5/R6 落 installed）；身份单独存在（无任何元数据事实）时规则停在 R8/R9，不许把行抬进已安装；注册表胜出的行（14 组 provider×rank）恒 `upstream === null` | L1 · `test/classify-upstream.test.mjs` |
-| **K64** | `POST icons` 收 per-item source | 混合批次（skillhub+clawhub）⇒ 两源的键都在、**按请求顺序**、完整键 `source:owner:slug` 去重；每源只看到自己那几条；顶层 `source` 作缺省值生效、item 覆盖它；未注册源（顶层或条目上）⇒ `400 E_BAD_QUERY`；合计 >24 ⇒ `400 E_BAD_REQUEST`；一条坏条目会让整批 400（KI-R7-1 的现场，Host 侧目前由 K62 保证不会发出） | L2 · `test/market-routes.test.mjs` |
-| **K65** | SkillHub `icons()` | 每条 1 次 detail、`namespace`=owner、**不带 `version`**；并发 ≤6；键按请求顺序；正向 10min / 负向 60s 缓存，命中不打上游、`resetSkillhubIconCache()` 清空；单条失败只 `null`、空 owner/slug 不发请求；`iconUrl` 只收绝对 `https`（`http:`/相对/协议相对/数字/对象/空串/空白 ⇒ null）；整批 6s 预算耗尽后剩余条目 `null` 且结果齐全 | L1 · `test/market-icons-skillhub.test.mjs` |
-| **K66** | 单源失败不连坐 | SkillHub 适配器整体抛错 ⇒ 仍 `200`、`code:'OK'`、skillhub 的键全 `null`、clawhub 的键照常有值、键序不变 | L2 · `test/market-routes.test.mjs` |
-| **K67** | `iconBatch` 选择器 | 市场条目先于已装行、按 `source:owner:slug` 去重；每源 ≤12、总 ≤24；未知源/无身份/空 owner-slug 之外的各种跳过（已有 `icons`、`iconsTried` 命中、市场条目自带 `iconUrl`）逐条生效；两源各算各的额度；空/坏输入不抛。**注**：客户端不校验 owner/slug 非空（Host 已保证形状，见 KI-R7-1） | L1 · `test/market-icons-batch.test.mjs` |
-| **K68** | 图标瓦片三态与容器 | `IconTile` / `MarketIcon` 传 iconUrl / null / 404 | 有效 ⇒ 首帧探测图 + 字母，onLoad 后只剩可见图；远程图一律 `referrerPolicy="no-referrer"`；null/失败回落字母，无空盒子、无残留 `<img>`；容器 `.skc_iconTile` 48 内容盒（不写 `box-sizing`）、`.skc_marketIconImg` 100% `contain`；旧 `.skc_cardIcon` 已改名 | L3 · `test/view-icon-tile.test.mjs` |
-| **K69** | 图标播种（`iconSeeds` / `marketIconsSeeded`） | `iconSeeds(market)`：只收 `iconUrl` 是非空字符串的市场条目，产出 `{[source:owner:slug]: url}`；空串/缺键/非字符串 ⇒ 不收；`market.icons` 已有该键 ⇒ 不再播（幂等：连调第二次返回 `null`，且缓存里已有的值不被覆盖）；`iconsTried` **不挡**播种；无任何可播种项 ⇒ `null`（不是 `{}`）。`marketIconsSeeded(icons)`：只写 `icons`、**不写 `iconsTried`**、不覆盖已有键、空/坏输入不改状态对象 | L1 · `test/market-icons-client.test.mjs` |
-| **K70** | 瓦片任何一帧都不空 | `IconTile` 有 `iconUrl` 时：首帧瓦片内**必有内容**（字母文本，探测图不可见）；`onLoad` 后**只剩可见图**、字母消失；`onError` 后**只剩字母**、`<img>` 消失；无 URL（`null`/`''`/省略）⇒ 与改动前逐字节相同、连探测图都没有。探测图与可见图 **同 `src`**（只发一次请求的结构保证），探测图 `loading="eager"` + `style.display === 'none'`，可见图 `lazy` + `skc_marketIconImg`；容器四条几何（48×48 / `radius-lg` / `.5px` / `padding-box`）逐字未变，样式表里没有为探测图新增类 | L3 · `test/view-icon-tile.test.mjs` |
-| **K71** | `names` 契约（两源同形） | `icons()` 出参 `{icons, names}` 且**逐键同序**（键按请求顺序、带源前缀）；`displayName` 只收非空字符串，空串/纯空白/数字/对象/缺失 ⇒ 该键**存在但值 `null``；标题与图标在同一份缓存条目里 ⇒ 命中时**零上游请求**且两者同时命中；`?refresh=1`（`reset*IconCache()`）把图标与标题一起清空 | L1 · `test/market-icons-names.test.mjs` |
-| **K72** | 标题优先级 `rowTitleOf` | ①`market.names[key]` 命中 ⇒ 上游标题；②无上游标题、`row.displayName` 非空 ⇒ 本地 `metadata.displayName`；③两者都无 ⇒ kebab `row.name`；④`row.upstream === null` 时**一次都不读缓存**（Proxy 记录零访问）；⑤空串/非字符串不算有值。配套 `nameFor`（只认非空字符串）、`nameSeeds`（无可播种 ⇒ `null`、幂等、不覆盖、**不写 `iconsTried`**）、`marketNamesReady`（可覆盖种子、`null` 不落键）、切来源/搜索保留 `names` 与图标（只清分页；原 `marketReload` 同口径，已按 S-16 删除） | L1 · `test/market-names.test.mjs` |
-| **K73** | 嵌套 `metadata.displayName` | 块内带引号/不带引号都读；**顶层 `display-name` 优先**（谁在前都算）；`metadata` 块里没有该键 ⇒ `undefined`；`metadata.summary: >` 块标量正文里的 `displayName:` 行**不得**被当成真键；BOM+CRLF 文件照读（读侧接字符串）；完全没有 `metadata` 块 ⇒ `undefined`；同一文件跑 `setDisableModelInvocation` 后仍只改开关那一行、行尾仍是纯 CRLF、嵌套标题与块标量原样 | L1 · `test/frontmatter.test.mjs` |
-| **K74** | 侧栏行标题渲染 | visuals.title / row.name | 有上游标题用 `visuals.title`，无则 `row.name`；`displayName` 不另造可见文字；长标题单行省略（nowrap/ellipsis/hidden）；HTML 元字符按文本转义；行内无 tooltip | L3 · `test/view-row.test.mjs` |
+#### D.7 更新检测与覆盖安装用例编号（K116–K125、K172、K174–K180）
+
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K75** | 收藏 store（原收藏存储模块） | 退役 · 无落点（原 test/market-favorites.test.mjs） |
+| **K76** | `POST market/favorite`（原第 13 条 exact 路由） | 退役 · 无落点（原 `test/market-routes.test.mjs`） |
+| **K77** | `bootstrap` 的 `favorites` / `favoritesOk` | 退役 · 无落点（原 `test/market-routes.test.mjs`） |
+| **K78** | `saves` / `score` 的两源取数与缺值口径 | L1 · `test/market-normalize.test.mjs` |
+| **K79** | 卡片结构与三段刻度 | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` |
+| **K80** | 收藏的乐观翻转与代次防乱序 | 退役 · 无落点（原 `test/state.test.mjs`） |
+| **K81** | 点击层级门禁（一个动作位） | 门禁 · `test/market-gates.test.mjs` |
+| **K82** | `tags` 的两源取数与归一化 | L1 · `test/market-normalize.test.mjs` |
+| **K83** | 标签行渲染与刻度 | L3 + 门禁 · `test/market-view.test.mjs` + `test/market-gates.test.mjs` |
+| **K84** | 卡片新结构：头部两行块 + 单一动作位 + 三段新顺序 | L3 + 门禁 · `test/market-view.test.mjs` + `test/market-gates.test.mjs` |
+| **K85** | 原「撤掉客户端收藏、保住后端」负向门禁 | 退役 · 无落点（原 `test/market-gates.test.mjs`） |
+| **K86** | 镜像条目的归一化与身份兜底 | L1 · `test/market-normalize.test.mjs` |
+| **K87** | 镜像分页、游标与末页判定 | L2 · `test/market-sources.test.mjs` |
+| **K88** | 单源边界：目录 / 详情 / 安装包全部只走 `api.skillhub.cn` | L2 · `test/market-clawhub-mirror.test.mjs` |
+| **K89** | 图标管道与分类开关不回归（负向门禁） | 门禁 · `test/market-gates.test.mjs` |
+| **K90** | 镜像包的完整性闸（`E_PACKAGE_INVALID` 全表） | L2 · `test/market-clawhub-mirror.test.mjs` |
+| **K91** | `fetchFile` 的 302 白名单与失败面 | L2 · `test/market-clawhub-mirror.test.mjs` |
+| **K92** | `icons()` 的双匹配、并发、缓存与降级 | L2 · `test/market-clawhub-mirror.test.mjs` |
+| **K93** | 单源退场（负向门禁） | 门禁 · `test/market-gates.test.mjs` |
+| **K94** | 范围轴：`source` 的缺省与映射 | L1/L2 · `test/market-query.test.mjs` + `test/market-routes.test.mjs` |
+| **K95** | 身份轴：按行折叠与键空间 | L1 · `test/market-normalize.test.mjs` |
+| **K96** | 按 scope 的计数与缓存 | L2 · `test/market-counts.test.mjs` |
+| **K97** | 排序四项与映射 | L1 · `test/market-query.test.mjs` |
+| **K98** | 客户端：三个 scope + 四个排序 | L1/L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` + `test/state.test.mjs` |
+| **K99** | 搜索框：× 在框内、清空即提交、IME 不误提交 | L3 · `test/market-search.test.mjs` |
+| **K100** | 工具栏恒三子元素；加载更多提示在列表底部 | L3 · `test/market-view.test.mjs` |
+| **K101** | 市场重取期间不换骨架、不插尾部占位卡 | L3 · `test/market-view.test.mjs` |
+| **K102** | 追加下一页仍画尾部 3 张占位卡与「加载更多」行（不许回退） | L3 · `test/market-view.test.mjs` |
+| **K103** | 重取与追加互斥：任何一刻 `role="status"` 最多一条 | L3 · `test/market-view.test.mjs` |
+| **K104** | 搜索重取（关键词落定）期间同样只留旧列表 | L3 · `test/market-view.test.mjs` |
+| **K105** | 切筛选（来源 / 分类 / 排序）保留列表、只清分页 | L1 · `test/state.test.mjs` |
+| **K106** | 换来源的等待期不换骨架、不插尾部占位；答案落地整表替换 | L3 · `test/market-view.test.mjs` |
+| **K107** | 换来源时 chips 行只有一行：旧数字就地换新，不叠占位行 | L3 · `test/market-view.test.mjs` |
+| **K108** | 落点键（`source\|category\|sort\|keyword`）只被筛选与搜索改动 | L1 · `test/state.test.mjs` |
+| **K109** | 真机：描述三行盒高 ≤60px、三处间距 8px、卡高 198/200（DPR 成对）、三段左沿逐卡相等 | L4 · 真机抽查（不进 `npm test`） |
+| **K110** | 侧栏条目可点、滚动容器与 0.4 对齐 | L3 + 门禁 · `test/view-row.test.mjs` + `test/styles.test.mjs` |
+| **K111** | 详情就地替换、返回不重拉、跨页签存活、刷新关详情 | L1 · `test/state.test.mjs` + `test/view-page.test.mjs` |
+| **K112** | 统一详情正文与截断 | L3 · `test/view-installed-detail.test.mjs` |
+| **K113** | 详情三态与失败重试 | L3 · `test/view-installed-detail.test.mjs` |
+| **K114** | 版本 Tag | L3 · `test/view-installed-detail.test.mjs` |
+| **K115** | 契约自洽门禁（路由表、码表、宿主参考重采、视觉令牌与产物/字典门禁同步） | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` + `npm run check` |
+| **K116** | `versions()` 适配器（§7.10） | L1 · `test/market-sources.test.mjs` |
+| **K117** | `market/versions` 路由（§3.7.1 #15） | L2 · `test/market-routes.test.mjs` |
+| **K118** | 版本检查的移植口径（宿主 1:1 + 会话内 TTL） | L1 + L3 · `test/model.test.mjs` + `test/view-page.test.mjs` + `test/workspace-phase2.test.mjs` |
+| **K119** | 0.4 页头无可见更新提示 | L3 · `test/view-page.test.mjs` |
+| **K120** | 版本区块五态（右轨普通流） | L3 · `test/view-installed-detail.test.mjs` |
+| **K121** | 新版本展开列表 | L3 · `test/view-installed-detail.test.mjs` |
+| **K122** | 更新按钮与确认弹窗 | L3 · `test/view-installed-detail.test.mjs` + `test/view-skill-dialogs.test.mjs` |
+| **K123** | 更新成功与启用状态往返 | L1/L2 · `test/market-install.test.mjs` + `test/model.test.mjs` |
+| **K124** | 回滚四路与不变式 | L2 · `test/market-install.test.mjs` + `test/market-routes.test.mjs` |
+| **K125** | 门禁同步（路由表、字典键集、§8.6 单码行、产物上限与两份文档门禁同轮绿） | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` |
+| **K172** | `_meta.json` 的「只补不改」：一层平铺，我们只写八个键（`schemaVersion: 2` 领头） | L1 · `test/market-install.test.mjs` |
+| **K174** | `installedAt` 的形状：写侧只出一种（epoch 毫秒），读侧三态容忍 | L1 · `test/market-install.test.mjs` |
+| **K175** | 平铺回退的两个真空：`_skc` 迁移与无 meta 包的键继承 | L1 · `test/market-install.test.mjs` |
+| **K176** | 启动静默迁移 + 检查更新时顺手补空身份 | L1 + L2 · `test/market-migrate.test.mjs` + `test/market-routes.test.mjs` |
+| **K177** | 写入路径的并发与围栏（评审修复的验收） | L1 + L2 · `test/market-concurrency.test.mjs` + `test/market-routes.test.mjs` + `test/scan-upstream.test.mjs` |
+| **K178** | 评审四条修复 + 产物闸抬档（在飞拆分、git 环境白名单、TLS 超时锚点、publisherId 断链、两段式失败文案） | L1 + L2 + L3 · `test/market-check-flight.test.mjs` + `test/local-git.test.mjs` + `test/market-upstream.test.mjs` + `test/model.test.mjs` |
+| **K179** | 刷新进度：按钮短计数 + 视觉隐藏播报（0.4 同形） | L1 + L3 · test/view-page.test.mjs |
+| **K180** | 刷新是一个原子轮次：整轮 disabled/aria-busy，进行中再点无效，结束才恢复 | L3 · test/view-page.test.mjs |
 
 #### D.8 添加/卸载技能用例编号（K126–K137、K169、K183–K184）
-「已安装」页签的「添加技能」（只吃本机目录路径）与「卸载技能」（只删用户技能根下的真目录 + 清自有台账）。规范见 `docs/contracts/routes.md` §3.3.4 §8.1、`docs/contracts/client.md` §3.9.7 与 `docs/contracts/installed-detail.md` 的「卸载技能」一节；实现时的取舍与偏离见 `docs/contracts/decisions.md` 附录 S。K126 接 K125 往后排、全仓库唯一；**K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役、号不复用**。
 
-| 编号 | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K126** | 添加侧的纯判据（`lib/local/rules.js`） | `expandHome('~')` / `'~/a'` 按 `homedir()` 展开、绝对路径原样、相对路径与 `http://…` 与含 NUL 的串 ⇒ `null`；`skillNameOf(declaredName, dirName)` 声明名优先、空则目录名、两者都不合规 ⇒ `null`；清点上限常量恰为 `2000 / 8 MiB / 64 MiB`；`shadowOf(summaries, name)` 只在存在 `rank < rankOf('user-dsh')` 的同名摘要时给出 `{rank, provider}`（`rank === 400` 与 `rank === 600` 都返回 `null`） | L1 · test/local-rules.test.mjs |
-| **K127** | 添加路由 S0–S5 | body 非对象 / `path` 不是非空字符串（含空串与全空白）⇒ 400 `E_BAD_REQUEST`；相对路径、点开头、URL、含 NUL、超 1024 ⇒ 400 `E_BAD_PATH`（`~` / `~/…` 前缀**不**报此码，展开后继续走 S2 之后）；不存在的路径 ⇒ 404 `E_ADD_NOT_FOUND`；普通文件 / 空目录 / `SKILL.md` 是软链 ⇒ 422 `E_ADD_NOT_SKILL_DIR`；声明名 `Design` 且目录名 `Bad` ⇒ 422 `E_SKILL_NAME_INVALID` 且 `data.declaredName === 'Design'`；非 loopback ⇒ 403 且**零磁盘改动**；`GET` ⇒ 405 | L2 · test/local-routes.test.mjs |
-| **K128** | 同名与影子 | 目标名已有目录 / 普通文件 / 软链占位 ⇒ 409 `E_ALREADY_INSTALLED` 且 `data.path` 是那个占位路径，源目录与台账零改动；台账有记录但目录不存在 ⇒ **允许**（照装）；同名已有 `rank 250`（runtime）或 `rank 300`（custom，会被 R3 排除）的注册表行 ⇒ 409 `E_ADD_SHADOWED` 且 `data.provider` 是那条的 provider；同名只有 `rank 600`（bundled）或 `rank 400`（user-dsh）⇒ 照装成功（扫描行 400 在同名裁决里不输） | L2 · test/local-routes.test.mjs |
-| **K129** | 添加落盘与不变式 | 成功（本机目录路径）⇒ `<skillsRoot>/<name>/SKILL.md` 存在、`files`/`bytes` 与实际复制数一致、**不写自有台账**（`installs` 无新增、`lib/ledger.js` 不把它读成 R5）、`∄ .skc-install-*`；**每条失败路径后**（S4/S5/S6/S7/S9/S10/S11 各造一次；其中 **S10 落位失败**与 **S11 回读名不一致**由 `createLocalSkills` 的可选 `copy` 依赖注入造失败点——`planCopy` / `copyPlan` / `landSkill` / `tempDirOf` 四个注入点，缺省走真实实现，注入不改变守卫顺序与错误码，所以这两条**由 L2 覆盖、不再算只能真机**〔QA 同轮落〕）⇒ `∄ <skillsRoot>/<name>`、`∄ .skc-install-*`、台账逐字节未变；台账写失败例外（500 `E_INSTALL_IO` 且目录保留）只属 GitHub 形态，移交 K145；并发同名两次 ⇒ 一次 200 一次 429 `E_INSTALL_BUSY`（路径形态不再产生台账记录） | L2 · test/local-routes.test.mjs |
-| **K130** | 源目录清点与包内软链 | 2001 项 ⇒ 422 `E_PACKAGE_INVALID`；单个 9 MiB 文件 ⇒ 同码；总计 >64 MiB ⇒ 同码；源目录**内部**任一软链（文件或目录）⇒ 整次拒绝且**不静默丢文件**；`node_modules/` 与 `.gitignore` 这类点开头条目**不复制**但不算失败；源目录**顶层**是软链（指向真目录）⇒ 照装，落位的是真实目录（`lstat(skillsRoot/<name>).isSymbolicLink() === false`） | L2 · test/local-routes.test.mjs |
-| **K131** | 卸载路由 D0–D7 | body 非对象 ⇒ 400 `E_BAD_REQUEST`；坏名 ⇒ 400 `E_BAD_NAME`（且**不触盘**）；未知名 ⇒ 404 `E_NOT_FOUND`；软链行 ⇒ 409 `E_SYMLINK_READONLY`（三层拦截的第三层，且目标目录零改动）；`path` 与重扫结果不等 ⇒ 409 `E_STALE_PATH`；内置行（`path === null`）⇒ 409 `E_NOT_WRITABLE`；`path` 指向 `skillsRoot` 直接子目录之外的层级（手工构造 `<skillsRoot>/a/b/SKILL.md` 的行）⇒ 409 `E_NOT_WRITABLE`；非 loopback ⇒ 403 且目录仍在；`GET` ⇒ 405 | L2 · test/local-routes.test.mjs |
-| **K132** | 卸载成功与台账 | 200（自有台账可无本地记录）⇒ 目录整体不存在、`data.dir` 是那个目录、`data.ledger === 'cleared'`、台账里没有该 name；台账写失败 ⇒ **仍是 200** 且 `data.ledger === 'kept'`、`message` 提到台账（目录已删）；删完之后同名再装 ⇒ 成功（残留不拦）；软链指向的**源仓库**在任何一条卸载路径上都不被触碰（比对 `realpath` 目标的 mtime 与内容） | L2 · test/local-routes.test.mjs |
-| **K133** | 详情动作组与删除入口 | 可写 / 软链 / 异常 / 删除中 | 动作区横排 gap10、按钮高 36（coarse 44）；最多一个 primary：Update > 未启用时的 Enable；已启用态「停用」退 outline；启用/停用为 `Button role=switch`（已启用 `IconDisableOutlineRegular`，未启用 `IconEnableFillMedium`，busy StateDot）；删除默认收进 36×36 outline `…` Menu（`MenuItemButton danger` + `IconTrashOutlineRegular`），仅异常态（有行内 reason）直接外露 `.skc_detailDanger`；删除确认弹窗用实心红底 `.skc_detailDangerFill` 且无 `autoFocus`；软链行只有 `.skc_roTag`；无面包屑 | L3 · `test/view-installed-detail.test.mjs` + `test/view-skill-dialogs.test.mjs` |
-| **K134** | 添加弹窗三态 | 工具条：主按钮 + chevron 都渲染、`payload === null` 时两枚 `disabled`；点主按钮与点菜单项都打开同一个弹窗（`Menu` 只有一项 `add.fromPath`）；`idle` ⇒ 输入可编辑 + `add.run`；空输入时主按钮 `disabled`；提交后 `busy` ⇒ 输入 `readOnly`、按钮 `add.busy`、整块 `aria-busy`；失败回 `idle` ⇒ 字段下一行 `role="alert"` 显示 `error.E_*`、**输入内容保留**；成功 ⇒ `done` 屏（`add.done` + `market.installOkHint` + `add.close`）；IME 组字期间回车不提交（`keyCode 229` 同）；关闭并重开后旧请求的成功回调只记 toast 并刷新列表、不改写新弹窗（仍 `idle`），旧失败回调不写新弹窗；800 ms 慢速定时器关闭/重开后重新计时；源码级断言卸载 cleanup 清 `addSlowTimer`、`checkVersions` 依赖不含 `updatingKey` | L3 · test/view-skill-dialogs.test.mjs |
-| **K135** | 卸载确认与结局 | 确认弹窗 `role="dialog"` + `aria-modal`、标题 `delete.title`「卸载「{name}」？」、正文 `delete.body`「卸载后这个技能的文件会被永久移除，本机不再加载它。」、事实区**一行**（`delete.factDir`「目录」 + 目录、等宽；不复用 `market.factInstallTo`）、两枚按钮 `market.confirmCancel` / `delete.confirm`「卸载」；**没有勾选框**；取消 ⇒ **零请求**且回详情；点卸载 ⇒ **先关弹窗再发请求**（记录调用顺序）；成功 ⇒ `detail === null`（回列表）+ 一次 `load('refresh')` + `marketInstalledStale()` + **notice 仍是原来那一条/无新 toast**；失败 ⇒ `detail` 仍在、`.skc_reason` 有 `reasonKeyOf(code)` 的文案、`E_NOT_FOUND`/`E_STALE_PATH` 触发重扫 | L3/L1 · `test/view-installed-detail.test.mjs` + `test/state.test.mjs` |
-| **K136** | 门禁同步 | `Object.keys(ROUTES).length === 15`；§3.3 说十五条、本地面七条（#1–#4 #14 #17 #18）、市场面八条；§8.1 四个新码在表、§8.6 是十九个单码行；`check:i18n` 报 **218**；产物 ≤ **230000** B（**当前实测以 `npm run check:client` 输出为准**）；`styles.js` U26 **只新增插件位的一条规则**（`.skc_pluginIconImg`：48 框内全幅铺满，列表块与页头共用；`.skc_iconTile`（含 48 框）与 `.skc_marketIconImg` 的声明都不动）——四个挂点仍各有规则，条数逐点钉死：`.skc_addGroup` **1** / `.skc_addPrimary` **5** / `.skc_addMore` **4** / `.skc_detailDanger` **6**——`.skc_addPrimary` 本来就有三条〔基础形状 / 圆角修正 / 页头内修正〕，所以**不要求「每挂点只出现一次」**；`.skc_` 类名总数 **192**（终版精修实测：在 190 类基础上新增 marketSourceSelect / detailCheckedAt / callCallName），多一个就是有人顺手加了新类；0.4 页头的 sticky / 页签覆写全部双类且旧滚动停靠规则零残留；弹窗按用途分 `.skc_marketInstallDialog`（560px）与 `.skc_marketConfirmDialog`（460px），复用 `.skc_marketConfirmBody` / `.skc_detailActions`）；`check:docs`/`check:board` 0 warn | 门禁 · `test/market-gates.test.mjs` + `test/bundle-contract.test.mjs` + `test/styles.test.mjs` |
-| **K137** | 0.4 页头只有隐藏播报（旧可见状态位退役） | 静止态无论 verdict 是否齐全整棵树都没有可见 `.skc_status`；刷新两档只有视觉隐藏 `.skc_progressAnnouncement[role=status]`——`checking` 说 `page.refreshChecking{current}/{total}`、`loading` 说 `page.loading`，`progressSet(null)` 后消失；单条 `checking` 不写进度也不产生播报；`offline`/`failed` 不在页头出现 error 色状态位；刷新按钮 `aria-busy` 跟整轮，结束后无可见状态位；切到市场页签工具条整行带 `hidden` 属性（仍在 DOM，0.4 宿主 `hidden={!onInstalled}`）。旧 `headerUpdateNote` 纯函数与 `model.test.mjs` 的 K137 随删除退役，号不复用 | L3 · `test/view-page.test.mjs` |
-| **K169** | `.skc_detailDanger` 与宿主 danger 等价（几何交给 primitive） | ① 规则体恰好两条声明：`--dsh-button-outline-color` 的 30% 环色（`color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent)`）与 `color: var(--dsw-alias-state-error-primary)`；**没有** `border`（`border-radius` 不算）、也没有 `--dsh-hairline-width` / `height` / `padding` / `line-height` / `font-size` / `border-radius` / `gap` 这七条几何—— 重复声明一次就与 primitive 的 `sm` 脱钩（旧写法正是红环比宿主厚一倍的原因）；② `:disabled` 仍只有 `opacity: .4`；③ hover 红雾在 `@media (hover: hover)` 之内，选择器逐字 `.skc_detailDanger.skc_detailDanger:hover:not(:disabled)`，`background` 是 `color-mix(` + `8%` + `--dsw-alias-state-error-primary`（宿主靠绑定 `--dsw-alias-interactive-bg-hover`，本仓不声明 `--dsw-*`，改用真实 background 复刻同一档）；④ 整个样式表 `--dsw-*:` 声明仍 0 命中（沿用既有机检口径）；⑤ `.skc_detailDanger` 出现次数 6（三条规则 × 双类，与 K136 同一读数） | L1 · `test/styles.test.mjs` + `test/view-installed-detail.test.mjs` |
-| **K183** | 绝对路径添加落入 local 组 | 本地绝对路径 add 成功（源目录带顶层 `_meta.json`（含 `source`/`publisherId`/`slug` 市场元数据）与 `_skillhub_meta.json`、子目录另有同名文件）⇒ 落位目录不含这两个顶层文件、嵌套同名文件仍复制、`files`/`bytes` 与计划一致；自有台账无本地记录（`store.append` 不被调用）；`list` 行 `partition === 'local'`、`rule === 'R9'`、`upstream === null`；GitHub 形态（K145）仍写 `source:'github'` 台账且原样复制仓库自带 `_meta.json` | L2 · `test/local-routes.test.mjs` + `test/local-git.test.mjs` |
-| **K184** | 存量 `source:'local'` 归位与已安装视图去污 | 手写旧自有台账含 `source:'local'`、`source:'github'`、市场源与无 `source` 旧记录 ⇒ `lib/ledger.js` 的 `own-record` 只忽略 local（github、市场源、无 source 旧记录仍入 entries；旧 `skills{}` map 照读；仅 local 时 `sources` 不含 own-record）；`market/installed` 的 `items`/`claims`/`claimsById` 跳过 local 与 github 记录（无 `local::`/`github:*`、两条 local 不再互相覆盖、`readable` 不变），市场记录三表照旧；`list` 中旧 local 技能无元数据时落 `local/R9`，目录自带 `_meta.json`/`_skillhub_meta.json` 者仍按 R6/R7 落 `installed`（登记边界） | L1 + L2 · `test/ledger.test.mjs` + `test/market-routes.test.mjs` + `test/local-routes.test.mjs` |
-
-**红绿口径**：K126–K137、K169、K183–K184 全部进 `npm test`（含 L3 的字符串渲染半边）；真机项是上面清单的第 9、10 两条，不进 `npm test`。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K126** | 添加侧的纯判据（`lib/local/rules.js`） | L1 · test/local-rules.test.mjs |
+| **K127** | 添加路由 S0–S5 | L2 · test/local-routes.test.mjs |
+| **K128** | 同名与影子 | L2 · test/local-routes.test.mjs |
+| **K129** | 添加落盘与不变式 | L2 · test/local-routes.test.mjs |
+| **K130** | 源目录清点与包内软链 | L2 · test/local-routes.test.mjs |
+| **K131** | 卸载路由 D0–D7 | L2 · test/local-routes.test.mjs |
+| **K132** | 卸载成功与台账 | L2 · test/local-routes.test.mjs |
+| **K133** | 详情动作组与删除入口 | L3 · `test/view-installed-detail.test.mjs` + `test/view-skill-dialogs.test.mjs` |
+| **K134** | 添加弹窗三态 | L3 · test/view-skill-dialogs.test.mjs |
+| **K135** | 卸载确认与结局 | L3/L1 · `test/view-installed-detail.test.mjs` + `test/state.test.mjs` |
+| **K136** | 门禁同步（路由与码表、字典、产物上限、样式刻度与文档门禁同轮绿） | 门禁 · `test/market-gates.test.mjs` + `test/styles.test.mjs` |
+| **K137** | 0.4 页头只有隐藏播报（旧可见状态位退役） | L3 · `test/view-page.test.mjs` |
+| **K169** | `.skc_detailDanger` 与宿主 danger 等价（几何交给 primitive） | L1 · `test/styles.test.mjs` + `test/view-installed-detail.test.mjs` |
+| **K183** | 绝对路径添加落入 local 组 | L2 · `test/local-routes.test.mjs` + `test/local-git.test.mjs` |
+| **K184** | 存量 `source:'local'` 归位与已安装视图去污 | L1 + L2 · `test/ledger.test.mjs` + `test/market-routes.test.mjs` + `test/local-routes.test.mjs` |
 
 #### D.9 GitHub 添加用例编号（K138–K147）
 
-「添加技能」第二个输入形态（GitHub 仓库链接与 `github:o/r` 简写）：分类器是纯函数（`docs/contracts/routes.md` §3.2.6），克隆与定位在 `lib/local/{git,index}.js`，之后**并入 S5–S12**（守卫顺序与错误码一字不改，见 `docs/contracts/routes.md` §3.3.4）。两侧的取舍与偏离见 `docs/contracts/decisions.md` 附录 T。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K138** | 分类器：path 形态零回归 | `/abs/path` ⇒ `{kind:'path'}`；`~/x` 与 `~/x/y` 由 S1 展开后仍落 `E_BAD_PATH`/正常路径；空串、全空白 ⇒ `400 E_BAD_REQUEST`（S0 不变）；**`./rel` 与裸 `o/r` 不再落 `E_BAD_PATH`**（改落 `E_GIT_SPEC_INVALID`，见附录 T-2） | L1 |
-| **K139** | 分类器：接受面（宿主那一列是它自己 `parseInstallSpec` 跑出来的） | 30 行矩阵的接受组逐行解析出正确的 `{owner,repo,ref,subdir}`：`https://github.com/o/r`（ref/null）、`.git`（归一）、**尾斜杠**（归一，宿主实测拒）、**`/tree/main/skills/foo`**（ref+subdir，宿主实测拒）、`/tree/v1.2.3/x`（标签当 ref）、`/tree/main`（subdir null）、`/tree/main/x/`（尾斜杠）；`github:o/r`、`github:o/r#path:skills/foo`、`https://github.com/o/r#path:skills/foo`；`https://www.github.com/o/r`（`*.github.com` 接受）；scheme/host 大小写折叠；首尾空白 trim | L1 |
-| **K140** | 分类器：认不出 ⇒ `E_GIT_SPEC_INVALID`（400） | 裸 `o/r`、`o/r@v1`、`./rel/path`、`github.com/o/r`（无 scheme）、`/blob/main/SKILL.md`、`/issues/1`、`/releases`、`/tree/<40 位 sha>/x`、`#path:` 与 `tree` 同时给、git 形态 > 2048 字符、`https://github.com/o`（段数不足）、`https://github.com/`（空段）——逐条只回这一个码，且**不产生任何子进程调用**（注入假 `git` 的调用计数为 0） | L1 |
-| **K141** | 分类器：形态对但不在支持面 ⇒ `E_GIT_NOT_SUPPORTED`（400） | `gitlab:o/r` / `bitbucket:o/r` / `gist:x`、`https://gitlab.com/o/r`、`git@github.com:o/r.git`、`ssh://git@github.com/o/r`、`git://…`、`git+ssh://…`、`…/releases/download/v1/x.tgz`（`.tgz`/`.tar.gz` 结尾优先判）、`https://user:tok@github.com/o/r`（URL 带凭据）——逐条只回这一个码 | L1 |
-| **K142** | G3 克隆：四条失败映射 + 加固 + 清理 | 注入假 `git`：`throw {code:'ENOENT'}` ⇒ `500 E_GIT_MISSING`；`{timedOut:true}` ⇒ `504 E_GIT_TIMEOUT`；stderr `remote: 404` / `could not read Username` / `Authentication failed` / `Remote branch … not found` ⇒ `404 E_GIT_REPO_NOT_FOUND`；stderr 网络族（`Could not resolve host` / `ECONNRESET` / `SSL`）与**任意其它** stderr ⇒ `502 E_GIT_UNREACHABLE`；每条失败后 `∄ .skc-clone-*`；argv 断言为 `clone --depth 1 --single-branch [--branch <ref>] --no-recurse-submodules -- https://github.com/<o>/<r>.git <dir>`；**env 断言按实际口径逐键比**（自建、**不带父环境**：`PATH`/`HOME`/可选 `TMPDIR` + `LC_ALL=C` + `GIT_TERMINAL_PROMPT=0` + 空 `GIT_ASKPASS`·`SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=never` + `GCM_INTERACTIVE=never` + `GIT_CONFIG_COUNT=1`/`GIT_CONFIG_KEY_0=credential.helper`/`GIT_CONFIG_VALUE_0=''`，共 **11–12 键**，`TMPDIR` 视父环境有无；**不要钉「七项」这种数量**）、`timeout=60000`、输出截断 16384 | L2 |
-| **K143** | G4/G5 定位三级与多候选 | ① 给了 subdir ⇒ 只认 `<root>/<sub>/SKILL.md`，**不再往下探测**（`<sub>` 里没有 SKILL.md ⇒ `422 E_ADD_NOT_SKILL_DIR`，即使别处有）；越界 subdir（`../x`、绝对、NUL）⇒ `E_ADD_NOT_SKILL_DIR` 或 `E_GIT_SPEC_INVALID`（形状在分类器、越界在定位层）；② 没给 subdir 且根有 ⇒ 源目录 = 根；③ 都没有 ⇒ 深度 ≤4 探测：恰好 1 个 ⇒ 用它（不提示）；0 个 ⇒ `422 E_ADD_NOT_SKILL_DIR`；≥2 个 ⇒ `422 E_ADD_AMBIGUOUS_SKILL` + `data.candidates`（**目录相对路径**、去重、按字符串排序、≤10 条）+ `data.candidateTotal` + **`data.owner` / `data.repo`**（**失败信封里必须给全这两个**：客户端靠它们把输入改写成 `github:<o>/<r>#path:<sub>`，缺了就画不出候选按钮——缺陷 P1 的成因，见附录 T-15）；跳过 `.git`/`node_modules`/点开头、不跟随软链；G5 里 `SKILL.md` 是软链 ⇒ `422 E_ADD_NOT_SKILL_DIR` | L2 |
-| **K144** | G6–G9：复用 S5–S9，一处不改 | S5 的「目录名兜底」取**源目录名**（`skills/foo` ⇒ `foo`）而不是仓库名；同名已存在 ⇒ `409 E_ALREADY_INSTALLED`（**无覆盖入口**）；影子命中 ⇒ `409 E_ADD_SHADOWED`；**清点对象是子目录**：克隆里含一个 2001 项的大目录、但目标子目录只有 3 项 ⇒ 成功（不因整仓库体积拒） | L2 |
-| **K145** | G10–G12 与台账 / 白名单 | 成功 ⇒ `<skillsRoot>/<name>/SKILL.md` 存在、`files`/`bytes` 与子目录实际一致、**副本里没有 `.git`**、台账多一条 `{source:'github', owner, slug, repo, ref, commit, fromPath:'', version:null}`、**重新读台账这三个字段仍在**（`normalizeRecord` 白名单已扩容，P0）；`∄ .skc-clone-*` 与 `∄ .skc-install-*`；台账写失败 ⇒ `500 E_INSTALL_IO` 目录保留（同上一条） | L2 |
-| **K146** | 出参形状与两种形态同构 | `POST add` 200 的 `data` 恒为 `{name, path, files, bytes, source, repo, ref, commit}`：path 形态 `source:'local'`、后三个恒 `null`；github 形态 `source:'github'` 且三个有值（未指定 ref 时是 `rev-parse --abbrev-ref HEAD` 的分支名，取不到则 `null`；commit 是 40 位 sha）；`{path}` 旧字段名**不再被接受**（落 `E_BAD_REQUEST`，字段名已改 `spec`） | L2 |
-| **K147** | L3 渲染：弹窗增量 | `input` 元素**恰好 1 个**；三处文案改值（`add.description` 说两种形态、`add.pathLabel` 带「或 GitHub 链接」、`add.safety` 说「这个技能」）；placeholder 不变；busy 前 800 ms 是 `add.busy`、之后仍在飞切 `add.fetching`；多候选渲染成可点列表，**点一条把输入改写成 `github:<o>/<r>#path:<sub>` 且不提交**（`api.addSkill` 调用次数不变）；超 10 项补 `add.moreCandidates`{count}；`done` 屏 git 形态多一行 `add.doneFrom`、path 形态**不渲染**该行；7 个新码各渲染出自己的中文（不落 `error.E_UNKNOWN`）；800 ms 慢速定时器按请求持有：关闭并重开后新请求重新计时（旧定时器不触发 `slow`），回调有请求序号守卫（旧成功不改写新弹窗但记 toast/刷新列表，旧失败静默） | L3 |
-
-**红绿口径**：K138–K147 全部进 `npm test`（K138–K141 是 L1 纯函数、K142–K146 是 L2 注入式、K147 是 L3 字符串渲染）；真机项是下面清单的第 11 条。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K138** | 分类器：path 形态零回归 | L1 |
+| **K139** | 分类器：接受面（宿主那一列是它自己 `parseInstallSpec` 跑出来的） | L1 |
+| **K140** | 分类器：认不出 ⇒ `E_GIT_SPEC_INVALID`（400） | L1 |
+| **K141** | 分类器：形态对但不在支持面 ⇒ `E_GIT_NOT_SUPPORTED`（400） | L1 |
+| **K142** | G3 克隆：四条失败映射 + 加固 + 清理 | L2 |
+| **K143** | G4/G5 定位三级与多候选 | L2 |
+| **K144** | G6–G9：复用 S5–S9，一处不改 | L2 |
+| **K145** | G10–G12 与台账 / 白名单 | L2 |
+| **K146** | 出参形状与两种形态同构 | L2 |
+| **K147** | L3 渲染：弹窗增量 | L3 |
 
 #### D.10 添加菜单两项（K148）
 
-宿主 `AddPluginMenu` 的 chevron 菜单是**两项**（安装 / 让 Agent 创建），**面板的添加菜单**靠齐它。结构与文案见 `docs/contracts/client.md` §3.9.7，刻度见 `docs/contracts/visual.md` A.3 与 A.9，两条取舍见 `docs/contracts/decisions.md` 附录 U。 **红绿口径**：K148 进 `npm test`（L3 字符串渲染 + `styles.js` 规则断言）；第二项真正开草稿是**宿主侧行为**，真机只确认「**会话区切到创造模式草稿**（preset 名不上屏，故只验创造模式标记与输入区出现——`data-agent-preset` / `data-preset` 在真机上是空的，屏幕文字里也没有 `cordis`）」，不进自动化。 **真机结果：通过（2026-11-13，真机 14/14）**：菜单两项、DOM 三层与四项刻度与宿主**逐项差 0**；**`ArrowDown` 开菜单**已验——`preventDefault` 生效（`defaultPrevented === true`）、**菜单已开时不重复 toggle**、其它键零行为；点法与键盘法各测一次：开菜单前 `scrollTop 300`、菜单开着仍 **300**、`Escape` 关掉 **700 ms 后仍是 300**（滚动补偿的坑未复现）；第二项切到创造模式草稿（preset 名不上屏，只验创造模式标记与输入区出现，见上句）。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K148** | chevron 菜单：两项、`MenuItemButton`、Creator 入口与降级 | ① **结构**：`Menu` 走 children 模式（收到 `listClassName`、子节点是 primitives 的 `MenuItemButton`，**不是 `Button`**），`align="end"`；chevron 是 anchor，图标 **size 12**，`aria-haspopup="menu"`、`aria-expanded` 随开合、`ArrowDown` 能打开；② **两项且顺序固定**：①「安装第三方技能」+ 副行「支持本机目录和 GitHub 仓库」，②「让 Agent 创建技能」+ 副行「进入创造模式，用 Agent 制作」，每项一枚 size 14 图标；③ **点第一项** ⇒ 菜单关闭 + `AddSkillDialog` 打开（`role="dialog"` 出现、`input` 恰好 1 个）；④ **点第二项** ⇒ 菜单关闭 + `uiWorkspace.startSession` **恰好调用一次**，参数逐字为 `(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })`，且**不发任何 `add` 请求**；⑤ **降级（两层，菜单打开前判一次）**：`ready = typeof uiWorkspace?.startSession === 'function'`；读 `ctx.uiWorkspace` 抛错或服务缺失 ⇒ `ready=false` ⇒ 第二项 `disabled` + **副行切成 `add.createWithAgentOff`「当前部署没有创造模式」**；点击时 `startSession` 抛错 ⇒ **吞掉返回 false**、不冒泡、**整页不转错误态**（列表照常渲染、第一项仍可用）；⑥ **样式**：`styles.js` 里有 `.skc_addMenu` / `.skc_addMenu [role='menuitem']` / `.skc_addMenuItem` / `.skc_addMenuDescription` 四条规则与 A.9 的数值（320 / `calc(100vw - 48px)` / 72 / gap 10 / `6px 12px` / gap 2 / 12·18 / `-webkit-line-clamp:2`），`skc_` 类名总数 **134 → 137**；⑦ **字典** 201 键（`add.fromPath` 改值 + 4 个新键：`add.fromPathHint` / `add.createWithAgent` / `add.createWithAgentHint` / `add.createWithAgentOff`；M2 收口再加 `error.E_NOT_MARKET_INSTALLED` 1 键；0.3.0 的刷新进度再加 `page.refreshChecking` 1 键） | L3 · `test/view-skill-dialogs.test.mjs` + `test/styles.test.mjs`；⑧ **添加进行中菜单锚点不禁用**：chevron 的 `disabled` 只跟「列表还没到手」（`state.payload === null`），不含 `addBusy`——primitives 的 `refocusAnchor` 会跳过 disabled 的 trigger，锚点一旦禁用，关菜单时焦点会掉到 body；忙碌只由主按钮的 `aria-busy` 表达（源码断言，把 `addBusy` 加回锚点即红） |
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K148** | chevron 菜单：两项、`MenuItemButton`、Creator 入口与降级 | L3 · `test/view-skill-dialogs.test.mjs` + `test/styles.test.mjs`；⑧ **添加进行中菜单锚点不禁用**：chevron 的 `disabled` 只跟「列表还没到手」（`state.payload === null`），不含 `addBusy`——primitives 的 `refocusAnchor` 会跳过 disabled 的 trigger，锚点一旦禁用，关菜单时焦点会掉到 body；忙碌只由主按钮的 `aria-busy` 表达（源码断言，把 `addBusy` 加回锚点即红） |
 
 #### D.11 市场卡片描述取值链（K149）
 
-上游把描述拆成「原文槽位 + 中文槽位」、**两套拼法**；形状与取值链见 `docs/contracts/market-data.md` §3.8.1 第 2 条，顺序理由与代价见 `docs/contracts/market.md` §7.4。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K149** | 描述本地化优先、原文兜底（列表 / 详情两条链） | ① **两条链分别钉**（两槽位的形状见 `docs/contracts/market-data.md` §3.8.1 第 2 条）：列表链与详情链各自成篇，且同一条技能两路给出**逐字相同**的一句；② `description_zh` 有值而 `description` 是**空串** ⇒ 取中文槽位（真实行 `ppt-generator-skill` 的 155 字逐字相等；其详情 `summary` 空、`summary_zh` 满，**`contentZhAvailable` 为 `false` 时照样取值**——不得拿这个标志判描述可用性）；③ 两槽位都有值 ⇒ 取 `*_zh`（**中文优先（有意如此）**，真实行 `ppt-generator-skill-pro` 的两槽位 442 / 77 字措辞不同）；④ 只有原文槽位有值 ⇒ 取它（列表 `description`、详情 `summary`，即企业行 `summary_zh` 空而 `summary` 本身已是中文的那一支；两槽位逐字相同时结果不变）；⑤ 四槽全空或只有空白 ⇒ **严格空串 `''`**（不是 `null` / `undefined`）；⑥ **先选后截**：`clampLine` / `SUMMARY_MAX` 在选定之后执行——442 字中文槽位配 77 字原文 ⇒ 结果是 **400 字中文串**（`...` 结尾、无换行残留），不是那条短原文；正好 400 字不截、401 字截；⑦ **不回落 `name` / `slug`**：`displayName` 缺时名字走 slug，`summary` 仍是空串；⑧ **相邻字段零回归**：`tags` / `downloads` / `saves` / `score` / `category` / `updatedAt` / `version` / `packageKind` / `id` 与字段集逐项不变 | L1 · `test/market-normalize.test.mjs` |
-
-**红绿口径**：K149 进 `npm test`（L1 纯函数，夹具是 2026-11-21 从 `api.skillhub.cn` 列表与详情两个端点取回的真实 payload，截断到映射用到的键）；不新增真机项——这一条改的是卡片描述行的**文本来源**，几何与上屏方式一点没动。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K149** | 描述本地化优先、原文兜底（列表 / 详情两条链） | L1 · `test/market-normalize.test.mjs` |
 
 #### D.12 市场卡片署名取值链（K150）
 
-署名与站点同一顺序，但**两套拼法**：列表用 `publisher?.name || ownerName`（站点自己的 `skillAuthor`），详情状态卡用 `publisher?.name || owner.displayName`。字段表见 `docs/contracts/market.md` §7.4。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K150** | 署名四级回落（列表 `ownerName` / 详情 `owner.displayName`） | ① **列表第二格**：`publisher` 缺、`ownerName` 有值 ⇒ 取它（真实 clawhub 行 `fpt-cli`：`loonghao`，不是 `namespace` 里的 `user_07c3fda9`）；② **详情第二格**：取 `raw.owner.displayName`（同一条技能的详情是 `Hal`——两个端点对同一作者的称呼本来就不同，各自照站点打印，**不许合并成一条链**）；③ **`publisher.name` 压过第二格**：enterprise 行列表与详情各一路（真实 `dev-god`：`阿客实验室`，不是 `ownerName` 的 `u_42bbb65f`、不是 `owner.displayName` 的 `客叔`）；`publisher.name` 只有空白不算名字，继续往下走；④ **后两格**：`ownerName` / `owner.displayName` 缺（或只有空白、或非字符串）⇒ `namespace.displayName`，再缺 ⇒ `namespace.handle`；详情不读 `owner.handle`，列表不读 `owner.displayName`，详情不读顶层 `ownerName`（各认自己那一格，不互串）；⑤ **全空 ⇒ `author === null`**（不是 `''`、不是 `undefined`，字段仍在）；⑥ **K149 不被带红**：同两份真实 payload 的 `summary` 仍取本地化槽位 | L1 · `test/market-normalize.test.mjs` |
-
-**红绿口径**：K150 进 `npm test`（L1 纯函数，夹具与 K149 同源：2026-11-21 抓取的真实列表行与详情体）；不新增真机项——改的是署名取值链，卡片的署名位置与排版未动。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K150** | 署名四级回落（列表 `ownerName` / 详情 `owner.displayName`） | L1 · `test/market-normalize.test.mjs` |
 
 #### D.13 市场概览的中文译本通道（K151）
 
-`lang=zh` 让 `/file` 改答 `<version>/skill_zh.md`（平台译文，**不在清单里**）。它只是**读数开关**：只服务详情概览，永不进安装。口径见 `docs/contracts/market.md` §7.4 的 `MarketDetail` 行与 §7.8 硬规矩 5。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K151** | 概览读中文译本、安装只装原文 | ① **`contentZhAvailable === true`** ⇒ 一次 `detail` 共 **4 次**请求（详情 + 清单 + 原文 + 译本），第 4 次带 `lang=zh` 且 `path=SKILL.md`，`overview` 是译文正文（`## 目的`，不是 `## Purpose`）；② **回落两条**：译本 **404**（抛错）与 **0 字节空正文** 各一条 ⇒ `overview` 回落作者原文、**不抛错**、`files` / `declaredName` / `nameValid` 照常；③ **标志不是 `true` 就不读**：缺失 / 字符串 `"true"` / 数字 `1` / `false` 四条 ⇒ 只 **3 次**请求且**任何 URL 都不含 `lang`**（真实 `plant-care-expert` 的 `false` 形态同此）；④ **`declaredName` 恒取原文**：译文 frontmatter 的 `name` 与原文不同也不采纳；原文名字不合规时仍判不合规（译文里的合规名不能把它救回来）；⑤ **安装取件永不带 `lang`**：`fetchFile` 对清单四项发出的每个 URL 都不含 `lang=`，落盘字节以原文 frontmatter 开头、与作者原文逐字相同、不含译文正文；⑥ **咬住版**：上游桩对**任何**带 `lang` 的取件直接抛错，同一条适配器先读过译本（`detail` 那次确实带 `lang`）再跑整条 `install`，仍须成功——落盘只有清单里的文件 + 两份元数据（**没有 `skill_zh.md`**），取件集合与清单逐项相同 | L1/L2 · `test/market-overview-lang.test.mjs` |
-
-**红绿口径**：K151 进 `npm test`（`io` 桩驱动，不联网；夹具取 2026-11-21 的真实形态：`fpt-cli` 四条清单路径 + 标志真、`plant-care-expert` 标志假）；不新增真机项——译本只改概览文本，版面与几何未动。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K151** | 概览读中文译本、安装只装原文 | L1/L2 · `test/market-overview-lang.test.mjs` |
 
 #### D.14 宿主代际的兼容判据（K152–K155）与真机冒烟 H5–H8
 
-宿主换到 `0.2.3` 代际（`>=0.2.3-0 <0.3.0-0`）后，有三件事只能由本项目自己守：asar 数据区的 4 字节对齐、十五条路由的访问策略、以及模块表「谁能 require」这条事实。前两件与「覆盖 primitive 的规则不许靠加载顺序取胜」这条纪律进 `npm test`（K152–K155）；「注入与模块表」的负判据、模块表的两半（seed 表 / provides）、无凭据可达性只能是真机判据（`node scripts/test-compat.mjs` 的 H5 / H6 / H7 / H8），不进本地门禁。`0.3.0` 把模块表拆成三档（见 `docs/contracts/architecture.md` §1.2.4）：**seed 3 项**、**`@deepseek-ai/dsh-client-ui-react` 的 provides 5 项**、**声明 `dsh.client` 的已注册 client 模块**（primitives 自己的 `immediately: true` 就够，不靠别人的表）。所以 H6 的期望值从「11 项且含 primitives」换成「3 项」，并新增 H8 守 provides 那 5 项——只改 H6 会让「React 到底从哪来」无人守。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K152** | asar 数据区起点 = `8 + u32@4`（4 字节对齐），不是 `16 + jsonLength` | 自造四份迷你 asar，`jsonLength % 4` 分别为 0 / 1 / 2 / 3：后三档逐条断言 `readAsarFile` 读回原字节（含空文件与前导斜杠）、`readAsarJson` 取回对象、`dataStart = 8 + headerSize = align4(16 + jsonLength)`；**同一份夹具用旧公式 `16 + jsonLength` 读必须得到错位字节**（`JSON.parse` 抛错），对齐档位则两条公式给出同一起点——把「bug 只在 `jsonLength % 4 ≠ 0` 时暴露」钉成可执行的前提；缺 asar / 缺文件 / 非 JSON 一律回 `null` | L2 · `test/asar-read.test.mjs` |
-| **K153** | 十五条 exact 路由逐条显式 `auth: 'anonymous'` | 条数 = 15 且全部 `kind: 'exact'`；逐条 `'auth' in route` 且取值 `anonymous`；注册路径集合与 `ROUTES` 常量逐个相等（漏注册、多余路由都红）；同一个谓词另跑三份副本——删掉一条 `auth`、加一条不带 `auth` 的路由、全表换 `required`——三种形态各自被点名 | L1 · `test/routes-auth.test.mjs` |
-| **K154** | 传给 primitive 的 `skc_` 类：规则碰上宿主的属性时必须双类 | 从 `src/client/*.jsx` **推导**「给 primitive 的 className」集合（导入自 primitives 的标签 + 它自己的 `className={cn('x')}`，表达式只取字符串字面量；集合为空即红）；对每条声明了 A.9 七个属性（`padding` / `height` / `width` / `border-radius` / `font-size` / `color` / `background` 及其派生）的规则，其**主题选择器**命中该集合时特异性必须 ≥ (0,2,0)——双类 `.skc_x.skc_x` 或祖先再带一个类；只改 `transform` 之类的单类（如 `skc_marketCrumbIcon`）不受影响；**例外必须带证据**（A.9 的判据是「会不会撞同一属性」，宿主的规则不在本仓库），且照门禁体例**自动过期**——某类一旦改成双类，它的豁免立刻红着要求删除；另跑四份副本自检（折叠掉 `infoButton` / `marketDialog` 的双类、给 `marketSearch` 加一条裸单类、给非 primitive 类加裸规则）——前三者各自被点名、最后一个不误报 | L1 · `test/styles.test.mjs` |
-| **K155** | git-less 兜底分支不读 test/.build/，也不许变成全盲 | 用 `--root <临时树>` + `mkdtemp` 造树：test/ 下放一份带**合法**锚点的 .test.mjs，test/.build/bundle-x/ 下放一份带**假**锚点的 entry.mjs，并把 `PATH` 指向不存在的目录（`git` 不可见 ⇒ 走 `walkFiles(test)` 兜底）⇒ `check-docs: OK` 且 exit 0，输出里不出现那个假锚点；把假锚点搬进另一份 .test.mjs（同一环境）⇒ 必须红、点名该文件与编号。另跑两份改动副本自检：删掉 `walkFiles` 的 dot 跳过 ⇒ 前半条红（报出 .build 里那个文件）；兜底 `return []` ⇒ 后半条红（`OK` 变 `0 !== 1`） | L2 · `test/docs-gate.test.mjs` |
-
-- **H5–H7（真机，`npm run test:compat`；文案与实现以 `scripts/test-compat.mjs` 为准）**：**H5 负判据原文**：控制台 error 级日志必须 0 条，且下面四句（都摘自宿主 `system.ts` 的 throw 文本）一条都不许出现——`cannot get property "…" without inject`（读到 `inject` 未声明的服务，整页 boot 失败）、`client-modules: require("…") missed the module table`（同步 require 没落在静态种子表里）、`client-modules: cannot resolve "…"`（动态 import 解析不到）、`loaded without registering "…" via __ModuleLoader__.load`（产物执行了却没注册自己的模块行）。 **H6 shell 静态种子表**：取 asar 里唯一的 shell 产物 `index-<hash>.js`，顺 `staticModules:` 后的零参调用读 `Object.values({…})` 的键名，必须恰好是 0.3.0 的 **3 项**（`@deepseek-ai/cordis` / `zod` / `@deepseek-ai/dsh-client-store`）。解析不许写死工厂名：每条的值是 `工厂("id", chunk)`，而工厂名一模块一个（0.2.3 恰好只有 `Ji(` / `e1(` 两种，0.3.0 变成 `Nl(` / `nw(`），写死会把整表解析成 `[]`、让判据红在探针腐化上。 **H8 provides**：读 `@deepseek-ai/dsh-client-ui-react` 的 lib/client.js，按括号配对取出 `__ModuleLoader__.load({…, provides:{…}})` 的**键集合**，必须恰好是 `react` / `react/jsx-runtime` / `react-dom` / `react-dom/client` / `@tanstack/react-virtual` 五项——React 不在 seed 表里，这五项就是它进 client 图的唯一来源。**负向自测**：H8 的包路径写错时判据必须红（读到 `provides: null`、五个 id 全列在 `missing` 里，2026-12-14 真发生过一次）；H6 的期望值多一项时必须红（2026-12-14 实测：给期望值加一条假 id ⇒ `FAIL H6`、7/8、exit 1）。 **H7 十五条路由无凭据可达**：逐条带 `credentials: 'omit'` 请求，三条只读要 200、十二条写路由要 4xx，且没有 401 / 403 / 503——把 K153 的策略锁成可观测行为；写路由用必然被拒的坏参数（空 body / 非法枚举）判「不是被鉴权层挡的」，不写盘、不联网。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K152** | asar 数据区起点 = `8 + u32@4`（4 字节对齐），不是 `16 + jsonLength` | L2 · `test/asar-read.test.mjs` |
+| **K153** | 十五条 exact 路由逐条显式 `auth: 'anonymous'` | L1 · `test/routes-auth.test.mjs` |
+| **K154** | 传给 primitive 的 `skc_` 类：规则碰上宿主的属性时必须双类 | L1 · `test/styles.test.mjs` |
+| **K155** | git-less 兜底分支不读 test/.build/，也不许变成全盲 | L2 · `test/docs-gate.test.mjs` |
 
 #### D.15 英文界面分类名与详情短稿（K156–K160）
 
-两条 2026-11-27 的用户裁决各成一组：**英文界面分类名要显示英文**（有意偏离站点读法，口径见 `docs/contracts/market.md` §7.4 ⑤ 与 `docs/contracts/client.md` §3.9.1 第 6 条），以及**详情概览与上游保持一致**（有短稿先读 `/overview`，见 `docs/contracts/market.md` §7.4 的 `MarketDetail` 行与 §7.8 硬规矩 5）。编号接 K155 往后、全仓库唯一。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K156** | 分类名按语言取槽：`en` 取 `nameEn`、其余取 `name`、两列都空取 `key` | ① 纯函数四分支：同一份 `{name, nameEn}` 表，`locale:'en'` ⇒ `nameEn`、`'zh'`/`''`/`'ja'` ⇒ `name`、`nameEn` 空 ⇒ `name`、`name` 也空 ⇒ `key`；`en-GB` 这类区域写法算英文（按语言子标签判）；`categoryLabelOf` 三格全空 ⇒ 空串且不抛；② 详情事实表的分类名走同一个函数（传 `locale` 就换列，不传仍是站点那一列）；③ 组件树跟随切换：同一份 `categories` 的**同一个 store** 渲染两次，`marketLocale('zh')` ⇒ 中文 chip、`marketLocale('en')` ⇒ 英文 chip（不是挂载时读一次），数量位不受影响；④ `apply` 挂载时读 `ctx.locale.getLocale().active` 写进 store、`ctx.locale.subscribe` 之后切换立刻跟上、销毁后不再写，且 **`inject` 不新增项**（仍 `slots`/`locale`/`uiWorkspace`） | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` + `test/client-entry.test.mjs` |
-| **K157** | `hasOverview:true` ⇒ 多次请求，`overview` 等于短稿正文 | 请求清单恰为 详情 → 清单 → 作者原文 → `/overview` → 短稿 `url` 指的对象（共 **5** 次）；即便详情体 `contentZhAvailable:true` 也**不读译本**（一次 `lang` 都没有），`overview` 逐字等于短稿正文、不是 `SKILL.md`；`declaredName` / `nameValid` / `files` / `filesComplete` 不受影响；`/overview` 带 `namespace`、不带 `path` | L1 · `test/market-overview-short.test.mjs` |
-| **K158** | 短稿 `url` 不在白名单 ⇒ 一次都不去取，回落 `SKILL.md` | 三个变体（别的域名 / 同域但是 `http:` / 桶后缀形似 `….myqcloud.com.evil.test`）逐条：所有请求都落在 `api.skillhub.cn`，那个 `url` **一次都没被请求**；`/overview` 之后直接回落作者原文，没有半段短稿混进 `overview`，`declaredName` 照常 | L1 · `test/market-overview-short.test.mjs` |
-| **K159** | `/overview` 404 ⇒ 回落现有链路，不抛错 | 标志为真但 `/overview` 抛错：无译本 ⇒ 回落作者原文（4 次请求）；有译本 ⇒ 继续回落译本（5 次请求，最后一次带 `lang=zh`）——两条都 `doesNotThrow` 且 `declaredName` 照常 | L1 · `test/market-overview-short.test.mjs` |
-| **K160** | `hasOverview:false` ⇒ 与原链路逐字相同 | 无译本 3 次 / 有译本 4 次，**请求清单与 M15 之前完全一致**，且一次 `/overview` 请求都没有；标志写成字符串 `"true"` 或数字 `1` 也不算有短稿（只认布尔 `true`） | L1 · `test/market-overview-short.test.mjs` |
-
-**红绿口径**：K156–K160 全部进 `npm test`（假 `io` 驱动，不联网；短稿夹具取 2026-11-27 的真实形态：`shibo-bid-project-matcher` 的 `/overview` 应答、COS 主机与 `aa/bb/<md5>.md` 路径）。不新增真机项——两者都只改文本来源与文字列，版面与几何未动。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K156** | 分类名按语言取槽：`en` 取 `nameEn`、其余取 `name`、两列都空取 `key` | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` + `test/client-entry.test.mjs` |
+| **K157** | `hasOverview:true` ⇒ 多次请求，`overview` 等于短稿正文 | L1 · `test/market-overview-short.test.mjs` |
+| **K158** | 短稿 `url` 不在白名单 ⇒ 一次都不去取，回落 `SKILL.md` | L1 · `test/market-overview-short.test.mjs` |
+| **K159** | `/overview` 404 ⇒ 回落现有链路，不抛错 | L1 · `test/market-overview-short.test.mjs` |
+| **K160** | `hasOverview:false` ⇒ 与原链路逐字相同 | L1 · `test/market-overview-short.test.mjs` |
 
 #### D.16 市场页「已装 ⇒ 更新」入口（K161）
 
-判据与文案来自 M2 的产品口径，唯一依据是台账路由 #8（`skillFile` 是这轮新增的出参，见 `docs/contracts/market-routes.md` §3.7.1）；落点是 `installViewOf` 与 `MarketPanel` 的更新链路。**M2 本体零新增文案键**：安装 / 更新 / 已是最新 / 正在更新 / 已安装、更新弹窗四席、事实表三项全部复用现成键；唯一的 +1 键是防御码文案 `error.E_NOT_MARKET_INSTALLED`（PM 裁定，见 §8.6），i18n 现 **218** 键。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K161** | 台账命中 ⇒ 卡面按版本分档，确认后只走 #16 | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` + `test/state.test.mjs` |
 
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K161** | 台账命中 ⇒ 卡面按版本分档，确认后只走 #16 | ① 三条判据缺一不可：`installed[id]` 不存在 / `exists:false` / `skillFile` 空 ⇒ `ready`（「安装」，走原 `MarketConfirm`）；② 版本三支（顺序即判据）：**卡上 `version` 为空 ⇒ `installed`**（`market.installedTitle` 给台账目录、disabled、**零请求**——台账有没有版本都一样，空版本发给 #16 必然 `400 E_BAD_QUERY`，不猜版本顶上去）；两侧都非空且**逐字相等** ⇒ `latest`（`detail.upToDate`、disabled、**零请求零弹窗**）；其余（卡上有版本而台账没有，或两侧皆有且不等）⇒ `update`（`detail.update`），台账缺版本时弹窗 `{from}` 写 `market.factUnknown`，版本只比相等不排序；③ 点更新只开 `UpdateConfirm`（标题 `detail.updateTitle`、正文 `detail.updateBody`、主按钮 `detail.update`、次按钮 `market.confirmCancel`、事实表给来源 + `{from} → {to}`（未知取 `market.factUnknown`）+ 台账目录），取消**零请求**；④ 确认后恰好一次 `POST market/update`，body = 条目身份 + **卡上** `version` + 台账 `name` + 台账 `skillFile`（**反向断言**：`path` 不是目录、不取 `versions` 路由、不批量）；⑤ 成功先写回 `installed[id].version` 与 `installs[id]='installed'` 并置 `installedDirty`，再 `updateApplied` ⇒ `notice.kind='update-ok'` **且 `checks[identity]` 被记**（反向断言：不记 `checks` 时已安装页头会短暂报「可更新」）；⑥ 失败分档：`E_UPDATE_RESTORED`/`E_UPDATE_LOST`/`E_UPDATE_UNCONFIRMED` 三句结论句、`E_ALREADY_UP_TO_DATE` **无文案**、卡面转 `latest`（运行时座位被清掉）**且同样落 `checks`**（`checkLanded`，**反向断言**：不弹 toast、不写盘，但 `checks[identity].latest === 卡上版本`）、防御码按三档取句（`E_NOT_MARKET_INSTALLED` ⇒ 自己的键、`E_BAD_QUERY` ⇒ `error.E_BAD_QUERY`、`E_BAD_REQUEST`/`E_INTERNAL` ⇒ `error.E_UNKNOWN`，理由见 §8.6 前端表现栏）；`E_UPDATE_LOST`/`E_UPDATE_UNCONFIRMED`/`E_STALE_PATH`/`E_SYMLINK_READONLY`/`E_NOT_WRITABLE`/`E_NOT_FOUND` 之后各补一次 `loadInstalled()`；⑦ 失败态的重试回到**更新**弹窗（座位带 `mode:'update'`），不落成「安装」；⑧ 纯函数层：`updateFailKeyOf` 只剩三条 `detail.update*` 结论句 + `E_ALREADY_UP_TO_DATE ⇒ null`，其余一律回落 `reasonKeyOf`（不再有第二处特例）、`MARKET_ERROR_CODES` 增五个成员（`E_STALE_PATH`/`E_NOT_FOUND`/`E_SYMLINK_READONLY`/`E_NOT_WRITABLE`/`E_NOT_MARKET_INSTALLED`）与 `E_SKILL_NAME_MISMATCH`、locale 键集 **200**、`E_NOT_MARKET_INSTALLED` 中英文案都在（`test/i18n.test.mjs` 的路由码表钉着）；⑨ 装完那一刻写进台账的那一行（`marketInstallOk`）是**五键** `{name,version,path,skillFile,exists}` 且 `skillFile` 为 **`null`（未知）**——`SKILL.md` 这一层只由 Host 拼，客户端不拼；卡面靠运行时座位说「已安装」，**反向断言**：把座位摘掉这一行也只落 `ready`（缺 `skillFile` 永不给更新入口），只有 Host 的真形状回来才可能落 `update`/`latest`，全程零 `market/update` | L1 + L3 · `test/market-model.test.mjs` + `test/market-view.test.mjs` + `test/state.test.mjs` |
+#### D.17 行内更新提示与上游身份漂移（K162–K168、K170–K173、K181）
 
-**红绿口径**：①–③、⑧ 在 L1/L3 可判（假 store + 字符串渲染），④–⑦ 用假 `api` 驱动面板的确认链路；不新增真机项——动作位、弹窗与卡片全部复用既有视觉单元，类名只多出 U27 的行内标（`skc_` 138 → 139），点击边界不动（`marketCardEnd{z-index:1}` 仍是唯一动作位）。
-
-#### D.17 行内更新提示与上游身份漂移（K162–K168、K170–K173）
-
-判据来自 U27 + U28 的两份 PRD、同轮设计，以及 R5 的详情页对齐（K168）：`source` + `slug` 逐字相等即同一技能（`owner` 不参与），唯一性是**候选集内**的性质；行内标只由 `hasUpdateOf` 决定。编号接 K161 往后、全仓库唯一。
-
-| # | 目标 | 断言 | 层 |
-| --- | --- | --- | --- |
-| **K162** | 行内可更新圆点 | checks 可更新 / 不可更新 | 侧栏行尾 `.skc_updateDot` 6×6、`state-business-primary`、`role="img"` + aria-label「可更新」，只在 `hasUpdateOf(row, checks)` 为真时渲染；不是旧 `.skc_statusTag` | L3 · `test/view-row.test.mjs` + `test/styles.test.mjs` |
-| **K163** | 漂移端到端：认领 → 弹窗「作者 A → B」→ 更新 → 换名落盘 → 转最新 | ① Host 半部：`market/versions` 的 `owner` 仍是请求回显、`resolvedOwner` 是当前 handle；用 `resolvedOwner` 更新 ⇒ 200，`_meta.json` 的 `ownerHandle` 与台账 `ownerHandle` 都换成新 handle，`market/installed` 的 `items` 键随之换名、`claims` 以 `${source}:${slug}` 给出该记录（带 `owner` / `identity` / 主机拼的 `skillFile`）；② 浏览器半部：没有精确键但有认领记录 ⇒ 卡片走更新入口；弹窗两侧 owner 不同 ⇒ 事实表多一行「作者 A → B」，确认时请求带**卡片上的** handle、目录三项来自认领记录；成功后精确键写上新版本、认领别名被消费、新旧两个 identity 的 `checks` 都记成最新 ⇒ 已安装行不再挂标，重进页签卡面为「已是最新版本」；③ 作者行只在两侧都已知且不等时出现（相等或缺值整行不出现） | L2 + L3 · `test/market-routes.test.mjs` + `test/market-view.test.mjs` |
-| **K164** | 判据反向：`slug` / `source` 不等 ⇒ 409 且磁盘一格不动 | 三种组合（同 slug 换 source、同 source 换 slug、两者都换）各 409 `E_NOT_MARKET_INSTALLED`；拒绝之后 `SKILL.md`、`_meta.json`、台账文件、`skillsRoot` 目录项**逐字相同**，且一个 `.skc-*` 工作目录都没出现过（拒绝发生在暂存之前） | L2 · `test/market-routes.test.mjs` |
-| **K165** | 读侧兜底：严格失败才发生，解析不到仍失败，10 分钟内不重复打上游 | ① skillhub：`versions` 以旧 handle 404 ⇒ 一次 `keyword=<slug>` 兜底 ⇒ 用新 `namespace` 再读一次，`resolvedOwner` / `namespace` 都是新的；② 解析不到（两条同 slug 且都拿不出可用稳定 id、或 `data.total` 大于这一页）⇒ 原样抛出严格那次的错，不降级成空列表；③ 第二次调用只读一次版本表（成功与失败都缓存：失败只省掉那次兜底查找）；④ `market/icons` 复用同一次解析：只按新 `namespace` 发一次 detail，图标按**请求键**回填；⑤ clawhub：解析在 `resolve` 里就抛，兜底去掉 owner 一半，`resolvedOwner` 是原生 `upstream_owner_login`、`namespace` 是镜像 handle；`plan` 没有兜底（写路径不猜） | L1 · `test/market-drift.test.mjs` |
-| **K166** | 护栏：新包声明名合规但不属于本机 ⇒ 422 `E_SKILL_NAME_MISMATCH` | 更新时 `declaredName` 合规却 ≠ 本机目录名 ⇒ 新码 422，`detail` 为 `{declaredName, name}`；`SKILL.md`、`_meta.json`、台账逐字节不变、无 `.skc-*` 残留；反向：名字**不合文法**仍报 `E_SKILL_NAME_INVALID`（两句话各管一件事，不许互相顶替） | L2 · `test/market-install.test.mjs` |
-| **K167** | 判据纯函数：`identityKeyOf` / `slugKeyOf` / `sameSkill` / `pickRow` | ① `identityKeyOf` 与 `normalize.js` 的 `marketId` 逐字同源，`source` 与 `sourceId` 两种拼法都收，非字符串字段落空段而非变成 `42`；② 浏览器的 `claimKeyOf` 与 Host 的 `slugKeyOf` 对同一组输入产出同一串（跨半部唯一自拼的字符串）；③ `sameSkill` 三档：`exact` / `drifted`（仅 owner 不等）/ `none`（source 或 slug 不等、任一侧缺字段）；④ `pickRow` 三档：同 owner 或同 `namespaceId` ⇒ `exact`，多条命中即落档；`unique` 只在「同 slug 恰好一条 **且** `complete: true`」时成立，缺证据或两条同 slug 一律 `null`；`rows[].namespaceId` 是拍平后的值（`namespaceIdOf` 拍），跨源行由调用方先滤掉 | L1 · `test/market-identity.test.mjs` |
-| **K168** | 详情头状态与更新态 | 可更新 / 已最新 | 标题行有版本 Tag 与可更新 `Tag tone=info`；可更新时动作区更新按钮带 `IconRefreshOutlineRegular`、更新中 StateDot；不可更新不渲染更新按钮；Hero 48 盒 + 22 标题（≤767 20）+ 14 描述 | L3 · `test/view-installed-detail.test.mjs` |
-| **K170** | 稳定 id 档：用发布者 id（`namespace.displayName`）认出改名后的同一技能 | ① `pickRow` 纯函数：两条同 slug（企业版 `displayName: org-b6kzcl68` + 真身 `displayName: user_2dc8a2f8`）、记录 `owner: user_2dc8a2f8` ⇒ 命中真身、`tier: 'exact'`、`namespaceId` 回记录里的 id；**不需要 `complete`**（`complete: false` 与不传 options 都命中），且与行序无关；② 跨 `source` 是有意的：记录写 `clawhub`、真身在 `community` 行 ⇒ 答案逐字相同（认领会重贴标签）；但两条候选都没有可用稳定 id 时，跨 source 本身不是证据（仍 `null`）；③ 反向：候选行的 `displayName` 都不等于记录 `owner` ⇒ 只剩唯一档——`complete: false` 或缺省一律拒绝、`complete: true` 且单候选才命中（旧路径仍在），两条无 id 候选即使 `complete: true` 也 `null`；④ 适配器真实形状（clawhub）：`namespace.handle` 已改成 `indiv-guipi`、`displayName` 仍是 `user_2dc8a2f8`、`upstream_owner_login: guipi888`，关键词页 `total: 232`（唯一档永不可达）⇒ `resolvedOwner` 是原生 handle、`namespace` 是镜像 handle、`latest` 是最新版；调用序「严格双匹配 miss → 兜底一次 → 按镜像 namespace 读版本」；⑤ 端到端（假适配器）：`versions` 给出 `resolvedOwner` ⇒ 用它 `market/update` 200，`_meta.json` 的 `ownerHandle` / `version` 与台账的 `ownerHandle` / `version` 都换成新值（`publisherId` 记稳定 id），`source` / `slug` / 目录名不变，`claims` 仍能按 `source`+`slug` 认领 | L1 + L2 · `test/market-identity.test.mjs` + `test/market-drift.test.mjs` + `test/market-routes.test.mjs` |
-| **K171** | `(publisherId, slug)` 身份与三态（A 老 / B 新 / C 半） | ① `publisherIdOf` 是 `publisherId` 的唯一取值点：SkillHub 行取 `namespace.displayName`（社区与企业同形）；ClawHub 行取 `upstream_owner_login`（未认领时与 `displayName` 同值；认领后 `displayName` 换成平台用户 id，而原生 login 不变），缺 login 才回落 `displayName`，两处都无 ⇒ `null`（不拿 handle 顶）；② `pickRow` 四档矩阵：B 态 id 档命中（同 slug 的企业版条目不抢）、ClawHub 认领后 id 变一次但 handle 命中、A 态别名 × `displayName`、A 态别名 × handle、三档全落空 + `complete:false` ⇒ `null`、同 slug 多条时只认恰好一条；任一档不命中都只是往下走，不做否决；③ `stableKeyOf` 与浏览器 `stableClaimKeyOf` 逐字同形 `publisherId:slug`（不含 source），缺一半 ⇒ 空串；④ `claimsById`：同 slug 不同命名空间各有一个键、同一 source 下同 slug 两条仍不发布、`publisherId` 为空的记录不进表（否则会造出 `:slug` 这种任何卡片都能认领的键）；浏览器 `claimRecordOf` 的护栏：id 或 handle 任一对得上才认，都对不上 ⇒ `null`（同 slug 的别人不再算已安装），老记录（id 位空）fail-open；⑤ `writeMeta` 恒写两键（`publisherId` 允许空串，但**必须是键**——缺键会被读成老记录），台账同名字段一致；⑥ 自愈：A 态记录（id 槽里装的就是 handle、无 `ownerHandle`）一次成功更新后，`_meta.json` 变成平铺的 `{publisherId: 稳定 id, ownerHandle: 新 handle, …}`、台账同形；`scan.upstream` 在 A 态给 `publisherId: null`，B/C 态按字段给（K62 的三态用例） | L1 + L2 + L3 · `test/market-identity.test.mjs` + `test/market-routes.test.mjs` + `test/market-install.test.mjs` + `test/market-model.test.mjs` |
-| **K173** | 两种 id 空间不许混：我们的叫 `publisherId`，上游顶层的 `ownerId` 只读 | ① 包自带 `_meta.json`（顶层 `ownerId: 820028`，数值）⇒ 装完后顶层仍是 `820028`（连类型都没变），`publisherId` 平铺在旁边，两者**不相等且互不覆盖**，不再有 `_skc` 层；② 读侧三种历史拼法都认：顶层 `publisherId`（本轮）、`_skc.publisherId` / `_skc.ownerId`（R9 嵌套）、平铺 `ownerId` + `ownerHandle`（R8）⇒ 三者都给出 `upstream.publisherId`；只有平铺 `ownerId` 而**无** `ownerHandle`（U29 之前的 A 态）⇒ `publisherId: null`、handle 取旧值（三态不变）；`upstream` 恒是五键且键名统一叫 `publisherId`；③ 写盘永不产生 `ownerId`：装与更新后顶层恰好我们八个键（含 `publisherId`、无 `ownerId`），台账记录同样；④ `claimsById` 的键与浏览器 `stableClaimKeyOf` 逐字同形 `publisherId:slug`（键里不含 source），台账里带旧拼法 `ownerId` 的记录经 `normalizeRecord` 折成 `publisherId` 后仍被出版与认领，值对象里不带 `ownerId` | L1 + L2 · `test/market-install.test.mjs` + `test/scan-upstream.test.mjs` + `test/market-routes.test.mjs` |
-
-**红绿口径**：K162–K168、K170–K173 全部进 `npm test`（假 `io` / 假适配器 / 假 store 驱动，不联网）。真机项不新增：行高两 DPR（66 / 65）与「点标仍进详情」沿用既有 L4 清单，K168 的①③同批复核（详情页标与按钮形态、进详情零写请求），`E_NOT_MARKET_INSTALLED` 改值后的卡高仍待重测。
+| ID | 目标 | 层 / 落点 |
+| --- | --- | --- |
+| **K162** | 行内可更新圆点 | L3 · `test/view-row.test.mjs` + `test/styles.test.mjs` |
+| **K163** | 漂移端到端：认领 → 弹窗「作者 A → B」→ 更新 → 换名落盘 → 转最新 | L2 + L3 · `test/market-routes.test.mjs` + `test/market-view.test.mjs` |
+| **K164** | 判据反向：`slug` / `source` 不等 ⇒ 409 且磁盘一格不动 | L2 · `test/market-routes.test.mjs` |
+| **K165** | 读侧兜底：严格失败才发生，解析不到仍失败，10 分钟内不重复打上游 | L1 · `test/market-drift.test.mjs` |
+| **K166** | 护栏：新包声明名合规但不属于本机 ⇒ 422 `E_SKILL_NAME_MISMATCH` | L2 · `test/market-install.test.mjs` |
+| **K167** | 判据纯函数：`identityKeyOf` / `slugKeyOf` / `sameSkill` / `pickRow` | L1 · `test/market-identity.test.mjs` |
+| **K168** | 详情头状态与更新态 | L3 · `test/view-installed-detail.test.mjs` |
+| **K170** | 稳定 id 档：用发布者 id（`namespace.displayName`）认出改名后的同一技能 | L1 + L2 · `test/market-identity.test.mjs` + `test/market-drift.test.mjs` + `test/market-routes.test.mjs` |
+| **K171** | `(publisherId, slug)` 身份与三态（A 老 / B 新 / C 半） | L1 + L2 + L3 · `test/market-identity.test.mjs` + `test/market-routes.test.mjs` + `test/market-install.test.mjs` + `test/market-model.test.mjs` |
+| **K173** | 两种 id 空间不许混：我们的叫 `publisherId`，上游顶层的 `ownerId` 只读 | L1 + L2 · `test/market-install.test.mjs` + `test/scan-upstream.test.mjs` + `test/market-routes.test.mjs` |
+| **K181** | 收藏全链路下线（负向门禁） | 门禁 · `test/market-gates.test.mjs` |
 
 ## 验收
 
-每个 `| **Knnn** |` 行都要有测试落点：`npm run check:docs` 的 R14 逐行核对标题首号，没有落点又不在豁免集里即红；编号在用例表里发，测试标题只允许复用已发的号。 逐轮用例族：市场轮（D.5）、已安装行图标与标题（D.6）、更新检测与覆盖安装（D.7）、添加与卸载（D.8）、GitHub 添加（D.9）、添加菜单（D.10）、卡片描述与署名取值链（D.11 / D.12）、中文译本通道（D.13）、宿主代际兼容（D.14）、英文界面（D.15）、已装⇒更新入口（D.16）。不覆盖：分层、夹具与编号规则（`docs/contracts/acceptance.md`）。
+每个 `| **Knnn** |` 行都要有测试落点：`npm run check:docs` 的 R14 双向核对测试标题首号与契约用例行，退役与真机项走豁免集。逐轮用例族见上表；分层、夹具与编号规则见 `docs/contracts/acceptance.md`。
