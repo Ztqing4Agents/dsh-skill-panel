@@ -38,7 +38,7 @@ const SOURCES = {
   detailControls: 'domains/installed/detail.tsx',
   toast: 'shared/toast.tsx',
   entry: 'app/index.tsx',
-  styles: 'styles.js',
+  styles: 'styles.ts',
   model: 'domains/installed/model.ts',
   state: 'app/runtime.ts',
   runtime: 'app/runtime.ts',

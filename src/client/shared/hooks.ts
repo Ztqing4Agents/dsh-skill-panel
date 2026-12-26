@@ -17,15 +17,17 @@ const MENU_SCROLL_GUARD_MS = 150;
  * @param {unknown} b - next value.
  * @returns {boolean} true when both are the same value or flat objects with equal own keys.
  */
-export function shallowEqual(a: any, b: any) {
+export function shallowEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
   for (const key of keys) {
     if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
-    if (!Object.is(a[key], b[key])) return false;
+    if (!Object.is(left[key], right[key])) return false;
   }
   return true;
 }
@@ -42,8 +44,12 @@ export function shallowEqual(a: any, b: any) {
  * @param {Function} [isEqual] - equality of two selected values; shallow by default.
  * @returns {unknown} the selected value.
  */
-export function useStoreSelector(store: any, selector: any, isEqual = shallowEqual) {
-  const cache = useRef<any>(null);
+export function useStoreSelector<S, T>(
+  store: { getSnapshot: () => S; subscribe: (listener: () => void) => () => void },
+  selector: (state: S) => T,
+  isEqual: (a: T, b: T) => boolean = shallowEqual,
+): T {
+  const cache = useRef<{ state: S; value: T; selector: (state: S) => T } | null>(null);
   const getSnapshot = useCallback(() => {
     const state = store.getSnapshot();
     const cached = cache.current;
@@ -70,7 +76,17 @@ export function useStoreSelector(store: any, selector: any, isEqual = shallowEqu
  *   - stable callback returning the scroll container, or null outside a browser.
  * @returns {{remember: Function, cancel: Function}} the guard's two controls.
  */
-export function useMenuScrollGuard(open: any, getBody: any) {
+/** The scroll container the menu guard listens to. */
+export interface ScrollBody {
+  scrollTop: number;
+  addEventListener: (type: 'scroll', listener: () => void) => void;
+  removeEventListener: (type: 'scroll', listener: () => void) => void;
+}
+
+export function useMenuScrollGuard(
+  open: boolean,
+  getBody: () => ScrollBody | null,
+): { remember: () => void; cancel: () => void } {
   const top = useRef(0);
   useEffect(() => {
     if (open) return undefined;

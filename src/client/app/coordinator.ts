@@ -17,14 +17,29 @@ import {
   toGroups,
   toPluginBlocks,
 } from '../domains/installed/model.ts';
+import type { AppStore } from './runtime.ts';
+import type { InstalledController } from '../domains/installed/controller.ts';
+import type { MarketController } from '../domains/market/controller.ts';
+import type { UpdatesController } from '../domains/updates/controller.ts';
+import type {
+  AppliedUpdate, InstalledRecord, MarketItem, SkillRow,
+} from '../shared/types.ts';
+
+/** Collaborators of the coordinator. */
+export interface CoordinatorDeps {
+  store: AppStore;
+  installed: InstalledController;
+  market: MarketController;
+  updates: UpdatesController;
+}
 
 /**
  * Create the coordinator.
- * @param {any} deps - `{store, installed, market, updates}`.
- * @returns {any} the coordinator.
+ * @param {CoordinatorDeps} deps - `{store, installed, market, updates}`.
+ * @returns {Coordinator} the coordinator.
  */
-export function createCoordinator({ store, installed, market, updates }: any) {
-  let unsubscribe: any = null;
+export function createCoordinator({ store, installed, market, updates }: CoordinatorDeps) {
+  let unsubscribe: (() => void) | null = null;
   let disposed = false;
 
   /**
@@ -62,20 +77,20 @@ export function createCoordinator({ store, installed, market, updates }: any) {
 
   /**
    * An installed-tab update landed.
-   * @param {any} applied - `{identity, name, path?, version, fromIdentity?}`.
+   * @param {AppliedUpdate} applied - `{identity, name, path?, version, fromIdentity?}`.
    * @returns {void}
    */
-  function installedUpdated(applied: any) {
+  function installedUpdated(applied: AppliedUpdate) {
     if (disposed) return;
     store.actions.updateApplied(applied);
   }
 
   /**
    * A market-card update landed.
-   * @param {any} applied - `{identity, name, path?, version, fromIdentity?}`.
+   * @param {AppliedUpdate} applied - `{identity, name, path?, version, fromIdentity?}`.
    * @returns {void}
    */
-  function marketUpdated(applied: any) {
+  function marketUpdated(applied: AppliedUpdate) {
     if (disposed) return;
     store.actions.updateApplied(applied);
   }
@@ -85,7 +100,7 @@ export function createCoordinator({ store, installed, market, updates }: any) {
    * @param {string} locale - the active locale id.
    * @returns {void}
    */
-  function setLocale(locale: any) {
+  function setLocale(locale: string) {
     if (disposed) return;
     store.actions.marketLocale(locale);
   }
@@ -94,13 +109,13 @@ export function createCoordinator({ store, installed, market, updates }: any) {
    * Open one installed skill's detail from a market card: close the market detail, find the
    * installed row (re-reading the list once when it is missing), then land the tab, origin,
    * loading detail and the version check together.
-   * @param {any} item - the market item that was clicked.
-   * @param {any} record - the ledger record the card resolved.
+   * @param {MarketItem} item - the market item that was clicked.
+   * @param {InstalledRecord|null|undefined} record - the ledger record the card resolved.
    * @returns {void}
    */
-  function openInstalledFromMarket(item: any, record: any) {
+  function openInstalledFromMarket(item: MarketItem, record: InstalledRecord | null | undefined) {
     if (disposed) return;
-    const open = (row: any) => {
+    const open = (row: SkillRow) => {
       store.actions.marketDetailClose();
       store.actions.openDetailFromMarket(row);
       updates.ensure(row);
@@ -150,3 +165,6 @@ export function createCoordinator({ store, installed, market, updates }: any) {
     dispose,
   };
 }
+
+/** The coordinator's surface. */
+export type Coordinator = ReturnType<typeof createCoordinator>;

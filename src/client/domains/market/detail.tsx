@@ -17,20 +17,22 @@ import {
   IconChevronLeftOutlineMedium,
 } from '../../host-shell/primitives.ts';
 
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import { InstallAction, MarketIcon } from './card.tsx';
 import { detailFacts, marketKeyOf } from './model.ts';
 import { MarkdownBoundary } from '../../shared/markdown.tsx';
+import type { MarketState } from './store.ts';
+import type { MarketDetail as MarketDetailState, MarketItem, SkillFile, Translate } from '../../shared/types.ts';
 
 /**
  * A definition-list table of label/value rows, one line per fact.
  * @param {{rows: {label: string, value: string, code?: boolean}[]}} props - the rows.
  * @returns {import('react').ReactElement} the table.
  */
-export function FactsTable({ rows }: any) {
+export function FactsTable({ rows }: { rows: Array<{ label: string; value: string; code?: boolean }> }) {
   return (
     <dl className={cn('marketFacts')}>
-      {rows.map((row: any) => (
+      {rows.map((row) => (
         <div key={row.label}>
           <dt>{row.label}</dt>
           <dd>{row.code === true ? <code>{row.value}</code> : row.value}</dd>
@@ -49,7 +51,16 @@ export function FactsTable({ rows }: any) {
  */
 export function MarketDetail({
   detail, market, t, onBack, onRetry, onInstall, onUpdate, onOpenInstalled,
-}: any) {
+}: {
+  detail: MarketDetailState | null;
+  market: MarketState;
+  t: Translate;
+  onBack: () => void;
+  onRetry?: () => void;
+  onInstall: (item: MarketItem) => void;
+  onUpdate?: (item: MarketItem) => void;
+  onOpenInstalled?: (item: MarketItem) => void;
+}) {
   const data = detail?.status === 'ready' ? detail.data : null;
   const item = data?.item ?? detail?.item ?? {};
   const title = item.displayName || item.slug || '';
@@ -66,7 +77,7 @@ export function MarketDetail({
     unwrap: t('markdown.codeUnwrap'),
     footnotes: t('markdown.footnotes'),
   });
-  const retryNotice: any = useRetryNotice(
+  const retryNotice = useRetryNotice(
     detail?.status === 'error' ? t('market.detailError') : undefined,
     detail?.status === 'loading',
     () => onRetry?.(),
@@ -148,7 +159,7 @@ export function MarketDetail({
               ? <p className={cn('marketScope')}>{t('market.detailFilesEmpty')}</p>
               : (
                 <ul className={cn('marketFiles')}>
-                  {files.map((file: any) => (
+                  {files.map((file: SkillFile) => (
                     <li key={file.path}>
                       <span className={cn('marketFileName')}>{file.path}</span>
                       {Number.isFinite(file.size)

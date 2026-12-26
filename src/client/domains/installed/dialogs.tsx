@@ -13,11 +13,36 @@
  * the host's `ConfirmDialog` without a checkbox.
  */
 import { useRef } from 'react';
+import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { AddSkillResult, Translate } from '../../shared/types.ts';
+
+/** The route's own failure data for the add dialog. */
+interface AddFailureData {
+  candidates?: unknown[];
+  candidateTotal?: unknown;
+  owner?: unknown;
+  repo?: unknown;
+}
+
+/** Props of the add dialog. */
+interface AddSkillDialogProps {
+  t: Translate;
+  status?: string;
+  value?: string;
+  code?: string | null;
+  params?: Record<string, unknown> | null;
+  result?: AddSkillResult | null;
+  slow?: boolean;
+  data?: AddFailureData | null;
+  onChange?: (value: string) => void;
+  onSubmit?: () => void;
+  onClose: () => void;
+}
 import { Button, Input, Modal, StateDot, IconWarningOutlineRegular } from '../../host-shell/primitives.ts';
 
 import { FactsTable } from '../market/detail.tsx';
 import { reasonKeyOf } from '../market/model.ts';
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 
 /**
  * Render the add-a-skill dialog.
@@ -36,7 +61,7 @@ import { cn } from '../../styles.js';
 export function AddSkillDialog({
   t, status = 'idle', value = '', code = null, params = null, result = null, slow = false,
   data = null, onChange, onSubmit, onClose,
-}: any) {
+}: AddSkillDialogProps) {
   /** True while an IME composition owns the field (pinyin/zhuyin/kana in progress). */
   const composing = useRef(false);
   const busy = status === 'busy';
@@ -48,8 +73,10 @@ export function AddSkillDialog({
   const closeLabel = done ? t('add.close') : t('market.confirmCancel');
   // Several SKILL.md files in one repository: a pick rewrites the spec, it never submits -
   // the reader still presses Add.
-  const shown = Array.isArray(data?.candidates) ? data.candidates : [];
-  const hidden = Number.isInteger(data?.candidateTotal) && data.candidateTotal > shown.length
+  const shown: string[] = Array.isArray(data?.candidates)
+    ? data.candidates.filter((sub): sub is string => typeof sub === 'string')
+    : [];
+  const hidden = typeof data?.candidateTotal === 'number' && Number.isInteger(data.candidateTotal) && data.candidateTotal > shown.length
     ? data.candidateTotal - shown.length
     : 0;
   const repo = typeof data?.owner === 'string' && data.owner !== '' && typeof data?.repo === 'string' && data.repo !== ''
@@ -114,7 +141,7 @@ export function AddSkillDialog({
               data-modal-autofocus=""
               readOnly={busy}
               spellCheck={false}
-              onChange={(event: any) => onChange?.(event.target.value)}
+              onChange={(event: ChangeEvent<HTMLInputElement>) => onChange?.(event.target.value)}
               onCompositionStart={() => {
                 // An IME is mid-syllable: Enter must not submit half a path.
                 composing.current = true;
@@ -122,7 +149,7 @@ export function AddSkillDialog({
               onCompositionEnd={() => {
                 composing.current = false;
               }}
-              onKeyDown={(event: any) => {
+              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
                 // keyCode 229 is what a composing Enter reports on Windows IMEs, where
@@ -139,7 +166,7 @@ export function AddSkillDialog({
             )}
             {shown.length === 0 || repo === '' ? null : (
               <div className={cn('marketConfirmBody')} role="group">
-                {shown.map((sub: any) => (
+                {shown.map((sub) => (
                   <Button
                     key={sub}
                     variant="ghost"
@@ -178,7 +205,7 @@ export function AddSkillDialog({
  *   two handlers.
  * @returns {import('react').ReactElement} the dialog.
  */
-export function DeleteConfirm({ name, target = '', t, onCancel, onConfirm }: any) {
+export function DeleteConfirm({ name, target = '', t, onCancel, onConfirm }: { name: string; target?: string; t: Translate; onCancel: () => void; onConfirm: () => void }) {
   return (
     <Modal
       open

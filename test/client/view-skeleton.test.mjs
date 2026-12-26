@@ -7,7 +7,7 @@ import test, { before } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { injectStyles } from '../../src/client/styles.js';
+import { injectStyles } from '../../src/client/styles.ts';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
 import { collectElements } from '../helpers/dom-tree.mjs';

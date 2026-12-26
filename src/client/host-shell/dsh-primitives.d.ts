@@ -80,5 +80,11 @@ declare module '@deepseek-ai/dsh-client-ui-primitives/client' {
   export function detailDocumentState(input: { status: 'loading' } | { status: 'ready'; markdown: string }): unknown;
   export function fileSizeText(bytes: number): string;
   export function useDetailDocumentLabels(labels: Record<string, string>): unknown;
-  export function useRetryNotice(message: string | undefined, loading: boolean, onRetry: () => void): import('react').ReactNode;
+  export interface RetryNotice {
+    message?: string;
+    retryBusy?: boolean;
+    retryFailed?: boolean;
+    onRetry?: () => void;
+  }
+  export function useRetryNotice(message: string | undefined, loading: boolean, onRetry: () => void): RetryNotice;
 }

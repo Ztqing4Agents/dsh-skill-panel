@@ -126,6 +126,14 @@ test('errors：LocalError / MarketError 都是 RouteError 的子类，code/detai
   assert.equal(market instanceof LocalError, false, '两个面仍可区分');
 });
 
+test('errors：RouteError 缺省 status 先查 SHARED_STATUS 再查 WRITE_STATUS，未知码 500', () => {
+  assert.equal(routeError('E_SYMLINK_READONLY', 'x').status, 409, '写面码 E_SYMLINK_READONLY 缺省 409');
+  assert.equal(routeError('E_STALE_PATH', 'x').status, 409, '写面码 E_STALE_PATH 缺省 409');
+  assert.equal(routeError('E_NOT_WRITABLE', 'x').status, 409, '写面码 E_NOT_WRITABLE 缺省 409');
+  assert.equal(routeError('E_BAD_REQUEST', 'x').status, 400, '共享码仍走 SHARED_STATUS');
+  assert.equal(routeError('E_NOT_FOUND', 'x').status, 500, '不在两张表的码仍回落 500（调用方须显式给 404）');
+});
+
 test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 仍 19 键且含全部共享码', () => {
   assert.deepEqual({ ...SHARED_STATUS }, {
     E_BAD_REQUEST: 400,

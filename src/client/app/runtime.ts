@@ -11,24 +11,77 @@
 import { SkillCenterApi } from '../shared/api.ts';
 import { identityTranslate } from '../shared/translate.ts';
 import { createInstalledStore, initialInstalledState } from '../domains/installed/store.ts';
+import type { InstalledActions, InstalledState } from '../domains/installed/store.ts';
 import { createMarketStore, initialMarket } from '../domains/market/store.ts';
+import type { MarketActions, MarketState } from '../domains/market/store.ts';
 import { appliedChecks, createUpdatesStore, initialUpdatesState } from '../domains/updates/store.ts';
+import type { RefreshProgress, UpdatesActions } from '../domains/updates/store.ts';
 import { identityOf } from '../domains/installed/model.ts';
 import { createInstalledController } from '../domains/installed/controller.ts';
 import { createMarketController } from '../domains/market/controller.ts';
 import { createUpdatesController } from '../domains/updates/controller.ts';
 import { createCoordinator } from './coordinator.ts';
+import type { AppliedUpdate, Check, ListPayload, Notice, SkillContent, Translate } from '../shared/types.ts';
+
+/** The composed page snapshot: installed fields plus the market/checks slices. */
+export type AppState = InstalledState & {
+  market: MarketState;
+  checks: Record<string, Check>;
+  refreshProgress: RefreshProgress | null;
+};
+
+/** What the installed/market update landing reports. */
+export type { AppliedUpdate };
+
+/** The composed action surface: 64 names (26 + 33 + 4 + 1). */
+export type AppActions = InstalledActions & Omit<MarketActions, 'marketInstallOk'> & UpdatesActions & {
+  marketInstallOk: (id: string, result: { name?: unknown; path?: unknown; version?: unknown } | null | undefined) => void;
+  updateApplied: (applied: AppliedUpdate) => void;
+};
+
+/** The composed store the page reads and writes. */
+export interface AppStore {
+  getSnapshot: () => AppState;
+  subscribe: (listener: () => void) => () => void;
+  actions: AppActions;
+}
+
+/** Injectable collaborators for one runtime. */
+export interface RuntimeOptions {
+  api?: SkillCenterApi;
+  t?: Translate;
+  now?: () => number;
+}
+
+/** One runtime around a store. */
+export interface AppRuntime {
+  store: AppStore;
+  api: SkillCenterApi;
+  installed: ReturnType<typeof createInstalledController>;
+  market: ReturnType<typeof createMarketController>;
+  updates: ReturnType<typeof createUpdatesController>;
+  coordinator: ReturnType<typeof createCoordinator>;
+  dispose: () => void;
+}
+
+/** The argument of `bindAppRuntime`. */
+export interface BindRuntimeInput {
+  store: AppStore;
+  api?: SkillCenterApi;
+  t?: Translate;
+  now?: () => number;
+}
 
 /**
  * Create the composed page store.
- * @returns {{getSnapshot: Function, subscribe: Function, actions: any}} the store.
+ * @returns {AppStore} the store.
  */
-export function createStore() {
-  const listeners = new Set<any>();
+export function createStore(): AppStore {
+  const listeners = new Set<() => void>();
   let seq = 0;
   let batchDepth = 0;
   let pendingEmit = false;
-  let snapshot: any = null;
+  let snapshot: AppState | null = null;
 
   const nextSeq = () => {
     seq += 1;
@@ -39,7 +92,7 @@ export function createStore() {
   const market = createMarketStore({ nextSeq, onChange: () => onSliceChange() });
   const updates = createUpdatesStore({ getPayload: () => installed.getState().payload, onChange: () => onSliceChange() });
 
-  const build = () => ({
+  const build = (): AppState => ({
     ...installed.getState(),
     market: market.getState(),
     checks: updates.getState().checks,
@@ -61,7 +114,7 @@ export function createStore() {
     flush();
   };
 
-  const batch = (run: any) => {
+  const batch = <T>(run: () => T): T => {
     batchDepth += 1;
     try {
       return run();
@@ -71,7 +124,7 @@ export function createStore() {
     }
   };
 
-  const actions = {
+  const actions: AppActions = {
     ...installed.actions,
     ...updates.actions,
     ...market.actions,
@@ -79,10 +132,10 @@ export function createStore() {
      * The skill is on disk: one atomic update writes the market seat/ledger/dirty flag and
      * the toast notice. The installed tab re-reads once when it becomes visible.
      * @param {string} id - the item's market key.
-     * @param {any} result - route payload.
+     * @param {{name?: unknown, path?: unknown, version?: unknown}|null|undefined} result - route payload.
      * @returns {void}
      */
-    marketInstallOk: (id: any, result: any) => {
+    marketInstallOk: (id: string, result: { name?: unknown; path?: unknown; version?: unknown } | null | undefined) => {
       const name = typeof result?.name === 'string' ? result.name : '';
       const path = typeof result?.path === 'string' ? result.path : '';
       const noticeSeq = nextSeq();
@@ -98,10 +151,10 @@ export function createStore() {
      * identity's verdict becomes "this is the latest" without another round trip. Both the
      * card's identity and a renamed namespace's claimed identity are written, in one update
      * with the payload row, the detail cache and the success notice.
-     * @param {any} applied - what the route reported, plus the claimed record's identity.
+     * @param {AppliedUpdate} applied - what the route reported, plus the claimed record's identity.
      * @returns {void}
      */
-    updateApplied: (applied: any) => {
+    updateApplied: (applied: AppliedUpdate) => {
       const identity = typeof applied?.identity === 'string' ? applied.identity : '';
       const name = typeof applied?.name === 'string' ? applied.name : '';
       const version = typeof applied?.version === 'string' && applied.version !== '' ? applied.version : null;
@@ -113,16 +166,16 @@ export function createStore() {
       const noticeSeq = nextSeq();
       batch(() => {
         updates.set({ checks });
-        const patch: any = {
+        const patch: Partial<InstalledState> = {
           detailCache: {},
           notice: { kind: 'update-ok', name, path: applied?.path ?? '', version, code: '', message: '', seq: noticeSeq },
         };
         const payload = installed.getState().payload;
         if (payload !== null && payload !== undefined) {
           let changed = false;
-          const groups = (Array.isArray(payload.groups) ? payload.groups : []).map((group: any) => ({
+          const groups = (Array.isArray(payload.groups) ? payload.groups : []).map((group) => ({
             ...group,
-            skills: (Array.isArray(group.skills) ? group.skills : []).map((row: any) => {
+            skills: (Array.isArray(group.skills) ? group.skills : []).map((row) => {
               const rowIdentity = identityOf(row?.upstream);
               if (rowIdentity !== identity && rowIdentity !== fromIdentity) return row;
               if (name !== '' && row.name !== name) return row;
@@ -143,7 +196,7 @@ export function createStore() {
       if (snapshot === null) snapshot = build();
       return snapshot;
     },
-    subscribe: (listener: any) => {
+    subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
@@ -155,15 +208,15 @@ export function createStore() {
 
 /**
  * Build one runtime around an existing store.
- * @param {any} store - the composed store.
- * @param {{api?: any, t?: any, now?: () => number}} [options] - injectable collaborators.
- * @returns {any} the runtime.
+ * @param {AppStore} store - the composed store.
+ * @param {RuntimeOptions} [options] - injectable collaborators.
+ * @returns {AppRuntime} the runtime.
  */
-function buildRuntime(store: any, options: any = {}) {
+function buildRuntime(store: AppStore, options: RuntimeOptions = {}): AppRuntime {
   const api = options.api ?? new SkillCenterApi();
   const t = options.t ?? identityTranslate;
   const now = options.now ?? Date.now;
-  const coordinatorRef: any = { current: null };
+  const coordinatorRef: { current: ReturnType<typeof createCoordinator> | null } = { current: null };
   const updates = createUpdatesController({ store, api, now });
   const installed = createInstalledController({ store, api, t, updates, coordinatorRef, now });
   const market = createMarketController({ store, api, t, coordinatorRef, now });
@@ -193,26 +246,29 @@ function buildRuntime(store: any, options: any = {}) {
 /**
  * Create one isolated app runtime: three slice stores behind one composed store, an API
  * client, three controllers and the coordinator.
- * @param {{api?: any, t?: any, now?: () => number}} [options] - injectable collaborators.
- * @returns {any} the runtime.
+ * @param {RuntimeOptions} [options] - injectable collaborators.
+ * @returns {AppRuntime} the runtime.
  */
-export function createAppRuntime(options = {}) {
+export function createAppRuntime(options: RuntimeOptions = {}): AppRuntime {
   const store = createStore();
   return buildRuntime(store, options);
 }
 
 /** One runtime per store, so a render without an explicit runtime prop keeps its controllers. */
-const boundRuntimes = new WeakMap();
+const boundRuntimes = new WeakMap<AppStore, AppRuntime>();
 
 /**
  * Bind (or reuse) the runtime of one store.
- * @param {{store: any, api?: any, t?: any, now?: () => number}} input - the store and collaborators.
- * @returns {any} the runtime.
+ * @param {BindRuntimeInput} input - the store and collaborators.
+ * @returns {AppRuntime} the runtime.
  */
-export function bindAppRuntime({ store, api, t, now }: any) {
+export function bindAppRuntime({ store, api, t, now }: BindRuntimeInput): AppRuntime {
   const existing = boundRuntimes.get(store);
   if (existing !== undefined) return existing;
   const runtime = buildRuntime(store, { api, t, now });
   boundRuntimes.set(store, runtime);
   return runtime;
 }
+
+export { initialInstalledState, initialMarket, initialUpdatesState };
+export type { ListPayload, Notice, SkillContent };

@@ -15,6 +15,32 @@ import {
   targetOf,
   toGroups,
 } from '../installed/model.ts';
+import type { AppStore } from '../../app/runtime.ts';
+import type { SkillCenterApi } from '../../shared/api.ts';
+import type { Check, SkillRow } from '../../shared/types.ts';
+
+/** One identity the controller is allowed to ask about. */
+interface CheckTarget {
+  key: string;
+  source: string;
+  owner: string;
+  publisherId?: string;
+  slug: string;
+  installed?: string | null;
+}
+
+/** Collaborators of the updates controller. */
+export interface UpdatesControllerDeps {
+  store: AppStore;
+  api: SkillCenterApi;
+  now?: () => number;
+}
+
+/** One refresh round's outcome from the list reload. */
+interface ReloadFailure {
+  code: string;
+  message: string;
+}
 
 /** How long the refresh indicator stays up, so a fast round does not flicker. */
 export const MIN_INDICATOR_MS = 400;
@@ -26,7 +52,7 @@ export const MIN_INDICATOR_MS = 400;
  * @param {() => number} now - clock.
  * @returns {Promise<any>} one check entry.
  */
-export async function askVersions(api: any, target: any, now = Date.now) {
+async function askVersions(api: SkillCenterApi, target: CheckTarget, now = Date.now): Promise<Check> {
   try {
     const data = await api.marketVersions({
       source: target.source,
@@ -52,8 +78,8 @@ export async function askVersions(api: any, target: any, now = Date.now) {
         ? data.resolvedOwner
         : target.owner,
     };
-  } catch (error: any) {
-    const code = typeof error?.code === 'string' ? error.code : '';
+  } catch (error: unknown) {
+    const code = typeof (error as { code?: unknown } | null)?.code === 'string' ? (error as { code: string }).code : '';
     return {
       key: target.key,
       phase: checkPhaseOf(code),
@@ -65,14 +91,14 @@ export async function askVersions(api: any, target: any, now = Date.now) {
 
 /**
  * Create the updates controller.
- * @param {any} deps - `{store, api, now}`.
- * @returns {any} the controller.
+ * @param {UpdatesControllerDeps} deps - `{store, api, now}`.
+ * @returns {UpdatesController} the controller.
  */
-export function createUpdatesController({ store, api, now = Date.now }: any) {
+export function createUpdatesController({ store, api, now = Date.now }: UpdatesControllerDeps) {
   /** Every identity's in-flight version request, keyed by identity. */
-  const inFlight = new Map<string, any>();
+  const inFlight = new Map<string, Promise<void>>();
   /** The identity whose update is running, or null: a check for it is skipped. */
-  let updatingKey: any = null;
+  let updatingKey: string | null = null;
   /** Generation token; bumped by dispose so a late answer is dropped. */
   let generation = 0;
   let disposed = false;
@@ -84,7 +110,7 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
    * @param {any} target - the identity, plus the version on screen.
    * @returns {Promise<void>} resolves when the answer landed.
    */
-  function checkOne(target: any) {
+  function checkOne(target: CheckTarget): Promise<void> {
     if (disposed) return Promise.resolve();
     const running = inFlight.get(target.key);
     if (running !== undefined) return running;
@@ -110,11 +136,11 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
    * @param {(current: number, total: number) => void} [report] - position and count.
    * @returns {Promise<void>} resolves when the last answer landed.
    */
-  async function checkAll(report: any) {
+  async function checkAll(report?: (current: number, total: number) => void): Promise<void> {
     if (disposed) return;
     const rows = toGroups(store.getSnapshot().payload).find((group) => group.key === 'installed')?.skills ?? [];
     const targets = detectionTargets(rows).map((target) => {
-      const row = rows.find((item: any) => identityOf(item?.upstream) === target.key);
+      const row = rows.find((item: SkillRow) => identityOf(item?.upstream) === target.key);
       return { ...target, installed: typeof row?.version === 'string' ? row.version : null };
     });
     for (const [index, target] of targets.entries()) {
@@ -129,7 +155,7 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
    * @param {any} row - the row being opened or auto-checked.
    * @returns {void}
    */
-  function ensure(row: any) {
+  function ensure(row: SkillRow) {
     if (disposed) return;
     const upstream = row?.upstream ?? null;
     if (upstream === null || row?.symlink === true) return;
@@ -144,7 +170,7 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
    * @param {any} row - the row whose versions to re-ask.
    * @returns {void}
    */
-  function recheck(row: any) {
+  function recheck(row: SkillRow) {
     if (disposed) return;
     const upstream = row?.upstream ?? null;
     if (upstream === null) return;
@@ -157,7 +183,7 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
    * @param {string|null} identity - the identity, or null.
    * @returns {void}
    */
-  function setUpdating(identity: any) {
+  function setUpdating(identity: string | null) {
     updatingKey = typeof identity === 'string' && identity !== '' ? identity : null;
   }
 
@@ -183,7 +209,7 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
    * @param {{reload: () => Promise<{code: string, message: string}|null>}} options - the list reload.
    * @returns {Promise<void>} resolves when the whole round is over.
    */
-  async function refresh({ reload }: any) {
+  async function refresh({ reload }: { reload: () => Promise<ReloadFailure | null> }): Promise<void> {
     if (disposed) return;
     const token = generation;
     const startedAt = now();
@@ -194,7 +220,7 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
       // The list is the authority on which identities exist.
       if (failed === null) store.actions.dropStaleVersions();
       if (failed === null) {
-        await checkAll((current: any, total: any) => {
+        await checkAll((current, total) => {
           if (disposed || token !== generation) return;
           store.actions.progressSet({ phase: 'checking', current, total });
         });
@@ -230,3 +256,6 @@ export function createUpdatesController({ store, api, now = Date.now }: any) {
     dispose,
   };
 }
+
+/** The updates controller's surface. */
+export type UpdatesController = ReturnType<typeof createUpdatesController>;

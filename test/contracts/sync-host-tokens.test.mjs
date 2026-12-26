@@ -30,7 +30,6 @@ const SIMPLE = [
   ['cardIconSize', '--skc-host-card-icon-size'],
   ['workspaceGridColumns', '--skc-host-workspace-grid-columns'],
   ['mineSidebarWidth', '--skc-host-mine-sidebar-width'],
-  ['heroGridColumns', '--skc-host-hero-grid-columns'],
 ];
 
 const COMPOSITE = [
@@ -77,14 +76,35 @@ test('盘上的 tokens.css 与当前 schema v2 基线逐值一致', async () => 
   const rootDecls = new Map(
     [...css.slice(rootStart, rootEnd).matchAll(/^\s+(--skc-host-[a-z-]+): (.+);$/gm)].map((m) => [m[1], m[2]]),
   );
-  assert.equal(rootDecls.size, 16, ':root 应恰好有 16 个令牌声明');
+  assert.equal(rootDecls.size, 15, ':root 应恰好有 15 个令牌声明');
+  const normalized = {
+    '--skc-host-market-outer-max': 'calc(var(--skc-host-page-content-max) + 2 * 20px)',
+    '--skc-host-workspace-grid-columns': 'var(--skc-host-mine-sidebar-width) minmax(0, 1fr)',
+    '--skc-host-mine-sidebar-width': 'calc(212px + 6px + 10px)',
+  };
   for (const [key, variable] of SIMPLE) {
-    assert.equal(rootDecls.get(variable), baseline.cssScales[key], `${variable} 必须等于基线 ${key}`);
+    assert.equal(rootDecls.get(variable), normalized[variable] ?? baseline.cssScales[key], `${variable} 必须等于归一化后的基线 ${key}`);
   }
   for (const [key, fields] of COMPOSITE) {
     for (const [field, variable] of fields) {
       assert.equal(rootDecls.get(variable), baseline.cssScales[key][field], `${variable} 必须等于基线 ${key}.${field}`);
     }
+  }
+});
+
+test('tokens.css 的 15 个 --skc-host-* 全部被 layout.css 引用，且不含悬空私有变量', async () => {
+  const tokens = await readFile(TOKENS_PATH, 'utf8');
+  const layout = await readFile(join(ROOT, 'src', 'client', 'host-shell', 'layout.css'), 'utf8');
+  const rootStart = tokens.indexOf(':root {');
+  const rootEnd = tokens.indexOf('\n}', rootStart);
+  const names = [...new Set([...tokens.slice(rootStart, rootEnd).matchAll(/(--skc-host-[a-z-]+):/g)].map((m) => m[1]))];
+  assert.equal(names.length, 15, 'tokens.css 的 :root 声明 15 个唯一变量');
+  const uncovered = names.filter((name) => !layout.includes(`var(${name}`));
+  assert.deepEqual(uncovered, [], 'layout.css 必须引用 tokens.css 定义的每一个变量（15/15）');
+  assert.equal(/--(?:plugin|mine)-/.test(tokens), false, 'tokens.css 不得含未定义的 --plugin-* / --mine-* 引用');
+  const declared = new Set([...tokens.matchAll(/(--skc-host-[a-z-]+)\s*:/g)].map((m) => m[1]));
+  for (const match of tokens.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)) {
+    assert.equal(declared.has(match[1]), true, `tokens.css 引用的 ${match[1]} 必须在本文件声明`);
   }
 });
 

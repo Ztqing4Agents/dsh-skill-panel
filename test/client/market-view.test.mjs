@@ -1022,7 +1022,7 @@ test('K52 ① 填满内容盒的四条声明在样式表里（0.5px 描边仍压
   // 容器那 9 条既有声明不许被这条新规则带偏（K40 的检查只覆盖了整块，这里点名 48px 盒）。
   const boxStart = css.indexOf('.skc_iconTile{');
   const box = css.slice(boxStart, css.indexOf('}', boxStart) + 1);
-  assert.match(box, /width: 48px; height: 48px/, '盒子仍是 48×48');
+  assert.match(box, /width: var\(--skc-host-card-icon-size\); height: var\(--skc-host-card-icon-size\)/, '盒子仍是 48×48（取宿主令牌）');
   assert.match(box, /border: \.5px solid/, '描边仍是 0.5px');
   assert.match(box, /background-clip: padding-box/, '底色仍只铺到 padding box（描边不被盖掉）');
   assert.equal(/\.skc_marketIconImg\{[^}]*position: absolute/.test(css), false, '图片不是绝对定位（正常流里填满内容盒）');

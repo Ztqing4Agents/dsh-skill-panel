@@ -6,6 +6,28 @@
  * without a browser.
  */
 import { VERSION_TTL_MS, needsVersionCheck } from '../../shared/workspace.ts';
+import type {
+  Check, DetailData, MarketVersion, RowRuntime, SkillGroup, SkillRow, SkillUpstream, Translate,
+} from '../../shared/types.ts';
+
+/** One builtin package block as the sidebar shows it. */
+export interface PluginBlock {
+  key: string;
+  provider: string;
+  iconUrl: string | null;
+  version: string | null;
+  description: string | null;
+  skills: SkillRow[];
+}
+
+/** One check target built from a row's upstream facts. */
+export interface CheckTarget {
+  key: string;
+  source: string;
+  owner: string;
+  publisherId: string;
+  slug: string;
+}
 
 export { VERSION_TTL_MS };
 
@@ -39,7 +61,7 @@ const PARTITION_KEYS = ['builtin', 'local', 'installed'];
  * @param {object} row - a row from the payload.
  * @returns {string} identity key such as `filesystem#ui-design`.
  */
-export function rowKey(row: any) {
+export function rowKey(row: Partial<SkillRow> | null | undefined): string {
   return `${row?.provider ?? ''}#${row?.name ?? ''}`;
 }
 
@@ -52,7 +74,7 @@ export function rowKey(row: any) {
  * @param {object} row - a row from the payload.
  * @returns {'provider'|'file'|null} the switch kind, or null when the row has none.
  */
-export function switchMode(row: any) {
+export function switchMode(row: Partial<SkillRow> | null | undefined): 'provider' | 'file' | null {
   if (row?.readonlyReason === 'provider-store' && row.partition === 'builtin') return 'provider';
   if (row?.writable === true && row.symlink !== true) return 'file';
   return null;
@@ -63,10 +85,10 @@ export function switchMode(row: any) {
  * @param {object|undefined} payload - ListPayload, or undefined before the first load.
  * @returns {{key: string, skills: object[]}[]} three groups in render order.
  */
-export function toGroups(payload: any) {
+export function toGroups(payload: { groups?: SkillGroup[] } | null | undefined): SkillGroup[] {
   const source = Array.isArray(payload?.groups) ? payload.groups : [];
   return PARTITION_KEYS.map((key) => {
-    const group = source.find((candidate: any) => candidate?.key === key);
+    const group = source.find((candidate) => candidate?.key === key);
     return { key, skills: Array.isArray(group?.skills) ? group.skills : [] };
   });
 }
@@ -82,7 +104,7 @@ export function toGroups(payload: any) {
  * @param {object} row - one builtin row.
  * @returns {string} the package name, or the provider id.
  */
-export function packageOf(row: any) {
+export function packageOf(row: Partial<SkillRow> | null | undefined): string {
   const provider = typeof row?.provider === 'string' ? row.provider : '';
   if (typeof row?.pluginPackage === 'string' && row.pluginPackage !== '') return row.pluginPackage;
   const path = typeof row?.originPath === 'string' ? row.originPath : '';
@@ -103,8 +125,8 @@ export function packageOf(row: any) {
  *   description: string|null, skills: object[]}[]} blocks, package ascending; the middle three
  *   are the package manifest's own icon / version / description, null when it has none.
  */
-export function toPluginBlocks(group: any) {
-  const byKey = new Map();
+export function toPluginBlocks(group: { skills?: SkillRow[] } | null | undefined): PluginBlock[] {
+  const byKey = new Map<string, PluginBlock>();
   for (const row of Array.isArray(group?.skills) ? group.skills : []) {
     const key = packageOf(row);
     const block = byKey.get(key) ?? {
@@ -127,7 +149,7 @@ export function toPluginBlocks(group: any) {
  * @param {Map<string, {pending: boolean, reason: string|null}>} rows - per-row runtime state.
  * @returns {'idle'|'pending'|'failed'} the row's interaction state.
  */
-export function rowViewState(row: any, rows: any) {
+export function rowViewState(row: Partial<SkillRow> | null | undefined, rows: Map<string, RowRuntime> | null | undefined): 'idle' | 'pending' | 'failed' {
   const state = rows?.get?.(rowKey(row));
   if (state === undefined || state === null) return 'idle';
   if (state.pending === true) return 'pending';
@@ -141,7 +163,7 @@ export function rowViewState(row: any, rows: any) {
  * @param {string} key - identity key.
  * @returns {boolean} true while the write is in flight.
  */
-export function isPending(rows: any, key: any) {
+export function isPending(rows: Map<string, RowRuntime> | null | undefined, key: string): boolean {
   return rows?.get?.(key)?.pending === true;
 }
 
@@ -156,7 +178,7 @@ export function isPending(rows: any, key: any) {
  * @param {object} row - a row from the payload.
  * @returns {boolean} true when the delete button may render.
  */
-export function deletable(row: any) {
+export function deletable(row: Partial<SkillRow> | null | undefined): boolean {
   if (row === null || row === undefined) return false;
   return row.partition !== 'builtin'
     && row.symlink !== true
@@ -172,8 +194,8 @@ export function deletable(row: any) {
  * @param {Function} t - translate function.
  * @returns {string} the line to show under the row.
  */
-export function reasonText(code: any, reason: any, t: any) {
-  const known = ROW_ERRORS.has(code) ? code : 'E_UNKNOWN';
+export function reasonText(code: unknown, reason: unknown, t: Translate): string {
+  const known = typeof code === 'string' && ROW_ERRORS.has(code) ? code : 'E_UNKNOWN';
   return t(`error.${known}`, { reason: reason ?? '' });
 }
 
@@ -187,7 +209,7 @@ export function reasonText(code: any, reason: any, t: any) {
  * @param {string} key - identity key.
  * @returns {object|null} the row, or null when the list no longer carries it.
  */
-export function rowByKey(payload: any, key: any) {
+export function rowByKey(payload: { groups?: SkillGroup[] } | null | undefined, key: string): SkillRow | null {
   const groups = Array.isArray(payload?.groups) ? payload.groups : [];
   for (const group of groups) {
     const skills = Array.isArray(group?.skills) ? group.skills : [];
@@ -202,7 +224,7 @@ export function rowByKey(payload: any, key: any) {
  * @param {string} key - identity key.
  * @returns {'idle'|'loading'|'ready'|'error'} `idle` when no detail, or another skill's.
  */
-export function detailStateOf(state: any, key: any) {
+export function detailStateOf(state: { detail?: DetailData | null } | null | undefined, key: string): string {
   const detail = state?.detail ?? null;
   if (detail === null || detail.key !== key) return 'idle';
   return typeof detail.status === 'string' ? detail.status : 'idle';
@@ -231,7 +253,7 @@ const OFFLINE_CODES = new Set(['E_SOURCE_UNAVAILABLE', 'E_SOURCE_TIMEOUT', 'E_SO
  * @param {object|null} upstream - the row's `upstream`.
  * @returns {string} the key, or '' when the row has no upstream identity.
  */
-export function identityOf(upstream: any) {
+export function identityOf(upstream: Partial<SkillUpstream> | null | undefined): string {
   const sourceId = typeof upstream?.sourceId === 'string' ? upstream.sourceId : '';
   const owner = typeof upstream?.owner === 'string' ? upstream.owner : '';
   const slug = typeof upstream?.slug === 'string' ? upstream.slug : '';
@@ -250,11 +272,11 @@ export function identityOf(upstream: any) {
  * @returns {{key: string, source: string, owner: string, publisherId: string, slug: string}} the
  *   target.
  */
-export function targetOf(upstream: any) {
+export function targetOf(upstream: SkillUpstream): CheckTarget {
   return {
     key: identityOf(upstream),
     source: upstream.sourceId,
-    owner: upstream.owner,
+    owner: upstream.owner ?? '',
     publisherId: typeof upstream.publisherId === 'string' ? upstream.publisherId : '',
     slug: upstream.slug,
   };
@@ -267,10 +289,10 @@ export function targetOf(upstream: any) {
  * @returns {{key: string, source: string, owner: string, slug: string}[]} one entry per
  *   identity, in row order.
  */
-export function detectionTargets(rows: any) {
+export function detectionTargets(rows: SkillRow[] | null | undefined): CheckTarget[] {
   const list = Array.isArray(rows) ? rows : [];
-  const seen = new Set();
-  const targets = [];
+  const seen = new Set<string>();
+  const targets: CheckTarget[] = [];
   for (const row of list) {
     if (row?.upstream === null || row?.upstream === undefined) continue;
     if (row.symlink === true) continue;
@@ -295,7 +317,7 @@ export function detectionTargets(rows: any) {
  * @param {number} [now] - current epoch milliseconds (injectable for tests).
  * @returns {boolean} true when the identity needs a check.
  */
-export function needsVersions(check: any, now = Date.now()) {
+export function needsVersions(check: Check | null | undefined, now = Date.now()): boolean {
   return needsVersionCheck(check, now);
 }
 
@@ -309,7 +331,7 @@ export function needsVersions(check: any, now = Date.now()) {
  * @param {string|null} version - this row's installed version.
  * @returns {'checking'|'upToDate'|'available'|'offline'|'failed'} the face.
  */
-export function verdictOf(verdict: any, version: any) {
+export function verdictOf(verdict: Check | null | undefined, version: string | null): string {
   if (verdict === null || verdict === undefined) return 'checking';
   if (verdict.phase === 'ready') {
     const candidate = typeof verdict.candidate === 'string' ? verdict.candidate : '';
@@ -345,7 +367,7 @@ export function verdictOf(verdict: any, version: any) {
  * @param {Record<string, object>|undefined} checks - the session's verdict cache.
  * @returns {boolean} true when this row should show the badge.
  */
-export function hasUpdateOf(row: any, checks: any) {
+export function hasUpdateOf(row: Partial<SkillRow> | null | undefined, checks: Record<string, Check> | null | undefined): boolean {
   const key = identityOf(row?.upstream);
   if (key === '') return false;
   // A symlinked skill is read-only through three layers, and this is the first one: the write
@@ -368,13 +390,13 @@ export function hasUpdateOf(row: any, checks: any) {
  * @param {number} total - the upstream's reported count.
  * @returns {{count: number, items: object[], more: number}} the window and the tail count.
  */
-export function newerVersions(versions: any, current: any, total: any) {
+export function newerVersions(versions: MarketVersion[] | null | undefined, current: string | null, total: number | null | undefined): { count: number; items: MarketVersion[]; more: number } {
   const list = (Array.isArray(versions) ? versions : [])
     .filter((entry) => typeof entry?.version === 'string' && entry.version !== '');
   const at = current === null ? -1 : list.findIndex((entry) => entry.version === current);
-  const count = at >= 0
+  const count: number = at >= 0
     ? at
-    : (Number.isInteger(total) && total > 0 ? total : list.length);
+    : (typeof total === 'number' && Number.isInteger(total) && total > 0 ? total : list.length);
   const items = list.slice(0, VERSION_ROWS);
   return { count, items, more: Math.max(0, count - items.length) };
 }
@@ -384,8 +406,8 @@ export function newerVersions(versions: any, current: any, total: any) {
  * @param {string} code - `E_*` code, or '' when the request failed without one.
  * @returns {'offline'|'failed'} which face the block shows.
  */
-export function checkPhaseOf(code: any) {
-  return OFFLINE_CODES.has(code) ? 'offline' : 'failed';
+export function checkPhaseOf(code: unknown): 'offline' | 'failed' {
+  return typeof code === 'string' && OFFLINE_CODES.has(code) ? 'offline' : 'failed';
 }
 
 /**
@@ -393,8 +415,8 @@ export function checkPhaseOf(code: any) {
  * @param {number|null} at - epoch milliseconds.
  * @returns {string} the time, or '' when there is none.
  */
-export function clockText(at: any) {
-  if (!Number.isFinite(at)) return '';
+export function clockText(at: number | null | undefined): string {
+  if (typeof at !== 'number' || !Number.isFinite(at)) return '';
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
@@ -406,8 +428,8 @@ export function clockText(at: any) {
  * @param {number|null} at - epoch milliseconds.
  * @returns {string} the day, or '' when there is none.
  */
-export function dateText(at: any) {
-  if (!Number.isFinite(at)) return '';
+export function dateText(at: number | null | undefined): string {
+  if (typeof at !== 'number' || !Number.isFinite(at)) return '';
   const date = new Date(at);
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');

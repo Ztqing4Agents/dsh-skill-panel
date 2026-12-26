@@ -7,6 +7,25 @@
  */
 
 import { SIDEBAR_DEFAULT, clampSidebarWidth } from '../host-shell/master-detail.tsx';
+import type { Check } from './types.ts';
+
+/** The two market view modes. */
+export type MarketView = 'list' | 'grid';
+
+/** The storage subset the helpers touch (window.localStorage satisfies it). */
+export interface StorageLike {
+  getItem?: (key: string) => string | null;
+  setItem?: (key: string, value: string) => void;
+}
+
+/** One searchable sidebar entry. */
+export interface SearchEntry {
+  id?: string;
+  searchText?: string;
+  label?: string;
+  description?: string;
+  packageName?: string;
+}
 
 /** Sidebar width helpers live with the workspace shell; re-exported for existing callers. */
 export {
@@ -31,7 +50,7 @@ export const MARKET_VIEW_STORAGE_KEY = 'dsh.skill-panel.market-view';
  * @param {unknown} value - stored or requested value.
  * @returns {'list'|'grid'} the normalized view.
  */
-export function normalizeMarketView(value: any) {
+export function normalizeMarketView(value: unknown): MarketView {
   return value === 'grid' ? 'grid' : 'list';
 }
 
@@ -40,7 +59,7 @@ export function normalizeMarketView(value: any) {
  * @param {{getItem?: Function}|null|undefined} storage - usually window.localStorage.
  * @returns {'list'|'grid'} the saved view, or list.
  */
-export function readMarketView(storage: any) {
+export function readMarketView(storage: StorageLike | null | undefined): MarketView {
   try {
     const raw = storage?.getItem?.(MARKET_VIEW_STORAGE_KEY);
     return raw === 'grid' || raw === 'list' ? raw : 'list';
@@ -55,7 +74,7 @@ export function readMarketView(storage: any) {
  * @param {unknown} value - candidate view.
  * @returns {'list'|'grid'} the normalized view that was written.
  */
-export function writeMarketView(storage: any, value: any) {
+export function writeMarketView(storage: StorageLike | null | undefined, value: unknown): MarketView {
   const next = normalizeMarketView(value);
   try {
     storage?.setItem?.(MARKET_VIEW_STORAGE_KEY, next);
@@ -71,7 +90,7 @@ export function writeMarketView(storage: any, value: any) {
  * @param {{getItem?: Function}|null|undefined} storage - usually window.localStorage.
  * @returns {number} width in [228, 320].
  */
-export function readSidebarWidth(storage: any) {
+export function readSidebarWidth(storage: StorageLike | null | undefined): number {
   try {
     const raw = storage?.getItem?.(SIDEBAR_STORAGE_KEY);
     if (raw === null || raw === undefined || raw === '') return SIDEBAR_DEFAULT;
@@ -88,7 +107,7 @@ export function readSidebarWidth(storage: any) {
  * @param {unknown} width - candidate width.
  * @returns {number} the clamped width that was written (or would have been).
  */
-export function writeSidebarWidth(storage: any, width: any) {
+export function writeSidebarWidth(storage: StorageLike | null | undefined, width: unknown): number {
   const next = clampSidebarWidth(width);
   try {
     storage?.setItem?.(SIDEBAR_STORAGE_KEY, String(next));
@@ -103,7 +122,7 @@ export function writeSidebarWidth(storage: any, width: any) {
  * @param {unknown} value - raw query.
  * @returns {string} normalized query.
  */
-export function normalizeSearch(value: any) {
+export function normalizeSearch(value: unknown): string {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
@@ -113,7 +132,7 @@ export function normalizeSearch(value: any) {
  * @param {unknown} query - raw query.
  * @returns {boolean} true when the normalized query is empty or a substring of the entry text.
  */
-export function entryMatches(entry: any, query: any) {
+export function entryMatches(entry: SearchEntry | null | undefined, query: unknown): boolean {
   const needle = normalizeSearch(query);
   if (needle === '') return true;
   const haystack = normalizeSearch(
@@ -129,7 +148,7 @@ export function entryMatches(entry: any, query: any) {
  * @param {unknown} query - raw query.
  * @returns {object[]} matching entries, original order kept.
  */
-export function filterEntries(entries: any, query: any) {
+export function filterEntries<T extends SearchEntry>(entries: T[] | null | undefined, query: unknown): T[] {
   const list = Array.isArray(entries) ? entries : [];
   if (normalizeSearch(query) === '') return list;
   return list.filter((entry) => entryMatches(entry, query));
@@ -143,7 +162,7 @@ export function filterEntries(entries: any, query: any) {
  * @param {number} [limit] - slots shown while folded.
  * @returns {object[]} visible entries in group order.
  */
-export function collapsedEntries(entries: any, selectedId: any, limit = 10) {
+export function collapsedEntries<T extends { id?: string }>(entries: T[] | null | undefined, selectedId: string | null | undefined, limit = 10): T[] {
   const list = Array.isArray(entries) ? entries : [];
   if (list.length <= limit) return list;
   const initial = list.slice(0, limit);
@@ -159,7 +178,7 @@ export function collapsedEntries(entries: any, selectedId: any, limit = 10) {
  * @param {unknown} value - candidate URL.
  * @returns {string|null} the URL when it is http(s), otherwise null.
  */
-export function safeExternalUrl(value: any) {
+export function safeExternalUrl(value: unknown): string | null {
   if (typeof value !== 'string' || value === '') return null;
   try {
     const parsed = new URL(value);
@@ -175,7 +194,7 @@ export function safeExternalUrl(value: any) {
  * @param {number} [now] - current epoch ms.
  * @returns {boolean} true when the entry is missing or older than the TTL (ask again).
  */
-export function needsVersionCheck(check: any, now = Date.now()) {
+export function needsVersionCheck(check: Check | null | undefined, now = Date.now()): boolean {
   if (check === null || check === undefined) return true;
   if (check.phase === 'checking' || check.phase === 'running') return true;
   const at = Number(check.at);

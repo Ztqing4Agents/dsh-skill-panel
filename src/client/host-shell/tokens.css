@@ -4,11 +4,10 @@
   --skc-host-header-compact-height: 52px;
   --skc-host-page-inset: clamp(24px, 4vw, 48px);
   --skc-host-page-content-max: 960px;
-  --skc-host-market-outer-max: calc(var(--plugin-page-content-max) + 2 * var(--plugin-market-inset));
+  --skc-host-market-outer-max: calc(var(--skc-host-page-content-max) + 2 * 20px);
   --skc-host-card-icon-size: 48px;
-  --skc-host-workspace-grid-columns: var(--mine-sidebar-width) minmax(0, 1fr);
-  --skc-host-mine-sidebar-width: calc(212px + var(--plugin-mine-row-inset) + var(--mine-start-inset));
-  --skc-host-hero-grid-columns: minmax(260px, 0.9fr) minmax(0, 1.6fr);
+  --skc-host-workspace-grid-columns: var(--skc-host-mine-sidebar-width) minmax(0, 1fr);
+  --skc-host-mine-sidebar-width: calc(212px + 6px + 10px);
   --skc-host-detail-columns: minmax(0, 1fr) 260px;
   --skc-host-detail-gap: 32px 64px;
   --skc-host-detail-margin-top: 32px;

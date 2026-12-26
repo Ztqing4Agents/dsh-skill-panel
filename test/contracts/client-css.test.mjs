@@ -256,7 +256,7 @@ test('QA: host-shell 零业务依赖、无 t() 调用、无 UI 文案键字面�
   const shellDir = join(CLIENT, 'host-shell');
   const files = readdirSync(shellDir).filter((name) => /\.(?:ts|tsx)$/.test(name) && !name.endsWith('.d.ts'));
   assert.equal(files.length >= 6, true, 'host-shell 有壳模块');
-  const allowedImports = new Set(['react', './primitives.ts', './breakpoints.ts', '../styles.js', '../shared/avatar.ts', '@deepseek-ai/dsh-client-ui-primitives/client']);
+  const allowedImports = new Set(['react', './primitives.ts', './breakpoints.ts', '../styles.ts', '../shared/avatar.ts', '@deepseek-ai/dsh-client-ui-primitives/client']);
   const dictionary = JSON.parse(readFileSync(join(ROOT, 'locale', 'zh.json'), 'utf8'));
   const uiKeys = new Set(Object.keys(dictionary).filter((key) => key !== 'meta'));
   for (const name of files) {

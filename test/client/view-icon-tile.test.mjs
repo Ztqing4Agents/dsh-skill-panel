@@ -10,7 +10,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { avatarOf } from '../../src/client/shared/avatar.ts';
-import { injectStyles } from '../../src/client/styles.js';
+import { injectStyles } from '../../src/client/styles.ts';
 import { ROOT, loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
 
@@ -77,7 +77,7 @@ test('K68 不传 iconUrl ⇒ 字母瓦片；容器声明仍是 48 内容盒、�
   assert.ok(html.includes(`--skc-avatar-bg:${tile.bg}`));
   assert.ok(html.includes('>D<'));
   const body = ruleBody(css, '.skc_iconTile');
-  for (const declaration of ['width: 48px', 'height: 48px', 'border: .5px solid var(--dsw-alias-border-l3)', 'border-radius: var(--dsw-radius-lg)', 'background-clip: padding-box', 'display: inline-flex']) {
+  for (const declaration of ['width: var(--skc-host-card-icon-size)', 'height: var(--skc-host-card-icon-size)', 'border: .5px solid var(--dsw-alias-border-l3)', 'border-radius: var(--dsw-radius-lg)', 'background-clip: padding-box', 'display: inline-flex']) {
     assert.ok(body.includes(declaration), `容器写了 ${declaration}`);
   }
   assert.equal(/box-sizing\s*:/.test(body), false, '宿主原样 content-box，不写 box-sizing');

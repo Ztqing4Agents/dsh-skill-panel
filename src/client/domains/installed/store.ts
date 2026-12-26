@@ -8,6 +8,34 @@
  * `nextSeq`, because the market slice shares the same toast seat.
  */
 
+import type {
+  DetailData, ListPayload, Notice, RowRuntime, SidebarState, SkillContent, SkillRow,
+} from '../../shared/types.ts';
+
+/** The installed-tab slice state. */
+export interface InstalledState {
+  tab: string;
+  status: string;
+  payload: ListPayload | null;
+  error: { code: string; message: string } | null;
+  rows: Map<string, RowRuntime>;
+  notice: Notice | null;
+  detail: DetailData | null;
+  detailScrollTop: number;
+  detailPaneScrollTop: number;
+  sidebar: SidebarState;
+  detailCache: Record<string, SkillContent>;
+  detailOrigin: 'market' | null;
+  pluginDetail: string | null;
+  pluginScrollTop: number;
+}
+
+/** Collaborators a slice store takes from the composed store. */
+export interface InstalledDeps {
+  nextSeq: () => number;
+  onChange?: () => void;
+}
+
 /** The tab that lists skills. */
 export const TAB_INSTALLED = 'installed';
 
@@ -18,7 +46,7 @@ export const TAB_MARKET = 'market';
 const VIEW_FIELDS = ['tab', 'status', 'payload', 'rows', 'detail', 'pluginDetail', 'checks', 'refreshProgress', 'sidebar'];
 
 /** A fresh installed-tab state: nothing loaded, nothing selected but the default tab. */
-export function initialInstalledState() {
+export function initialInstalledState(): InstalledState {
   return {
     tab: TAB_INSTALLED,
     status: 'idle',
@@ -47,20 +75,20 @@ export function initialInstalledState() {
 
 /**
  * Copy a payload with one row's `enabled` flag replaced.
- * @param {any} payload - current payload.
+ * @param {ListPayload|null|undefined} payload - current payload.
  * @param {string} key - identity key of the row.
  * @param {boolean} enabled - new flag.
- * @returns {any} new payload.
+ * @returns {ListPayload|null|undefined} new payload.
  */
-function withEnabled(payload: any, key: any, enabled: any) {
+function withEnabled(payload: ListPayload | null | undefined, key: string, enabled: boolean): ListPayload | null | undefined {
   if (payload === null || payload === undefined) return payload;
   const groups = Array.isArray(payload.groups) ? payload.groups : [];
   let disabled = 0;
-  const nextGroups = groups.map((group: any) => {
+  const nextGroups = groups.map((group) => {
     const skills = Array.isArray(group.skills) ? group.skills : [];
     return {
       ...group,
-      skills: skills.map((row: any) => {
+      skills: skills.map((row) => {
         if (`${row?.provider ?? ''}#${row?.name ?? ''}` !== key) return row;
         return { ...row, enabled };
       }),
@@ -75,17 +103,17 @@ function withEnabled(payload: any, key: any, enabled: any) {
 
 /**
  * Create one installed-slice store.
- * @param {{nextSeq: () => number, onChange?: () => void}} deps - sequence source and change hook.
- * @returns {{getState: () => any, set: (patch: any) => void, actions: any}} the slice store.
+ * @param {InstalledDeps} deps - sequence source and change hook.
+ * @returns {{getState: () => InstalledState, set: (patch: Partial<InstalledState>) => void, actions: InstalledActions}} the slice store.
  */
-export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
-  let state: any = initialInstalledState();
+export function createInstalledStore({ nextSeq, onChange = () => {} }: InstalledDeps) {
+  let state: InstalledState = initialInstalledState();
 
-  const set = (patch: any) => {
+  const set = (patch: Partial<InstalledState>) => {
     state = { ...state, ...patch };
     onChange();
   };
-  const setRow = (key: any, entry: any) => {
+  const setRow = (key: string, entry: RowRuntime | null) => {
     const rows = new Map(state.rows);
     if (entry === null) rows.delete(key);
     else rows.set(key, entry);
@@ -98,7 +126,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} tab - tab id.
      * @returns {void}
      */
-    setTab: (tab: any) => {
+    setTab: (tab: string) => {
       set({ tab, ...(tab === TAB_INSTALLED ? {} : { detailOrigin: null }) });
     },
     /**
@@ -107,7 +135,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {any} row - the installed row matching the market ledger record.
      * @returns {void}
      */
-    openDetailFromMarket: (row: any) => {
+    openDetailFromMarket: (row: SkillRow) => {
       const key = `${row?.provider ?? ''}#${row?.name ?? ''}`;
       set({
         tab: TAB_INSTALLED,
@@ -121,7 +149,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {'market'|null} origin - navigation origin.
      * @returns {void}
      */
-    detailOriginSet: (origin: any) => {
+    detailOriginSet: (origin: string | null) => {
       const next = origin === 'market' ? 'market' : null;
       if (state.detailOrigin === next) return;
       set({ detailOrigin: next });
@@ -138,7 +166,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {any} payload - ListPayload.
      * @returns {void}
      */
-    ready: (payload: any) => {
+    ready: (payload: ListPayload) => {
       set({ status: 'ready', payload, error: null, detailCache: {} });
     },
     /**
@@ -146,7 +174,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {{code: string, message: string}} error - failure code and note.
      * @returns {void}
      */
-    failed: (error: any) => {
+    failed: (error: { code: string; message: string }) => {
       set({ status: 'error', error });
     },
     /**
@@ -154,7 +182,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {{code: string, message: string}} error - failure code and note.
      * @returns {void}
      */
-    refreshFailed: (error: any) => {
+    refreshFailed: (error: { code: string; message: string }) => {
       set({
         status: 'ready',
         error,
@@ -167,7 +195,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {number} at - the notice sequence that finished.
      * @returns {void}
      */
-    dismissNotice: (at: any) => {
+    dismissNotice: (at: number | undefined) => {
       if (state.notice === null || (at !== undefined && state.notice.seq !== at)) return;
       set({ notice: null });
     },
@@ -176,7 +204,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} key - identity key.
      * @returns {void}
      */
-    pending: (key: any) => {
+    pending: (key: string) => {
       setRow(key, { pending: true, reason: null });
     },
     /**
@@ -185,7 +213,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {boolean} enabled - the state the host confirmed.
      * @returns {void}
      */
-    commit: (key: any, enabled: any) => {
+    commit: (key: string, enabled: boolean) => {
       set({ payload: withEnabled(state.payload, key, enabled) });
       setRow(key, null);
     },
@@ -195,7 +223,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} reason - localized reason.
      * @returns {void}
      */
-    fail: (key: any, reason: any) => {
+    fail: (key: string, reason: string) => {
       setRow(key, { pending: false, reason });
     },
 
@@ -205,22 +233,23 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * Show one skill's detail view. The list is left exactly as it is: the facts come from
      * the row the page still holds, and only the text is fetched.
      * A ready text in `detailCache` opens straight into its final state; no second read.
-     * @param {any} row - the row that was opened.
-     * @param {any} [data] - prefetched text (or `{error}`), when the page already has it.
+     * @param {SkillRow} row - the row that was opened.
+     * @param {SkillContent | { error?: { code?: string | null } } | null} [data] - prefetched text (or `{error}`), when the page already has it.
      * @returns {void}
      */
-    openDetail: (row: any, data: any) => {
+    openDetail: (row: SkillRow, data?: SkillContent | { error?: { code?: string | null } } | null) => {
       const key = `${row?.provider ?? ''}#${row?.name ?? ''}`;
       const cached = state.detailCache[key];
       if (data === undefined && cached !== undefined && cached !== null) {
         set({ detail: { key, status: 'ready', data: cached, code: null } });
         return;
       }
-      const text = data === undefined
+      const isError = data !== null && data !== undefined && 'error' in data && data.error !== undefined;
+      const text: DetailData = data === undefined
         ? { key, status: 'loading', data: null, code: null }
-        : (data?.error === undefined
-          ? { key, status: 'ready', data: data ?? null, code: null }
-          : { key, status: 'error', data: null, code: data.error?.code ?? null });
+        : (isError
+          ? { key, status: 'error', data: null, code: (data as { error?: { code?: string | null } }).error?.code ?? null }
+          : { key, status: 'ready', data: (data ?? null) as SkillContent | null, code: null });
       set({ detail: text });
     },
     /**
@@ -228,7 +257,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {number} top - scroll offset in pixels.
      * @returns {void}
      */
-    rememberDetailScroll: (top: any) => {
+    rememberDetailScroll: (top: number) => {
       set({ detailScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /**
@@ -236,7 +265,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {number} top - scroll offset in pixels.
      * @returns {void}
      */
-    rememberDetailPaneScroll: (top: any) => {
+    rememberDetailPaneScroll: (top: number) => {
       set({ detailPaneScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /** Drop every cached ready skill text (refresh, update, uninstall, list reload). @returns {void} */
@@ -245,7 +274,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
       set({ detailCache: {} });
     },
     /** Drop one cached ready skill text. @param {string} key - rowKey. @returns {void} */
-    detailCacheForget: (key: any) => {
+    detailCacheForget: (key: string) => {
       if (!Object.prototype.hasOwnProperty.call(state.detailCache, key)) return;
       const detailCache = { ...state.detailCache };
       delete detailCache[key];
@@ -253,14 +282,14 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Remember the sidebar's search text, expanded groups and list offset.
-     * @param {any} patch - sidebar view state.
+     * @param {Partial<SidebarState>|null} patch - sidebar view state.
      * @returns {void}
      */
-    sidebarSet: (patch: any) => {
+    sidebarSet: (patch: Partial<SidebarState> | null) => {
       if (patch === null || typeof patch !== 'object') return;
       const sidebar = { ...state.sidebar };
       if (typeof patch.query === 'string') sidebar.query = patch.query;
-      if (Array.isArray(patch.expandedGroups)) sidebar.expandedGroups = patch.expandedGroups.filter((key: any) => typeof key === 'string');
+      if (Array.isArray(patch.expandedGroups)) sidebar.expandedGroups = patch.expandedGroups.filter((key) => typeof key === 'string');
       if (patch.scrollTop !== undefined) sidebar.scrollTop = Number.isFinite(patch.scrollTop) && patch.scrollTop > 0 ? patch.scrollTop : 0;
       set({ sidebar });
     },
@@ -269,17 +298,17 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} key - identity key of the detail's row.
      * @returns {void}
      */
-    detailLoading: (key: any) => {
+    detailLoading: (key: string) => {
       if (state.detail === null || state.detail.key !== key) return;
       set({ detail: { ...state.detail, status: 'loading', data: null, code: null } });
     },
     /**
      * The text route answered.
      * @param {string} key - identity key the request was made for.
-     * @param {any} data - SkillContent.
+     * @param {SkillContent|null} data - SkillContent.
      * @returns {void}
      */
-    detailReady: (key: any, data: any) => {
+    detailReady: (key: string, data: SkillContent | null) => {
       if (state.detail === null || state.detail.key !== key) return;
       const cache = data === null || data === undefined
         ? state.detailCache
@@ -289,10 +318,10 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
     /**
      * The text route failed. The page keeps the facts and offers a retry.
      * @param {string} key - identity key the request was made for.
-     * @param {any} error - failure code and note.
+     * @param {{ code?: string | null } | null | undefined} error - failure code and note.
      * @returns {void}
      */
-    detailFailed: (key: any, error: any) => {
+    detailFailed: (key: string, error: { code?: string | null; message?: string | null } | null | undefined) => {
       if (state.detail === null || state.detail.key !== key) return;
       set({ detail: { ...state.detail, status: 'error', data: null, code: error?.code ?? null } });
     },
@@ -310,7 +339,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} provider - the provider id, which is the block's key.
      * @returns {void}
      */
-    openPlugin: (provider: any) => {
+    openPlugin: (provider: string | null) => {
       set({ pluginDetail: typeof provider === 'string' ? provider : null });
     },
     /**
@@ -333,15 +362,15 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
      * @param {number} top - scroll offset in pixels.
      * @returns {void}
      */
-    rememberPluginScroll: (top: any) => {
+    rememberPluginScroll: (top: number) => {
       set({ pluginScrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /**
      * A local directory was added as a skill: the toast seat `install-ok` already uses.
-     * @param {any} applied - the route's answer: the skill's name and its directory.
+     * @param {{ name?: unknown; path?: unknown } | null | undefined} applied - the route's answer: the skill's name and its directory.
      * @returns {void}
      */
-    addApplied: (applied: any) => {
+    addApplied: (applied: { name?: unknown; path?: unknown } | null | undefined) => {
       set({
         notice: {
           kind: 'install-ok',
@@ -361,5 +390,8 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: any) {
     actions,
   };
 }
+
+/** The installed slice's action surface. */
+export type InstalledActions = ReturnType<typeof createInstalledStore>['actions'];
 
 export { VIEW_FIELDS };

@@ -6,6 +6,90 @@
  */
 import { reasonKeyOf, updateFailText } from '../market/model.ts';
 import { marketKeyOf } from '../market/model.ts';
+import type { AppStore } from '../../app/runtime.ts';
+import type { Coordinator } from '../../app/coordinator.ts';
+import type { SkillCenterApi } from '../../shared/api.ts';
+import type { AddSkillResult, SkillContent, SkillRow, Translate } from '../../shared/types.ts';
+import type { UpdatesController } from '../updates/controller.ts';
+
+/** A scroll container the controller may reset. */
+interface ScrollBox {
+  scrollTop: number;
+}
+
+/** The add dialog's view state. */
+interface AddState {
+  open: boolean;
+  value: string;
+  status: string;
+  code: string | null;
+  params: { name?: string; path?: string; reason?: string; count?: number } | null;
+  result: AddSkillResult | null;
+  slow: boolean;
+  data: AddFailureData | null;
+}
+
+/** The route's own failure data for the add dialog. */
+export interface AddFailureData {
+  candidates?: unknown[];
+  candidateTotal?: unknown;
+  owner?: unknown;
+  repo?: unknown;
+}
+
+/** The installed controller's view snapshot. */
+export interface InstalledView {
+  refreshing: boolean;
+  add: AddState;
+  updatingKey: string | null;
+  deletingKey: string | null;
+  expandedVersions: boolean;
+  updateTarget: string | null;
+  deleteOpen: boolean;
+}
+
+/** One list-read failure. */
+interface ReloadResult {
+  code: string;
+  message: string;
+}
+
+/** A queued reload while the slot was held. */
+interface PendingReload {
+  mode: 'initial' | 'refresh';
+  waiters: Array<(result: ReloadResult | null) => void>;
+}
+
+/** The error shape the route layer throws. */
+interface CodedError {
+  code?: string;
+  message?: string;
+  data?: { from?: string; declaredName?: unknown; name?: unknown; path?: unknown; candidateTotal?: unknown; candidates?: unknown[]; owner?: unknown; repo?: unknown } | null;
+}
+
+/** Scroll containers passed with a row/plugin open. */
+interface RowElements {
+  compact?: boolean;
+  body?: ScrollBox | null;
+  pane?: ScrollBox | null;
+}
+
+/** One sidebar entry. */
+interface Entry {
+  kind?: string;
+  row?: SkillRow;
+  block?: { key: string };
+}
+
+/** Collaborators of the installed controller. */
+export interface InstalledControllerDeps {
+  store: AppStore;
+  api: SkillCenterApi;
+  t: Translate;
+  updates: UpdatesController;
+  coordinatorRef: { current: Coordinator | null };
+  now?: () => number;
+}
 import {
   identityOf,
   reasonText,
@@ -19,10 +103,10 @@ import {
 export const MIN_INDICATOR_MS = 400;
 
 /** How long the add dialog's first busy label holds before it moves on to the clone. */
-export const ADD_SLOW_MS = 800;
+const ADD_SLOW_MS = 800;
 
 /** The add dialog at rest: one shape for opening it and for closing it again. */
-export function idleAdd(open: any) {
+function idleAdd(open: boolean): AddState {
   return {
     open,
     value: '',
@@ -37,22 +121,22 @@ export function idleAdd(open: any) {
 
 /**
  * Create the installed-tab controller.
- * @param {any} deps - `{store, api, t, updates, coordinatorRef, now}`.
- * @returns {any} the controller.
+ * @param {InstalledControllerDeps} deps - `{store, api, t, updates, coordinatorRef, now}`.
+ * @returns {InstalledController} the controller.
  */
-export function createInstalledController({ store, api, t, updates, coordinatorRef, now = Date.now }: any) {
+export function createInstalledController({ store, api, t, updates, coordinatorRef, now = Date.now }: InstalledControllerDeps) {
   let disposed = false;
   let busy = false;
   /** Reloads requested while `busy` was held, coalesced into one follow-up read. */
-  let pendingReload: any = null;
+  let pendingReload: PendingReload | null = null;
   /** Generation token of the detail-content request. */
   let detailSeq = 0;
   /** Request sequence of the add dialog. */
   let addSeq = 0;
   /** The 800 ms add timer currently owned by the dialog. */
-  let addSlowTimer: any = null;
+  let addSlowTimer: ReturnType<typeof setTimeout> | null = null;
 
-  let view: any = {
+  let view: InstalledView = {
     refreshing: false,
     add: idleAdd(false),
     updatingKey: null,
@@ -61,11 +145,11 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     updateTarget: null,
     deleteOpen: false,
   };
-  const viewListeners = new Set<any>();
+  const viewListeners = new Set<() => void>();
   const emitView = () => {
     for (const listener of [...viewListeners]) listener();
   };
-  const setView = (patch: any) => {
+  const setView = (patch: Partial<InstalledView>) => {
     view = { ...view, ...patch };
     emitView();
   };
@@ -75,7 +159,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     const pending = pendingReload;
     if (pending === null) return;
     pendingReload = null;
-    const settle = (result: any) => {
+    const settle = (result: ReloadResult | null) => {
       for (const resolve of pending.waiters) resolve(result);
     };
     void load(pending.mode).then(settle, () => settle(null));
@@ -86,7 +170,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * @param {'initial'|'refresh'} mode - whether a failure keeps the old answer.
    * @returns {Promise<{code: string, message: string}|null>} the failure, or null.
    */
-  async function readList(mode: any) {
+  async function readList(mode: 'initial' | 'refresh'): Promise<ReloadResult | null> {
     const previous = store.getSnapshot().payload;
     store.actions.loading();
     try {
@@ -94,9 +178,10 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       if (disposed) return null;
       store.actions.ready(payload);
       return null;
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return null;
-      const failed = { code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' };
+      const err = (error ?? {}) as CodedError;
+      const failed = { code: err.code ?? 'E_UNKNOWN', message: err.message ?? '' };
       if (mode === 'refresh' && previous !== null) store.actions.refreshFailed(failed);
       else store.actions.failed(failed);
       return failed;
@@ -108,13 +193,13 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * @param {'initial'|'refresh'} mode - see `readList`.
    * @returns {Promise<{code: string, message: string}|null>} the failure, or null.
    */
-  async function load(mode: any) {
+  async function load(mode: 'initial' | 'refresh'): Promise<ReloadResult | null> {
     if (disposed) return null;
     if (busy) {
       const pending = pendingReload ?? { mode, waiters: [] };
       if (mode === 'refresh') pending.mode = 'refresh';
       pendingReload = pending;
-      return new Promise((resolve) => { pending.waiters.push(resolve); });
+      return new Promise<ReloadResult | null>((resolve) => { pending.waiters.push(resolve); });
     }
     busy = true;
     const startedAt = now();
@@ -140,7 +225,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * @param {Promise<any>} [inFlight] - a request the prefetch already started.
    * @returns {Promise<void>}
    */
-  async function loadDetail(row: any, inFlight?: any) {
+  async function loadDetail(row: SkillRow, inFlight?: Promise<SkillContent | null>): Promise<void> {
     if (disposed) return;
     const key = rowKey(row);
     const seq = detailSeq + 1;
@@ -151,19 +236,20 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       const data = await (inFlight === undefined ? api.skillDetail({ name: row.name }) : inFlight);
       if (disposed || detailSeq !== seq) return;
       store.actions.detailReady(key, data ?? null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed || detailSeq !== seq) return;
-      store.actions.detailFailed(key, { code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' });
+      const err = (error ?? {}) as CodedError;
+      store.actions.detailFailed(key, { code: err.code ?? 'E_UNKNOWN', message: err.message ?? '' });
     }
   }
 
   /**
    * Open one skill's detail: remember where the list was, then read its text.
    * @param {any} row - the row that was clicked.
-   * @param {{compact?: boolean, body?: any, pane?: any}} [els] - scroll containers.
+   * @param {RowElements} [els] - scroll containers.
    * @returns {void}
    */
-  function openRow(row: any, els: any = {}) {
+  function openRow(row: SkillRow, els: RowElements = {}) {
     if (disposed) return;
     const { compact = false, body = null, pane = null } = els;
     const key = rowKey(row);
@@ -186,10 +272,10 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   /**
    * Open one builtin provider's page.
    * @param {string} key - the provider id.
-   * @param {{compact?: boolean, pane?: any}} [els] - scroll containers.
+   * @param {RowElements} [els] - scroll containers.
    * @returns {void}
    */
-  function openPlugin(key: any, els: any = {}) {
+  function openPlugin(key: string, els: RowElements = {}) {
     const { compact = false, pane = null } = els;
     detailSeq += 1;
     if (store.getSnapshot().detail !== null) store.actions.closeDetail();
@@ -203,18 +289,18 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   /**
    * Select one sidebar entry (a skill row or a plugin block).
    * @param {any} entry - `{kind:'plugin', block}` or `{kind:'skill', row}`.
-   * @param {{compact?: boolean, body?: any, pane?: any, onCompactScroll?: (top: number) => void}} [els]
+   * @param {RowElements & {onCompactScroll?: (top: number) => void}} [els]
    *   - scroll containers and the compact-offset callback.
    * @returns {void}
    */
-  function selectEntry(entry: any, els: any = {}) {
+  function selectEntry(entry: Entry | null | undefined, els: RowElements & { onCompactScroll?: (top: number) => void } = {}) {
     const { compact = false, body = null, pane = null, onCompactScroll } = els;
     if (compact) {
       const top = body === null || body === undefined ? 0 : body.scrollTop;
       onCompactScroll?.(Number.isFinite(top) && top > 0 ? top : 0);
     }
     store.actions.detailOriginSet(null);
-    if (entry?.kind === 'plugin') openPlugin(entry.block.key, { compact, pane });
+    if (entry?.kind === 'plugin') openPlugin(entry.block?.key ?? '', { compact, pane });
     else if (entry?.row !== undefined) openRow(entry.row, { compact, body, pane });
   }
 
@@ -224,7 +310,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * @param {boolean} enabled - the target state.
    * @returns {Promise<void>}
    */
-  async function toggle(row: any, enabled: any) {
+  async function toggle(row: SkillRow, enabled: boolean): Promise<void> {
     const key = rowKey(row);
     store.actions.pending(key);
     try {
@@ -235,10 +321,11 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       }
       if (disposed) return;
       store.actions.commit(key, enabled);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      const code = error?.code ?? 'E_UNKNOWN';
-      store.actions.fail(key, reasonText(code, error?.message ?? '', t));
+      const err = (error ?? {}) as CodedError;
+      const code = err.code ?? 'E_UNKNOWN';
+      store.actions.fail(key, reasonText(code, err.message ?? '', t));
     }
   }
 
@@ -248,7 +335,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * @param {string} to - the version to install.
    * @returns {Promise<void>} resolves when the outcome has been drawn.
    */
-  async function runUpdate(row: any, to: any) {
+  async function runUpdate(row: SkillRow, to: string): Promise<void> {
     const upstream = row?.upstream ?? null;
     if (upstream === null || typeof row?.path !== 'string' || row.path === '') return;
     if (typeof to !== 'string' || to === '') return;
@@ -276,13 +363,14 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       store.actions.fail(key, '');
       void loadDetail(row);
       void load('initial').then(() => store.actions.dropStaleVersions());
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      const code = typeof error?.code === 'string' ? error.code : 'E_UNKNOWN';
-      const from = typeof error?.data?.from === 'string'
-        ? error.data.from
+      const err = (error ?? {}) as CodedError;
+      const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
+      const from = typeof err.data?.from === 'string'
+        ? err.data.from
         : (typeof row.version === 'string' ? row.version : '');
-      const reason = error?.message ?? '';
+      const reason = err.message ?? '';
       if (code === 'E_UPDATE_LOST') {
         store.actions.fail(key, t('detail.updateLost'));
         store.actions.detailFailed(store.getSnapshot().detail?.key ?? key, { code: 'E_NOT_FOUND', message: reason });
@@ -328,7 +416,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   }
 
   /** Change the add dialog's input value. @param {string} text - the typed spec. @returns {void} */
-  function setAddValue(text: any) {
+  function setAddValue(text: string) {
     setView({
       add: {
         ...view.add,
@@ -372,22 +460,25 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       if (view.add.open) {
         setView({ add: { ...view.add, status: 'done', code: null, params: null, result: result ?? null, slow: false } });
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       clearTimer();
       if (disposed || addSeq !== seq) return;
-      const data = error?.data ?? {};
+      const err = (error ?? {}) as CodedError;
+      const data = err.data ?? {};
       if (view.add.open) {
         setView({
           add: {
             ...view.add,
             status: 'idle',
             slow: false,
-            code: typeof error?.code === 'string' ? error.code : 'E_UNKNOWN',
+            code: typeof err.code === 'string' ? err.code : 'E_UNKNOWN',
             params: {
-              name: data.declaredName ?? data.name ?? '',
-              path: data.path ?? '',
-              reason: error?.message ?? '',
-              count: Number.isInteger(data.candidateTotal) ? data.candidateTotal : 0,
+              name: typeof data.declaredName === 'string'
+                ? data.declaredName
+                : (typeof data.name === 'string' ? data.name : ''),
+              path: typeof data.path === 'string' ? data.path : '',
+              reason: err.message ?? '',
+              count: typeof data.candidateTotal === 'number' && Number.isInteger(data.candidateTotal) ? data.candidateTotal : 0,
             },
             data,
           },
@@ -401,7 +492,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * @param {any} row - the row of the open detail.
    * @returns {Promise<void>}
    */
-  async function runRemove(row: any) {
+  async function runRemove(row: SkillRow): Promise<void> {
     if (row === null || row === undefined) return;
     const key = rowKey(row);
     const path = typeof row.path === 'string' ? row.path : '';
@@ -416,10 +507,11 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       store.actions.fail(key, '');
       store.actions.marketInstalledStale();
       void load('refresh');
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      const code = typeof error?.code === 'string' ? error.code : 'E_UNKNOWN';
-      store.actions.fail(key, reasonText(code, error?.message ?? '', t));
+      const err = (error ?? {}) as CodedError;
+      const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
+      store.actions.fail(key, reasonText(code, err.message ?? '', t));
       if (code === 'E_NOT_FOUND' || code === 'E_STALE_PATH') void load('refresh');
     } finally {
       if (!disposed) setView({ deletingKey: null });
@@ -451,37 +543,37 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   }
 
   /** Locate the installed row for a market ledger record by its host-given name. @param {any} record - ledger record. @returns {any} the row, or null. */
-  function findInstalledRow(record: any) {
+  function findInstalledRow(record: { name?: string } | null | undefined): SkillRow | null {
     const name = typeof record?.name === 'string' ? record.name : '';
     if (name === '') return null;
     const payload = store.getSnapshot().payload;
     if (payload === null) return null;
     for (const group of toGroups(payload)) {
-      const found = group.skills.find((row: any) => row?.name === name);
+      const found = group.skills.find((row: SkillRow) => row?.name === name);
       if (found !== undefined) return found;
     }
     return null;
   }
 
   /** Select one tab; a pending row open belongs to the page just left. @param {string} next - tab id. @returns {void} */
-  function selectTab(next: any) {
+  function selectTab(next: string) {
     detailSeq += 1;
     store.actions.detailOriginSet(null);
     store.actions.setTab(next);
   }
 
   /** Open/close the version list expander. @param {boolean} expanded - the new flag. @returns {void} */
-  function setExpanded(expanded: any) {
+  function setExpanded(expanded: unknown) {
     setView({ expandedVersions: expanded === true });
   }
 
   /** Choose the version the update dialog asks about, or close it. @param {string|null} target - the version. @returns {void} */
-  function setUpdateTarget(target: any) {
+  function setUpdateTarget(target: unknown) {
     setView({ updateTarget: typeof target === 'string' && target !== '' ? target : null });
   }
 
   /** Open/close the delete confirmation. @param {boolean} open - the new flag. @returns {void} */
-  function setDeleteOpen(open: any) {
+  function setDeleteOpen(open: unknown) {
     setView({ deleteOpen: open === true });
   }
 
@@ -498,13 +590,13 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   }
 
   /** Re-read the detail text of the currently open row. @param {any} row - the row, or null. @returns {void} */
-  function retryDetail(row: any) {
+  function retryDetail(row: SkillRow | null) {
     if (row === null || row === undefined) return;
     void loadDetail(row);
   }
 
   /** The identity whose update is running, or null. @returns {string|null} the identity. */
-  function updatingIdentity() {
+  function updatingIdentity(): string | null {
     return view.updatingKey;
   }
 
@@ -521,8 +613,8 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   }
 
   return {
-    getView: () => view,
-    subscribeView: (listener: any) => {
+    getView: (): InstalledView => view,
+    subscribeView: (listener: () => void) => {
       viewListeners.add(listener);
       return () => { viewListeners.delete(listener); };
     },
@@ -553,5 +645,8 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     dispose,
   };
 }
+
+/** The installed controller's surface. */
+export type InstalledController = ReturnType<typeof createInstalledController>;
 
 export { TAB_INSTALLED, identityOf };

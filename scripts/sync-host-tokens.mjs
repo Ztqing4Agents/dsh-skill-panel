@@ -15,7 +15,6 @@
  *   cardIconSize -> --skc-host-card-icon-size
  *   workspaceGridColumns -> --skc-host-workspace-grid-columns
  *   mineSidebarWidth -> --skc-host-mine-sidebar-width
- *   heroGridColumns -> --skc-host-hero-grid-columns
  *   detailColumns.{gridTemplateColumns,gap,marginTop} ->
  *     --skc-host-detail-columns / --skc-host-detail-gap / --skc-host-detail-margin-top
  *   tabs.{height,gap} -> --skc-host-tabs-height / --skc-host-tabs-gap
@@ -23,6 +22,10 @@
  *     --skc-host-market-card-gap / --skc-host-market-card-margin / --skc-host-market-card-padding
  *   mobileRule (`max-width:<v>;--plugin-page-inset:<v>`) emits no root variable of its own;
  *     it becomes `@media (max-width: <v>) { :root { --skc-host-page-inset: <v>; } }`.
+ *
+ * Host-private variables in baseline values (--plugin-* / --mine-*) are normalized into
+ * self-contained expressions (see VALUE_REPLACEMENTS): every emitted value either is an
+ * atom or references a variable declared in this same file.
  *
  * Usage:
  *   node scripts/sync-host-tokens.mjs          # write tokens.css (unchanged files are not rewritten)
@@ -55,7 +58,15 @@ const SIMPLE_TOKENS = Object.freeze([
   ['cardIconSize', '--skc-host-card-icon-size'],
   ['workspaceGridColumns', '--skc-host-workspace-grid-columns'],
   ['mineSidebarWidth', '--skc-host-mine-sidebar-width'],
-  ['heroGridColumns', '--skc-host-hero-grid-columns'],
+]);
+
+/** Host-private baseline variables, mapped onto self-contained values before emission. */
+const VALUE_REPLACEMENTS = Object.freeze([
+  ['--plugin-page-content-max', 'var(--skc-host-page-content-max)'],
+  ['--plugin-market-inset', '20px'],
+  ['--plugin-mine-row-inset', '6px'],
+  ['--mine-start-inset', '10px'],
+  ['--mine-sidebar-width', 'var(--skc-host-mine-sidebar-width)'],
 ]);
 
 /** 复合刻度对象 → 固定子键 + 对应变量名，子键顺序固定。 */
@@ -92,6 +103,20 @@ function requireValue(value, label) {
   const trimmed = value.trim();
   if (/[\r\n]/.test(trimmed)) throw new Error(`基线刻度 ${label} 含换行，无法生成 tokens.css`);
   return trimmed;
+}
+
+/**
+ * Normalize one baseline scale value into a self-contained CSS value.
+ * @param {unknown} raw - baseline value.
+ * @param {string} label - human-readable field label for errors.
+ * @returns {string} the normalized value.
+ */
+function normalizeValue(raw, label) {
+  let value = requireValue(raw, label);
+  for (const [from, to] of VALUE_REPLACEMENTS) {
+    value = value.replaceAll(`var(${from})`, to);
+  }
+  return value;
 }
 
 /**
@@ -132,11 +157,11 @@ export function renderTokens(baseline) {
 
   const declarations = [];
   for (const [key, variable] of SIMPLE_TOKENS.slice(0, 4)) {
-    declarations.push([variable, requireValue(scales[key], key)]);
+    declarations.push([variable, normalizeValue(scales[key], key)]);
   }
   const mobile = parseMobileRule(scales.mobileRule);
   for (const [key, variable] of SIMPLE_TOKENS.slice(4)) {
-    declarations.push([variable, requireValue(scales[key], key)]);
+    declarations.push([variable, normalizeValue(scales[key], key)]);
   }
   for (const [key, fields] of COMPOSITE_TOKENS) {
     const scale = scales[key];
@@ -144,7 +169,18 @@ export function renderTokens(baseline) {
       throw new Error(`基线刻度 ${key} 不是复合对象（schemaVersion 2 要求对象），无法生成 tokens.css`);
     }
     for (const [field, variable] of fields) {
-      declarations.push([variable, requireValue(scale[field], `${key}.${field}`)]);
+      declarations.push([variable, normalizeValue(scale[field], `${key}.${field}`)]);
+    }
+  }
+  const declared = new Set(declarations.map(([variable]) => variable));
+  for (const [variable, value] of declarations) {
+    if (/--(?:plugin|mine)-/.test(value)) {
+      throw new Error(`刻度 ${variable} 归一化后仍引用宿主私有变量（${value}），请补 VALUE_REPLACEMENTS`);
+    }
+    for (const match of value.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)) {
+      if (!declared.has(match[1])) {
+        throw new Error(`刻度 ${variable} 引用了本文件未声明的变量 ${match[1]}（${value}）`);
+      }
     }
   }
 

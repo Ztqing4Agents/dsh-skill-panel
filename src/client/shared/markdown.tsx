@@ -7,10 +7,12 @@
  * not take the panel with it, so the boundary below turns any failure into the raw text.
  */
 import { useMemo } from 'react';
+import type { ReactNode } from 'react';
 
 import { MarkdownBoundary, MarkdownSurface } from '../host-shell/discover-shell.tsx';
 import { identityTranslate } from './translate.ts';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
+import type { Translate } from './types.ts';
 
 export { MarkdownBoundary };
 
@@ -24,7 +26,7 @@ export { MarkdownBoundary };
  * @param {Function} t - translate function bound to this plugin's namespace.
  * @returns {{code: object, footnotes: string}} the markdown labels object.
  */
-function labelsOf(t: any) {
+function labelsOf(t: Translate) {
   return {
     code: {
       copyLabel: t('markdown.codeCopy'),
@@ -49,7 +51,7 @@ function labelsOf(t: any) {
  * @param {{text: string, fallback: import('react').ReactNode, t: Function}} props - the markdown, the fallback node and the translate function.
  * @returns {import('react').ReactElement} the rendered document.
  */
-function MarkdownBody({ text, fallback, t }: any) {
+function MarkdownBody({ text, fallback, t }: { text: string; fallback: ReactNode; t?: Translate }) {
   const translate = typeof t === 'function' ? t : identityTranslate;
   const labels = useMemo(() => labelsOf(translate), [translate]);
   return <MarkdownSurface text={text} labels={labels} fallback={fallback} />;
@@ -62,7 +64,7 @@ function MarkdownBody({ text, fallback, t }: any) {
  *   the translate function the host renderer's labels come from.
  * @returns {import('react').ReactElement} the rendered body.
  */
-export function MarkdownBlock({ text, fallbackClassName, t }: any) {
+export function MarkdownBlock({ text, fallbackClassName, t }: { text: string; fallbackClassName?: string | null; t?: Translate }) {
   return (
     // A new text mounts a new body: the key keeps a failure of one document from
     // leaking into the next one.

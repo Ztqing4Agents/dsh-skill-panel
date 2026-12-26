@@ -10,7 +10,7 @@ import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
 import { MarkdownText, Toast } from './primitives.ts';
 import { avatarOf } from '../shared/avatar.ts';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
 
 /** Props of {@link MarkdownBoundary}. */
 export interface MarkdownBoundaryProps {

@@ -3,6 +3,36 @@
  * provider detail, the empty-pane welcome state and the two shared controls.
  */
 import { useEffect, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Check, DetailData, RowRuntime, SkillRow, Translate } from '../../shared/types.ts';
+import type { PluginBlock } from './model.ts';
+
+/** Props of the unified installed-skill detail. */
+interface InstalledDetailProps {
+  detail: DetailData | null;
+  row: SkillRow | null | undefined;
+  rows: Map<string, RowRuntime> | null | undefined;
+  t: Translate;
+  status: string;
+  check?: Check | null;
+  updating?: boolean;
+  deleting?: boolean;
+  iconUrl?: string | null;
+  title: string;
+  expanded?: boolean;
+  updateTarget?: string | null;
+  deleteOpen?: boolean;
+  onRetry?: () => void;
+  onToggle?: (row: SkillRow, enabled: boolean) => void;
+  onCheck?: (row: SkillRow) => void;
+  onUpdate?: (row: SkillRow, to: string) => Promise<void> | void;
+  onExpand?: (next: boolean) => void;
+  onUpdatePrompt?: (target: string | null) => void;
+  onDeletePrompt?: (open: boolean) => void;
+  onDelete?: (row: SkillRow) => void;
+  origin?: string | null;
+  onBackToMarket?: () => void;
+}
 import {
   Button,
   DetailDocument,
@@ -31,7 +61,7 @@ import { IconTile } from '../../host-shell/discover-shell.tsx';
 import { MarkdownBoundary } from '../../shared/markdown.tsx';
 import { UpdateConfirm } from '../market/confirm.tsx';
 import { DeleteConfirm } from './dialogs.tsx';
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import {
   clockText,
   dateText,
@@ -60,7 +90,7 @@ export function InstalledDetail({
   title, expanded = false, updateTarget = null, deleteOpen = false, onRetry, onToggle,
   onCheck, onUpdate, onExpand, onUpdatePrompt, onDeletePrompt, onDelete,
   origin = null, onBackToMarket,
-}: any) {
+}: InstalledDetailProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const key = row === null || row === undefined ? '' : rowKey(row);
 
@@ -75,7 +105,7 @@ export function InstalledDetail({
     unwrap: t('markdown.codeUnwrap'),
     footnotes: t('markdown.footnotes'),
   });
-  const retryNotice: any = useRetryNotice(
+  const retryNotice = useRetryNotice(
     status === 'error' ? t('detail.error') : undefined,
     status === 'loading',
     () => onRetry?.(),
@@ -119,7 +149,7 @@ export function InstalledDetail({
   const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
   const updateLabel = t(updating ? 'detail.updating' : 'detail.updateTo', { version: candidate });
   const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
-  const checkedAt = clockText(Number.isFinite(verdict?.at) ? verdict.at : null);
+  const checkedAt = clockText(typeof verdict?.at === 'number' && Number.isFinite(verdict.at) ? verdict.at : null);
   const showAt = (face === 'upToDate' || face === 'available') && checkedAt !== '';
   const faceText = face === 'upToDate'
     ? t('detail.upToDate')
@@ -380,7 +410,7 @@ export function InstalledDetail({
                   aria-expanded={menuOpen}
                   disabled={deleting || updating || busy}
                   onClick={() => setMenuOpen((open) => !open)}
-                  onKeyDown={(event: any) => {
+                  onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
                     if (menuOpen || event.key !== 'ArrowDown') return;
                     event.preventDefault();
                     setMenuOpen(true);
@@ -473,7 +503,7 @@ export function InstalledDetail({
  * @param {{row: object, t: Function, rows: Map<string, object>, onToggle: Function}} props - row and handlers.
  * @returns {import('react').ReactElement} the information row.
  */
-function SkillCallRow({ row, t, rows, onToggle }: any) {
+function SkillCallRow({ row, t, rows, onToggle }: { row: SkillRow; t: Translate; rows: Map<string, RowRuntime>; onToggle?: (row: SkillRow, enabled: boolean) => void }) {
   const key = rowKey(row);
   const mode = switchMode(row);
   const pending = isPending(rows, key);
@@ -501,7 +531,7 @@ function SkillCallRow({ row, t, rows, onToggle }: any) {
               checked={row.enabled === true}
               disabled={pending}
               label={t(row.enabled === true ? 'row.disable' : 'row.enable', { name: row.name })}
-              onChange={(next: any) => onToggle?.(row, next)}
+              onChange={(next: boolean) => onToggle?.(row, next)}
             />
           )}
       </div>
@@ -514,8 +544,8 @@ function SkillCallRow({ row, t, rows, onToggle }: any) {
  * @param {{block: object, t: Function, rows: Map<string, object>, onToggle: Function}} props - block and handlers.
  * @returns {import('react').ReactElement} the detail.
  */
-export function PluginDetail({ block, t, rows, onToggle }: any) {
-  const running = block.skills.filter((row: any) => row.enabled === true).length;
+export function PluginDetail({ block, t, rows, onToggle }: { block: PluginBlock; t: Translate; rows: Map<string, RowRuntime>; onToggle?: (row: SkillRow, enabled: boolean) => void }) {
+  const running = block.skills.filter((row) => row.enabled === true).length;
   return (
     <DetailFrame
       rootAttrs={{ 'data-skc-plugin-detail': block.provider, 'data-skc-plugin-pkg': block.key }}
@@ -552,7 +582,7 @@ export function PluginDetail({ block, t, rows, onToggle }: any) {
             </span>
           </div>
           <div className={cn('callList')}>
-            {block.skills.map((row: any) => (
+            {block.skills.map((row) => (
               <SkillCallRow key={row.name} row={row} t={t} rows={rows} onToggle={onToggle} />
             ))}
           </div>
@@ -595,7 +625,7 @@ export function PluginDetail({ block, t, rows, onToggle }: any) {
  * @param {{hasSkills: boolean, t: Function}} props - whether any skill entry exists, and translate.
  * @returns {import('react').ReactElement} the pane.
  */
-export function WelcomePane({ hasSkills, t }: any) {
+export function WelcomePane({ hasSkills, t }: { hasSkills: boolean; t: Translate }) {
   const titleKey = hasSkills ? 'welcome.selectTitle' : 'welcome.emptyTitle';
   const hintKey = hasSkills ? 'welcome.selectHint' : 'welcome.emptyHint';
   return (
@@ -619,7 +649,7 @@ export function WelcomePane({ hasSkills, t }: any) {
  * @param {{row: object, t: Function}} props - the row and the translate function.
  * @returns {import('react').ReactElement} the marker.
  */
-export function ReadonlyTag({ row, t }: any) {
+export function ReadonlyTag({ row, t }: { row: SkillRow; t: Translate }) {
   return (
     <span className={cn('roTag')} title={t('row.symlinkTitle', { path: row.realPath ?? '' })}>
       <IconLinkOutlineRegular size={12} aria-hidden="true" />
@@ -639,7 +669,15 @@ export function ReadonlyTag({ row, t }: any) {
  */
 export function EnableControl({
   row, t, pending = false, onToggle, primary = false, size = 'md', className,
-}: any) {
+}: {
+  row: SkillRow | null | undefined;
+  t: Translate;
+  pending?: boolean;
+  onToggle?: (row: SkillRow, enabled: boolean) => void;
+  primary?: boolean;
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
   const enabled = row?.enabled === true;
   const label = t(enabled ? 'detail.disableAction' : 'detail.enableAction');
   const icon = pending
@@ -656,7 +694,7 @@ export function EnableControl({
       aria-busy={pending}
       disabled={pending}
       icon={icon}
-      onClick={() => onToggle?.(row, !enabled)}
+      onClick={() => onToggle?.(row as SkillRow, !enabled)}
     >
       {label}
     </Button>

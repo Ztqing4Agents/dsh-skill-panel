@@ -41,7 +41,7 @@
 
 - **客户端分层**：`app/`（组合根、runtime、coordinator）→ `domains/{installed,market,updates}`（各含 `store.ts` / `controller.ts`）→ `shared/`；`host-shell/` 只留纯展示壳与 `primitives.ts` 唯一出口。
 - **运行时与联动**：`createAppRuntime()` 每 apply 建一套三切片 store 与控制器，`dispose()` 收订阅 / 定时器 / 代际令牌；跨切片联动只走 `coordinator` 四联动（安装标脏重读、升级写 checks、locale 同步、`detailOrigin` 往返）。
-- **样式管线**：样式由 `host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css` 三份真实 CSS 拼装，宿主刻度令牌由基线文件确定性生成并随样式表发布；构建期按白名单把原语类双写提特异性，规则仍用字面量 / 自有变量。
+- **样式管线**：样式由 `host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css` 三份真实 CSS 拼装，宿主刻度令牌由基线文件确定性生成并随样式表发布；构建期按白名单把原语类双写提特异性，layout.css 布局刻度引用 --skc-host-*，取值与宿主基线一致。
 - **后端收口**：写路由统一走 `wrapper.js`（`parseBody`、`mutating` Origin 回环校验、`RouteError` + 四张 status 表、每次失败一行日志），所有写共用 `lib/shared/write-lock.js` 同一张锁表；`install` 拆为 fetch / stage / swap 三段且三级回滚语义不变，`index.js` 以 `WeakSet<ctx>` 守重入，`detail` 按声明名直查目标目录并回退完整 `collect`。
 
 #### 1.2 包形态与接线
@@ -170,7 +170,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 **决定**：
 
-- 源码：`src/client/app/*.ts(x)`、`domains/*/*.ts(x)`、`host-shell/*.ts|*.tsx`、`shared/*.ts(x)|*.css`，**普通 ESM**，纯逻辑模块（`domains/installed/model.ts`、`styles.js`、`app/selectors.ts` 等）**不含 JSX**，可被 node 直接 import；`.css` 由构建与测试加载器当文本导入并做原语类双写。
+- 源码：`src/client/app/*.ts(x)`、`domains/*/*.ts(x)`、`host-shell/*.ts|*.tsx`、`shared/*.ts(x)|*.css`，**普通 ESM**，纯逻辑模块（`domains/installed/model.ts`、`styles.ts`、`app/selectors.ts` 等）**不含 JSX**，可被 node 直接 import；`.css` 由构建与测试加载器当文本导入并做原语类双写。
 - 产物：`client.js`（仓库根）—— `scripts/build-client.mjs` 用 esbuild 打成 **CJS 单文件**，再套上 `__ModuleLoader__.load` 外壳；**产物入库**（本插件靠 `link:` 安装，没有 install 步骤，不提交产物就没有可用的浏览器半部）。
 - 版本锁定与守卫：`esbuild@0.25.0`（与 `PROF/@michengai/dsh-skills-manager` 的 devDependency 同版本），并在 `scripts/check-client.mjs` 里做「重打一次 → 与已提交产物逐字节比对」，防止「改了源码忘了 build」。
 - 若 `npm install` 不可用（离线）：已提交的 `client.js` 仍可运行；`npm run build` 会失败并明确报错，不会静默产出半成品。

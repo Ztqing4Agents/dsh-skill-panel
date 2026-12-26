@@ -23,8 +23,9 @@ import en from '../../../locale/en.json';
 import zh from '../../../locale/zh.json';
 import { createAppRuntime } from './runtime.ts';
 import { SkillsPage } from './page.tsx';
-import { injectStyles } from '../styles.js';
+import { injectStyles } from '../styles.ts';
 import { ToastHost } from '../shared/toast.tsx';
+import type { HostCtx } from '../host-shell/cordis-bridge.ts';
 
 /** Locale namespace this plugin owns. */
 export const NS = 'dsh-skill-panel';
@@ -48,7 +49,7 @@ export const inject = ['slots', 'locale', 'uiWorkspace'];
  * @param {{size?: number}} props - the sidebar's icon share.
  * @returns {import('react').ReactElement} the icon.
  */
-function SkillsPanelIcon({ size }: any) {
+function SkillsPanelIcon({ size }: { size?: number }) {
   return <IconSkillOutlineRegular size={size} />;
 }
 
@@ -57,7 +58,7 @@ function SkillsPanelIcon({ size }: any) {
  * @param {object} ctx - client root context carrying slots and locale.
  * @returns {void}
  */
-export function apply(ctx: any) {
+export function apply(ctx: HostCtx) {
   ctx.effect(
     () => ctx.locale.register(NS, { zh: uiDictionary(zh), en: uiDictionary(en) }),
     'dsh-skill-panel: dictionaries',
@@ -65,7 +66,7 @@ export function apply(ctx: any) {
   injectStyles();
   const t = ctx.locale.bind(NS);
   const runtime = createAppRuntime({ t });
-  const disposers: any[] = [];
+  const disposers: Array<() => void> = [];
   // Read once, then followed: the panel outlives tab switches, so a mount-time-only read
   // would keep the old language until the whole page is rebuilt.
   runtime.coordinator.setLocale(activeLocaleOf(ctx));

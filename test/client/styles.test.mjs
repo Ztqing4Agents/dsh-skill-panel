@@ -1,5 +1,5 @@
 /**
- * `src/client/styles.js` — one class-name helper and one stylesheet string.
+ * `src/client/styles.ts` — one class-name helper and one stylesheet string.
  * Contract: AGENTS.md hard rule 4 and docs/contracts/visual.md.
  */
 import assert from 'node:assert/strict';
@@ -8,8 +8,8 @@ import { join } from 'node:path';
 
 import { primitiveClassNames, primitiveSelectorDoublingViolations, ruleBlocks, specificityOf, subjectCompounds } from '../helpers/skc-css.mjs';
 import { ROOT } from '../helpers/ssr.mjs';
-import { cn, injectStyles } from '../../src/client/styles.js';
-import * as styles from '../../src/client/styles.js';
+import { cn, injectStyles } from '../../src/client/styles.ts';
+import * as styles from '../../src/client/styles.ts';
 
 test('cn 给每个名字加 skc_ 前缀，不泄漏宿主类名', () => {
   assert.equal(cn('page'), 'skc_page');
@@ -17,7 +17,7 @@ test('cn 给每个名字加 skc_ 前缀，不泄漏宿主类名', () => {
   assert.equal(cn(''), 'skc_');
 });
 
-test('styles.js 只导出 cn 与 injectStyles 两个口子', () => {
+test('styles.ts 只导出 cn 与 injectStyles 两个口子', () => {
   assert.deepEqual(Object.keys(styles).sort(), ['cn', 'injectStyles']);
 });
 
@@ -83,7 +83,7 @@ test('A.5 图标：.skc_iconTile 是 48 内容盒、17/700 大写首字母、颜
   const body = ruleBody(css, '.skc_iconTile');
   for (const declaration of [
     'border: .5px solid var(--dsw-alias-border-l3)', 'border-radius: var(--dsw-radius-lg)',
-    'width: 48px', 'height: 48px', 'background: var(--skc-avatar-bg, transparent)',
+    'width: var(--skc-host-card-icon-size)', 'height: var(--skc-host-card-icon-size)', 'background: var(--skc-avatar-bg, transparent)',
     'background-clip: padding-box', 'color: var(--skc-avatar-ink, var(--dsw-alias-label-secondary))',
     'font-size: 17px', 'font-weight: 700', 'text-transform: uppercase', 'display: inline-flex',
   ]) assert.ok(body.includes(declaration), `容器写了 ${declaration}`);
@@ -103,7 +103,7 @@ test('A.6 骨架图标：.skc_skeletonIcon 覆盖底色并排在 .skc_iconTile �
 test('A.5 详情 Hero 图标：48×48、radius-md、与侧栏一致的头像底色、实图铺满 48 框、内描边 .5px border-l2；标题 22/20、描述 14', () => {
   const css = capturedCss();
   const icon = ruleBody(css, '.skc_detailHeroIcon');
-  for (const declaration of ['width: 48px', 'height: 48px', 'border-radius: var(--dsw-radius-md)', 'background: var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))']) {
+  for (const declaration of ['width: var(--skc-host-card-icon-size)', 'height: var(--skc-host-card-icon-size)', 'border-radius: var(--dsw-radius-md)', 'background: var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))']) {
     assert.ok(icon.includes(declaration), `Hero 图标写了 ${declaration}`);
   }
   assert.match(ruleBody(css, '.skc_detailHeroIcon::after'), /border:\s*\.5px solid var\(--dsw-alias-border-l2\)/);
@@ -131,7 +131,7 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.equal(/(\.skc_pageBody|\.skc_workspace|\.skc_navigationShell)\{[^}]*scrollbar-gutter/.test(css), false, '外层与侧栏不留旧 stable 沟槽');
   assert.match(body, /position:\s*relative/);
   assert.match(body, /overflow:\s*hidden auto/);
-  assert.match(body, /--skc-mine-top-offset:\s*calc\(52px \+ 1px\)/, '顶栏底线偏移 53px');
+  assert.match(body, /--skc-mine-top-offset:\s*calc\(var\(--skc-host-header-compact-height\) \+ 1px\)/, '顶栏底线偏移取宿主令牌（52px + 1px）');
   assert.match(body, /align-items:\s*flex-start/, '工作区形态');
   assert.match(body, /gap:\s*0/);
   assert.equal(/overflow(-y)?:\s*[^;]*\bscroll\b/.test(body), false, '外层工作区不得出现 overflow-y: scroll');
@@ -162,8 +162,8 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.match(ruleBody(css, '.skc_searchHeader\[data-scrolled\]'), /border-bottom-color:\s*var\(--dsw-alias-border-l3\)/);
   assert.equal(css.includes('skc_searchDivider'), false, '滚动分割线不再动态插删 DOM');
   assert.equal(css.includes('skc_marketSourceSelect'), true, '来源下拉带独立对齐类');
-  assert.match(ruleBody(css, '.skc_tabPanel'), /max-width:\s*1000px; margin:\s*0 auto; box-sizing:\s*border-box; padding:\s*20px 20px 48px/);
-  assert.match(ruleBody(css, '.skc_tabPanel > *'), /max-width:\s*960px/);
+  assert.match(ruleBody(css, '.skc_tabPanel'), /max-width:\s*var\(--skc-host-market-outer-max\); margin:\s*0 auto; box-sizing:\s*border-box; padding:\s*20px 20px 48px/);
+  assert.match(ruleBody(css, '.skc_tabPanel > *'), /max-width:\s*var\(--skc-host-page-content-max\)/);
   assert.equal(/margin-left:\s*-8px/.test(ruleBody(css, '.skc_marketSelect')), false, '排序下拉不带负左边距');
   assert.match(ruleBody(css, '.skc_marketSourceSelect'), /margin-left:\s*-8px/);
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /border:\s*\.5px solid var\(--dsw-alias-settings-card-stroke, var\(--dsw-alias-border-l3\)\)/);
@@ -290,9 +290,10 @@ test('K169 .skc_detailDanger 与宿主 danger 等价：两条声明、几何不�
 test('K136 工作区双栏、侧栏宽度/搜索/行/详情列的阶段2刻度与精修批 2 精细刻度', () => {
   const css = capturedCss();
   const ws = ruleBody(css, '.skc_workspace');
-  assert.match(ws, /grid-template-columns:\s*var\(--skc-mine-sidebar-width, 228px\) minmax\(0, 1fr\)/);
+  assert.match(ws, /--skc-host-workspace-grid-columns:\s*var\(--skc-mine-sidebar-width, var\(--skc-host-mine-sidebar-width\)\) minmax\(0, 1fr\)/);
+  assert.match(ws, /grid-template-columns:\s*var\(--skc-host-workspace-grid-columns\)/);
   assert.match(ws, /gap:\s*0/);
-  assert.match(ws, /--skc-mine-top-offset:\s*calc\(52px \+ 1px\)/);
+  assert.match(ws, /--skc-mine-top-offset:\s*calc\(var\(--skc-host-header-compact-height\) \+ 1px\)/);
   assert.match(ruleBody(css, '.skc_searchHeader'), /padding-block:\s*14px/);
   const field = ruleBody(css, '.skc_searchField');
   for (const declaration of ['height: 32px', 'border: .5px solid var(--dsw-alias-border-l4)', 'border-radius: var(--dsw-radius-md)']) assert.ok(field.includes(declaration), declaration);
@@ -308,8 +309,9 @@ test('K136 工作区双栏、侧栏宽度/搜索/行/详情列的阶段2刻度�
   assert.match(ruleBody(css, '.skc_entryIconImg'), /width:\s*22px; height:\s*22px; object-fit:\s*contain; border-radius:\s*var\(--dsw-radius-sm\)/);
   assert.match(ruleBody(css, '.skc_entryLetter'), /width:\s*22px; height:\s*22px/);
   assert.match(ruleBody(css, '.skc_entryLetter'), /font-size:\s*11px/);
-  assert.match(ruleBody(css, '.skc_detailColumns'), /grid-template-columns:\s*minmax\(0, 1fr\) 260px/);
-  assert.match(ruleBody(css, '.skc_detailColumns'), /gap:\s*32px 64px/);
+  assert.match(ruleBody(css, '.skc_detailColumns'), /grid-template-columns:\s*var\(--skc-host-detail-columns\)/);
+  assert.match(ruleBody(css, '.skc_detailColumns'), /gap:\s*var\(--skc-host-detail-gap\)/);
+  assert.match(ruleBody(css, '.skc_detailColumns'), /margin-top:\s*var\(--skc-host-detail-margin-top\)/);
   assert.match(ruleBody(css, '.skc_detailRail'), /position:\s*static/);
   assert.match(ruleBody(css, '.skc_workspaceContent'), /padding:\s*44px 40px 40px/);
   assert.match(ruleBody(css, '.skc_workspace[data-compact] .skc_workspaceContent'), /padding:\s*20px 20px 40px/);
@@ -342,7 +344,7 @@ test('0.4 页头：52px sticky 单行、底线 T 字交角、下划线页签、�
     assert.ok(bar.includes(declaration), `页头条写了 ${declaration}`);
   }
   const head = ruleBody(css, '\n.skc_pageHead');
-  for (const declaration of ['min-height: 52px', 'padding-block: 8px', 'display: grid', 'grid-template-columns: minmax(0, 1fr) auto', 'align-items: center', 'gap: 12px']) {
+  for (const declaration of ['min-height: var(--skc-host-header-compact-height)', 'padding-block: 8px', 'display: grid', 'grid-template-columns: minmax(0, 1fr) auto', 'align-items: center', 'gap: 12px']) {
     assert.ok(head.includes(declaration), `页头行写了 ${declaration}`);
   }
   const title = ruleBody(css, '.skc_pageTitle');

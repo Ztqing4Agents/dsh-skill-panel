@@ -21,7 +21,7 @@ import {
   StateDot,
   Tooltip,
 } from './primitives.ts';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
 
 /** Every visible string of the chrome, already translated by the wrapper. */
 export interface PageChromeLabels {

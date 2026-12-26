@@ -170,6 +170,8 @@
 
 ### A.10 工作区、侧栏与统一详情（阶段 2，0.4.0-alpha.1 宿主实测）
 
+`layout.css` 的布局刻度经 `--skc-host-*` 取值（`tokens.css` 由 `docs/reference/host-baseline.json` 生成），本节的 px 数是其计算值。
+
 ```css
 .skc_workspace{
   --skc-mine-top-offset: calc(52px + 1px);

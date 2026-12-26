@@ -6,6 +6,27 @@
  * effects, and this module keeps the JSX skeleton so the composition root stays small.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
+import type { AppRuntime, AppStore } from '../../app/runtime.ts';
+import type { SkillsView } from '../../app/selectors.ts';
+import type { InstalledView } from './controller.ts';
+import type { SkillRow, Translate } from '../../shared/types.ts';
+
+/** Props of the installed workspace view. */
+export interface InstalledWorkspaceProps {
+  t: Translate;
+  store: AppStore;
+  state: SkillsView;
+  view: InstalledView;
+  runtime: AppRuntime;
+  compact: boolean;
+  sidebarWidth: number;
+  onResizeSidebar: (next: number) => void;
+  bodyRef: RefObject<HTMLDivElement | null>;
+  detailPaneRef: RefObject<HTMLDivElement | null>;
+  sidebarListRef: RefObject<HTMLDivElement | null>;
+  onCompactScroll: (top: number) => void;
+}
 import {
   Button,
   IconWarningOutlineRegular,
@@ -15,7 +36,7 @@ import {
   MasterDetail,
   MobileBackBar,
 } from '../../host-shell/master-detail.tsx';
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import { SidebarList } from './sidebar.tsx';
 import { InstalledDetail, PluginDetail, WelcomePane } from './detail.tsx';
 import {
@@ -36,10 +57,10 @@ const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEf
  * @param {any} input - `{store, runtime, state, compact}`.
  * @returns {any} the refs the workspace binds, the body getter and the compact-offset sink.
  */
-export function useInstalledWorkspace({ store, runtime, state, compact }: any) {
-  const bodyRef = useRef<any>(null);
-  const detailPaneRef = useRef<any>(null);
-  const sidebarListRef = useRef<any>(null);
+export function useInstalledWorkspace({ store, runtime, state, compact }: { store: AppStore; runtime: AppRuntime; state: SkillsView; compact: boolean }) {
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const detailPaneRef = useRef<HTMLDivElement | null>(null);
+  const sidebarListRef = useRef<HTMLDivElement | null>(null);
   const compactListScrollTopRef = useRef(0);
   const wasCompactRef = useRef(compact);
   const wasSelectedRef = useRef(false);
@@ -111,7 +132,7 @@ export function useInstalledWorkspace({ store, runtime, state, compact }: any) {
     detailPaneRef,
     sidebarListRef,
     getBody,
-    onCompactScroll: (top: any) => { compactListScrollTopRef.current = top; },
+    onCompactScroll: (top: number) => { compactListScrollTopRef.current = top; },
   };
 }
 
@@ -120,7 +141,7 @@ export function useInstalledWorkspace({ store, runtime, state, compact }: any) {
  * @param {any} props - page state, runtime, view snapshot, refs and sidebar controls.
  * @returns {import('react').ReactElement} the workspace.
  */
-export function installedWorkspace(props: any) {
+export function installedWorkspace(props: InstalledWorkspaceProps) {
   const {
     t, store, state, view, runtime, compact, sidebarWidth, onResizeSidebar,
     bodyRef, detailPaneRef, sidebarListRef, onCompactScroll,
@@ -142,13 +163,13 @@ export function installedWorkspace(props: any) {
   const failedFirst = state.status === 'error' && state.payload === null;
   const groups = toGroups(state.payload);
   const counts = state.payload?.counts;
-  const excluded = Number.isInteger(counts?.excluded) ? counts.excluded : 0;
+  const excluded = typeof counts?.excluded === 'number' && Number.isInteger(counts.excluded) ? counts.excluded : 0;
   const hasSelection = detailKey !== null || pluginBlock !== null;
   const selectedEntryId = detailKey !== null ? detailKey : (pluginBlock !== null ? `plugin:${pluginBlock.key}` : null);
   const hasAnySkill = groups.some((group) => group.skills.length > 0);
   const fromMarket = store.getSnapshot().detailOrigin === 'market';
 
-  const selectEntry = (entry: any) => {
+  const selectEntry = (entry: { kind?: string; row?: SkillRow; block?: { key: string } }) => {
     controller.selectEntry(entry, {
       compact,
       body: bodyRef.current,
@@ -156,11 +177,11 @@ export function installedWorkspace(props: any) {
       onCompactScroll,
     });
   };
-  const onToggle = (row: any, enabled: any) => { void controller.toggle(row, enabled); };
-  const runUpdate = (row: any, to: any) => { void controller.runUpdate(row, to); };
-  const runRemove = (row: any) => { void controller.runRemove(row); };
+  const onToggle = (row: SkillRow, enabled: boolean) => { void controller.toggle(row, enabled); };
+  const runUpdate = (row: SkillRow, to: string) => { void controller.runUpdate(row, to); };
+  const runRemove = (row: SkillRow) => { void controller.runRemove(row); };
   const retryDetail = () => controller.retryDetail(detailRow);
-  const recheckDetail = (row: any) => { runtime.updates.recheck(row); };
+  const recheckDetail = (row: SkillRow) => { runtime.updates.recheck(row); };
   const returnToMarket = () => { runtime.coordinator.returnToMarket(); };
   const clearSelection = () => controller.clearSelection();
 
@@ -246,11 +267,11 @@ export function installedWorkspace(props: any) {
                 onToggle={onToggle}
                 onCheck={recheckDetail}
                 onUpdate={runUpdate}
-                onExpand={(next: any) => controller.setExpanded(next === true)}
-                onUpdatePrompt={(target: any) => controller.setUpdateTarget(target)}
+                onExpand={(next: boolean) => controller.setExpanded(next === true)}
+                onUpdatePrompt={(target: string | null) => controller.setUpdateTarget(target)}
                 deleteOpen={view.deleteOpen}
-                onDeletePrompt={(open: any) => controller.setDeleteOpen(open === true)}
-                onDelete={(row: any) => { void runRemove(row); }}
+                onDeletePrompt={(open: boolean) => controller.setDeleteOpen(open === true)}
+                onDelete={(row: SkillRow) => { void runRemove(row); }}
                 origin={compact ? null : (fromMarket ? 'market' : null)}
                 onBackToMarket={returnToMarket}
               />

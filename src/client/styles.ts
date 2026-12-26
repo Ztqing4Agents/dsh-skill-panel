@@ -34,7 +34,7 @@ const STYLE_ID = 'dsh-skill-panel/client.css';
  * @param {...(string|null|undefined)} names - camelCase keys declared in the stylesheet.
  * @returns {string} the class attribute value.
  */
-export function cn(...names) {
+export function cn(...names: Array<string | null | undefined>): string {
   // Call sites pass optional class names (`cn('cardIcon', className)`), so a missing one
   // must simply be absent - never `skc_undefined` in the DOM. Strings keep their exact
   // old behaviour, empty string included (`cn('')` has always been `skc_`, and
@@ -46,13 +46,13 @@ export function cn(...names) {
 }
 
 /** The stylesheet text. */
-const CSS = [tokens, layout, feature].join('\n');
+const CSS: string = [tokens, layout, feature].join('\n');
 
 /**
  * Install the stylesheet once per document, keyed by the plugin's own hook.
  * @returns {void}
  */
-export function injectStyles() {
+export function injectStyles(): void {
   if (typeof document === 'undefined') return;
   const selector = `style[data-plugin-css=${JSON.stringify(STYLE_ID)}]`;
   if (document.querySelector(selector) !== null) return;

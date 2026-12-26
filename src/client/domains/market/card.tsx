@@ -39,7 +39,7 @@ import { Button, StateDot } from '../../host-shell/primitives.ts';
 import { MarketCardFrame } from '../../host-shell/discover-shell.tsx';
 import { tileElement, useIconState } from '../../host-shell/discover-shell.tsx';
 import { SourceMark, StatMark } from './marks.tsx';
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import {
   iconUrlOf,
   installViewOf,
@@ -48,6 +48,9 @@ import {
   sourceLabelOf,
   statSegments,
 } from './model.ts';
+import type { InstallView } from './model.ts';
+import type { MarketState } from './store.ts';
+import type { MarketItem, Translate } from '../../shared/types.ts';
 
 /** The action's own label per resting state; the two in-flight states draw their own seat. */
 const VIEW_LABELS: Record<string, string> = {
@@ -78,8 +81,17 @@ const BUSY_LABELS: Record<string, string> = {
  */
 export function InstallAction({
   item, market, t, size = 'sm', className, onInstall, onUpdate, onOpenInstalled,
-}: any) {
-  const view: any = installViewOf(market, marketKeyOf(item), item);
+}: {
+  item: MarketItem;
+  market: MarketState;
+  t: Translate;
+  size?: string;
+  className?: string;
+  onInstall: (item: MarketItem) => void;
+  onUpdate?: (item: MarketItem) => void;
+  onOpenInstalled?: (item: MarketItem) => void;
+}) {
+  const view: InstallView = installViewOf(market, marketKeyOf(item), item);
   const name = item.displayName || item.slug || '';
   if (view.state === 'installing' || view.state === 'updating') {
     return (
@@ -91,7 +103,7 @@ export function InstallAction({
           <StateDot state="ongoing" />
         </span>
         <Button variant="outline" size={size} className={className} disabled>
-          {t(BUSY_LABELS[view.state])}
+          {t(BUSY_LABELS[view.state] ?? 'market.installing')}
         </Button>
       </span>
     );
@@ -110,7 +122,7 @@ export function InstallAction({
         title={view.state === 'installed' && view.path !== '' ? t('market.installedTitle', { path: view.path }) : undefined}
         onClick={() => onOpenInstalled(item)}
       >
-        {t(VIEW_LABELS[view.state])}
+        {t(VIEW_LABELS[view.state] ?? 'market.install')}
       </Button>
     );
   }
@@ -126,7 +138,7 @@ export function InstallAction({
       title={view.state === 'installed' && view.path !== '' ? t('market.installedTitle', { path: view.path }) : undefined}
       onClick={done ? undefined : () => run(item)}
     >
-      {t(VIEW_LABELS[view.state])}
+      {t(VIEW_LABELS[view.state] ?? 'market.install')}
     </Button>
   );
 }
@@ -142,7 +154,7 @@ export function InstallAction({
  *   and an extra class for the box.
  * @returns {import('react').ReactElement} the tile.
  */
-export function MarketIcon({ item, title, market, className, imageClass }: any) {
+export function MarketIcon({ item, title, market, className, imageClass }: { item: MarketItem; title: string; market: MarketState; className?: string; imageClass?: string }) {
   const iconUrl = iconUrlOf(item, market);
   return tileElement({ iconUrl, title, className, imageClass }, useIconState(iconUrl));
 }
@@ -155,8 +167,8 @@ export function MarketIcon({ item, title, market, className, imageClass }: any) 
  * @param {Function} t - translator.
  * @returns {string} the metadata line.
  */
-function listMetaText(item: any, market: any, t: any) {
-  const parts = [];
+function listMetaText(item: MarketItem, market: MarketState, t: Translate): string {
+  const parts: string[] = [];
   if (typeof item.version === 'string' && item.version !== '') parts.push(t('market.metaVersion', { version: item.version }));
   const source = sourceLabelOf(item.sourceId, t);
   if (source !== '') parts.push(source);
@@ -175,13 +187,22 @@ function listMetaText(item: any, market: any, t: any) {
  */
 export function MarketCard({
   item, market, t, view = 'list', onOpen, onInstall, onUpdate, onOpenInstalled,
-}: any) {
+}: {
+  item: MarketItem;
+  market: MarketState;
+  t: Translate;
+  view?: string;
+  onOpen: (item: MarketItem) => void;
+  onInstall: (item: MarketItem) => void;
+  onUpdate?: (item: MarketItem) => void;
+  onOpenInstalled?: (item: MarketItem) => void;
+}) {
   const key = marketKeyOf(item);
   const title = item.displayName || item.slug || '';
   const list = view === 'grid' ? false : true;
   const segments = metaSegments(item);
   const stats = statSegments(item, market.locale);
-  const tags = Array.isArray(item.tags) ? item.tags : [];
+  const tags: string[] = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string') : [];
   const srcView = installViewOf(market, key, item);
   const source = sourceLabelOf(item.sourceId, t);
   const metaText = list ? listMetaText(item, market, t) : '';
@@ -247,7 +268,7 @@ export function MarketCard({
             : null}
           {tags.length === 0 ? null : (
             <ul className={cn('marketTags')}>
-              {tags.map((tag: any) => <li key={tag} className={cn('marketTag')} title={tag}>{tag}</li>)}
+              {tags.map((tag) => <li key={tag} className={cn('marketTag')} title={tag}>{tag}</li>)}
             </ul>
           )}
           {stats.every((slot) => slot.present === false) ? null : (

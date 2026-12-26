@@ -5,9 +5,38 @@
  * composed store in `app/runtime.ts` because it also rewrites the installed payload.
  */
 import { identityOf } from '../installed/model.ts';
+import type { AppliedUpdate, Check, ListPayload, MarketVersion } from '../../shared/types.ts';
+
+/** What the refresh round reports while it runs. */
+export interface RefreshProgress {
+  phase: 'loading' | 'checking';
+  total: number;
+  current: number;
+  keys: string[];
+}
+
+/** The updates slice state. */
+export interface UpdatesState {
+  checks: Record<string, Check>;
+  refreshProgress: RefreshProgress | null;
+}
+
+/** Collaborators the updates store takes from the composed store. */
+export interface UpdatesDeps {
+  getPayload: () => ListPayload | null;
+  onChange?: () => void;
+}
+
+/** The progress patch accepted by `progressSet`. */
+export interface ProgressPatch {
+  phase?: string;
+  total?: number;
+  current?: number;
+  keys?: string[];
+}
 
 /** A fresh updates-slice state. */
-export function initialUpdatesState() {
+export function initialUpdatesState(): UpdatesState {
   return {
     // The update checks, one entry per upstream identity (`source:owner:slug`).
     checks: {},
@@ -24,13 +53,13 @@ export function initialUpdatesState() {
  * @param {number} at - epoch milliseconds for the landed verdicts.
  * @returns {Record<string, any> | null} the new checks map, or null when the input is unusable.
  */
-export function appliedChecks(checks: any, applied: any, at: any) {
+export function appliedChecks(checks: Record<string, Check>, applied: AppliedUpdate, at: number): Record<string, Check> | null {
   const identity = typeof applied?.identity === 'string' ? applied.identity : '';
   const version = typeof applied?.version === 'string' && applied.version !== '' ? applied.version : null;
   const fromIdentity = typeof applied?.fromIdentity === 'string' ? applied.fromIdentity : '';
   if (identity === '' || version === null) return null;
   /** The verdict one identity lands at: this version *is* the latest. */
-  const landed = (key: any) => ({
+  const landed = (key: string): Check => ({
     key,
     phase: 'ready',
     busy: false,
@@ -51,13 +80,13 @@ export function appliedChecks(checks: any, applied: any, at: any) {
 
 /**
  * Create one updates-slice store.
- * @param {{getPayload: () => any, onChange?: () => void}} deps - installed payload reader and change hook.
- * @returns {{getState: () => any, set: (patch: any) => void, actions: any}} the slice store.
+ * @param {UpdatesDeps} deps - installed payload reader and change hook.
+ * @returns {{getState: () => UpdatesState, set: (patch: Partial<UpdatesState>) => void, actions: UpdatesActions}} the slice store.
  */
-export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
-  let state: any = initialUpdatesState();
+export function createUpdatesStore({ getPayload, onChange = () => {} }: UpdatesDeps) {
+  let state: UpdatesState = initialUpdatesState();
 
-  const set = (patch: any) => {
+  const set = (patch: Partial<UpdatesState>) => {
     state = { ...state, ...patch };
     onChange();
   };
@@ -69,7 +98,7 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
      * @param {any} check - the verdict, or null to forget it.
      * @returns {void}
      */
-    versionsPatch: (key: any, check: any) => {
+    versionsPatch: (key: string, check: Check | null) => {
       if (typeof key !== 'string' || key === '') return;
       const checks = { ...state.checks };
       if (check === null) delete checks[key];
@@ -84,11 +113,11 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
      * @returns {void}
      */
     dropStaleVersions: () => {
-      const checks: any = state.checks ?? {};
+      const checks: Record<string, Check> = state.checks ?? {};
       const payload = getPayload();
       const groups = Array.isArray(payload?.groups) ? payload.groups : [];
-      const rows = groups.flatMap((group: any) => (Array.isArray(group?.skills) ? group.skills : []));
-      const versions = new Map<string, any>();
+      const rows = groups.flatMap((group) => (Array.isArray(group?.skills) ? group.skills : []));
+      const versions = new Map<string, string | null>();
       for (const row of rows) {
         const key = identityOf(row?.upstream);
         if (key === '') continue;
@@ -96,7 +125,7 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
       }
       const keep: Record<string, any> = {};
       let dropped = false;
-      for (const [key, check] of Object.entries(checks) as [string, any][]) {
+      for (const [key, check] of Object.entries(checks) as [string, Check][]) {
         const version = versions.get(key);
         const alive = version !== undefined && version !== null;
         // A check still in flight is kept (it will answer for the version on screen), and so
@@ -112,11 +141,10 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
 
     /**
      * The refresh round's stage - the **only** writer of `refreshProgress`.
-     * @param {{phase: 'loading'|'checking', current?: number, total?: number, keys?: string[]}|null} progress
-     *   - the stage, or null to clear it.
+     * @param {ProgressPatch|null} progress - the stage, or null to clear it.
      * @returns {void}
      */
-    progressSet: (progress: any) => {
+    progressSet: (progress: ProgressPatch | null) => {
       if (progress === null || progress === undefined) {
         if (state.refreshProgress === null) return;
         set({ refreshProgress: null });
@@ -126,25 +154,25 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
       set({
         refreshProgress: {
           phase,
-          total: Number.isInteger(progress.total) ? progress.total : 0,
-          current: Number.isInteger(progress.current) ? progress.current : 0,
+          total: typeof progress.total === 'number' && Number.isInteger(progress.total) ? progress.total : 0,
+          current: typeof progress.current === 'number' && Number.isInteger(progress.current) ? progress.current : 0,
           keys: Array.isArray(progress.keys) ? progress.keys : [],
         },
       });
     },
     /**
      * Answers landed. Merged by identity, never by "who is open".
-     * @param {any[]} entries - one entry per identity.
+     * @param {Check[]} entries - one entry per identity.
      * @returns {void}
      */
-    checkLanded: (entries: any) => {
+    checkLanded: (entries: Check[]) => {
       const list = Array.isArray(entries) ? entries : [];
       const checks = { ...state.checks };
       let touched = false;
       for (const entry of list) {
         const key = typeof entry?.key === 'string' ? entry.key : '';
         if (key === '') continue;
-        const next = {
+        const next: Check = {
           key,
           phase: 'failed',
           busy: false,
@@ -153,11 +181,12 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
           total: 0,
           at: checks[key]?.at ?? null,
           reason: null,
-          ...entry,
         };
+        Object.assign(next, entry);
+        next.key = key;
         // The readers drop unusable rows themselves, so the cache stores the list as the
         // route reported it.
-        next.versions = Array.isArray(next.versions) ? next.versions : [];
+        next.versions = Array.isArray(next.versions) ? next.versions as MarketVersion[] : [];
         checks[key] = next;
         touched = true;
       }
@@ -170,7 +199,7 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
       // Settled means "this round no longer waits for it": a `skipped` row and a failed one
       // count just like an answer.
       const landed = new Set(list.map((entry) => entry?.key).filter((key) => typeof key === 'string'));
-      const keys = progress.keys.filter((key: any) => !landed.has(key));
+      const keys = progress.keys.filter((key) => !landed.has(key));
       set({ checks, refreshProgress: { ...progress, keys, current: progress.total - keys.length } });
     },
   };
@@ -181,3 +210,6 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: any) {
     actions,
   };
 }
+
+/** The updates slice's action surface. */
+export type UpdatesActions = ReturnType<typeof createUpdatesStore>['actions'];

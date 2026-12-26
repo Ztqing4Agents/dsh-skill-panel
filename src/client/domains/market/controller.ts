@@ -18,6 +18,28 @@ import {
   updateFailText,
 } from './model.ts';
 import { iconBatch, iconSeeds, nameSeeds } from './model.ts';
+import type { AppStore } from '../../app/runtime.ts';
+import type { Coordinator } from '../../app/coordinator.ts';
+import type { SkillCenterApi } from '../../shared/api.ts';
+import type {
+  MarketItem, MarketListPage, MarketListQuery, Translate,
+} from '../../shared/types.ts';
+
+/** Collaborators of the market controller. */
+export interface MarketControllerDeps {
+  store: AppStore;
+  api: SkillCenterApi;
+  t: Translate;
+  coordinatorRef: { current: Coordinator | null };
+  now?: () => number;
+}
+
+/** The error shape the route layer throws. */
+interface MarketCodedError {
+  code?: string;
+  message?: string;
+  data?: { from?: string; declaredName?: unknown; name?: unknown; path?: unknown } | null;
+}
 
 /** How close to the bottom the next page starts loading, in pixels. */
 export const PREFETCH_PX = 200;
@@ -36,10 +58,10 @@ const UPDATE_RELOAD_CODES = new Set([
 
 /**
  * Create the market controller.
- * @param {any} deps - `{store, api, t, coordinatorRef, now}`.
- * @returns {any} the controller.
+ * @param {MarketControllerDeps} deps - `{store, api, t, coordinatorRef, now}`.
+ * @returns {MarketController} the controller.
  */
-export function createMarketController({ store, api, t, coordinatorRef, now = Date.now }: any) {
+export function createMarketController({ store, api, t, coordinatorRef, now = Date.now }: MarketControllerDeps) {
   let disposed = false;
   /** Which `bootstrap` answer is still wanted; an older one is dropped. */
   let bootToken = 0;
@@ -51,14 +73,14 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
   let refreshInFlight = false;
   /** Whether an icon batch is in flight. */
   let iconsInFlight = false;
-  let unsubscribe: any = null;
+  let unsubscribe: (() => void) | null = null;
 
   /**
    * Read the scope list and one scope's category table, falling back to the built-in scopes.
    * @param {string} scope - the scope whose counts to read.
    * @returns {Promise<void>}
    */
-  async function boot(scope: any) {
+  async function boot(scope?: string): Promise<void> {
     if (disposed) return;
     bootToken += 1;
     const token = bootToken;
@@ -92,7 +114,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {any} query - the query with the cursor.
    * @returns {Promise<any>} the route's page.
    */
-  async function fetchPage(query: any) {
+  async function fetchPage(query: MarketListQuery): Promise<MarketListPage> {
     const page = await api.marketList({
       source: query.source,
       sort: query.sort,
@@ -131,9 +153,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         pages: [{ sourceId: current.filters.source, page, items }],
         merged: mergeBatches([{ sourceId: current.filters.source, items }]),
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed || token !== firstToken) return;
-      store.actions.marketListFailed({ key, code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' });
+      const err = (error ?? {}) as MarketCodedError;
+      store.actions.marketListFailed({ key, code: err.code ?? 'E_UNKNOWN', message: err.message ?? '' });
     }
   }
 
@@ -162,9 +185,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         pages: [{ sourceId: source, page, items }],
         merged: mergeBatches([{ sourceId: source, items }], { existing: current.items }),
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      store.actions.marketPageFailed({ key, code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' });
+      const err = (error ?? {}) as MarketCodedError;
+      store.actions.marketPageFailed({ key, code: err.code ?? 'E_UNKNOWN', message: err.message ?? '' });
     } finally {
       appending = false;
     }
@@ -175,7 +199,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {any} item - the market item.
    * @returns {Promise<void>}
    */
-  async function loadDetail(item: any) {
+  async function loadDetail(item: MarketItem): Promise<void> {
     if (disposed) return;
     try {
       const data = await api.marketDetail({
@@ -186,9 +210,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       });
       if (disposed) return;
       store.actions.marketDetailReady(data ?? null);
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      store.actions.marketDetailFailed({ code: error?.code ?? 'E_UNKNOWN', message: error?.message ?? '' });
+      const err = (error ?? {}) as MarketCodedError;
+      store.actions.marketDetailFailed({ code: err.code ?? 'E_UNKNOWN', message: err.message ?? '' });
     }
   }
 
@@ -208,7 +233,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {any} item - the market item.
    * @returns {void}
    */
-  function askInstall(item: any) {
+  function askInstall(item: MarketItem) {
     store.actions.marketInstallConfirm(marketKeyOf(item));
   }
 
@@ -217,7 +242,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {any} item - the market item.
    * @returns {void}
    */
-  function askUpdate(item: any) {
+  function askUpdate(item: MarketItem) {
     store.actions.marketInstallConfirm(marketKeyOf(item), 'update');
   }
 
@@ -226,7 +251,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {any} item - the market item.
    * @returns {Promise<void>}
    */
-  async function confirmInstall(item: any) {
+  async function confirmInstall(item: MarketItem): Promise<void> {
     const id = marketKeyOf(item);
     store.actions.marketInstallStart(id);
     try {
@@ -238,14 +263,17 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       });
       if (disposed) return;
       store.actions.marketInstallOk(id, result ?? {});
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      const data = error?.data ?? {};
-      store.actions.marketInstallFail(id, t(reasonKeyOf(error?.code), {
+      const err = (error ?? {}) as MarketCodedError;
+      const data = err.data ?? {};
+      store.actions.marketInstallFail(id, t(reasonKeyOf(err.code), {
         source: sourceLabelOf(item.sourceId, t),
-        name: data.declaredName ?? data.name ?? '',
-        path: data.path ?? '',
-        reason: error?.message ?? '',
+        name: typeof data.declaredName === 'string'
+          ? data.declaredName
+          : (typeof data.name === 'string' ? data.name : ''),
+        path: typeof data.path === 'string' ? data.path : '',
+        reason: err.message ?? '',
       }));
     }
   }
@@ -255,14 +283,14 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {any} item - the market item.
    * @returns {Promise<void>}
    */
-  async function confirmUpdate(item: any) {
+  async function confirmUpdate(item: MarketItem): Promise<void> {
     const id = marketKeyOf(item);
     if (store.getSnapshot().market.installs[id]?.state === 'updating') return;
     const record = ledgerRecordFor(store.getSnapshot().market, item);
     const isClaimed = typeof record?.identity === 'string' && record.identity !== '';
     const claimKey = isClaimed ? claimKeyOf(item) : '';
     const stableClaimKey = isClaimed ? stableClaimKeyOf(item) : '';
-    const fromIdentity = claimKey === '' ? '' : record.identity;
+    const fromIdentity = claimKey === '' ? '' : (record?.identity ?? '');
     const name = typeof record?.name === 'string' ? record.name : '';
     const dir = typeof record?.path === 'string' ? record.path : '';
     const skillFile = typeof record?.skillFile === 'string' ? record.skillFile : '';
@@ -282,9 +310,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       // Order matters: the ledger write must land before `updateApplied`.
       store.actions.marketInstalledVersion(id, applied, 'installed', claimKey, stableClaimKey);
       coordinatorRef.current?.marketUpdated({ identity: id, name, path: dir, version: applied, fromIdentity });
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (disposed) return;
-      const code = typeof error?.code === 'string' ? error.code : 'E_UNKNOWN';
+      const err = (error ?? {}) as MarketCodedError;
+      const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
       if (code === 'E_ALREADY_UP_TO_DATE') {
         const known = store.getSnapshot().checks?.[id] ?? null;
         store.actions.marketInstalledVersion(id, target, null, claimKey, stableClaimKey);
@@ -300,8 +329,8 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         }]);
         return;
       }
-      const from = typeof error?.data?.from === 'string'
-        ? error.data.from
+      const from = typeof err.data?.from === 'string'
+        ? err.data.from
         : (typeof record?.version === 'string' ? record.version : '');
       store.actions.marketUpdateFail(id, updateFailText(code, t, {
         version: from,
@@ -310,7 +339,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         source: sourceLabelOf(item.sourceId, t),
         name,
         path: dir,
-        reason: error?.message ?? '',
+        reason: err.message ?? '',
       }));
       if (UPDATE_RELOAD_CODES.has(code)) void loadInstalled();
     }
@@ -398,3 +427,6 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     dispose,
   };
 }
+
+/** The market controller's surface. */
+export type MarketController = ReturnType<typeof createMarketController>;

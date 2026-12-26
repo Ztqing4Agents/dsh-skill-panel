@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
 import { SegmentedTabs } from './primitives.ts';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
 import { DETAIL_FOLD_MAX_WIDTH } from './breakpoints.ts';
 
 /** Root attributes the detail frame carries (one per detail surface). */

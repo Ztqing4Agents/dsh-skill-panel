@@ -16,7 +16,7 @@
  * (`.skc_marketStat > svg`), so no component here carries a width, a height or a colour:
  * the stroke and fill are always `currentColor`.
  */
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 
 /** SkillHub: the site's own 32x32 favicon (1334 B, sha256 b00f1749...25a0fc). */
 const SKILLHUB_MARK = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAOdEVYdFNvZnR3YXJlAEZpZ21hnrGWYwAABLFJREFUeAHNV21MW1UYfm7bMT5auARQOmYoOpDpEihOg0agyNAI0WFMZL9kZj80mQZITEyMGcX4Q+MfFv3hHxxLTNwWjTgWlxgRBllcnEDNFB1zWXGTkjCgg1IYH72+772jcO/t7ce2ZHuS2/PZ8zznPec95z3APYYQq4M02yfCgiZIoVLcLiTpBkLmfiGzujtuATKxGW2Ua8HdgxcmwS1Yq49GFUDkDpilPso6Ri6KGKbPlrYKZ5EfhQ8FcMcQSIStut1YwNzPV5i8s8eBzpMFqjZ71hK6Dp2HLXUVcWN1BggOKenWR4C03bwsrUJGTYdFRz7f10aNjkDQoiNn+KaTMUmfLTVOSzDp1BfA2qxSDv4GrEwA4sttZOkuk+4PkrSfEzZ7JFhp5kbLME+iT/Rux8BItpyXsfjnBvk6AoNAaFGEKdSisgApctGvg/MDnhwkikFPNjqOFYbLzkf9OFAxgLK8CJ1vXgaSd+01c97VIIn2EvebE9dT9qWnrRQHFi346nQ+ONViecWEMhrYnr2ka/voyE7MzCWFy7xU1iQfynf8ohew/C993mShfJ/kECTIOx5xgpehpfES6p6ZlMts7i97CnD8p+1y2S76UPjgReRS2lj+NZUnDMdiAV0koMmoQ9ljwNg4LduCvo09wZqyKluKRezIHcMnje9GJdTCROT5Ro1OIv/8EFBftVFn37Q1mJS9Yn3DJUouC5AknDFqvEQz7/yGNuR5pVxB7vvtZ0Dlbn1fp2NIR+75Owj/3BqiCjh3QnBTejhSI5v9+GmeqVL+Z1wRw8K0mPTbdXXf9/rhfHUUr7x9GZ6/WIz+8AqfhLwZn9015T57IUe1H157EWihmuFRUnk0MjnDmjyPH9+r1tV3fTcNMd2MhhoRrR9fhffaMkp3pmLvcxlyGj6Izh0TvJ++c8Fr1Ryxg3RwjYwqSgNBGCKwZIPPv01V100WEOiPTM5oO7gN+XlJmCVLiOnKvlE5+vCYiEBQ7fu+KeDgh4gJtoAWos2MN973oupJKxx5W/mUhZNm3dSQFe6jYus8+TASRV1JD+pKT6GQXNCmEeF6yobm1x9AQe0fKC1Ohfe/m3J5M1S34dON8hXsQgLkHzS0x+zHnsAewSJ4P2yG9qz1IwHU08zjAZOyNSJBdRs6i2Z+RwKYX7LhTqGyx689L7gocfmmUyJeRFpML2TFbQUjqPaAdKPXTX7TxnmOB/he52uZbzUj1JX2oL7kVNgalcX9iIkt5K4mGnN1ViNgrnc/aTqi7f98c4XOPY3A90FFNBE5bylh2S2oI6K1kFfbn4njJWcMjT9h3GitUJFDgkczssVDtewJ4Xhs7KrVcLxmigkqndfl5VKi50z4Zu2G/ZHyuKZCOqMSQA8HP+2Dw+v7gFFE8R8fz1or5FJ03Ljnmpyvp8Ck/lZwwuuKycj8FAdqyqYOfVBKlWQa73qRyQ+8dEXXLUyohSUTSK9FTEhSO03Ya/wwMdGpKGyEaRx4/HA2V85zsMlxYVQs0C22RiG5kKKI2pKnpOvkGTVuzkZ7mrEIckvjcC1hsGVDoVYhc0/4jRjP49RB6+KiI6sKtwsJ9DgNdQuZtf243/A/yy/GJ/+PpQkAAAAASUVORK5CYII=';
@@ -36,8 +36,8 @@ export const SOURCE_MARKS: Record<string, string> = Object.freeze({ skillhub: SK
  * @param {{sourceId: string, label: string}} props - the item's source id and its localized name.
  * @returns {import('react').ReactElement|null} the image, or null for a source with no mark.
  */
-export function SourceMark({ sourceId, label }: any) {
-  const src = SOURCE_MARKS[sourceId];
+export function SourceMark({ sourceId, label }: { sourceId?: string; label: string }) {
+  const src = SOURCE_MARKS[sourceId ?? ''];
   if (typeof src !== 'string') return null;
   return (
     <img
@@ -57,7 +57,7 @@ export function SourceMark({ sourceId, label }: any) {
  * @param {{slot: 'downloads'|'saves'|'rating'}} props - which slot this sits in.
  * @returns {import('react').ReactElement|null} the glyph, or null for an unknown slot.
  */
-export function StatMark({ slot }: any) {
+export function StatMark({ slot }: { slot: string }) {
   if (slot === 'downloads') {
     return (
       <svg viewBox="0 0 16 16" aria-hidden="true">

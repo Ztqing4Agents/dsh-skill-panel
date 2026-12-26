@@ -9,11 +9,17 @@
  * status: a failure is always an ApiError carrying the route's `E_*` code, which is
  * what the localized inline reason is keyed on.
  */
+import type {
+  AddSkillResult, InstalledRecord, ListPayload, MarketBootstrapData, MarketDetailData,
+  MarketIconRequestItem, MarketIconsData, MarketInstallResult, MarketInstalledData,
+  MarketListPage, MarketListQuery, MarketRef, MarketUpdateQuery, MarketUpdateResult,
+  MarketVersionsData, ProviderToggleResult, RemoveSkillResult, SkillContent, ToggleResult,
+} from './types.ts';
 
 /** A failed call, carrying the route's error code. */
 export class ApiError extends Error {
   code: string;
-  data: any;
+  data: unknown;
 
   /**
    * @param {string} code - `E_*` code from the route, or E_UNKNOWN for a local failure.
@@ -21,7 +27,7 @@ export class ApiError extends Error {
    * @param {unknown} [data] - the envelope's `data`, when the route explained itself there
    *   (an install failure names the colliding path, for instance).
    */
-  constructor(code: string, message: string, data: any = null) {
+  constructor(code: string, message: string, data: unknown = null) {
     super(message === '' ? code : message);
     this.name = 'ApiError';
     this.code = code;
@@ -29,8 +35,20 @@ export class ApiError extends Error {
   }
 }
 
+/** What the API needs from a fetch implementation. */
+export type FetchLike = (url: string, init?: RequestInit) => Promise<{ status: number; json(): Promise<unknown> }>;
+
 /** The route prefix, document-relative on purpose. */
 const BASE = 'api/dsh-skill-panel';
+
+/**
+ * Whether one parsed JSON value is a plain object.
+ * @param {unknown} value - parsed JSON.
+ * @returns {value is Record<string, unknown>} true for a non-array object.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 /**
  * Build a query string from the values that are actually present.
@@ -40,7 +58,7 @@ const BASE = 'api/dsh-skill-panel';
  * @param {Record<string, string|null|undefined>} values - one entry per parameter.
  * @returns {string} `?a=b`, or the empty string when no parameter has a value.
  */
-function queryString(values: any) {
+function queryString(values: Record<string, string | null | undefined>): string {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(values)) {
     if (typeof value === 'string' && value !== '') params.set(name, value);
@@ -51,36 +69,36 @@ function queryString(values: any) {
 
 /** The client half of the skill center data plane. */
 export class SkillCenterApi {
-  fetchImpl: (...args: any[]) => Promise<any>;
+  fetchImpl: FetchLike;
 
   /**
-   * @param {Function} [fetchImpl] - fetch implementation; defaults to the global one.
+   * @param {FetchLike} [fetchImpl] - fetch implementation; defaults to the global one.
    */
-  constructor(fetchImpl?: any) {
-    this.fetchImpl = fetchImpl ?? ((...args: any[]) => (globalThis.fetch as any)(...args));
+  constructor(fetchImpl?: FetchLike) {
+    this.fetchImpl = fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
   }
 
   /**
    * Call one route and unwrap the envelope.
    * @param {string} path - document-relative route path.
-   * @param {object} [init] - fetch init.
-   * @returns {Promise<unknown>} the envelope's `data`.
+   * @param {RequestInit} [init] - fetch init.
+   * @returns {Promise<T>} the envelope's `data`.
    * @throws {ApiError} when the transport fails or the route answers a non-OK code.
    */
-  async request(path: string, init?: any): Promise<any> {
+  async request<T>(path: string, init?: RequestInit): Promise<T> {
     let response;
     try {
       response = await this.fetchImpl(`${BASE}/${path}`, init);
     } catch (cause) {
       throw new ApiError('E_UNKNOWN', cause instanceof Error ? cause.message : String(cause));
     }
-    let body = null;
+    let body: unknown = null;
     try {
       body = await response.json();
     } catch {
       body = null;
     }
-    if (body === null || typeof body !== 'object' || typeof body.code !== 'string') {
+    if (!isRecord(body) || typeof body.code !== 'string') {
       throw new ApiError('E_UNKNOWN', `unexpected response (${response.status})`);
     }
     if (body.code !== 'OK') {
@@ -90,33 +108,33 @@ export class SkillCenterApi {
         body.data ?? null,
       );
     }
-    return body.data;
+    return body.data as T;
   }
 
   /**
    * Read the whole catalogue.
-   * @returns {Promise<object>} ListPayload.
+   * @returns {Promise<ListPayload>} ListPayload.
    */
-  async list(): Promise<any> {
-    return this.request('list');
+  async list(): Promise<ListPayload> {
+    return this.request<ListPayload>('list');
   }
 
   /**
    * Read one installed skill's own text and file list (the detail view's one request).
-   * @param {{name: string}} query - the skill's kebab name; never a path.
-   * @returns {Promise<object>} SkillContent.
+   * @param {{name?: string}} query - the skill's kebab name; never a path.
+   * @returns {Promise<SkillContent>} SkillContent.
    */
-  async skillDetail(query: any): Promise<any> {
-    return this.request(`detail${queryString({ name: query?.name })}`);
+  async skillDetail(query: { name?: string }): Promise<SkillContent> {
+    return this.request<SkillContent>(`detail${queryString({ name: query?.name })}`);
   }
 
   /**
    * Enable or disable one file-backed skill.
    * @param {{name: string, path: string, enabled: boolean}} payload - the row identity and the target state.
-   * @returns {Promise<object>} toggle result.
+   * @returns {Promise<ToggleResult>} toggle result.
    */
-  async toggle(payload: any): Promise<any> {
-    return this.request('toggle', {
+  async toggle(payload: { name: string; path: string | null; enabled: boolean }): Promise<ToggleResult> {
+    return this.request<ToggleResult>('toggle', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: payload.name, path: payload.path, enabled: payload.enabled === true }),
@@ -126,10 +144,10 @@ export class SkillCenterApi {
   /**
    * Enable or disable one provider-backed (built-in) skill.
    * @param {{provider: string, name: string, enabled: boolean}} payload - the identity and the target state.
-   * @returns {Promise<object>} provider toggle result.
+   * @returns {Promise<ProviderToggleResult>} provider toggle result.
    */
-  async toggleProvider(payload: any): Promise<any> {
-    return this.request('provider-toggle', {
+  async toggleProvider(payload: { provider?: string; name: string; enabled: boolean }): Promise<ProviderToggleResult> {
+    return this.request<ProviderToggleResult>('provider-toggle', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ provider: payload.provider ?? '', name: payload.name, enabled: payload.enabled === true }),
@@ -139,37 +157,31 @@ export class SkillCenterApi {
   /**
    * Read the scope list and the category table of one scope. A failed category read is
    * not an error: the route answers `categoriesOk: false` and the list still works.
-   * @param {string} [scope] - the scope whose counts to read (`all`, `skillhub`, `clawhub`).
-   * @returns {Promise<object>} `{source, sources, categories, categoriesOk, categoriesStale}`.
+   * @param {unknown} [scope] - the scope whose counts to read (`all`, `skillhub`, `clawhub`).
+   * @returns {Promise<MarketBootstrapData>} `{source, sources, categories, categoriesOk, categoriesStale}`.
    */
-  async marketBootstrap(scope?: any): Promise<any> {
+  async marketBootstrap(scope?: unknown): Promise<MarketBootstrapData> {
     const suffix = typeof scope === 'string' && scope !== '' ? `?source=${encodeURIComponent(scope)}` : '';
-    return this.request(`market/bootstrap${suffix}`);
+    return this.request<MarketBootstrapData>(`market/bootstrap${suffix}`);
   }
 
   /**
    * Read one page of one scope. One request per page: the scope picks which catalogue
    * the mirror lists, and the page carries its own cursor.
-   * @param {{source: string, sort?: string, category?: string|null, keyword?: string,
-   *   cursor?: string|null, limit?: number}} query - the query.
-   * @returns {Promise<object>} `{source, sort, keyword, category, items, next, total}`.
+   * @param {MarketListQuery} query - the query.
+   * @returns {Promise<MarketListPage>} `{source, sort, keyword, category, items, next, total}`.
    */
-  async marketList(query: any): Promise<any> {
-    return this.request(`market/list${queryString({
+  async marketList(query: MarketListQuery): Promise<MarketListPage> {
+    return this.request<MarketListPage>(`market/list${queryString({
       source: query?.source,
       sort: query?.sort,
       category: query?.category,
       keyword: typeof query?.keyword === 'string' ? query.keyword.trim() : '',
       cursor: query?.cursor,
-      limit: Number.isInteger(query?.limit) && query.limit > 0 ? String(query.limit) : '',
+      limit: typeof query?.limit === 'number' && Number.isInteger(query.limit) && query.limit > 0 ? String(query.limit) : '',
     })}`);
   }
 
-  /**
-   * Read one item's detail: overview text, declared name, target directory, file list.
-   * @param {{source: string, owner: string, slug: string, version?: string|null}} ref - the item.
-   * @returns {Promise<object>} MarketDetail.
-   */
   /**
    * Ask the host for the icons of a batch of identities.
    *
@@ -178,19 +190,17 @@ export class SkillCenterApi {
    * `publisherId` rides along when the page has it: it is the publisher's stable id, and the
    * host uses it only to recognise a row whose namespace was renamed - never to pick a
    * different skill (see `market/versions`).
-   * @param {{items: {source: string, owner: string, publisherId?: string, slug: string}[]}} query -
-   *   the batch.
-   * @returns {Promise<{icons: Record<string, string|null>, names: Record<string, string|null>}>}
-   *   icon URL and upstream title (each maybe null), both keyed by `source:owner:slug` with
-   *   one entry per requested identity.
+   * @param {{items: MarketIconRequestItem[]}} query - the batch.
+   * @returns {Promise<MarketIconsData>} icon URL and upstream title (each maybe null), both
+   *   keyed by `source:owner:slug` with one entry per requested identity.
    */
-  async marketIcons(query: any): Promise<any> {
+  async marketIcons(query: { items?: MarketIconRequestItem[] }): Promise<MarketIconsData> {
     const items = Array.isArray(query?.items) ? query.items : [];
-    return this.request('market/icons', {
+    return this.request<MarketIconsData>('market/icons', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
-        items: items.map((item: any) => ({
+        items: items.map((item) => ({
           source: item?.source ?? '',
           owner: item?.owner ?? '',
           publisherId: item?.publisherId ?? '',
@@ -199,12 +209,18 @@ export class SkillCenterApi {
       }),
     });
   }
-  async marketDetail(ref: any): Promise<any> {
-    return this.request(`market/detail${queryString({
+
+  /**
+   * Read one item's detail: overview text, declared name, target directory, file list.
+   * @param {MarketRef} ref - the item.
+   * @returns {Promise<MarketDetailData>} MarketDetail.
+   */
+  async marketDetail(ref: MarketRef): Promise<MarketDetailData> {
+    return this.request<MarketDetailData>(`market/detail${queryString({
       source: ref?.source,
       owner: ref?.owner,
       slug: ref?.slug,
-      version: ref?.version,
+      version: ref?.version ?? undefined,
     })}`);
   }
 
@@ -216,11 +232,11 @@ export class SkillCenterApi {
    * `publisherId` is the optional stable-id hint: it is what lets the host's drift fallback
    * recognise a renamed namespace without waiting for the handle to come back. It is a hint,
    * not a target - the answer is still about `owner` + `slug`.
-   * @param {{source: string, owner: string, publisherId?: string, slug: string}} ref - the item.
-   * @returns {Promise<object>} `{source, owner, slug, namespace, latest, versions, total}`.
+   * @param {MarketRef} ref - the item.
+   * @returns {Promise<MarketVersionsData>} `{source, owner, slug, namespace, latest, versions, total}`.
    */
-  async marketVersions(ref: any): Promise<any> {
-    return this.request(`market/versions${queryString({
+  async marketVersions(ref: MarketRef): Promise<MarketVersionsData> {
+    return this.request<MarketVersionsData>(`market/versions${queryString({
       source: ref?.source,
       owner: ref?.owner,
       publisherId: ref?.publisherId,
@@ -233,12 +249,11 @@ export class SkillCenterApi {
    *
    * `path` is the row's own `SKILL.md`: the route re-scans and refuses the write unless the
    * file it resolved is the one the panel is showing (AGENTS.md 6).
-   * @param {{source: string, owner: string, slug: string, version: string, name: string,
-   *   path: string}} ref - the update.
-   * @returns {Promise<object>} `{name, path, version, from, source, owner, slug, files, bytes}`.
+   * @param {MarketUpdateQuery} ref - the update.
+   * @returns {Promise<MarketUpdateResult>} `{name, path, version, from, source, owner, slug, files, bytes}`.
    */
-  async marketUpdate(ref: any): Promise<any> {
-    return this.request('market/update', {
+  async marketUpdate(ref: MarketUpdateQuery): Promise<MarketUpdateResult> {
+    return this.request<MarketUpdateResult>('market/update', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -254,24 +269,24 @@ export class SkillCenterApi {
 
   /**
    * Read which market items this machine already installed, keyed by market item id.
-   * @returns {Promise<object>} `{items, readable}`.
+   * @returns {Promise<MarketInstalledData>} `{items, readable}`.
    */
-  async marketInstalled(): Promise<any> {
-    return this.request('market/installed');
+  async marketInstalled(): Promise<MarketInstalledData> {
+    return this.request<MarketInstalledData>('market/installed');
   }
 
   /**
    * Install one item. The body carries identity only: the file list and the target
    * path are the host's business, never the browser's.
-   * @param {{source: string, owner: string, slug: string, version?: string|null}} ref - the item.
-   * @returns {Promise<object>} `{name, path, version, source, owner, slug, files, bytes}`.
+   * @param {MarketRef} ref - the item.
+   * @returns {Promise<MarketInstallResult>} `{name, path, version, source, owner, slug, files, bytes}`.
    */
-  async marketInstall(ref: any): Promise<any> {
-    const body: any = { source: ref?.source ?? '', owner: ref?.owner ?? '', slug: ref?.slug ?? '' };
+  async marketInstall(ref: MarketRef): Promise<MarketInstallResult> {
+    const body: Record<string, string> = { source: ref?.source ?? '', owner: ref?.owner ?? '', slug: ref?.slug ?? '' };
     // The route validates `version` with its own grammar, so an unknown version is left
     // out entirely instead of being sent as null ("install this source's current one").
     if (typeof ref?.version === 'string' && ref.version !== '') body.version = ref.version;
-    return this.request('market/install', {
+    return this.request<MarketInstallResult>('market/install', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -285,10 +300,10 @@ export class SkillCenterApi {
    * name, the file list, the target directory and the cloned commit are all its business,
    * and it re-derives them from the same string the reader typed.
    * @param {{spec: string}} ref - what the reader typed.
-   * @returns {Promise<object>} `{name, path, files, bytes, source, repo, ref, commit}`.
+   * @returns {Promise<AddSkillResult>} `{name, path, files, bytes, source, repo, ref, commit}`.
    */
-  async addSkill(ref: any): Promise<any> {
-    return this.request('add', {
+  async addSkill(ref: { spec?: string }): Promise<AddSkillResult> {
+    return this.request<AddSkillResult>('add', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ spec: ref?.spec ?? '' }),
@@ -301,13 +316,15 @@ export class SkillCenterApi {
    * `path` is the row's own `SKILL.md`: the route re-scans and refuses the delete unless
    * the file it resolved is the one the panel is showing (AGENTS.md 6).
    * @param {{name: string, path: string}} ref - the row's name and its own `SKILL.md`.
-   * @returns {Promise<object>} `{name, dir, ledger}`.
+   * @returns {Promise<RemoveSkillResult>} `{name, dir, ledger}`.
    */
-  async removeSkill(ref: any): Promise<any> {
-    return this.request('remove', {
+  async removeSkill(ref: { name?: string; path?: string }): Promise<RemoveSkillResult> {
+    return this.request<RemoveSkillResult>('remove', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: ref?.name ?? '', path: ref?.path ?? '' }),
     });
   }
 }
+
+export type { InstalledRecord };

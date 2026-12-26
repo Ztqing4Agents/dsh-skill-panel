@@ -12,7 +12,7 @@ npm run check:docs   # 文档门禁 R1–R14：白名单/头注/章节/锚点/�
 npm run check:board  # 看板格式与依据锚点（无 .agents/work/ 时跳过）
 npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx/.ts/.tsx 由 check:client 的 esbuild 与 check:types 守）
 npm run check:arch   # 零依赖架构门禁：src/client/host-shell 与 domains 三条机械规则（支持 --root 临时树自测）
-npm run check:types  # 两段 tsc：tsconfig.lib.json（全部 lib/**/*.js，checkJs，历史文件首行 @ts-nocheck）&& tsconfig.client.json（src/client 已全量 TS（仅 styles.js 为 .js），新前端写 .ts/.tsx，TS 面 strict + noUncheckedIndexedAccess；0 error）
+npm run check:types  # 两段 tsc：tsconfig.lib.json（include 显式 15 个已纳管文件，checkJs，无 @ts-nocheck）&& tsconfig.client.json（src/client 全量 TS，allowJs:false，新前端写 .ts/.tsx，TS 面 strict + noUncheckedIndexedAccess；0 error）
 npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，已并入 npm run check（G14 清零后启用），升级方式见脚本头注
 npm run check        # 共九门：i18n / client / docs / docs:standards / hosts / board / syntax / arch / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
 npm run sync:host-tokens # 由 docs/reference/host-baseline.json 生成 src/client/host-shell/tokens.css（生成物不手改，--check 只校验；不接进 check）
@@ -46,12 +46,12 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 ## 硬约束（改错就是返工）
 
 1. **不要手改 `client.js`**：它由 `npm run build` 生成，`npm run check:client` 会逐字节比对。
-   改了源码必须重新 build 并提交产物，否则真机装的还是旧代码。`src/client/styles.js` 只拼装 `host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css` 三份真实 CSS（构建与测试加载器把 `.css` 当文本导入并做原语类双写），不要再写回模板字符串；
+   改了源码必须重新 build 并提交产物，否则真机装的还是旧代码。`src/client/styles.ts` 只拼装 `host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css` 三份真实 CSS（构建与测试加载器把 `.css` 当文本导入并做原语类双写），不要再写回模板字符串；
    注释**不进**产物（`minifyWhitespace` 连注释一起剥、`legalComments: 'none'`），`src/client/**` 的注释只留「为什么不能改」，为可读不为体积。`locale/*.json` 也是构建输入（esbuild 内联）：改文案键必须重新 build，否则 `check:client` 红——`meta` 块被 `uiDictionary()` 滤掉，但字节仍进产物。
 2. **不要在 `lib/**` 或 `src/client/**` 写中文**（注释也不行）：`check:i18n` 直接 exit 1。
    界面文案一律进 `locale/*.json`，代码里只出现键名。
 3. **入口名与插件名都只在 `locale/*.json` 里改**（`panel.label` = 侧栏行标题，`meta.title` = 插件名，**两键可独立取值**：侧栏 `技能`/`Skills`，插件名 `技能面板`/`Skill Panel`），代码零改动。
-4. **不写同名 `--dsw-*` 变量**，不引第二套样式系统。宿主类名是构建哈希，不许出现在选择器里；页骨架用 `skc_` 前缀，规则体逐字来自宿主「插件」页（`docs/contracts/visual.md`）；**覆盖宿主 primitive 的规则不许靠加载顺序取胜**——源码写单类 `.skc_x`，构建期按 `host-shell/primitives.ts` 的 39 项白名单由 `scripts/client-css.mjs` 自动展开为 `.skc_x.skc_x` 把特异性提到 (0,2,0)、取值不变（实测 18 个原语类，判据 K154；边界见 A.9）。
+4. **不写同名 `--dsw-*` 变量**，不引第二套样式系统。宿主类名是构建哈希，不许出现在选择器里；页骨架用 `skc_` 前缀，规则体逐字来自宿主「插件」页（`docs/contracts/visual.md`）；**覆盖宿主 primitive 的规则不许靠加载顺序取胜**——源码写单类 `.skc_x`，构建期按 `host-shell/primitives.ts` 的 39 项白名单由 `scripts/client-css.mjs` 自动展开为 `.skc_x.skc_x` 把特异性提到 (0,2,0)、取值不变（实测 18 个原语类，判据 K154；边界见 A.9）；布局刻度经 `--skc-host-*` 取值。
 5. **软链技能只读，三层同时拦**：扫描层给 `symlink` 事实 → 前端渲染只读标记不渲染开关 →
    写路由返回 `409 E_SYMLINK_READONLY`。任何一层被去掉都算回归。
 6. **写路由不得信任请求里的路径**：先按 name 重新扫描，`row.path !== path` 即 `409 E_STALE_PATH`。

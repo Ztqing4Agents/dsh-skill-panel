@@ -13,6 +13,45 @@
  * to a string for the structural tests.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  ChangeEvent, CompositionEvent, KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
+import type { MarketFilterPatch, MarketState } from './store.ts';
+import type { ScrollBody } from '../../shared/hooks.ts';
+import type { MarketView } from '../../shared/workspace.ts';
+import type { Translate } from '../../shared/types.ts';
+
+/** One option of a toolbar menu. */
+interface MarketSelectItem {
+  id: string;
+  label: string;
+}
+
+/** Props of one anchored menu. */
+interface SelectProps {
+  name: string;
+  label: string;
+  prefix?: string;
+  value: string;
+  items: MarketSelectItem[];
+  menu: string | null;
+  className?: string;
+  onToggle: (name: string) => void;
+  onSelect: (name: string, id: string) => void;
+}
+
+/** Props of the market toolbar. */
+export interface MarketFiltersProps {
+  market: MarketState;
+  t: Translate;
+  onInput: (text: string) => void;
+  onCommit: (text: string) => void;
+  onFilter: (patch: MarketFilterPatch) => void;
+  view?: MarketView;
+  onView?: (view: MarketView) => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+}
 import {
   Button,
   Input,
@@ -28,7 +67,7 @@ import {
 } from '../../host-shell/primitives.ts';
 
 import { useMenuScrollGuard } from '../../shared/hooks.ts';
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import {
   MARKET_SORTS,
   MARKET_DEFAULT_SOURCE,
@@ -66,9 +105,9 @@ const GRID_ICON = (
  *   the two handlers.
  * @returns {import('react').ReactElement} the anchored menu.
  */
-function Select({ name, label, prefix = '', value, items, menu, className, onToggle, onSelect }: any) {
+function Select({ name, label, prefix = '', value, items, menu, className, onToggle, onSelect }: SelectProps) {
   const open = menu === name;
-  const current = items.find((item: any) => item.id === value);
+  const current = items.find((item) => item.id === value);
   return (
     <Menu
       open={open}
@@ -77,7 +116,7 @@ function Select({ name, label, prefix = '', value, items, menu, className, onTog
       autoFocus
       selectedId={value}
       items={items}
-      onSelect={(id: any) => onSelect(name, id)}
+      onSelect={(id: string) => onSelect(name, id)}
       anchor={(
         <Button
           variant="ghost"
@@ -104,28 +143,28 @@ function Select({ name, label, prefix = '', value, items, menu, className, onTog
  */
 export function MarketFilters({
   market, t, onInput, onCommit, onFilter, view = 'list', onView, onRefresh, refreshing = false,
-}: any) {
-  const [menu, setMenu] = useState<any>(null);
+}: MarketFiltersProps) {
+  const [menu, setMenu] = useState<string | null>(null);
   /** The field container, so the clear button can hand focus back to the input. */
-  const fieldRef = useRef<any>(null);
+  const fieldRef = useRef<HTMLSpanElement | null>(null);
   /** True while an IME composition owns the input (pinyin/zhuyin/kana in progress). */
   const composing = useRef(false);
   /** The pending debounce, so a composition or a clear can cancel it. */
-  const timer = useRef<any>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /**
    * The page body, found from this component's own box.
    * @returns {HTMLElement|null} the scroll container, or null outside a browser.
    */
-  const getBody = useCallback(() => fieldRef.current?.closest?.(SCROLL_BODY) ?? null, []);
+  const getBody = useCallback((): ScrollBody | null => (fieldRef.current?.closest?.(SCROLL_BODY) ?? null) as ScrollBody | null, []);
   /** The scroll offset to put back when the open menu closes (P-3). */
   const menuGuard = useMenuScrollGuard(menu !== null, getBody);
 
   const chips = visibleCategories(market);
   const selectedSource = market.filters.source ?? MARKET_DEFAULT_SOURCE;
-  const selectedSort = market.filters.sort ?? MARKET_SORTS[0];
+  const selectedSort = market.filters.sort ?? MARKET_SORTS[0] ?? 'recommended';
   const sourceItems = sourceDescriptors(market)
-    .map((source: any) => ({ id: source.id, label: sourceLabelOf(source.id, t) }));
+    .map((source) => ({ id: source.id, label: sourceLabelOf(source.id, t) }));
   const sortItems = MARKET_SORTS.map((value) => ({ id: value, label: t(`market.sort.${value}`) }));
 
   /**
@@ -142,7 +181,7 @@ export function MarketFilters({
    * @param {string} text - the keyword.
    * @returns {void}
    */
-  const commitNow = (text: any) => {
+  const commitNow = (text: string) => {
     cancelCommit();
     onCommit(text);
   };
@@ -153,7 +192,7 @@ export function MarketFilters({
    * @param {string} text - the keyword.
    * @returns {void}
    */
-  const scheduleCommit = (text: any) => {
+  const scheduleCommit = (text: string) => {
     cancelCommit();
     if (composing.current) return;
     if (text === '') commitNow(text);
@@ -183,12 +222,12 @@ export function MarketFilters({
     fieldRef.current?.querySelector('input')?.focus();
   };
 
-  const onToggle = (name: any) => {
+  const onToggle = (name: string) => {
     // Remember where the list was before the menu takes focus; closing it would lose that.
     if (menu === null) menuGuard.remember();
     setMenu(menu === name ? null : name);
   };
-  const onSelect = (name: any, id: any) => {
+  const onSelect = (name: string, id: string) => {
     // A pick that changes the query hands the landing point to the panel's paint effect (top);
     // only a pick of the value already selected keeps the offset captured at open time.
     if (id !== (name === 'source' ? selectedSource : selectedSort)) menuGuard.cancel();
@@ -218,7 +257,7 @@ export function MarketFilters({
             placeholder={t('market.searchPlaceholder')}
             aria-label={t('market.searchLabel')}
             spellCheck={false}
-            onChange={(event: any) => {
+            onChange={(event: ChangeEvent<HTMLInputElement>) => {
               onInput(event.target.value);
               scheduleCommit(event.target.value);
             }}
@@ -228,11 +267,11 @@ export function MarketFilters({
               composing.current = true;
               cancelCommit();
             }}
-            onCompositionEnd={(event: any) => {
+            onCompositionEnd={(event: CompositionEvent<HTMLInputElement>) => {
               composing.current = false;
               scheduleCommit(event.currentTarget.value);
             }}
-            onKeyDown={(event: any) => {
+            onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
               if (event.key !== 'Enter') return;
               event.preventDefault();
               // keyCode 229 is what a composing Enter reports on Windows IMEs, where

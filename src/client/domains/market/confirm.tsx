@@ -8,9 +8,11 @@
  */
 import { Button, Modal, Tag, IconWarningOutlineRegular } from '../../host-shell/primitives.ts';
 
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import { MarketIcon } from './card.tsx';
 import { FactsTable } from './detail.tsx';
+import type { MarketState } from './store.ts';
+import type { MarketDetail, MarketItem, Translate } from '../../shared/types.ts';
 
 /** A close request that must do nothing: the running write owns the dialog. */
 const noop = () => {};
@@ -37,7 +39,19 @@ const noop = () => {};
  */
 export function UpdateConfirm({
   name, sourceId, from, to, target, fromOwner = '', toOwner = '', t, onCancel, onConfirm, busy = false,
-}: any) {
+}: {
+  name: string;
+  sourceId?: string;
+  from: string;
+  to: string;
+  target: string;
+  fromOwner?: string;
+  toOwner?: string;
+  t: Translate;
+  onCancel: () => void;
+  onConfirm: () => void;
+  busy?: boolean;
+}) {
   const unknown = t('market.factUnknown');
   const facts = [
     { label: t('market.factSource'), value: t(`market.source.${sourceId}`), code: false },
@@ -84,7 +98,14 @@ export function UpdateConfirm({
  *   loaded, the market state (for progressively fetched icons), translate, and the two handlers.
  * @returns {import('react').ReactElement} the dialog.
  */
-export function MarketConfirm({ item, detail, market, t, onCancel, onConfirm }: any) {
+export function MarketConfirm({ item, detail, market, t, onCancel, onConfirm }: {
+  item: MarketItem;
+  detail: MarketDetail | null;
+  market: MarketState;
+  t: Translate;
+  onCancel: () => void;
+  onConfirm: (item: MarketItem) => void;
+}) {
   const title = item?.displayName || item?.slug || '';
   const data = detail?.status === 'ready' ? detail.data : null;
   const installTo = typeof data?.installTo === 'string' && data.installTo !== '' ? data.installTo : null;

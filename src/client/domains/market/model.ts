@@ -10,6 +10,50 @@
  * to append and de-duplicate what came back.
  */
 
+import type {
+  InstallSeat, InstalledRecord, MarketCategory, MarketItem, MarketSourceDescriptor,
+  SkillGroup, SkillRow, SkillUpstream, Translate,
+} from '../../shared/types.ts';
+
+/** One candidate entry of a `market/icons` batch. */
+export interface IconBatchEntry {
+  key: string;
+  sourceId: string;
+  owner: string;
+  publisherId: string;
+  slug: string;
+}
+
+/** The card's action state (`installViewOf`). */
+export interface InstallView {
+  state: string;
+  path?: string;
+  reason?: string;
+  mode?: string;
+  from?: string;
+  to?: string;
+}
+
+/** The market fields the pure helpers read (a full state or a partial fixture). */
+interface MarketView {
+  items?: MarketItem[];
+  icons?: Record<string, string>;
+  iconsTried?: Record<string, boolean>;
+  names?: Record<string, string>;
+  filters?: { source?: string; category?: string | null; sort?: string };
+  keyword?: string;
+  sources?: MarketSourceDescriptor[];
+  categories?: MarketCategory[];
+  categoriesOk?: boolean;
+  cursors?: Record<string, string | null>;
+  listStatus?: string;
+  page?: { status?: string };
+  installs?: Record<string, InstallSeat>;
+  installed?: Record<string, InstalledRecord>;
+  claims?: Record<string, InstalledRecord>;
+  claimsById?: Record<string, InstalledRecord>;
+}
+
 /**
  * The scopes the panel falls back to before `bootstrap` answers (or after it fails).
  *
@@ -97,7 +141,7 @@ const MARKET_ERROR_CODES = new Set([
  * @param {object} item - a MarketItem, or anything carrying the same three fields.
  * @returns {string} e.g. `skillhub:ake:dev-god`.
  */
-export function marketKeyOf(item: any) {
+export function marketKeyOf(item: MarketItem | null | undefined): string {
   if (typeof item?.id === 'string' && item.id !== '') return item.id;
   return `${item?.sourceId ?? ''}:${item?.owner ?? ''}:${item?.slug ?? ''}`;
 }
@@ -111,7 +155,7 @@ export function marketKeyOf(item: any) {
  * @param {object} market - the market sub-state.
  * @returns {string} e.g. `all|null|recommended|pdf`.
  */
-export function marketQueryKeyOf(market: any) {
+export function marketQueryKeyOf(market: Pick<MarketView, 'filters' | 'keyword'> | null | undefined): string {
   const filters = market?.filters ?? {};
   const source = filters.source ?? MARKET_DEFAULT_SOURCE;
   const category = filters.category ?? null;
@@ -130,10 +174,10 @@ export function marketQueryKeyOf(market: any) {
  * @param {{existing?: object[]}} [options] - items already on screen, kept in front.
  * @returns {object[]} the merged list: existing items first, then each source's new ones.
  */
-export function mergeBatches(pages: any, options: any = {}) {
+export function mergeBatches(pages: Array<{ sourceId?: string; items?: MarketItem[] }> | null | undefined, options: { existing?: MarketItem[] } = {}): MarketItem[] {
   const existing = Array.isArray(options.existing) ? options.existing : [];
   const lists = (Array.isArray(pages) ? pages : []).map((page) => (Array.isArray(page?.items) ? page.items : []));
-  const seen = new Set(existing.map((item: any) => marketKeyOf(item)));
+  const seen = new Set(existing.map((item) => marketKeyOf(item)));
   const merged = [...existing];
   for (const list of lists) {
     for (const item of list) {
@@ -155,7 +199,7 @@ export function mergeBatches(pages: any, options: any = {}) {
  * @param {object} market - the market sub-state, for the fetched map.
  * @returns {string|null} an image URL, or null when the tile has no image.
  */
-export function iconUrlOf(item: any, market: any) {
+export function iconUrlOf(item: MarketItem | null | undefined, market: Pick<MarketView, 'icons'> | null | undefined): string | null {
   const own = typeof item?.iconUrl === 'string' && item.iconUrl !== '' ? item.iconUrl : null;
   if (own !== null) return own;
   return iconUrlFor(marketKeyOf(item), market);
@@ -171,7 +215,7 @@ export function iconUrlOf(item: any, market: any) {
  * @param {object} market - the market sub-state.
  * @returns {string|null} the cached URL, or null when there is none.
  */
-export function iconUrlFor(key: any, market: any) {
+export function iconUrlFor(key: unknown, market: Pick<MarketView, 'icons'> | null | undefined): string | null {
   if (typeof key !== 'string' || key === '') return null;
   const cached = market?.icons?.[key];
   return typeof cached === 'string' && cached !== '' ? cached : null;
@@ -184,11 +228,11 @@ export function iconUrlFor(key: any, market: any) {
  * @param {number} [limit] - batch cap (the route takes at most 24).
  * @returns {{owner: string, slug: string, id: string}[]} the candidates, in list order.
  */
-export function iconCandidates(market: any, limit = 24) {
+export function iconCandidates(market: MarketView | null | undefined, limit = 24): Array<{ owner: string; slug: string; id: string }> {
   const items = Array.isArray(market?.items) ? market.items : [];
   const tried = market?.iconsTried ?? {};
-  const picked: any[] = [];
-  const seen = new Set();
+  const picked: Array<{ owner: string; slug: string; id: string }> = [];
+  const seen = new Set<string>();
   for (const item of items) {
     if (picked.length >= limit) break;
     if (item?.sourceId !== 'clawhub') continue;
@@ -218,7 +262,7 @@ export function iconCandidates(market: any, limit = 24) {
  * @returns {Record<string, string>|null} `{[key]: url}` to seed, or null when there is
  *   nothing new (already cached entries are skipped instead of rewritten every render).
  */
-export function iconSeeds(market: any) {
+export function iconSeeds(market: MarketView | null | undefined): Record<string, string> | null {
   const items = Array.isArray(market?.items) ? market.items : [];
   const seeds: Record<string, string> = {};
   let count = 0;
@@ -241,7 +285,7 @@ export function iconSeeds(market: any) {
  * @param {object} market - the market sub-state.
  * @returns {string|null} the cached title, or null when there is none.
  */
-export function nameFor(key: any, market: any) {
+export function nameFor(key: unknown, market: Pick<MarketView, 'names'> | null | undefined): string | null {
   if (typeof key !== 'string' || key === '') return null;
   const cached = market?.names?.[key];
   return typeof cached === 'string' && cached !== '' ? cached : null;
@@ -257,7 +301,7 @@ export function nameFor(key: any, market: any) {
  * @param {object} market - the market sub-state.
  * @returns {Record<string, string>|null} `{[key]: title}` to seed, or null when nothing new.
  */
-export function nameSeeds(market: any) {
+export function nameSeeds(market: MarketView | null | undefined): Record<string, string> | null {
   const items = Array.isArray(market?.items) ? market.items : [];
   const seeds: Record<string, string> = {};
   let count = 0;
@@ -285,7 +329,7 @@ export function nameSeeds(market: any) {
  * @param {object} market - the market sub-state.
  * @returns {string} the visible title (never empty unless the row itself is empty).
  */
-export function rowTitleOf(row: any, market: any) {
+export function rowTitleOf(row: Partial<SkillRow> | null | undefined, market: Pick<MarketView, 'names'> | null | undefined): string {
   const upstream = row?.upstream ?? null;
   const fromUpstream = upstream === null ? null : nameFor(marketKeyOf(upstream), market);
   if (fromUpstream !== null) return fromUpstream;
@@ -308,12 +352,12 @@ export function rowTitleOf(row: any, market: any) {
  * @param {object} market - the market sub-state.
  * @returns {{key: string, sourceId: string, owner: string, slug: string}[]} the batch.
  */
-export function iconBatch(payload: any, market: any) {
-  const picked: any[] = [];
-  const seen = new Set();
-  const perSource = new Map();
+export function iconBatch(payload: { groups?: SkillGroup[] } | null | undefined, market: MarketView | null | undefined): IconBatchEntry[] {
+  const picked: IconBatchEntry[] = [];
+  const seen = new Set<string>();
+  const perSource = new Map<string, number>();
   const room = () => picked.length < ICONS_PER_BATCH;
-  const take = (entry: any) => {
+  const take = (entry: IconBatchEntry): boolean => {
     if (!room() || seen.has(entry.key)) return false;
     if (!MARKET_SOURCE_IDS.includes(entry.sourceId)) return false;
     // One malformed triple would make the route reject the whole batch (its parameters are
@@ -337,7 +381,7 @@ export function iconBatch(payload: any, market: any) {
       key: candidate.id,
       sourceId: 'clawhub',
       owner: candidate.owner,
-      publisherId: typeof (candidate as any).publisherId === 'string' ? (candidate as any).publisherId : '',
+      publisherId: '',
       slug: candidate.slug,
     });
   }
@@ -357,7 +401,7 @@ export function iconBatch(payload: any, market: any) {
       take({
         key,
         sourceId: upstream.sourceId,
-        owner: upstream.owner,
+        owner: upstream.owner ?? '',
         publisherId: typeof upstream.publisherId === 'string' ? upstream.publisherId : '',
         slug: upstream.slug,
       });
@@ -376,7 +420,7 @@ export function iconBatch(payload: any, market: any) {
  * @param {object} item - a MarketItem, or anything carrying the same fields.
  * @returns {string|null} the handle to show, or null when there is nothing to show.
  */
-export function authorTextOf(item: any) {
+export function authorTextOf(item: MarketItem | null | undefined): string | null {
   const owner = typeof item?.owner === 'string' ? item.owner : '';
   const slug = typeof item?.slug === 'string' ? item.slug : '';
   if (owner !== '' && slug !== '') return `${owner}/${slug}`;
@@ -395,8 +439,8 @@ export function authorTextOf(item: any) {
  * @returns {{key: string, param: string, value: string}[]} locale key, its interpolation
  *   name, and the value to interpolate.
  */
-export function metaSegments(item: any) {
-  const segments = [];
+export function metaSegments(item: MarketItem | null | undefined): Array<{ key: string; param: string; value: string }> {
+  const segments: Array<{ key: string; param: string; value: string }> = [];
   const handle = authorTextOf(item);
   if (handle !== null) {
     segments.push({ key: 'market.metaAuthor', param: 'author', value: handle });
@@ -426,9 +470,9 @@ const RATING_BASE = 4;
  * @param {object} item - a MarketItem.
  * @returns {number|null} one decimal, 4.0-5.0, or null.
  */
-export function ratingOf(item: any) {
+export function ratingOf(item: MarketItem | null | undefined): number | null {
   const score = item?.score;
-  if (!Number.isFinite(score) || score <= 0) return null;
+  if (typeof score !== 'number' || !Number.isFinite(score) || score <= 0) return null;
   return Math.round((RATING_BASE + Math.min(1, score / SCORE_TOP)) * 10) / 10;
 }
 
@@ -442,8 +486,8 @@ export function ratingOf(item: any) {
  * @param {number|null} rating - a `ratingOf` product.
  * @returns {string|null} e.g. `4.6`, or null when there is no rating.
  */
-export function ratingTextOf(rating: any) {
-  return Number.isFinite(rating) ? rating.toFixed(1) : null;
+export function ratingTextOf(rating: number | null | undefined): string | null {
+  return typeof rating === 'number' && Number.isFinite(rating) ? rating.toFixed(1) : null;
 }
 
 /**
@@ -466,7 +510,7 @@ export function ratingTextOf(rating: any) {
  * @returns {{slot: string, present: boolean, value: string|null, labelKey: string,
  *   param: string}[]} one entry per slot, in `MARKET_STAT_SLOTS` order.
  */
-export function statSegments(item: any, locale = '') {
+export function statSegments(item: MarketItem | null | undefined, locale: unknown = ''): Array<{ slot: string; present: boolean; value: string | null; labelKey: string; param: string }> {
   const rating = ratingOf(item);
   return [
     {
@@ -502,11 +546,11 @@ export function statSegments(item: any, locale = '') {
  * @param {object} market - the market sub-state.
  * @returns {{visible: boolean, unavailable: boolean, items: object[]}} the row's fate.
  */
-export function visibleCategories(market: any) {
+export function visibleCategories(market: MarketView | null | undefined): { visible: boolean; unavailable: boolean; items: MarketCategory[] } {
   const selected = market?.filters?.source ?? MARKET_DEFAULT_SOURCE;
   const sources = Array.isArray(market?.sources) ? market.sources : [];
   const categories = Array.isArray(market?.categories) ? market.categories : [];
-  const descriptor = sources.find((source: any) => source?.id === selected);
+  const descriptor = sources.find((source) => source?.id === selected);
   const hasCategories = descriptor === undefined ? true : descriptor.hasCategories === true;
   if (!hasCategories) return { visible: false, unavailable: false, items: [] };
   if (market?.categoriesOk === false) return { visible: false, unavailable: true, items: [] };
@@ -522,7 +566,7 @@ export function visibleCategories(market: any) {
  * @param {unknown} locale - the shell's active locale id.
  * @returns {boolean} true for an English locale.
  */
-export function localeIsEnglish(locale: any) {
+export function localeIsEnglish(locale: unknown): boolean {
   if (typeof locale !== 'string') return false;
   const id = locale.trim().toLowerCase();
   return id === 'en' || id.startsWith('en-') || id.startsWith('en_');
@@ -538,7 +582,7 @@ export function localeIsEnglish(locale: any) {
  * @param {unknown} [locale] - the shell's active locale id.
  * @returns {string} the label, empty when the entry carries none of the three.
  */
-export function categoryLabelOf(category: any, locale = '') {
+export function categoryLabelOf(category: Partial<MarketCategory> | null | undefined, locale: unknown = ''): string {
   const name = typeof category?.name === 'string' ? category.name : '';
   const nameEn = typeof category?.nameEn === 'string' ? category.nameEn : '';
   const key = typeof category?.key === 'string' ? category.key : '';
@@ -554,11 +598,11 @@ export function categoryLabelOf(category: any, locale = '') {
  * @returns {{value: string|null, label: string}[]} machine value plus display text;
  *   the `null` chip has no label of its own and is rendered from the dictionary.
  */
-export function chipList(categories: any, options: any = {}) {
+export function chipList(categories: MarketCategory[] | null | undefined, options: { locale?: string; countsOk?: boolean; total?: number | null } = {}): Array<{ value: string | null; label: string; count: number | null }> {
   const items = Array.isArray(categories) ? categories : [];
   const countsOk = options.countsOk !== false;
-  const total = Number.isFinite(options.total) ? options.total : null;
-  const countOf = (value: any) => (countsOk && Number.isFinite(value) ? value : null);
+  const total = typeof options.total === 'number' && Number.isFinite(options.total) ? options.total : null;
+  const countOf = (value: unknown): number | null => (countsOk && typeof value === 'number' && Number.isFinite(value) ? value : null);
   return [
     { value: null, label: '', count: countOf(total) },
     ...items.map((category) => ({
@@ -582,8 +626,8 @@ export function chipList(categories: any, options: any = {}) {
  * @param {unknown} [locale] - the shell's active locale id.
  * @returns {string|null} the formatted number, or null.
  */
-export function countText(value: any, locale = '') {
-  if (!Number.isFinite(value) || value < 0) return null;
+export function countText(value: unknown, locale: unknown = ''): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
   const tag = typeof locale === 'string' && locale.trim() !== '' ? locale.trim() : undefined;
   try {
     return new Intl.NumberFormat(tag, { notation: 'compact' }).format(value);
@@ -602,7 +646,7 @@ export function countText(value: any, locale = '') {
  * @param {object} item - the market item.
  * @returns {string} e.g. `skillhub:dev-god`.
  */
-export function claimKeyOf(item: any) {
+export function claimKeyOf(item: MarketItem | null | undefined): string {
   return `${item?.sourceId ?? ''}:${item?.slug ?? ''}`;
 }
 
@@ -617,7 +661,7 @@ export function claimKeyOf(item: any) {
  * @param {object} item - the market item.
  * @returns {string} the key, or `''`.
  */
-export function stableClaimKeyOf(item: any) {
+export function stableClaimKeyOf(item: MarketItem | null | undefined): string {
   const publisherId = typeof item?.publisherId === 'string' ? item.publisherId : '';
   const slug = typeof item?.slug === 'string' ? item.slug : '';
   if (publisherId === '' || slug === '') return '';
@@ -645,7 +689,7 @@ export function stableClaimKeyOf(item: any) {
  * @param {object} item - the market item.
  * @returns {object|null} the ledger record, or null when this card is not installed.
  */
-export function claimRecordOf(market: any, item: any) {
+export function claimRecordOf(market: MarketView | null | undefined, item: MarketItem): InstalledRecord | null {
   const exact = market?.installed?.[marketKeyOf(item)] ?? null;
   if (exact !== null) return exact;
   // `?? {}` only guards against a host from before these tables existed: an absent table must
@@ -676,7 +720,7 @@ export function claimRecordOf(market: any, item: any) {
  * @returns {object|null} `{name, version, path, skillFile, exists}` plus `owner`/`identity`
  *   when it came from a claim table.
  */
-export function ledgerRecordFor(market: any, item: any) {
+export function ledgerRecordFor(market: MarketView | null | undefined, item: MarketItem): InstalledRecord | null {
   return claimRecordOf(market, item);
 }
 
@@ -701,14 +745,14 @@ export function ledgerRecordFor(market: any, item: any) {
  * @returns {{state: 'ready'|'installing'|'updating'|'installed'|'latest'|'update'|'failed',
  *   path?: string, reason?: string, mode?: string, from?: string, to?: string}} the card's state.
  */
-export function installViewOf(market: any, id: any, item: any): any {
+export function installViewOf(market: MarketView | null | undefined, id: string, item?: MarketItem | null): InstallView {
   const runtime = market?.installs?.[id];
   if (runtime !== undefined && runtime !== null) {
     if (runtime.state === 'installing') return { state: 'installing' };
     if (runtime.state === 'updating') return { state: 'updating' };
     if (runtime.state === 'installed') return { state: 'installed', path: runtime.path ?? '' };
     if (runtime.state === 'failed') {
-      const view: any = { state: 'failed', reason: runtime.reason ?? '' };
+      const view: InstallView = { state: 'failed', reason: runtime.reason ?? '' };
       // Which request failed decides what the retry does: an update goes back through the
       // update dialog, an install through the install one.
       if (runtime.mode === 'update') view.mode = 'update';
@@ -744,7 +788,7 @@ export function installViewOf(market: any, id: any, item: any): any {
  * @param {object} market - the market sub-state.
  * @returns {'search'|'category'|'source'|null} the empty kind, or null when the list is not empty.
  */
-export function emptyKindOf(market: any) {
+export function emptyKindOf(market: MarketView | null | undefined): 'search' | 'category' | 'source' | null {
   if (market?.listStatus !== 'ready') return null;
   if (Array.isArray(market.items) && market.items.length > 0) return null;
   if (market?.page?.status === 'loading') return null;
@@ -764,12 +808,12 @@ export function emptyKindOf(market: any) {
  * @param {unknown} [locale] - the shell's active locale id; it picks the category column.
  * @returns {{label: string, value: string, code: boolean}[]} table rows.
  */
-export function detailFacts(detail: any, market: any, t: any, locale = '') {
-  const item = detail?.item ?? {};
+export function detailFacts(detail: { item?: MarketItem; installTo?: string } | null | undefined, market: Pick<MarketView, 'categories'> | null | undefined, t: Translate, locale: unknown = ''): Array<{ label: string; value: string; code: boolean }> {
+  const item: MarketItem = detail?.item ?? {};
   const unknown = t('market.factUnknown');
   const categories = Array.isArray(market?.categories) ? market.categories : [];
-  const category = categories.find((entry: any) => entry?.key === item.category);
-  const text = (value: any) => (typeof value === 'string' && value !== '' ? value : null);
+  const category = categories.find((entry) => entry?.key === item.category);
+  const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
   const sourceId = text(item.sourceId);
   return [
     { label: t('market.factSource'), value: sourceId === null ? unknown : t(`market.source.${sourceId}`), code: false },
@@ -777,7 +821,7 @@ export function detailFacts(detail: any, market: any, t: any, locale = '') {
     { label: t('market.factVersion'), value: text(item.version) ?? unknown, code: false },
     {
       label: t('market.factDownloads'),
-      value: Number.isFinite(item.downloads) ? String(item.downloads) : unknown,
+      value: typeof item.downloads === 'number' && Number.isFinite(item.downloads) ? String(item.downloads) : unknown,
       code: false,
     },
     {
@@ -794,8 +838,8 @@ export function detailFacts(detail: any, market: any, t: any, locale = '') {
  * @param {string} code - the route's `E_*` code.
  * @returns {string} a key that exists in both dictionaries.
  */
-export function reasonKeyOf(code: any) {
-  return MARKET_ERROR_CODES.has(code) ? `error.${code}` : 'error.E_UNKNOWN';
+export function reasonKeyOf(code: unknown): string {
+  return typeof code === 'string' && MARKET_ERROR_CODES.has(code) ? `error.${code}` : 'error.E_UNKNOWN';
 }
 
 /**
@@ -825,14 +869,14 @@ export function reasonKeyOf(code: any) {
  * @param {object} params - placeholders (`from`, `to`, `version`, `reason`, ...).
  * @returns {string} the sentence to show.
  */
-export function updateFailText(code: any, t: any, params: any) {
+export function updateFailText(code: unknown, t: Translate, params: Record<string, unknown>): string {
   if (code === 'E_INSTALL_IO') {
     return `${t('detail.updateRemoveFailed', params)} ${t('detail.updateKeptDetail', params)}`;
   }
   return t(updateFailKeyOf(code) ?? 'error.E_UNKNOWN', params);
 }
 
-export function updateFailKeyOf(code: any) {
+export function updateFailKeyOf(code: unknown): string | null {
   if (code === 'E_ALREADY_UP_TO_DATE') return null;
   if (code === 'E_UPDATE_RESTORED') return 'detail.updateRolledBack';
   if (code === 'E_UPDATE_LOST') return 'detail.updateLost';
@@ -845,8 +889,8 @@ export function updateFailKeyOf(code: any) {
  * @param {object} market - the market sub-state.
  * @returns {{id: string, labelKey: string, hasCategories: boolean, packageKind: string}[]} descriptors.
  */
-export function sourceDescriptors(market: any) {
-  const sources = Array.isArray(market?.sources) ? market.sources.filter((source: any) => typeof source?.id === 'string') : [];
+export function sourceDescriptors(market: Pick<MarketView, 'sources'> | null | undefined): MarketSourceDescriptor[] {
+  const sources = Array.isArray(market?.sources) ? market.sources.filter((source) => typeof source?.id === 'string') : [];
   return sources.length > 0 ? sources : [...MARKET_FALLBACK_SOURCES];
 }
 
@@ -855,7 +899,7 @@ export function sourceDescriptors(market: any) {
  * @param {object} market - the market sub-state.
  * @returns {string[]} source ids, in render order.
  */
-export function queriedSources(market: any) {
+export function queriedSources(market: Pick<MarketView, 'filters'> | null | undefined): string[] {
   return [market?.filters?.source ?? MARKET_DEFAULT_SOURCE];
 }
 
@@ -865,7 +909,7 @@ export function queriedSources(market: any) {
  * @param {object} market - the market sub-state.
  * @returns {string[]} source ids that still have a next page.
  */
-export function pagedSources(market: any) {
+export function pagedSources(market: Pick<MarketView, 'cursors' | 'filters'> | null | undefined): string[] {
   const cursors = market?.cursors ?? {};
   return queriedSources(market).filter((id) => cursors[id] !== null);
 }
@@ -876,6 +920,6 @@ export function pagedSources(market: any) {
  * @param {Function} t - translate function.
  * @returns {string} the localized source name.
  */
-export function sourceLabelOf(sourceId: any, t: any) {
+export function sourceLabelOf(sourceId: unknown, t: Translate): string {
   return t(`market.source.${sourceId}`);
 }

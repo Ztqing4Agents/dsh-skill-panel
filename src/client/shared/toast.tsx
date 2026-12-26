@@ -15,7 +15,9 @@ import { useSyncExternalStore } from 'react';
 import { IconWarningOutlineRegular } from '../host-shell/primitives.ts';
 import { OverlayToast } from '../host-shell/discover-shell.tsx';
 import { identityTranslate } from './translate.ts';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
+import type { AppStore } from '../app/runtime.ts';
+import type { Translate } from './types.ts';
 
 /** How long the install confirmation stays up, matching the refresh notice's rhythm. */
 const INSTALL_HOLD_MS = 5000;
@@ -25,7 +27,7 @@ const INSTALL_HOLD_MS = 5000;
  * @param {{t?: Function, store: object}} props - locale seat and page store.
  * @returns {import('react').ReactElement|null} the toast.
  */
-export function ToastHost({ t = identityTranslate, store }: any) {
+export function ToastHost({ t = identityTranslate, store }: { t?: Translate; store: AppStore }) {
   const read = () => store.getSnapshot().notice;
   const notice = useSyncExternalStore(store.subscribe, read, read);
   if (notice === null) return null;

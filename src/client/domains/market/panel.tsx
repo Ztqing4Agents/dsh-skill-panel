@@ -15,7 +15,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, StateDot, IconWarningOutlineRegular } from '../../host-shell/primitives.ts';
 
-import { cn } from '../../styles.js';
+import { cn } from '../../styles.ts';
 import {
   emptyKindOf,
   ledgerRecordFor,
@@ -30,6 +30,20 @@ import { MarketFilters } from './filters.tsx';
 import { MarketChipsSkeleton, MarketSkeleton, MarketTailSkeleton } from '../../host-shell/discover-shell.tsx';
 import { readMarketView, writeMarketView } from '../../shared/workspace.ts';
 import { bindAppRuntime } from '../../app/runtime.ts';
+import type { AppRuntime, AppStore } from '../../app/runtime.ts';
+import type { SkillCenterApi } from '../../shared/api.ts';
+import type { MarketFilterPatch } from './store.ts';
+import type { MarketView } from '../../shared/workspace.ts';
+import type { InstalledRecord, MarketItem, Translate } from '../../shared/types.ts';
+
+/** Props of the market tab. */
+export interface MarketPanelProps {
+  store: AppStore;
+  api: SkillCenterApi;
+  t: Translate;
+  onOpenInstalled?: (item: MarketItem, record: InstalledRecord | null | undefined) => void;
+  runtime?: AppRuntime;
+}
 
 /** How close to the bottom the next page starts loading, in pixels. */
 const PREFETCH_PX = 200;
@@ -46,15 +60,15 @@ const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEf
  *   page store, API client, translate and the cross-tab installed-detail handler.
  * @returns {import('react').ReactElement} the panel.
  */
-export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
+export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketPanelProps) {
   const getSnapshot = useCallback(() => store.getSnapshot().market, [store]);
   const market = useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
   const controller = (runtime ?? bindAppRuntime({ store, api, t })).market;
-  const rootRef = useRef<any>(null);
+  const rootRef = useRef<HTMLElement | null>(null);
   /** The last scroll offset the list itself showed; valid even after the DOM is swapped. */
   const lastScroll = useRef(0);
   const detailOpen = market.detail !== null;
-  const [view, setView] = useState(() => {
+  const [view, setView] = useState<MarketView>(() => {
     try {
       return readMarketView(typeof window === 'undefined' ? null : window.localStorage);
     } catch {
@@ -67,7 +81,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
    * The scroll container of the page, found from the panel's own box.
    * @returns {HTMLElement|null} the scrolling element, or null outside a browser.
    */
-  const scrollBody = () => (rootRef.current === null ? null : rootRef.current.closest(SCROLL_BODY));
+  const scrollBody = (): Element | null => (rootRef.current === null ? null : rootRef.current.closest(SCROLL_BODY));
 
   // Bootstrap, the installed ledger, the first page and the append loop belong to the
   // market controller; the effects below only tell it when to run.
@@ -126,7 +140,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
   }, [detailOpen, controller, store]);
 
   /** Persist the chosen view under the independent key; storage errors keep it in memory. */
-  const changeView = useCallback((next: any) => {
+  const changeView = useCallback((next: MarketView) => {
     let storage = null;
     try {
       storage = typeof window === 'undefined' ? null : window.localStorage;
@@ -147,7 +161,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
   }, [controller]);
 
   /** Open the installed detail for an installed/latest card, saving the list offset first. */
-  const openInstalled = useCallback((item: any) => {
+  const openInstalled = useCallback((item: MarketItem) => {
     const current = store.getSnapshot().market;
     if (current.detail === null) {
       const body = scrollBody();
@@ -159,7 +173,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
   }, [onOpenInstalled, store]);
 
   /** Open the inline detail view, remembering the list's scroll offset first. @param {object} item - the market item. @returns {void} */
-  const openDetail = useCallback((item: any) => {
+  const openDetail = useCallback((item: MarketItem) => {
     const body = scrollBody();
     const top = body === null ? 0 : body.scrollTop;
     lastScroll.current = top;
@@ -174,16 +188,16 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
   }, [store]);
 
   /** Ask before installing: the dialog holds the request back. @param {object} item - the market item. @returns {void} */
-  const askInstall = useCallback((item: any) => controller.askInstall(item), [controller]);
+  const askInstall = useCallback((item: MarketItem) => controller.askInstall(item), [controller]);
 
   /** Send the install request and fold the three outcomes back into the store. */
-  const confirmInstall = useCallback((item: any) => controller.confirmInstall(item), [controller]);
+  const confirmInstall = useCallback((item: MarketItem) => controller.confirmInstall(item), [controller]);
 
   /** Ask before overwriting: the update dialog holds the request back. */
-  const askUpdate = useCallback((item: any) => controller.askUpdate(item), [controller]);
+  const askUpdate = useCallback((item: MarketItem) => controller.askUpdate(item), [controller]);
 
   /** Overwrite the installed copy with the card's version, and fold the outcome back. */
-  const confirmUpdate = useCallback((item: any) => controller.confirmUpdate(item), [controller]);
+  const confirmUpdate = useCallback((item: MarketItem) => controller.confirmUpdate(item), [controller]);
 
   // A dialog also stands while its update is running: the host keeps the dialog open and
   // unclosable until the write settles.
@@ -195,7 +209,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
     }) ?? null;
   const confirmItem = confirmId === null
     ? null
-    : market.items.find((entry: any) => marketKeyOf(entry) === confirmId)
+    : market.items.find((entry) => marketKeyOf(entry) === confirmId)
       ?? (market.detail !== null && market.detail.id === confirmId ? market.detail.item : null);
   // Which dialog the seat asked for; the ledger row supplies the versions and the directory the
   // update would replace, so the dialog states both sides instead of only the incoming one.
@@ -275,9 +289,9 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
             onView={changeView}
             onRefresh={refresh}
             refreshing={refreshing || market.listStatus === 'loading'}
-            onInput={(text: any) => store.actions.marketSetInput(text)}
-            onCommit={(text: any) => store.actions.marketCommitKeyword(text)}
-            onFilter={(patch: any) => store.actions.marketSetFilter(patch)}
+            onInput={(text: string) => store.actions.marketSetInput(text)}
+            onCommit={(text: string) => store.actions.marketCommitKeyword(text)}
+            onFilter={(patch: MarketFilterPatch) => store.actions.marketSetFilter(patch)}
           />
           {(market.categoriesLoading && !chipsRow) || (market.boot === 'loading' && market.sources.length === 0)
             ? <MarketChipsSkeleton />
@@ -330,7 +344,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
           ) : null}
           {market.items.length === 0 ? null : (
             <ul className={cn('marketGrid')} data-view={view} aria-busy={market.page.status === 'loading'}>
-              {market.items.map((item: any) => (
+              {market.items.map((item: MarketItem) => (
                 <MarketCard
                   key={marketKeyOf(item)}
                   item={item}
@@ -380,7 +394,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
           )}
         </Fragment>
       )}
-      {confirmItem === null ? null : confirmUpdateSeat ? (
+      {confirmItem === null || confirmId === null ? null : confirmUpdateSeat ? (
         <UpdateConfirm
           name={confirmItem.displayName || confirmItem.slug || ''}
           sourceId={confirmItem.sourceId}
@@ -401,7 +415,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: any) {
           detail={market.detail !== null && market.detail.id === confirmId ? market.detail : null}
           t={t}
           onCancel={() => store.actions.marketInstallCancel(confirmId)}
-          onConfirm={(item: any) => void confirmInstall(item)}
+          onConfirm={(item: MarketItem) => void confirmInstall(item)}
         />
       )}
     </section>

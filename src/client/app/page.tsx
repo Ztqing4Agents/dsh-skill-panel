@@ -12,9 +12,14 @@ import {
 } from 'react';
 
 import { PageHeader, useAddMenu } from './header.tsx';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
 import { useCompactViewport, useStoreSelector } from '../shared/hooks.ts';
 import { bindAppRuntime } from './runtime.ts';
+import type { AppRuntime, AppStore } from './runtime.ts';
+import type { AgentCreator } from '../host-shell/cordis-bridge.ts';
+import type { SkillCenterApi } from '../shared/api.ts';
+import type { InstalledView } from '../domains/installed/controller.ts';
+import type { InstalledRecord, MarketItem, Translate } from '../shared/types.ts';
 import { selectSkillsView, skillsViewEqual } from './selectors.ts';
 import { installedWorkspace, useInstalledWorkspace } from '../domains/installed/workspace.tsx';
 import { MarketPanel } from '../domains/market/panel.tsx';
@@ -30,16 +35,25 @@ import {
 /** A portal needs a document; without one the menu renders in place (string render). */
 const CAN_PORTAL = typeof document !== 'undefined';
 
+/** Props of the skill center page. */
+export interface SkillsPageProps {
+  t?: Translate;
+  store: AppStore;
+  api: SkillCenterApi;
+  agent?: AgentCreator | null;
+  runtime?: AppRuntime;
+}
+
 /**
  * Render the skill center page.
- * @param {any} props - locale seat, page store, API client, optional runtime, and the
+ * @param {SkillsPageProps} props - locale seat, page store, API client, optional runtime, and the
  *   Creator seat the add menu's second row drives.
  * @returns {import('react').ReactElement} the page.
  */
-export function SkillsPage({ t = identityTranslate, store, api, agent = null, runtime }: any) {
+export function SkillsPage({ t = identityTranslate, store, api, agent = null, runtime }: SkillsPageProps) {
   const rt = runtime ?? bindAppRuntime({ store, api, t });
   const state = useStoreSelector(store, selectSkillsView, skillsViewEqual);
-  const view: any = useSyncExternalStore(rt.installed.subscribeView, rt.installed.getView, rt.installed.getView);
+  const view: InstalledView = useSyncExternalStore(rt.installed.subscribeView, rt.installed.getView, rt.installed.getView);
   const tabsId = useId();
   const compact = useCompactViewport();
   const [sidebarWidth, setSidebarWidth] = useState(() => {
@@ -49,7 +63,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
       return SIDEBAR_DEFAULT;
     }
   });
-  const resizeSidebar = useCallback((next: any) => {
+  const resizeSidebar = useCallback((next: number) => {
     let storage = null;
     try {
       storage = typeof window === 'undefined' ? null : window.localStorage;
@@ -90,8 +104,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
   const add = view.add;
   const progress = state.refreshProgress;
   const phase = progress === null ? null : (progress.phase === 'checking' ? 'checking' : 'loading');
-  const countText = phase === 'checking' ? t('page.refreshCount', { current: progress.current, total: progress.total }) : null;
-  const announcement = phase === 'checking'
+  const countText = phase === 'checking' && progress !== null ? t('page.refreshCount', { current: progress.current, total: progress.total }) : null;
+  const announcement = phase === 'checking' && progress !== null
     ? t('page.refreshChecking', { current: progress.current, total: progress.total })
     : (phase === 'loading' ? t('page.loading') : null);
 
@@ -106,7 +120,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
         <PageHeader
           t={t}
           tab={state.tab}
-          onTabChange={(next: any) => rt.installed.selectTab(next)}
+          onTabChange={(next: string) => rt.installed.selectTab(next)}
           tabsId={tabsId}
           showsInstalled={showsInstalled}
           loaded={state.payload !== null}
@@ -148,7 +162,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
               api={api}
               t={t}
               runtime={rt}
-              onOpenInstalled={(item: any, record: any) => rt.coordinator.openInstalledFromMarket(item, record)}
+              onOpenInstalled={(item: MarketItem, record: InstalledRecord | null | undefined) => rt.coordinator.openInstalledFromMarket(item, record)}
             />
           </div>
         )}
@@ -162,7 +176,7 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
             result={add.result}
             slow={add.slow}
             data={add.data}
-            onChange={(text: any) => rt.installed.setAddValue(text)}
+            onChange={(text: string) => rt.installed.setAddValue(text)}
             onSubmit={() => { void rt.installed.runAdd(); }}
             onClose={() => rt.installed.closeAdd()}
           />

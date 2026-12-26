@@ -1,7 +1,7 @@
 # 宿主「插件」页（DSH 0.4.0-alpha.1）
 
 > 类型：参考
-> 读者：要复刻宿主页面形状的人——改 `src/client/styles.js`、`src/client/app/page.tsx` 或 `src/client/domains/market/card.tsx` 等市场组件之前对照本节读数
+> 读者：要复刻宿主页面形状的人——改 `src/client/styles.ts`、`src/client/app/page.tsx` 或 `src/client/domains/market/card.tsx` 等市场组件之前对照本节读数
 > 真源：宿主产物本身（`app.asar` 内的 `@deepseek-ai/dsh-client-ui-plugin-manager`、`@deepseek-ai/dsh-client-ui-plugin-market` 与 `@deepseek-ai/dsh-client-ui-primitives`）；本文只是 0.4.0-alpha.1 的采集副本
 > 更新触发：宿主升级后**默认整份重采**，不在旧表上打补丁；能用字节级 diff 证明某节形状未变时，只重采指针与读数并写明依据
 > 规模上限：600
@@ -129,4 +129,4 @@ ASCII 探针（`grep -ac` 于整包 asar，仅作「组件仍在」的存在性�
 
 ## 验收
 
-- `test/contracts/market-gates.test.mjs` 的 K115 检查采集来源版本、文件字节 / 哈希、0.4 单行 52px 页头、市场 Discover 刻度与本文结构；`test/client/styles.test.mjs` 检查 `styles.js` 与 `docs/contracts/visual.md` 与 `docs/contracts/visual-row.md` 的取值对应。
+- `test/contracts/market-gates.test.mjs` 的 K115 检查采集来源版本、文件字节 / 哈希、0.4 单行 52px 页头、市场 Discover 刻度与本文结构；`test/client/styles.test.mjs` 检查 `styles.ts` 与 `docs/contracts/visual.md` 与 `docs/contracts/visual-row.md` 的取值对应。

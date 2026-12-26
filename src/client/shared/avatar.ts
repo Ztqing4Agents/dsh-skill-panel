@@ -55,7 +55,7 @@ const FALLBACK_LETTER = '#';
  * @param {string} text - the skill name.
  * @returns {number} an integer in [0, 2^32).
  */
-function hashName(text: any) {
+function hashName(text: string): number {
   let hash = FNV_OFFSET_BASIS;
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index);
@@ -73,7 +73,7 @@ function hashName(text: any) {
  * @param {string} name - the skill name.
  * @returns {string} one character, uppercased.
  */
-function initialOf(name: any) {
+function initialOf(name: unknown): string {
   if (typeof name !== 'string') return FALLBACK_LETTER;
   const letter = /[\p{L}\p{N}]/u.exec(name);
   if (letter !== null) return letter[0].toUpperCase();
@@ -87,7 +87,7 @@ function initialOf(name: any) {
  * @param {string} name - the skill name, as listed in the panel.
  * @returns {{letter: string, bg: string, ink: string}} the letter and its tile colours.
  */
-export function avatarOf(name: any) {
+export function avatarOf(name: unknown): { letter: string; bg: string; ink: string } {
   const index = hashName(typeof name === 'string' ? name : '') % SKC_AVATAR_TONES.length;
   const tone = SKC_AVATAR_TONES[index] ?? SKC_AVATAR_TONES[0]!;
   return { letter: initialOf(name), bg: tone.bg, ink: tone.ink };

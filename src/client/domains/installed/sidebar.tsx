@@ -7,6 +7,58 @@
  * `SidebarResizeHandle`).
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
+import type {
+  Check, ListPayload, SidebarState, SkillRow, Translate,
+} from '../../shared/types.ts';
+import type { PluginBlock } from './model.ts';
+
+/** One row's projected icon and title. */
+interface SidebarVisual {
+  iconUrl?: string | null;
+  title?: string;
+}
+
+/** One searchable sidebar entry (skill row or builtin plugin block). */
+export interface SidebarEntry {
+  id: string;
+  kind: 'skill' | 'plugin';
+  row?: SkillRow;
+  block?: PluginBlock;
+  label: string;
+  title: string;
+  description: string;
+  enabled: boolean;
+  iconUrl: string | null;
+  hasUpdate: boolean;
+  searchText: string;
+}
+
+/** One sidebar group with its display entries. */
+export interface SidebarGroup {
+  key: string;
+  label: string;
+  entries: SidebarEntry[];
+}
+
+/** Props of the sidebar list. */
+export interface SidebarListProps {
+  t: Translate;
+  payload?: ListPayload | null;
+  visuals?: Record<string, SidebarVisual>;
+  checks?: Record<string, Check>;
+  selected?: string | null;
+  onSelect?: (entry: { kind?: string; row?: SkillRow; block?: { key: string } }) => void;
+  compact?: boolean;
+  loading?: boolean;
+  hidden?: boolean;
+  sidebarWidth?: number;
+  onResizeSidebar?: (width: number) => void;
+  footer?: ReactNode | null;
+  sidebarListRef?: RefObject<HTMLDivElement | null> | null;
+  sidebarState?: Partial<SidebarState> | null;
+  onSidebarState?: (patch: Partial<SidebarState>) => void;
+}
 
 import { SidebarNavigation } from '../../host-shell/master-detail.tsx';
 import { rowKey, toGroups, toPluginBlocks, hasUpdateOf } from './model.ts';
@@ -32,8 +84,11 @@ const FOLD_LIMIT = 10;
  * @param {{t: Function, visuals: Record<string, object>, checks: Record<string, object>}} context - labels and row visuals.
  * @returns {object[]} entries in payload order.
  */
-function skillEntriesOf(group: any, { t, visuals, checks }: any) {
-  return group.skills.map((row: any) => {
+function skillEntriesOf(
+  group: { key: string; skills: SkillRow[] },
+  { t, visuals, checks }: { t: Translate; visuals: Record<string, SidebarVisual>; checks: Record<string, Check> },
+): SidebarEntry[] {
+  return group.skills.map((row) => {
     const key = rowKey(row);
     const visual = visuals?.[key] ?? {};
     const title = typeof visual.title === 'string' && visual.title !== '' ? visual.title : row.name;
@@ -43,7 +98,7 @@ function skillEntriesOf(group: any, { t, visuals, checks }: any) {
       : [upstream.sourceId, t(`market.source.${upstream.sourceId}`), upstream.owner, upstream.slug].join(' ');
     return {
       id: key,
-      kind: 'skill',
+      kind: 'skill' as const,
       row,
       label: title,
       title,
@@ -61,7 +116,7 @@ function skillEntriesOf(group: any, { t, visuals, checks }: any) {
  * @param {{payload: object|null, visuals?: object, checks?: object, t: Function}} input - data.
  * @returns {{key: string, label: string, entries: object[]}[]} three groups in display order.
  */
-export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }: any) {
+export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }: { payload?: ListPayload | null; visuals?: Record<string, SidebarVisual>; checks?: Record<string, Check>; t: Translate }): SidebarGroup[] {
   const groups = toGroups(payload);
   const byKey = new Map(groups.map((group) => [group.key, group]));
   return GROUP_ORDER.map((key) => {
@@ -69,7 +124,7 @@ export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }: an
       const blocks = toPluginBlocks(byKey.get('builtin'));
       const entries = blocks.map((block) => ({
         id: `plugin:${block.key}`,
-        kind: 'plugin',
+        kind: 'plugin' as const,
         block,
         label: block.key,
         title: block.key,
@@ -81,7 +136,7 @@ export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }: an
           block.key,
           block.provider,
           block.description ?? '',
-          ...block.skills.flatMap((row: any) => [row.name, row.displayName ?? '', row.description ?? '', row.pluginPackage ?? '']),
+          ...block.skills.flatMap((row) => [row.name, row.displayName ?? '', row.description ?? '', row.pluginPackage ?? '']),
         ].join(' '),
       }));
       return { key, label: t(`group.${key}`), entries };
@@ -117,19 +172,20 @@ export function SidebarList({
   sidebarListRef = null,
   sidebarState = null,
   onSidebarState = () => {},
-}: any) {
+}: SidebarListProps) {
   const [query, setQuery] = useState(() => (typeof sidebarState?.query === 'string' ? sidebarState.query : ''));
   const [expandedGroups, setExpandedGroups] = useState(() => new Set(sidebarState?.expandedGroups ?? []));
   const navigationId = useId();
-  const ownListRef = useRef(null);
+  const ownListRef = useRef<HTMLDivElement | null>(null);
   const listRef = sidebarListRef ?? ownListRef;
-  const scrollTopRef = useRef(Number.isFinite(sidebarState?.scrollTop) ? sidebarState.scrollTop : 0);
-  const [scrolled, setScrolled] = useState(() => Number.isFinite(sidebarState?.scrollTop) && sidebarState.scrollTop > 0);
+  const initialScrollTop = typeof sidebarState?.scrollTop === 'number' && Number.isFinite(sidebarState.scrollTop) ? sidebarState.scrollTop : 0;
+  const scrollTopRef = useRef(initialScrollTop);
+  const [scrolled, setScrolled] = useState(() => initialScrollTop > 0);
   useEffect(() => {
     if (hidden) return;
     const node = listRef.current;
     if (node === null || node === undefined) return;
-    const top = Number.isFinite(sidebarState?.scrollTop) ? sidebarState.scrollTop : scrollTopRef.current;
+    const top = typeof sidebarState?.scrollTop === 'number' && Number.isFinite(sidebarState.scrollTop) ? sidebarState.scrollTop : scrollTopRef.current;
     node.scrollTop = top;
     setScrolled(top > 0);
   }, [hidden]);
@@ -139,17 +195,18 @@ export function SidebarList({
     if (hidden) return;
     const node = listRef.current;
     if (node === null || node === undefined) return;
-    if (!Number.isFinite(sidebarState?.scrollTop)) return;
-    if (node.scrollTop !== sidebarState.scrollTop) {
-      node.scrollTop = sidebarState.scrollTop;
-      setScrolled(sidebarState.scrollTop > 0);
+    const saved = sidebarState?.scrollTop;
+    if (typeof saved !== 'number' || !Number.isFinite(saved)) return;
+    if (node.scrollTop !== saved) {
+      node.scrollTop = saved;
+      setScrolled(saved > 0);
     }
   }, [sidebarState?.scrollTop, hidden]);
-  const setQueryAndRemember = useCallback((next: any) => {
+  const setQueryAndRemember = useCallback((next: string) => {
     setQuery(next);
     onSidebarState({ query: next });
   }, [onSidebarState]);
-  const toggleGroup = useCallback((groupKey: any) => {
+  const toggleGroup = useCallback((groupKey: string) => {
     setExpandedGroups((current) => {
       const next = new Set(current);
       if (next.has(groupKey)) next.delete(groupKey);
@@ -211,7 +268,7 @@ export function SidebarList({
       }}
       groups={viewGroups}
       selectedId={selected}
-      onSelect={(entry) => onSelect?.(entry)}
+      onSelect={(entry) => onSelect?.(entry as unknown as { kind?: string; row?: SkillRow; block?: { key: string } })}
       onToggleGroup={toggleGroup}
       listRef={listRef}
       onScroll={(event) => {

@@ -10,7 +10,7 @@ import test from 'node:test';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { ROUTES, makeRoutes, statusOf } from '../../lib/routes.js';
+import { ROUTES, makeRoutes } from '../../lib/routes.js';
 import { PROVIDER_TOGGLES_LOCK_KEY } from '../../lib/routes/skills.js';
 import { createRouteWrapper } from '../../lib/routes/wrapper.js';
 import { makeMarketDeps } from '../../lib/market/sources/index.js';
@@ -213,7 +213,7 @@ test('parseBody：7 条 POST 的空正文 / 坏 JSON / 数组 / 70KiB 都是 400
 });
 
 test('route() 对象不泄漏 mutating/parseBody，run 第三参收到解析后的对象', async () => {
-  const wrapper = createRouteWrapper({ logger: { warn: () => {} }, statusOf });
+  const wrapper = createRouteWrapper({ logger: { warn: () => {} } });
   let seen = null;
   const route = wrapper.route({
     name: 'probe',

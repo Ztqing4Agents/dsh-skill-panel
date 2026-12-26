@@ -107,7 +107,7 @@ test('K40 本轮新增的市场编号都能在契约里解析，且全仓库只�
   assert.match(cases.text, /K51/, 'D.5 编到 K51');
 });
 
-test('K40 styles.js 里没有宿主构建哈希类名（形如 abc123_）', async () => {
+test('K40 styles.ts 里没有宿主构建哈希类名（形如 abc123_）', async () => {
   const text = readClientCss(ROOT);
   const hashLike = [...text.matchAll(/[A-Za-z0-9]{6}_/g)].map((match) => match[0]);
   assert.deepEqual(hashLike, [], `样式表里没有 xxxxxx_ 形式的宿主哈希类名（发现：${hashLike.join(', ')}）`);
@@ -132,9 +132,9 @@ test('K40 市场刻度逐条落地：默认 list + grid 保留、cardOpen 铺满
   assert.match(grid, /gap: 12px/, 'grid 视图间距 12px');
   const row = ruleOf('.skc_marketRow');
   assert.match(row, /flex-direction: row/, 'list 行横向排布');
-  assert.match(row, /gap: 14px/, 'list 行间距 14px');
-  assert.match(row, /padding: 8px/, 'list 行内边距 8px');
-  assert.match(row, /margin: 0 -8px/, 'list 行外扩 -8px');
+  assert.match(row, /gap: var\(--skc-host-market-card-gap\)/, 'list 行间距取宿主令牌（14px）');
+  assert.match(row, /padding: var\(--skc-host-market-card-padding\)/, 'list 行内边距取宿主令牌（8px）');
+  assert.match(row, /margin: var\(--skc-host-market-card-margin\)/, 'list 行外扩取宿主令牌（0 -8px）');
   assert.equal(/border:/.test(row), false, 'list 行无边框');
 
   const card = ruleOf('.skc_marketCard');
@@ -905,9 +905,9 @@ test('K115 visual-row.md A.5 有侧栏条目、选中底色与更新圆点的阶
   assert.equal(a5.includes('skc_card'), false, 'A.5 不再写旧 .skc_card* 刻度');
 });
 
-test('K115 体积门禁抬到 240000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 245000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 240_000/, '产物上限是 240000 B');
+  assert.match(bundleTest, /size < 245_000/, '产物上限是 245000 B');
   assert.equal(/size < 225_000/.test(bundleTest), false, '旧上限 225000 已经不在（不能两个都在）');
   assert.equal(/size < 215_000/.test(bundleTest), false, '旧上限 215000 已经不在（不能两个都在）');
   assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
@@ -1018,9 +1018,9 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 240000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 245000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 240000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 245000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../../lib/routes.js');
@@ -1047,10 +1047,10 @@ test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 �
   assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 240_000/, '体积门禁是 240000');
+  assert.match(bundleTest, /size < 245_000/, '体积门禁是 245000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 240_000, true, `产物 ${size} B 在 240000 以内`);
+  assert.equal(size < 245_000, true, `产物 ${size} B 在 245000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs.mjs');

@@ -7,12 +7,119 @@
  * market action here only touches the market sub-state.
  */
 import { MARKET_DEFAULT_SOURCE, marketKeyOf, marketQueryKeyOf } from './model.ts';
+import type {
+  InstallSeat, InstalledRecord, MarketCategory, MarketDetail, MarketDetailData, MarketItem,
+  MarketSourceDescriptor,
+} from '../../shared/types.ts';
+
+export type { MarketCategory, MarketSourceDescriptor } from '../../shared/types.ts';
+
+/** The market slice's active query filters. */
+export interface MarketFilters {
+  source: string;
+  category: string | null;
+  sort: string;
+}
+
+/** The list's page status. */
+export interface MarketPageState {
+  status: string;
+  code: string | null;
+  message: string | null;
+}
+
+/** One remembered query result (the stale-result fallback). */
+export interface MarketSnapshot {
+  items: MarketItem[];
+  pages: number;
+  cursors: Record<string, string | null>;
+  exhausted: Record<string, boolean>;
+}
+
+/** The market slice state. */
+export interface MarketState {
+  boot: string;
+  sources: MarketSourceDescriptor[];
+  categories: MarketCategory[];
+  categoriesOk: boolean;
+  total: number | null;
+  countsOk: boolean;
+  locale: string;
+  filters: MarketFilters;
+  bootScope: string;
+  categoriesLoading: boolean;
+  keyword: string;
+  input: string;
+  items: MarketItem[];
+  pages: number;
+  cursors: Record<string, string | null>;
+  exhausted: Record<string, boolean>;
+  page: MarketPageState;
+  listStatus: string;
+  snapshots: Record<string, MarketSnapshot>;
+  stale: { code: string | null; message: string | null } | null;
+  detail: MarketDetail | null;
+  installed: Record<string, InstalledRecord>;
+  claims: Record<string, InstalledRecord>;
+  claimsById: Record<string, InstalledRecord>;
+  installedReady: boolean;
+  installs: Record<string, InstallSeat>;
+  icons: Record<string, string>;
+  iconsTried: Record<string, boolean>;
+  names: Record<string, string>;
+  installedDirty: boolean;
+  scrollTop: number;
+}
+
+/** Collaborators the market store takes from the composed store. */
+export interface MarketDeps {
+  nextSeq: () => number;
+  onChange?: () => void;
+}
+
+/** A partial filter patch accepted by `marketSetFilter`. */
+export interface MarketFilterPatch {
+  source?: string;
+  category?: string | null;
+  sort?: string;
+}
+
+/** One source page of a list answer. */
+export interface MarketPageEntry {
+  sourceId: string;
+  page: { next?: string | null; total?: number | null };
+  items?: MarketItem[];
+}
+
+/** The list answer `marketPageAppended` folds in. */
+export interface MarketPageResult {
+  key?: string;
+  pages?: MarketPageEntry[];
+  merged?: MarketItem[];
+}
+
+/** A failed list/page request. */
+export interface MarketListError {
+  key?: string;
+  code?: string | null;
+  message?: string | null;
+}
+
+/** The `bootstrap` payload. */
+export interface MarketBootData {
+  source?: string;
+  sources?: MarketSourceDescriptor[];
+  categories?: MarketCategory[];
+  categoriesOk?: boolean;
+  total?: number | null;
+  countsOk?: boolean;
+}
 
 /** How many query results are kept for the "refresh failed, here is what you had" path. */
 const MARKET_SNAPSHOT_LIMIT = 8;
 
 /** The market sub-state: boot, filters, the merged list, its cursors, the detail view. */
-export function initialMarket() {
+export function initialMarket(): MarketState {
   return {
     boot: 'idle',
     sources: [],
@@ -60,10 +167,10 @@ export function initialMarket() {
 
 /**
  * Drop the paging cursors so the next effect run fetches page one again.
- * @param {any} market - current market state.
- * @returns {any} the pagination patch.
+ * @param {MarketState} market - current market state.
+ * @returns {Partial<MarketState>} the pagination patch.
  */
-function clearedPaging(market: any) {
+function clearedPaging(market: MarketState): Partial<MarketState> {
   return {
     pages: 0,
     cursors: {},
@@ -77,12 +184,12 @@ function clearedPaging(market: any) {
 
 /**
  * Put one query's result into the snapshot map, newest last, oldest dropped past the cap.
- * @param {Record<string, any>} snapshots - the current map.
+ * @param {Record<string, MarketSnapshot>} snapshots - the current map.
  * @param {string} key - `marketQueryKeyOf` product.
- * @param {any} entry - `{items, pages, cursors, exhausted}` as it now stands.
- * @returns {Record<string, any>} the new map.
+ * @param {MarketSnapshot} entry - `{items, pages, cursors, exhausted}` as it now stands.
+ * @returns {Record<string, MarketSnapshot>} the new map.
  */
-function withSnapshot(snapshots: any, key: any, entry: any) {
+function withSnapshot(snapshots: Record<string, MarketSnapshot>, key: string, entry: MarketSnapshot): Record<string, MarketSnapshot> {
   const next = { ...snapshots };
   delete next[key];
   next[key] = entry;
@@ -93,31 +200,31 @@ function withSnapshot(snapshots: any, key: any, entry: any) {
 
 /**
  * Whether a card's seat is already writing: `installing` or `updating`.
- * @param {any} installs - the market sub-state's per-item runtime seats.
+ * @param {Record<string, InstallSeat>} installs - the market sub-state's per-item runtime seats.
  * @param {string} id - the item's market key.
  * @returns {boolean} true when the caller must do nothing.
  */
-function seatIsBusy(installs: any, id: any) {
+function seatIsBusy(installs: Record<string, InstallSeat>, id: string) {
   const current = installs?.[id]?.state;
   return current === 'installing' || current === 'updating';
 }
 
 /**
  * Create one market-slice store.
- * @param {{nextSeq: () => number, onChange?: () => void}} deps - sequence source and change hook.
- * @returns {{getState: () => any, set: (patch: any) => void, actions: any}} the slice store.
+ * @param {MarketDeps} deps - sequence source and change hook.
+ * @returns {{getState: () => MarketState, set: (patch: Partial<MarketState>) => void, actions: MarketActions}} the slice store.
  */
-export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
-  let state: any = initialMarket();
+export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) {
+  let state: MarketState = initialMarket();
 
-  const set = (patch: any) => {
+  const set = (patch: Partial<MarketState>) => {
     state = { ...state, ...patch };
     onChange();
   };
-  const setMarket = (patch: any) => {
+  const setMarket = (patch: Partial<MarketState>) => {
     set({ ...patch });
   };
-  const setInstall = (id: any, entry: any) => {
+  const setInstall = (id: string, entry: InstallSeat | null) => {
     const installs = { ...state.installs };
     if (entry === null) delete installs[id];
     else installs[id] = entry;
@@ -142,13 +249,13 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {any} data - route payload.
      * @returns {void}
      */
-    marketBootReady: (data: any) => {
+    marketBootReady: (data: MarketBootData | null | undefined) => {
       setMarket({
         boot: 'ready',
         sources: Array.isArray(data?.sources) ? data.sources : [],
         categories: Array.isArray(data?.categories) ? data.categories : [],
         categoriesOk: data?.categoriesOk !== false,
-        total: Number.isFinite(data?.total) ? data.total : null,
+        total: typeof data?.total === 'number' && Number.isFinite(data.total) ? data.total : null,
         countsOk: data?.countsOk !== false,
         bootScope: typeof data?.source === 'string' ? data.source : '',
         categoriesLoading: false,
@@ -156,14 +263,14 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * `bootstrap` failed. Not an error state: the list still works with the fallback sources.
-     * @param {any[]} sources - descriptors to fall back to.
+     * @param {MarketSourceDescriptor[]} sources - descriptors to fall back to.
      * @returns {void}
      */
-    marketBootFallback: (sources: any) => {
+    marketBootFallback: (sources: readonly MarketSourceDescriptor[] | null | undefined) => {
       setMarket({
         boot: 'ready',
         categoriesLoading: false,
-        sources: Array.isArray(sources) ? sources : [],
+        sources: Array.isArray(sources) ? [...sources] : [],
         categories: [],
         categoriesOk: false,
         total: null,
@@ -175,7 +282,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} id - the active locale id; anything else is treated as unknown.
      * @returns {void}
      */
-    marketLocale: (id: any) => {
+    marketLocale: (id: unknown) => {
       const locale = typeof id === 'string' ? id : '';
       if (state.locale === locale) return;
       setMarket({ locale });
@@ -185,7 +292,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} text - raw input value.
      * @returns {void}
      */
-    marketSetInput: (text: any) => {
+    marketSetInput: (text: unknown) => {
       setMarket({ input: typeof text === 'string' ? text : '' });
     },
     /**
@@ -193,24 +300,30 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} text - the keyword to send.
      * @returns {void}
      */
-    marketCommitKeyword: (text: any) => {
+    marketCommitKeyword: (text: unknown) => {
       const keyword = typeof text === 'string' ? text : '';
       setMarket({ keyword, input: keyword, ...clearedPaging(state) });
     },
     /**
      * Narrow the query by source, category or sort. Paging restarts and an open detail view
      * closes, but the cards stay on screen until the answer arrives.
-     * @param {any} patch - the filters to change.
+     * @param {MarketFilterPatch|null} patch - the filters to change.
      * @returns {void}
      */
-    marketSetFilter: (patch: any) => {
+    marketSetFilter: (patch: MarketFilterPatch | null) => {
       if (patch === null || typeof patch !== 'object') return;
       const filters = { ...state.filters };
       let changed = false;
-      for (const key of ['source', 'category', 'sort']) {
-        if (!(key in patch)) continue;
-        if (patch[key] === filters[key]) continue;
-        filters[key] = patch[key];
+      if ('source' in patch && patch.source !== undefined && patch.source !== filters.source) {
+        filters.source = patch.source;
+        changed = true;
+      }
+      if ('category' in patch && patch.category !== undefined && patch.category !== filters.category) {
+        filters.category = patch.category;
+        changed = true;
+      }
+      if ('sort' in patch && patch.sort !== undefined && patch.sort !== filters.sort) {
+        filters.sort = patch.sort;
         changed = true;
       }
       if (!changed) return;
@@ -224,12 +337,12 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Cache icons the list route already answered inline.
-     * @param {Record<string, string>} icons - icon URL keyed by market id; empties ignored.
+     * @param {Record<string, unknown>|null} icons - icon URL keyed by market id; empties ignored.
      * @returns {void}
      */
-    marketIconsSeeded: (icons: any) => {
+    marketIconsSeeded: (icons: Record<string, unknown> | null) => {
       const entries = icons !== null && typeof icons === 'object' ? Object.entries(icons) : [];
-      const usable = entries.filter(([, url]) => typeof url === 'string' && url !== '');
+      const usable = entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '');
       if (usable.length === 0) return;
       const nextIcons = { ...state.icons };
       for (const [id, url] of usable) {
@@ -240,12 +353,12 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Cache titles the market list already carries (its `displayName`).
-     * @param {Record<string, string>} names - title keyed by market id; empties ignored.
+     * @param {Record<string, unknown>|null} names - title keyed by market id; empties ignored.
      * @returns {void}
      */
-    marketNamesSeeded: (names: any) => {
+    marketNamesSeeded: (names: Record<string, unknown> | null) => {
       const entries = names !== null && typeof names === 'object' ? Object.entries(names) : [];
-      const usable = entries.filter(([, title]) => typeof title === 'string' && title !== '');
+      const usable = entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '');
       if (usable.length === 0) return;
       const nextNames = { ...state.names };
       for (const [id, title] of usable) {
@@ -256,12 +369,12 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Fold the titles that came back with a batch of icons.
-     * @param {Record<string, string|null>|null} names - title (or null) keyed by market id.
+     * @param {Record<string, unknown>|null} names - title (or null) keyed by market id.
      * @returns {void}
      */
-    marketNamesReady: (names: any) => {
+    marketNamesReady: (names: Record<string, unknown> | null) => {
       const entries = names !== null && typeof names === 'object' ? Object.entries(names) : [];
-      const usable = entries.filter(([, title]) => typeof title === 'string' && title !== '');
+      const usable = entries.filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '');
       if (usable.length === 0) return;
       const nextNames = { ...state.names };
       for (const [id, title] of usable) nextNames[id] = title;
@@ -269,10 +382,10 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Fold one batch of progressively fetched icons into the market state.
-     * @param {Record<string, string|null>} icons - icon URL or null, keyed by market id.
+     * @param {Record<string, unknown>|null} icons - icon URL or null, keyed by market id.
      * @returns {void}
      */
-    marketIconsReady: (icons: any) => {
+    marketIconsReady: (icons: Record<string, unknown> | null) => {
       const entries = icons !== null && typeof icons === 'object' ? Object.entries(icons) : [];
       if (entries.length === 0) return;
       const nextIcons = { ...state.icons };
@@ -285,11 +398,11 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Mark ids as tried without an icon: the batch itself failed.
-     * @param {string[]} ids - market ids the failed batch covered.
+     * @param {unknown} ids - market ids the failed batch covered.
      * @returns {void}
      */
-    marketIconsAttempted: (ids: any) => {
-      const list = Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && id !== '') : [];
+    marketIconsAttempted: (ids: unknown) => {
+      const list = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id !== '') : [];
       if (list.length === 0) return;
       const nextTried = { ...state.iconsTried };
       for (const id of list) nextTried[id] = true;
@@ -309,10 +422,10 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * The page-one request failed: this is a failure, not an empty list.
-     * @param {any} error - failure code and note.
+     * @param {MarketListError} error - failure code and note.
      * @returns {void}
      */
-    marketListFailed: (error: any) => {
+    marketListFailed: (error: MarketListError) => {
       const owned = typeof error?.key === 'string' && error.key !== '' ? error.key : marketQueryKeyOf(state);
       if (owned !== marketQueryKeyOf(state)) return;
       const page = { status: 'error', code: error?.code ?? null, message: error?.message ?? null };
@@ -341,10 +454,10 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * A page answered: adopt the merged list and remember that source's cursor.
-     * @param {any} result - the answered page and the query it belongs to.
+     * @param {MarketPageResult} result - the answered page and the query it belongs to.
      * @returns {void}
      */
-    marketPageAppended: (result: any) => {
+    marketPageAppended: (result: MarketPageResult) => {
       const key = typeof result?.key === 'string' && result.key !== '' ? result.key : marketQueryKeyOf(state);
       if (key !== marketQueryKeyOf(state)) return;
       const pages = Array.isArray(result?.pages) ? result.pages : [];
@@ -376,22 +489,22 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * The append request failed: the loaded cards stay, the tail says so.
-     * @param {any} error - failure code, note, and the query the request belonged to.
+     * @param {MarketListError} error - failure code, note, and the query the request belonged to.
      * @returns {void}
      */
-    marketPageFailed: (error: any) => {
+    marketPageFailed: (error: MarketListError) => {
       const key = typeof error?.key === 'string' && error.key !== '' ? error.key : marketQueryKeyOf(state);
       if (key !== marketQueryKeyOf(state)) return;
       setMarket({ page: { status: 'error', code: error?.code ?? null, message: error?.message ?? null } });
     },
     /**
      * The install ledger answered: which market items are already on this machine.
-     * @param {any} map - installed map.
-     * @param {any} [claims] - per-slug claims table.
-     * @param {any} [claimsById] - cross-source id table.
+     * @param {Record<string, InstalledRecord>|null|undefined} map - installed map.
+     * @param {Record<string, InstalledRecord>|null} [claims] - per-slug claims table.
+     * @param {Record<string, InstalledRecord>|null} [claimsById] - cross-source id table.
      * @returns {void}
      */
-    marketInstalledLoaded: (map: any, claims: any, claimsById: any) => {
+    marketInstalledLoaded: (map: Record<string, InstalledRecord> | null | undefined, claims?: Record<string, InstalledRecord> | null, claimsById?: Record<string, InstalledRecord> | null) => {
       setMarket({
         installed: map !== null && typeof map === 'object' ? map : {},
         claims: claims !== null && typeof claims === 'object' ? claims : {},
@@ -401,18 +514,18 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * Open the inline detail view.
-     * @param {any} item - the market item that was opened.
+     * @param {MarketItem} item - the market item that was opened.
      * @returns {void}
      */
-    marketDetailOpen: (item: any) => {
+    marketDetailOpen: (item: MarketItem) => {
       setMarket({ detail: { id: marketKeyOf(item), item, status: 'loading', data: null, code: null } });
     },
     /**
      * The detail route answered.
-     * @param {any} data - MarketDetail.
+     * @param {MarketDetailData|null} data - MarketDetail.
      * @returns {void}
      */
-    marketDetailReady: (data: any) => {
+    marketDetailReady: (data: MarketDetailData | null) => {
       const current = state.detail;
       if (current === null) return;
       setMarket({
@@ -427,10 +540,10 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     },
     /**
      * The detail route failed. The way back stays usable.
-     * @param {any} error - failure code and note.
+     * @param {{ code?: string | null; message?: string | null }} error - failure code and note.
      * @returns {void}
      */
-    marketDetailFailed: (error: any) => {
+    marketDetailFailed: (error: { code?: string | null; message?: string | null }) => {
       const current = state.detail;
       if (current === null) return;
       setMarket({
@@ -447,7 +560,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {'install'|'update'} [mode] - which dialog to draw; `install` by default.
      * @returns {void}
      */
-    marketInstallConfirm: (id: any, mode: any) => {
+    marketInstallConfirm: (id: string, mode?: string) => {
       if (seatIsBusy(state.installs, id)) return;
       setInstall(id, { state: 'confirm', mode: mode === 'update' ? 'update' : 'install' });
     },
@@ -456,7 +569,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} id - the item's market key.
      * @returns {void}
      */
-    marketInstallCancel: (id: any) => {
+    marketInstallCancel: (id: string) => {
       if (state.installs[id]?.state !== 'confirm') return;
       setInstall(id, null);
     },
@@ -465,7 +578,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} id - the item's market key.
      * @returns {void}
      */
-    marketInstallStart: (id: any) => {
+    marketInstallStart: (id: string) => {
       if (seatIsBusy(state.installs, id)) return;
       setInstall(id, { state: 'installing', seq: nextSeq() });
     },
@@ -473,10 +586,10 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * The skill is on disk. Only the market sub-state is written here; the composed store
      * adds the toast notice in the same batch.
      * @param {string} id - the item's market key.
-     * @param {any} result - route payload.
+     * @param {{ name?: unknown; path?: unknown; version?: unknown }|null|undefined} result - route payload.
      * @returns {void}
      */
-    marketInstallOk: (id: any, result: any) => {
+    marketInstallOk: (id: string, result: { name?: unknown; path?: unknown; version?: unknown } | null | undefined) => {
       const name = typeof result?.name === 'string' ? result.name : '';
       const path = typeof result?.path === 'string' ? result.path : '';
       const version = typeof result?.version === 'string' ? result.version : null;
@@ -496,7 +609,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} reason - localized reason.
      * @returns {void}
      */
-    marketInstallFail: (id: any, reason: any) => {
+    marketInstallFail: (id: string, reason: unknown) => {
       setInstall(id, { state: 'failed', reason: typeof reason === 'string' ? reason : '' });
     },
     /**
@@ -504,7 +617,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} id - the item's market key.
      * @returns {void}
      */
-    marketUpdateStart: (id: any) => {
+    marketUpdateStart: (id: string) => {
       if (seatIsBusy(state.installs, id)) return;
       setInstall(id, { state: 'updating', seq: nextSeq() });
     },
@@ -517,7 +630,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} [stableClaimKey] - the claimed `${publisherId}:${slug}` key to consume.
      * @returns {void}
      */
-    marketInstalledVersion: (id: any, version: any, runtime = 'installed', claimKey = '', stableClaimKey = '') => {
+    marketInstalledVersion: (id: string, version: unknown, runtime: 'installed' | null = 'installed', claimKey = '', stableClaimKey = '') => {
       const claims = state.claims ?? {};
       const claimed = claimKey !== '' ? claims[claimKey] ?? null : null;
       const claimsById = state.claimsById ?? {};
@@ -532,16 +645,16 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
       const installs = { ...state.installs };
       if (runtime === null) delete installs[id];
       else installs[id] = { state: 'installed', path: record.path ?? '', version: value };
-      const patch: any = { installed, installs, installedDirty: true };
+      const patch: Partial<MarketState> = { installed, installs, installedDirty: true };
       if (claimed !== null) {
-        const keptClaims: Record<string, any> = {};
+        const keptClaims: Record<string, InstalledRecord> = {};
         for (const [key, entry] of Object.entries(claims)) {
           if (key !== claimKey) keptClaims[key] = entry;
         }
         patch.claims = keptClaims;
       }
       if (claimedById !== null) {
-        const keptById: Record<string, any> = {};
+        const keptById: Record<string, InstalledRecord> = {};
         for (const [key, entry] of Object.entries(claimsById)) {
           if (key !== stableClaimKey) keptById[key] = entry;
         }
@@ -555,7 +668,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {string} reason - localized reason, empty for "nothing to say".
      * @returns {void}
      */
-    marketUpdateFail: (id: any, reason: any) => {
+    marketUpdateFail: (id: string, reason: unknown) => {
       setInstall(id, {
         state: 'failed',
         reason: typeof reason === 'string' ? reason : '',
@@ -567,7 +680,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
      * @param {number} top - scroll offset in pixels.
      * @returns {void}
      */
-    marketSetScroll: (top: any) => {
+    marketSetScroll: (top: number) => {
       setMarket({ scrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
     },
     /**
@@ -592,5 +705,8 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
     actions,
   };
 }
+
+/** The market slice's action surface. */
+export type MarketActions = ReturnType<typeof createMarketStore>['actions'];
 
 export { MARKET_SNAPSHOT_LIMIT };

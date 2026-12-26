@@ -10,13 +10,47 @@ import { useCallback, useEffect, useState } from 'react';
 import { PageChrome } from '../host-shell/page-chrome.tsx';
 import { TAB_INSTALLED, TAB_MARKET } from '../domains/installed/model.ts';
 import { useMenuScrollGuard } from '../shared/hooks.ts';
+import type { ScrollBody } from '../shared/hooks.ts';
+import type { AgentCreator } from '../host-shell/cordis-bridge.ts';
+import type { SkillsView } from './selectors.ts';
+import type { Translate } from '../shared/types.ts';
+
+/** Props of the add-menu hook. */
+export interface AddMenuInput {
+  agent?: AgentCreator | null;
+  state: SkillsView;
+  detailKey: string | null;
+  getBody: () => ScrollBody | null;
+}
+
+/** Props of the page header. */
+export interface PageHeaderProps {
+  t: Translate;
+  tab: string;
+  onTabChange: (next: string) => void;
+  tabsId: string;
+  showsInstalled: boolean;
+  loaded: boolean;
+  refreshing: boolean;
+  countText: string | null;
+  announcement: string | null;
+  onRefresh: () => void;
+  addBusy: boolean;
+  addMenu: boolean;
+  onOpenAdd: () => void;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
+  agentReady: boolean;
+  onStartAgent: () => void;
+  canPortal: boolean;
+}
 
 /**
  * The add menu's open state and the Creator seat it can start.
  * @param {any} input - `{agent, state, detailKey, getBody}`.
  * @returns {any} `{open, toggle, close, agentReady, startAgent}`.
  */
-export function useAddMenu({ agent, state, detailKey, getBody }: any) {
+export function useAddMenu({ agent, state, detailKey, getBody }: AddMenuInput) {
   const [open, setOpen] = useState(false);
   const { remember, cancel } = useMenuScrollGuard(open, getBody);
   const [agentBroken, setAgentBroken] = useState(false);
@@ -92,7 +126,7 @@ export function PageHeader({
   agentReady,
   onStartAgent,
   canPortal,
-}: any) {
+}: PageHeaderProps) {
   const labels = {
     title: t('page.title'),
     refresh: t('page.refresh'),

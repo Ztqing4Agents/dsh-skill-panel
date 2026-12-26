@@ -427,7 +427,7 @@ test('market phase 3 style ticks: 1000px tab panel, list/grid rules, 48 icon + 3
     return at === -1 ? '' : css.slice(at, css.indexOf('}', at) + 1);
   };
   const panel = ruleOf('.skc_tabPanel');
-  assert.match(panel, /max-width: 1000px/, 'tab panel max width 1000px');
+  assert.match(panel, /max-width: var\(--skc-host-market-outer-max\)/, 'tab panel max width 取宿主令牌（1000px）');
   assert.match(panel, /padding: 20px 20px 48px/, 'tab panel padding 20 20 48');
   assert.match(panel, /gap: 16px/, 'tab panel gap 16');
   assert.match(panel, /margin: 0 auto/, 'tab panel centered');
@@ -438,12 +438,12 @@ test('market phase 3 style ticks: 1000px tab panel, list/grid rules, 48 icon + 3
   assert.match(grid, /repeat\(auto-fill, minmax\(280px, 1fr\)\)/, 'grid retains auto-fill 280');
   assert.match(grid, /gap: 12px/, 'grid gap 12');
   const row = ruleOf('.skc_marketRow');
-  for (const decl of ['flex-direction: row', 'align-items: center', 'gap: 14px', 'margin: 0 -8px', 'padding: 8px', 'border-radius: var(--dsw-radius-xl)']) {
+  for (const decl of ['flex-direction: row', 'align-items: center', 'gap: var(--skc-host-market-card-gap)', 'margin: var(--skc-host-market-card-margin)', 'padding: var(--skc-host-market-card-padding)', 'border-radius: var(--dsw-radius-xl)']) {
     assert.ok(row.includes(decl), `list row declares ${decl}`);
   }
   assert.equal(/border:/.test(row), false, 'list row borderless');
   const icon = ruleOf('.skc_marketRowIcon');
-  assert.match(icon, /width: 48px; height: 48px/, 'list icon slot 48x48');
+  assert.match(icon, /width: var\(--skc-host-card-icon-size\); height: var\(--skc-host-card-icon-size\)/, 'list icon slot 取宿主令牌（48x48）');
   assert.match(icon, /border: \.5px solid var\(--dsw-alias-border-l3\)/, 'list icon slot hairline l3');
   assert.match(icon, /border-radius: var\(--dsw-radius-lg\)/, 'list icon slot radius16');
   const img = ruleOf('.skc_marketRowIconImg');

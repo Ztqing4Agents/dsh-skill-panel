@@ -25,7 +25,7 @@ import {
   PluginArtworkDefault,
 } from './primitives.ts';
 import { avatarOf } from '../shared/avatar.ts';
-import { cn } from '../styles.js';
+import { cn } from '../styles.ts';
 
 /** Sidebar width bounds and default (px). */
 export const SIDEBAR_MIN = 228;
