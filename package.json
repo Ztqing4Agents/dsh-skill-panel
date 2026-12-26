@@ -54,6 +54,7 @@
     "check:syntax": "node scripts/check-syntax.mjs",
     "check:types": "tsc -p jsconfig.json",
     "check:docs:standards": "node scripts/check-docs-standards.mjs",
+    "check:host-drift": "node scripts/host-drift.mjs",
     "check": "npm run check:i18n && npm run check:client && npm run check:docs && npm run check:docs:standards && npm run check:hosts && npm run check:board && npm run check:syntax && npm run check:types",
     "test": "node scripts/run-tests.mjs",
     "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage",

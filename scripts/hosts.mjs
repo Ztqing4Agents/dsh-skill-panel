@@ -28,20 +28,21 @@
  */
 export const supportedHosts = Object.freeze([
   '0.4.0-alpha.1',
+  '0.4.0-alpha.2',
 ]);
 
 /**
  * `engines.dsh` 与七条宿主 peer 共用的唯一字符串（`AGENTS.md` 硬约束 18）。
  *
  * 换代际不止改这一个常量：`supportedHosts` / `peerRange` / `developmentHost` 三处同轮改完之后，
- * 还要在 CHANGELOG 写「旧宿主请装哪个版本」，并**同轮对旧代际的所有版本跑一次 `npm deprecate`**
- * （模板与理由见 `docs/contracts/host-support.md` §12.4 的 Z-14）：npm 拦不住任何人装旧版本，`deprecate` 是唯一
- * 能让「装到旧版的人当场看到指引」的机制，而门禁守不到这一步（它看不见「上一代」）。
+ * 还要在 CHANGELOG 写「旧宿主请装哪个版本」。Z-14 已废止：不再对旧代际版本跑 `npm deprecate`，
+ * 代际隔离由 `engines.dsh` / `peerDependencies` 硬闸与 README / CHANGELOG / Release 的旧宿主指引承担
+ * （见 `docs/contracts/host-support.md` §12）。
  */
 export const peerRange = '>=0.4.0-0 <0.5.0-0';
 
 /** 开发基线：本机 `app.asar` 里那份宿主，`scripts/test-compat.mjs` 默认与它比对。 */
-export const developmentHost = '0.4.0-alpha.1';
+export const developmentHost = '0.4.0-alpha.2';
 
 /** 必须随包声明的宿主 peer，一个不多、一个不少。 */
 export const requiredHostPeers = Object.freeze([

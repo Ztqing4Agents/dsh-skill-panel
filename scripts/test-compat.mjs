@@ -28,10 +28,25 @@
  *      「只读要 200、写路由必然 4xx」的请求并带 `credentials: 'omit'`，要求状态码不是
  *      401 / 403 / 503 —— 写路由用必然被拒的坏参数（空 body / 非法枚举）判「不是被鉴权层
  *      挡的」，不写盘、不联网。
+ *   H9  顶栏与侧栏左缘贴齐：`[data-skc-bar]` 与 `.skc_navigationShell` 的左缘相对
+ *      `[data-skc-panel]` 左缘偏差各 <= 1px；
+ *   H10 切换零水平抖动：欢迎态 → 点击 fixture 技能 → 重复点击同一技能，三态下
+ *      `[data-skc-bar]`、`.skc_detailPane` 与 `.skc_workspaceContent` 的宽度变化为 0px；
+ *   H11 版本栏垂直对齐：隔离 home 里带 `_meta.json` 的 fixture 技能让上游版本块出现，
+ *      「版本信息」标题与「重新检查」按钮的垂直中线偏差 <= 2px；
+ *   H12 暗色主题无硬编码溢出：CDP 模拟 `prefers-color-scheme: dark` 后，`[data-skc-panel]`、
+ *      `.skc_pageBody`、`.skc_workspace` 等主要容器的**有效背景**（自身沿祖先链向上找第一个
+ *      非透明 background-color 并做 alpha 合成，兜底宿主基座）必须等于宿主基座
+ *      `var(--dsw-alias-bg-base)` 的暗色值且不得为白色；同时保留透明直读读数；
+ *   H13 窄屏切换（700px <= 740px）：视口缩窄后 `.skc_workspace[data-compact]` 自动切单列、
+ *      隐藏侧栏、显示返回栏 `.skc_mobileBar`，详情区出现 `SegmentedTabs`（>= 2 个 tab）。
  *
  * 隔离：自建 `DSH_HOME`（`mkdtemp`）+ 一个只装本包的 profile（`node_modules/<包名>` 软链到仓库根），
  * 用宿主自带的 `dsh web --no-open --port 0` 起实例，从 stdout 取带 token 的 URL。
  * **绝不触碰真实 `~/.dsh`，也不连正在运行的 GUI**（端口由系统分配，永远取 0 号端口的实际值）。
+ * 隔离 home 的 `skills/` 里会写一个最小 fixture 技能（`compat-fixture`，带 market 形态
+ * `_meta.json`），供 H9–H13 选中并让 H11 的版本块真实出现；它的自动版本检查在浏览器侧用
+ * CDP `Fetch` 拦截并回 200（不联网、不产生 4xx 控制台日志），H7 前关闭拦截。
  *
  * 收尾：实例与浏览器都以 `detached` 起、按**进程组**杀；临时目录无论成败都删。
  * Ctrl-C / `kill -TERM` 也走同一套收尾（幂等），收尾完以 130 / 143 退出，
@@ -109,6 +124,11 @@ const DSH_BIN = `${HOST_ASAR}/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js`;
 /** 隔离 profile 必须挂的宿主基础包，与真机复核用的 profile 一致。 */
 const BASE_BUNDLES = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'];
 const pkgName = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).name;
+
+/** H9–H13 选中的最小 fixture 技能：market 形态 `_meta.json` 让上游版本块（H11）真实出现。 */
+const FIXTURE_SKILL = 'compat-fixture';
+const FIXTURE_OWNER = 'compat-owner';
+const FIXTURE_VERSION = '1.0.0';
 
 /** H6 要读的 shell 产物所在的 asar 目录（`index-<hash>.js` 是 shell 本体）。 */
 const SHELL_DIR = 'dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/';
@@ -296,15 +316,16 @@ let probeNoiseFrom = null;
 /**
  * 记一条判据。
  *
- * @param {string} id - 判据编号（H1–H7）。
+ * @param {string} id - 判据编号（H1–H13）。
  * @param {string} name - 判据内容。
  * @param {boolean} ok - 是否通过。
  * @param {unknown} actual - 实测值。
  * @param {unknown} expected - 期望值。
+ * @param {unknown} [brief] - 通过时也打印的关键读数（几何/主题/窄屏探针用）。
  * @returns {boolean} 是否通过。
  */
-const judge = (id, name, ok, actual, expected) => {
-  results.push({ id, name, ok: ok === true, actual, expected });
+const judge = (id, name, ok, actual, expected, brief) => {
+  results.push({ id, name, ok: ok === true, actual, expected, brief });
   return ok === true;
 };
 
@@ -313,6 +334,7 @@ function report() {
   console.log('\n=== 真机冒烟判据 ===');
   for (const result of results) {
     console.log(`${result.ok ? 'PASS' : 'FAIL'} ${result.id} ${result.name}`);
+    if (result.brief !== undefined) console.log(`  readings=${JSON.stringify(result.brief).slice(0, 1200)}`);
     if (!result.ok) {
       console.log(`  actual=${JSON.stringify(result.actual).slice(0, 800)}`);
       console.log(`  expected=${JSON.stringify(result.expected)}`);
@@ -462,7 +484,28 @@ function provisionHome() {
     dependencies: { [pkgName]: `link:${ROOT}` },
     dsh: { profile: { bundles: [...BASE_BUNDLES, pkgName] } },
   }, null, 2)}\n`);
-  mkdirSync(join(created, 'skills'), { recursive: true });
+  // 最小 fixture 技能：H9–H13 需要一条可选中的条目；market 形态 `_meta.json` 让 H11 的版本块出现。
+  const fixtureDir = join(created, 'skills', FIXTURE_SKILL);
+  mkdirSync(fixtureDir, { recursive: true });
+  writeFileSync(join(fixtureDir, 'SKILL.md'), [
+    '---',
+    `name: ${FIXTURE_SKILL}`,
+    'description: Isolated compatibility fixture skill.',
+    '---',
+    '',
+    'Isolated fixture body.',
+    '',
+  ].join('\n'));
+  writeFileSync(join(fixtureDir, '_meta.json'), `${JSON.stringify({
+    schemaVersion: 2,
+    source: 'skillhub',
+    publisherId: 'user_fixture',
+    ownerHandle: FIXTURE_OWNER,
+    slug: FIXTURE_SKILL,
+    version: FIXTURE_VERSION,
+    name: FIXTURE_SKILL,
+    installedAt: 1766764800000,
+  }, null, 2)}\n`);
   return { home: created, profile };
 }
 
@@ -553,6 +596,35 @@ try {
   });
   await browser.send('Log.enable');
 
+  // H9–H13 的 fixture 带 market 身份，面板挂载后会自动查一次 market/versions。用 CDP Fetch
+  // 在浏览器侧直接回 200（不联网、不产生 4xx 网络日志），避免污染 H5；H7 无凭据探针前关闭。
+  let stubVersions = true;
+  browser.on('Fetch.requestPaused', (params) => {
+    if (!stubVersions) return;
+    const body = Buffer.from(JSON.stringify({
+      code: 'OK',
+      message: '',
+      data: {
+        source: 'skillhub',
+        owner: FIXTURE_OWNER,
+        slug: FIXTURE_SKILL,
+        resolvedOwner: FIXTURE_OWNER,
+        namespace: FIXTURE_OWNER,
+        publisherId: 'user_fixture',
+        latest: FIXTURE_VERSION,
+        versions: [{ version: FIXTURE_VERSION, publishedAt: null }],
+        total: 1,
+      },
+    })).toString('base64');
+    void browser.send('Fetch.fulfillRequest', {
+      requestId: params.requestId,
+      responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+      body,
+    }).catch(() => {});
+  });
+  await browser.send('Fetch.enable', { patterns: [{ urlPattern: '*market/versions*', requestStage: 'Request' }] });
+
   await browser.goto(`${base}/?token=${token}`);
   await sleep(7000);
   // 登录 / 预览弹窗必须真的点掉：留着它整页被遮罩压灰，后面按文案找按钮会全落空。
@@ -611,6 +683,227 @@ try {
   judge('H4', '宿主插件侧栏条目 data-plugin-status 不是 disabled',
     cardReady === true && typeof card?.status === 'string' && card.status !== 'disabled', card, { status: 'running（不是 disabled）' });
 
+  /* ------------------------------------------- H9–H13 DOM 几何 / 主题 / 窄屏探针 */
+
+  // 回到本插件的「技能」面板（H4 后停在宿主插件页）；H9–H13 全部在同一个隔离实例里量。
+  await clickText(browser, '技能');
+  const panelBack = await browser.waitFor(`document.querySelector('[data-skc-panel]') !== null && document.querySelector('.skc_navigationShell') !== null && document.querySelector('.skc_entry') !== null`, { timeoutMs: 30000 });
+  const welcomeReady = panelBack === true
+    && await browser.waitFor(`document.querySelector('.skc_workspaceContent[data-empty]') !== null`, { timeoutMs: 15000 });
+
+  /* H9 顶栏与侧栏左缘贴齐 */
+  const geometry = await browser.evaluate(`(() => {
+    const box = (selector) => {
+      const element = document.querySelector(selector);
+      if (element === null) return null;
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+    };
+    return { panel: box('[data-skc-panel]'), bar: box('[data-skc-bar]'), shell: box('.skc_navigationShell') };
+  })()`);
+  const barDelta = geometry.bar !== null && geometry.panel !== null ? Math.abs(geometry.bar.left - geometry.panel.left) : null;
+  const shellDelta = geometry.shell !== null && geometry.panel !== null ? Math.abs(geometry.shell.left - geometry.panel.left) : null;
+  judge('H9', '顶栏与侧栏左缘贴齐：[data-skc-bar] 与 .skc_navigationShell 左缘相对 [data-skc-panel] 偏差 <= 1px',
+    barDelta !== null && shellDelta !== null && barDelta <= 1 && shellDelta <= 1,
+    { panelLeft: geometry.panel?.left ?? null, barLeft: geometry.bar?.left ?? null, shellLeft: geometry.shell?.left ?? null, barDelta, shellDelta },
+    { barDelta: '<= 1px', shellDelta: '<= 1px' },
+    { panelLeft: geometry.panel?.left ?? null, barLeft: geometry.bar?.left ?? null, shellLeft: geometry.shell?.left ?? null, barDelta, shellDelta });
+
+  /* H10 切换零水平抖动（欢迎态 → 选中 fixture → 重复点击同一技能） */
+  const measureWidths = () => browser.evaluate(`(() => {
+    const widthOf = (selector) => {
+      const element = document.querySelector(selector);
+      return element === null ? null : element.getBoundingClientRect().width;
+    };
+    return { bar: widthOf('[data-skc-bar]'), detailPane: widthOf('.skc_detailPane'), content: widthOf('.skc_workspaceContent') };
+  })()`);
+  const clickFixture = () => browser.evaluate(`(() => {
+    const label = ${JSON.stringify(FIXTURE_SKILL)};
+    const entries = [...document.querySelectorAll('.skc_entry')];
+    const target = entries.find((element) => (element.getAttribute('aria-label') ?? '') === label)
+      ?? entries.find((element) => (element.innerText ?? '').includes(label))
+      ?? entries.find((element) => (element.getAttribute('aria-label') ?? '').toLowerCase().includes(label));
+    if (target === undefined) return { clicked: false, labels: entries.map((element) => element.getAttribute('aria-label')) };
+    target.click();
+    return { clicked: true, label: target.getAttribute('aria-label'), total: entries.length };
+  })()`);
+  const widths = [];
+  const welcomeWidths = await measureWidths();
+  widths.push({ state: 'welcome', ...welcomeWidths });
+  const clickOne = await clickFixture();
+  const detailReady = await browser.waitFor(`document.querySelector('[data-skc-installed-detail]') !== null && document.querySelector('.skc_detailVersionHead') !== null`, { timeoutMs: 15000 });
+  await sleep(500);
+  const selectedWidths = await measureWidths();
+  widths.push({ state: 'selected', ...selectedWidths });
+  const clickTwo = await clickFixture();
+  await sleep(500);
+  const againWidths = await measureWidths();
+  widths.push({ state: 'reselected', ...againWidths });
+  const spreadOf = (key) => {
+    const values = widths.map((entry) => entry[key]).filter((value) => typeof value === 'number');
+    return values.length === widths.length ? Math.max(...values) - Math.min(...values) : null;
+  };
+  const spreads = { bar: spreadOf('bar'), detailPane: spreadOf('detailPane'), content: spreadOf('content') };
+  judge('H10', '切换零水平抖动：欢迎态 → 点击技能 → 重复点击同一技能，三态下 [data-skc-bar] 与右侧内容容器宽度变化为 0px',
+    welcomeReady === true && clickOne.clicked === true && clickTwo.clicked === true && detailReady === true
+      && spreads.bar !== null && spreads.detailPane !== null && spreads.content !== null
+      && spreads.bar <= 0.01 && spreads.detailPane <= 0.01 && spreads.content <= 0.01,
+    { clickOne, clickTwo, detailReady, widths, spreads },
+    { spreads: { bar: '0px', detailPane: '0px', content: '0px' } },
+    { spreads, widths });
+
+  /* H11 版本栏垂直对齐（fixture 带 _meta.json，上游版本块应真实出现） */
+  const recheckReady = await browser.waitFor(`(() => {
+    const button = document.querySelector('.skc_detailVersionHead .skc_detailRecheck');
+    return button !== null && (button.innerText || '').trim() === '重新检查';
+  })()`, { timeoutMs: 10000 });
+  const alignment = await browser.evaluate(`(() => {
+    const head = document.querySelector('.skc_detailVersionHead');
+    if (head === null) return { found: false };
+    const title = head.querySelector('.skc_detailRailTitle');
+    const button = head.querySelector('.skc_detailRecheck');
+    if (title === null || button === null) return { found: true, title: title !== null, button: button !== null };
+    const titleRect = title.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    const titleMid = titleRect.top + titleRect.height / 2;
+    const buttonMid = buttonRect.top + buttonRect.height / 2;
+    return {
+      found: true,
+      titleText: (title.innerText || '').trim(),
+      buttonText: (button.innerText || '').trim(),
+      titleMid, buttonMid,
+      delta: Math.abs(titleMid - buttonMid),
+      titleHeight: titleRect.height, buttonHeight: buttonRect.height,
+    };
+  })()`);
+  judge('H11', '版本栏垂直对齐：「版本信息」标题与「重新检查」按钮垂直中线偏差 <= 2px（上游版本块存在）',
+    recheckReady === true && alignment.found === true && alignment.titleText === '版本信息' && alignment.buttonText === '重新检查'
+      && typeof alignment.delta === 'number' && alignment.delta <= 2,
+    alignment, { delta: '<= 2px', titleText: '版本信息', buttonText: '重新检查' },
+    { titleText: alignment.titleText, buttonText: alignment.buttonText, titleMid: alignment.titleMid, buttonMid: alignment.buttonMid, delta: alignment.delta });
+
+  /* H12 暗色主题无硬编码溢出 */
+  await browser.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await sleep(800);
+  const theme = await browser.evaluate(`(() => {
+    const probe = document.createElement('div');
+    probe.setAttribute('data-skc-probe', '');
+    probe.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;background-color:var(--dsw-alias-bg-base);';
+    document.body.appendChild(probe);
+    const base = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const parse = (color) => {
+      const match = /^rgba?\\(([^)]+)\\)$/.exec(color);
+      if (match === null) return null;
+      const parts = match[1].split(',').map((part) => parseFloat(part.trim()));
+      return { r: parts[0], g: parts[1], b: parts[2], a: parts[3] === undefined ? 1 : parts[3] };
+    };
+    const baseRgb = parse(base);
+    const composite = (top, bottom) => {
+      const alpha = top.a + bottom.a * (1 - top.a);
+      if (alpha === 0) return { r: 0, g: 0, b: 0, a: 0 };
+      return {
+        r: (top.r * top.a + bottom.r * bottom.a * (1 - top.a)) / alpha,
+        g: (top.g * top.a + bottom.g * bottom.a * (1 - top.a)) / alpha,
+        b: (top.b * top.a + bottom.b * bottom.a * (1 - top.a)) / alpha,
+        a: alpha,
+      };
+    };
+    const effectiveBackground = (element) => {
+      const layers = [];
+      let node = element;
+      while (node !== null && node.nodeType === 1) {
+        const rgba = parse(getComputedStyle(node).backgroundColor);
+        if (rgba !== null && rgba.a > 0) {
+          layers.push(rgba);
+          if (rgba.a >= 0.999) break;
+        }
+        node = node.parentElement;
+      }
+      let result = baseRgb;
+      for (let index = layers.length - 1; index >= 0; index -= 1) result = composite(layers[index], result);
+      return result;
+    };
+    const css = (color) => color === null || color === undefined
+      ? null
+      : 'rgb(' + Math.round(color.r) + ', ' + Math.round(color.g) + ', ' + Math.round(color.b) + ')';
+    const selectors = ['[data-skc-panel]', '.skc_pageBody', '.skc_workspace', '[data-skc-bar]', '.skc_navigationShell', '.skc_detailPane', '.skc_workspaceContent'];
+    const items = selectors.map((selector) => {
+      const element = document.querySelector(selector);
+      if (element === null) return { selector, missing: true };
+      const bg = getComputedStyle(element).backgroundColor;
+      const rgba = parse(bg);
+      const effective = effectiveBackground(element);
+      const effectiveMatchesBase = baseRgb !== null && effective !== null
+        && Math.abs(effective.r - baseRgb.r) <= 1
+        && Math.abs(effective.g - baseRgb.g) <= 1
+        && Math.abs(effective.b - baseRgb.b) <= 1;
+      return {
+        selector,
+        bg,
+        transparent: rgba !== null && rgba.a === 0,
+        white: rgba !== null && rgba.a > 0 && rgba.r === 255 && rgba.g === 255 && rgba.b === 255,
+        effective: css(effective),
+        effectiveMatchesBase,
+        effectiveWhite: effective !== null
+          && Math.round(effective.r) >= 250 && Math.round(effective.g) >= 250 && Math.round(effective.b) >= 250,
+      };
+    });
+    return { base, baseRgb, items };
+  })()`);
+  const darkBase = theme.baseRgb !== null && theme.baseRgb !== undefined
+    && (theme.baseRgb.r * 0.299 + theme.baseRgb.g * 0.587 + theme.baseRgb.b * 0.114) < 128;
+  const themeOk = darkBase && theme.items.every((item) => item.missing !== true
+    && item.effectiveMatchesBase === true && item.effectiveWhite !== true && item.white !== true);
+  judge('H12', '暗色主题无硬编码溢出：[data-skc-panel]、.skc_pageBody、.skc_workspace 等有效背景（沿祖先链合成）等于宿主基座 var(--dsw-alias-bg-base) 暗色值，无 #fff 溢出',
+    themeOk, { base: theme.base, darkBase, items: theme.items }, { base: 'dark（宿主 --dsw-alias-bg-base）', effective: 'equals base, not white' },
+    { base: theme.base, darkBase, items: theme.items.map((item) => ({ selector: item.selector, bg: item.bg ?? null, effective: item.effective ?? null, matchesBase: item.effectiveMatchesBase === true })) });
+  await browser.send('Emulation.setEmulatedMedia', { features: [] });
+
+  /* H13 窄屏切换（700px <= 740px） */
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 700, height: 920, deviceScaleFactor: 2, mobile: false });
+  const narrowReady = await browser.waitFor(`document.querySelector('.skc_workspace[data-compact]') !== null && document.querySelector('.skc_mobileBar') !== null && document.querySelector('.skc_detailTabs') !== null`, { timeoutMs: 5000 });
+  await sleep(500);
+  const narrow = await browser.evaluate(`(() => {
+    const workspace = document.querySelector('.skc_workspace');
+    const shell = document.querySelector('.skc_navigationShell');
+    const pane = document.querySelector('.skc_detailPane');
+    const mobileBar = document.querySelector('.skc_mobileBar');
+    const tabs = document.querySelector('.skc_detailTabs');
+    const box = (element) => {
+      if (element === null) return null;
+      const rect = element.getBoundingClientRect();
+      return { left: rect.left, width: rect.width, height: rect.height, top: rect.top };
+    };
+    const visible = (element) => {
+      if (element === null) return false;
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+    };
+    return {
+      viewport: window.innerWidth,
+      compact: workspace !== null && workspace.hasAttribute('data-compact'),
+      columns: workspace === null ? null : getComputedStyle(workspace).gridTemplateColumns,
+      shellVisible: visible(shell),
+      mobileBarVisible: visible(mobileBar),
+      tabsVisible: visible(tabs),
+      tabCount: tabs === null ? 0 : tabs.querySelectorAll('[role="tab"]').length,
+      workspace: box(workspace),
+      pane: box(pane),
+    };
+  })()`);
+  const singleColumn = narrow.workspace !== null && narrow.pane !== null
+    && Math.abs(narrow.pane.left - narrow.workspace.left) <= 1
+    && Math.abs(narrow.pane.width - narrow.workspace.width) <= 1;
+  judge('H13', '窄屏切换（700px <= 740px）：自动切单列、隐藏侧栏、显示返回栏，详情区出现 SegmentedTabs',
+    narrowReady === true && narrow.viewport <= 740 && narrow.compact === true && singleColumn === true
+      && narrow.shellVisible === false && narrow.mobileBarVisible === true && narrow.tabsVisible === true && narrow.tabCount >= 2,
+    narrow, { viewport: 700, compact: true, singleColumn: true, shellVisible: false, mobileBarVisible: true, tabsVisible: true, tabCount: '>= 2' },
+    { viewport: narrow.viewport, compact: narrow.compact, columns: narrow.columns, shellVisible: narrow.shellVisible, mobileBarVisible: narrow.mobileBarVisible, tabsVisible: narrow.tabsVisible, tabCount: narrow.tabCount, workspace: narrow.workspace, pane: narrow.pane });
+  await browser.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 920, deviceScaleFactor: 2, mobile: false });
+  await sleep(400);
+
   /* H5 控制台：任一 error 级日志即红，另把四条「模块表出事」的原文单独列出来 */
   const negativeHits = NEGATIVE_PATTERNS
     .map((pattern) => ({
@@ -625,6 +918,10 @@ try {
       negative: negativeHits,
       sample: consoleErrors.slice(0, 5),
     }, { count: 0 });
+
+  /* H7 前关闭 market/versions 拦截：H7 要真打十五条路由（含 market/versions 期望 400）。 */
+  await browser.send('Fetch.disable');
+  stubVersions = false;
 
   /* H7 十五条路由在无凭据下仍可达（不带 cookie，所以 required 会回 401） */
   probeNoiseFrom = consoleErrors.length;

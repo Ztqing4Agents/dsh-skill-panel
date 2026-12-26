@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "hostVersion": "0.4.0-alpha.2",
+  "asarBytes": 249653195,
+  "sha256Prefix": 12,
+  "packages": {
+    "cordis": {"version":"4.2.2-alpha.4","entries":{"node":{"entry":"lib/index.js","bytes":71201,"sha256":"5941791d9e44","exports":{"count":27,"names":["Context","CordisError","DisposableList","EventsService","Fiber","Inject","Logger","LoggerService","RegistryService","Service","ValidationError","buildOuterStack","c16","c256","composeError","createCallable","defaultFormatters","getPropertyDescriptor","getTraceable","isBailed","isConstructor","isObject","joinPrototype","normalizeServiceName","resolveConfig","symbols","withProps"]}}}},
+    "dsh-host-webserver": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":29310,"sha256":"3bd04d826975","exports":{"count":7,"names":["WebServer","bindUrlHost","default","isLoopbackHost","isWildcardHost","normalizeBindAddress","renderIndexInjections"]}}}},
+    "dsh-skill": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":25602,"sha256":"8b226e8a59c7","exports":{"count":9,"names":["BUNDLED_SKILL_RANK","SkillError","SkillRegistry","default","escapeText","isModelInvocable","isSkillName","isUserInvocable","renderSkillContent"]}}}},
+    "dsh-session": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":49199,"sha256":"4fd9e351238c","exports":{"count":27,"names":["KNOWN_SESSION_EVENT_TYPES","MESSAGE_PROJECTION_EVENT_TYPES","SESSION_FORMAT_VERSION","SessionForkError","SessionId","SessionLogOffset","SessionSeq","TOOL_NOT_STARTED","TOOL_OUTCOME_UNKNOWN","ToolCallRecovery","adoptSessionEvent","assertSourceEventReferences","buildForkSeed","buildSessionHeader","checkSessionLog","decodeSeqRanges","deriveEventMessage","encodeSeqRanges","interruptedTurnClosers","isAppendSurfaceEvent","isReplacementSurfaceEvent","isSurfaceEligibleType","isSurfaceEvent","needsInheritedSeedMarker","snapshotSessionEvent","validateSessionEventData","validateSurfaceMetadata"]}}}},
+    "dsh-client-locale": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":1439,"sha256":"feb2becd2e78","exports":{"count":5,"names":["Config","LOCALE_IDS","LOCALE_PREFERENCE_FIELD","LOCALE_SETTINGS_NAMESPACE","apply"]}},"client":{"entry":"lib/client.js","bytes":50716,"sha256":"d5fcef70369e","exports":{"count":6,"names":["COMMON_NS","FALLBACK_LOCALE","LocaleRuntime","SETTINGS_NS","apply","inject"]}}}},
+    "dsh-client-ui-layout": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":180,"sha256":"c62669c2bcf7","exports":{"count":1,"names":["apply"]}},"client":{"entry":"lib/client.js","bytes":29037,"sha256":"0a794f0c4119","exports":{"count":3,"names":["LayoutController","apply","inject"]}}}},
+    "dsh-client-ui-sidebar": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":181,"sha256":"be323c589cda","exports":{"count":1,"names":["apply"]}},"client":{"entry":"lib/client.js","bytes":45551,"sha256":"686576a01e86","exports":{"count":2,"names":["apply","inject"]}}}},
+    "dsh-client-ui-primitives": {"version":"0.4.0-alpha.2","entries":{"node":{"entry":"lib/index.js","bytes":797,"sha256":"7f019250a3ec","exports":{"count":1,"names":["apply"]}},"client":{"entry":"lib/client.js","bytes":1731706,"sha256":"0a1f366b2b2f","exports":{"count":371,"sha256":"4e2d63af796a","required":["Button","DetailDocument","FailureNotice","IconAgentPresetOutlineRegular","IconCheckOutlineRegular","IconChevronDownOutlineRegular","IconChevronLeftOutlineMedium","IconChevronRightOutlineRegular","IconCloseFillRegular","IconCloseOutlineRegular","IconDisableOutlineRegular","IconDownloadOutlineRegular","IconEllipsisOutlineRegular","IconEnableFillMedium","IconFlatListOutlineRegular","IconLinkOutlineRegular","IconPlusOutlineRegular","IconRefreshOutlineRegular","IconSearchOutlineRegular","IconSkillOutlineRegular","IconTrashOutlineRegular","IconWarningOutlineRegular","Input","MarkdownText","Menu","MenuItemButton","Modal","Pill","PluginArtworkDefault","SegmentedTabs","StateDot","Switch","Tag","Toast","Tooltip","detailDocumentState","fileSizeText","useDetailDocumentLabels","useRetryNotice"]}}}}
+  },
+  "files": {
+    "dsh-client-ui-plugin-manager/src/client/PluginManagerPage.tsx": {"bytes":112776,"sha256":"d2bb3f6be065"},
+    "dsh-client-ui-plugin-manager/src/client/PluginManagerPage.module.css": {"bytes":57918,"sha256":"4ffaac8edeac"},
+    "dsh-client-ui-plugin-manager/src/client/MyPluginsWorkspace.tsx": {"bytes":21780,"sha256":"0659098d0c11"},
+    "dsh-client-ui-plugin-manager/src/client/MyPluginsWorkspace.module.css": {"bytes":12835,"sha256":"0503fd4ae2f5"},
+    "dsh-client-ui-plugin-manager/src/client/PluginDetailShell.tsx": {"bytes":7826,"sha256":"fe8ba04f0532"},
+    "dsh-client-ui-plugin-manager/src/client/UnifiedPluginDetail.module.css": {"bytes":8449,"sha256":"a17a70dc5276"},
+    "dsh-client-ui-plugin-market/src/client/DiscoverSection.tsx": {"bytes":39221,"sha256":"e18abcd16770"},
+    "dsh-client-ui-plugin-market/src/client/DiscoverSection.module.css": {"bytes":7402,"sha256":"953ab908b5a0"},
+    "dsh-client-ui-plugin-market/src/client/PluginDetailSection.tsx": {"bytes":2970,"sha256":"b483b8084df8"}
+  },
+  "cssScales": {
+    "headerCompactHeight": "52px",
+    "pageInset": "clamp(24px, 4vw, 48px)",
+    "pageContentMax": "960px",
+    "marketOuterMax": "calc(var(--plugin-page-content-max) + 2 * var(--plugin-market-inset))",
+    "mobileRule": "max-width:767px;--plugin-page-inset:20px",
+    "cardIconSize": "48px",
+    "workspaceGridColumns": "var(--mine-sidebar-width) minmax(0, 1fr)",
+    "mineSidebarWidth": "calc(212px + var(--plugin-mine-row-inset) + var(--mine-start-inset))",
+    "heroGridColumns": "minmax(260px, 0.9fr) minmax(0, 1.6fr)",
+    "detailColumns": "minmax(0, 1fr) 260px | gap:32px 64px | margin-top:32px",
+    "tabs": "height:38px | gap:28px",
+    "marketCard": "gap:14px | margin:0 -8px | padding:8px"
+  }
+}

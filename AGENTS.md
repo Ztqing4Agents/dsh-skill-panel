@@ -73,6 +73,16 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 18. **宿主区间只有一个写法：`>=0.4.0-0 <0.5.0-0`**，`engines.dsh` 与七条 `@deepseek-ai/dsh-*` peer 同串，`-0` 不许省（省了预发布判 false）；改区间只改 `scripts/hosts.mjs` 一处（`check:hosts` 守声明一致）。**宿主与 npm 是两套规则**：宿主走 `includePrerelease`、npm/pnpm 的 peer 解析不纳入预发布，同一条区间两侧可给相反结论，别拿一侧推另一侧；宿主包不进 `devDependencies`，本地验版本靠锁文件钉住、`npm ci` 冷装。逐条实测与换代纪律见 `docs/contracts/host-support.md` §12（Z-1–Z-19，Z-14 已废止）。
 19. **身份两个字段不许混写**：`_meta.json` / 自有台账 / `scan.upstream` / `MarketItem` 里，`publisherId` 装发布者**稳定 id**（`publisherIdOf`：SkillHub 取 `namespace.displayName`，ClawHub 取 `upstream_owner_login`），`ownerHandle`（浏览器侧仍叫 `owner`）装**装载那一刻的 handle**；`ownerHandle` 缺失 ⇔ 旧记录，那种记录的 id 槽里装的是 handle，`scan.upstream.publisherId` 必须给 `null`、不许冒充 id。我们的字段叫 `publisherId`，不叫 `ownerId`（后者是上游包顶层数值账号 id），两套 id 空间不许混写；读侧兼容旧拼法 `ownerId` 但只当别名、绝不写回。`publisherId` 只由 `plan()` 从清单响应取，浏览器不许送（硬约束 6）；`id` / `identityOf` / 图标与名称缓存键 / `withLock` 键公式一律不动。**`_meta.json` 只有一层**：只写自己的八个键（`schemaVersion`（恒 `2`）/`source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`），其余键（上游数值 `ownerId`、`publishedAt`、未知键）原样保留、只读不改；`slug`/`version` 与上游重叠时以本机实际装的为准。写盘只补不改，不生成 `_meta.upstream.json`；唯一例外：文档是我们写的且顶层 `ownerId` 不是纯数字时丢掉它（R7/R8 塞在 id 槽里的 handle），纯数字是上游账号 id 照留。**启动迁移只改形态、不补身份**（`lib/market/migrate.js`：拍平 `_skc`、搬旧 id、补 `schemaVersion`、ISO 时间戳转毫秒；纯上游文档一个字节不动，幂等、原子、单条失败只记日志）；身份缺失由 `market/versions` 解析后顺手补空值（`lib/market/backfill.js`，不联网、不改版本）。口径与三态见 `docs/contracts/decisions.md` 附录 AD。
 
+## 宿主升级 SOP
+
+1. 每次 DSH 更新，先跑 `npm run check:host-drift` 与 `node scripts/test-compat.mjs --host <ver>`。
+2. 两者只在本机有宿主时手动跑，不进 `npm run check` / `npm test` / CI。
+3. L1：只更新 `scripts/hosts.mjs` 的 `supportedHosts` 与 `docs/reference/host-baseline.json`（`npm run check:host-drift -- --update-baseline`），不改 UI、不发版。
+4. L2：记录 diff，攒到 rc 或正式版统一收口，本轮不改业务代码。
+5. L3：停止登记 `supportedHosts`，按 `host-drift` 输出的精确清单定向修复并发布 patch。
+6. 换代际不跑 `npm deprecate`（Z-14 已废止）。
+7. 若极低概率对旧代际分支发热修，发布须显式带 `--tag legacy-<gen>`，防止覆盖 npm `latest`。
+
 ## 四处容易踩的真机坑
 
 - **`SkillSummary` 不暴露 `rank`**：`lib/registry.js` 用 `source`/`provider` 反推档位（表见 `docs/contracts/architecture.md` §1.4.3）加新来源先补表，否则同名裁决会错。
