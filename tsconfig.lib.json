@@ -27,7 +27,8 @@
     "lib/market/skill-dir.js",
     "lib/http.js",
     "lib/loopback.js",
-    "lib/routes/wrapper.js"
+    "lib/routes/wrapper.js",
+    "lib/routes/skills.js"
   ],
   "exclude": [
     "node_modules",

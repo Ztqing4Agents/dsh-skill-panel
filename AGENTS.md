@@ -12,7 +12,7 @@ npm run check:docs   # 文档门禁 R1–R14：白名单/头注/章节/锚点/�
 npm run check:board  # 看板格式与依据锚点（无 .agents/work/ 时跳过）
 npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx/.ts/.tsx 由 check:client 的 esbuild 与 check:types 守）
 npm run check:arch   # 零依赖架构门禁：src/client/host-shell 与 domains 三条机械规则（支持 --root 临时树自测）
-npm run check:types  # 两段 tsc：tsconfig.lib.json（include 显式 15 个已纳管文件，checkJs，无 @ts-nocheck）&& tsconfig.client.json（src/client 全量 TS，allowJs:false，新前端写 .ts/.tsx，TS 面 strict + noUncheckedIndexedAccess；0 error）
+npm run check:types  # 两段 tsc：tsconfig.lib.json（include 显式 16 个已纳管文件，checkJs，无 @ts-nocheck）&& tsconfig.client.json（src/client 全量 TS，allowJs:false，新前端写 .ts/.tsx，TS 面 strict + noUncheckedIndexedAccess；0 error）
 npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，已并入 npm run check（G14 清零后启用），升级方式见脚本头注
 npm run check        # 共九门：i18n / client / docs / docs:standards / hosts / board / syntax / arch / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
 npm run sync:host-tokens # 由 docs/reference/host-baseline.json 生成 src/client/host-shell/tokens.css（生成物不手改，--check 只校验；不接进 check）

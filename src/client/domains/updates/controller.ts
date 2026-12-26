@@ -47,10 +47,10 @@ export const MIN_INDICATOR_MS = 400;
 
 /**
  * Run the body of one update check for one identity.
- * @param {any} api - API client.
- * @param {any} target - the identity plus the publisher's stable id when recorded.
+ * @param {SkillCenterApi} api - API client.
+ * @param {CheckTarget} target - the identity plus the publisher's stable id when recorded.
  * @param {() => number} now - clock.
- * @returns {Promise<any>} one check entry.
+ * @returns {Promise<Check>} one check entry.
  */
 async function askVersions(api: SkillCenterApi, target: CheckTarget, now = Date.now): Promise<Check> {
   try {
@@ -107,7 +107,7 @@ export function createUpdatesController({ store, api, now = Date.now }: UpdatesC
    * Ask one identity for its versions. Three guards: an in-flight request for this identity
    * is returned rather than repeated; an identity whose update is running is not asked; and
    * the verdict is written twice - `checking` before the request, the answer after it.
-   * @param {any} target - the identity, plus the version on screen.
+   * @param {CheckTarget} target - the identity, plus the version on screen.
    * @returns {Promise<void>} resolves when the answer landed.
    */
   function checkOne(target: CheckTarget): Promise<void> {
@@ -152,7 +152,7 @@ export function createUpdatesController({ store, api, now = Date.now }: UpdatesC
 
   /**
    * Ask about one row's identity when this session has no fresh answer.
-   * @param {any} row - the row being opened or auto-checked.
+   * @param {SkillRow} row - the row being opened or auto-checked.
    * @returns {void}
    */
   function ensure(row: SkillRow) {
@@ -167,7 +167,7 @@ export function createUpdatesController({ store, api, now = Date.now }: UpdatesC
 
   /**
    * "Check again" on one row's version block: this identity only, bypassing the TTL gate.
-   * @param {any} row - the row whose versions to re-ask.
+   * @param {SkillRow} row - the row whose versions to re-ask.
    * @returns {void}
    */
   function recheck(row: SkillRow) {

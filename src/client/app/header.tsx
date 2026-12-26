@@ -47,8 +47,8 @@ export interface PageHeaderProps {
 
 /**
  * The add menu's open state and the Creator seat it can start.
- * @param {any} input - `{agent, state, detailKey, getBody}`.
- * @returns {any} `{open, toggle, close, agentReady, startAgent}`.
+ * @param {AddMenuInput} input - `{agent, state, detailKey, getBody}`.
+ * @returns {{ open: boolean; toggle: () => void; close: () => void; agentReady: boolean; startAgent: () => void }} `{open, toggle, close, agentReady, startAgent}`.
  */
 export function useAddMenu({ agent, state, detailKey, getBody }: AddMenuInput) {
   const [open, setOpen] = useState(false);

@@ -48,10 +48,10 @@ export function initialUpdatesState(): UpdatesState {
 /**
  * Build the `checks` map one `updateApplied` lands at, writing both identities when the
  * update came from a card whose namespace had been renamed.
- * @param {any} checks - the current checks map.
- * @param {any} applied - `{identity, name, path?, version, fromIdentity?}`.
+ * @param {Record<string, Check>} checks - the current checks map.
+ * @param {AppliedUpdate} applied - `{identity, name, path?, version, fromIdentity?}`.
  * @param {number} at - epoch milliseconds for the landed verdicts.
- * @returns {Record<string, any> | null} the new checks map, or null when the input is unusable.
+ * @returns {Record<string, Check> | null} the new checks map, or null when the input is unusable.
  */
 export function appliedChecks(checks: Record<string, Check>, applied: AppliedUpdate, at: number): Record<string, Check> | null {
   const identity = typeof applied?.identity === 'string' ? applied.identity : '';
@@ -95,7 +95,7 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: UpdatesD
     /**
      * Write one identity's cached verdict (the host's `patchVersions`).
      * @param {string} key - the identity.
-     * @param {any} check - the verdict, or null to forget it.
+     * @param {Check | null} check - the verdict, or null to forget it.
      * @returns {void}
      */
     versionsPatch: (key: string, check: Check | null) => {
@@ -123,7 +123,7 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: UpdatesD
         if (key === '') continue;
         versions.set(key, typeof row.version === 'string' && row.version !== '' ? row.version : null);
       }
-      const keep: Record<string, any> = {};
+      const keep: Record<string, Check> = {};
       let dropped = false;
       for (const [key, check] of Object.entries(checks) as [string, Check][]) {
         const version = versions.get(key);

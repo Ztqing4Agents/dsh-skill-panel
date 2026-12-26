@@ -54,8 +54,8 @@ const usePaintEffect = typeof document === 'undefined' ? useEffect : useLayoutEf
 
 /**
  * Own the installed workspace's scroll containers and the scroll-offset ownership rules.
- * @param {any} input - `{store, runtime, state, compact}`.
- * @returns {any} the refs the workspace binds, the body getter and the compact-offset sink.
+ * @param {{ store: AppStore; runtime: AppRuntime; state: SkillsView; compact: boolean }} input - `{store, runtime, state, compact}`.
+ * @returns {{ bodyRef: import('react').RefObject<HTMLDivElement | null>; detailPaneRef: import('react').RefObject<HTMLDivElement | null>; sidebarListRef: import('react').RefObject<HTMLDivElement | null>; getBody: () => HTMLDivElement | null; onCompactScroll: (top: number) => void }} the refs the workspace binds, the body getter and the compact-offset sink.
  */
 export function useInstalledWorkspace({ store, runtime, state, compact }: { store: AppStore; runtime: AppRuntime; state: SkillsView; compact: boolean }) {
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -138,7 +138,7 @@ export function useInstalledWorkspace({ store, runtime, state, compact }: { stor
 
 /**
  * Render the installed workspace.
- * @param {any} props - page state, runtime, view snapshot, refs and sidebar controls.
+ * @param {InstalledWorkspaceProps} props - page state, runtime, view snapshot, refs and sidebar controls.
  * @returns {import('react').ReactElement} the workspace.
  */
 export function installedWorkspace(props: InstalledWorkspaceProps) {

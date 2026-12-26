@@ -221,8 +221,8 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Read one skill's detail text.
-   * @param {any} row - the row whose text to read.
-   * @param {Promise<any>} [inFlight] - a request the prefetch already started.
+   * @param {SkillRow} row - the row whose text to read.
+   * @param {Promise<SkillContent | null>} [inFlight] - a request the prefetch already started.
    * @returns {Promise<void>}
    */
   async function loadDetail(row: SkillRow, inFlight?: Promise<SkillContent | null>): Promise<void> {
@@ -245,7 +245,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Open one skill's detail: remember where the list was, then read its text.
-   * @param {any} row - the row that was clicked.
+   * @param {SkillRow} row - the row that was clicked.
    * @param {RowElements} [els] - scroll containers.
    * @returns {void}
    */
@@ -288,7 +288,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Select one sidebar entry (a skill row or a plugin block).
-   * @param {any} entry - `{kind:'plugin', block}` or `{kind:'skill', row}`.
+   * @param {Entry | null | undefined} entry - `{kind:'plugin', block}` or `{kind:'skill', row}`.
    * @param {RowElements & {onCompactScroll?: (top: number) => void}} [els]
    *   - scroll containers and the compact-offset callback.
    * @returns {void}
@@ -306,7 +306,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Toggle one row's switch through the right write route.
-   * @param {any} row - the row.
+   * @param {SkillRow} row - the row.
    * @param {boolean} enabled - the target state.
    * @returns {Promise<void>}
    */
@@ -331,7 +331,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Overwrite the open skill with one upstream version, and fold the outcome back.
-   * @param {any} row - the row being updated.
+   * @param {SkillRow} row - the row being updated.
    * @param {string} to - the version to install.
    * @returns {Promise<void>} resolves when the outcome has been drawn.
    */
@@ -489,7 +489,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Delete the open skill: close the dialog first, then ask the host.
-   * @param {any} row - the row of the open detail.
+   * @param {SkillRow} row - the row of the open detail.
    * @returns {Promise<void>}
    */
   async function runRemove(row: SkillRow): Promise<void> {
@@ -542,7 +542,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     return busy;
   }
 
-  /** Locate the installed row for a market ledger record by its host-given name. @param {any} record - ledger record. @returns {any} the row, or null. */
+  /** Locate the installed row for a market ledger record by its host-given name. @param {{ name?: string } | null | undefined} record - ledger record. @returns {SkillRow | null} the row, or null. */
   function findInstalledRow(record: { name?: string } | null | undefined): SkillRow | null {
     const name = typeof record?.name === 'string' ? record.name : '';
     if (name === '') return null;
@@ -589,7 +589,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     else store.actions.closeDetail();
   }
 
-  /** Re-read the detail text of the currently open row. @param {any} row - the row, or null. @returns {void} */
+  /** Re-read the detail text of the currently open row. @param {SkillRow | null} row - the row, or null. @returns {void} */
   function retryDetail(row: SkillRow | null) {
     if (row === null || row === undefined) return;
     void loadDetail(row);

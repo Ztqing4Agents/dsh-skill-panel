@@ -132,7 +132,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
     /**
      * Open one installed skill's detail straight from the market action. Tab, origin and
      * loading detail land in one store update so the tab-entry reset cannot race the open.
-     * @param {any} row - the installed row matching the market ledger record.
+     * @param {SkillRow} row - the installed row matching the market ledger record.
      * @returns {void}
      */
     openDetailFromMarket: (row: SkillRow) => {
@@ -163,7 +163,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
     },
     /**
      * A list request succeeded.
-     * @param {any} payload - ListPayload.
+     * @param {ListPayload} payload - ListPayload.
      * @returns {void}
      */
     ready: (payload: ListPayload) => {

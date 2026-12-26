@@ -246,7 +246,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
     },
     /**
      * `bootstrap` answered.
-     * @param {any} data - route payload.
+     * @param {MarketBootData | null | undefined} data - route payload.
      * @returns {void}
      */
     marketBootReady: (data: MarketBootData | null | undefined) => {

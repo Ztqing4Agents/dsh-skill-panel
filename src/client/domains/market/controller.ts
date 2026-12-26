@@ -111,8 +111,8 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Ask the selected source for one page.
-   * @param {any} query - the query with the cursor.
-   * @returns {Promise<any>} the route's page.
+   * @param {MarketListQuery} query - the query with the cursor.
+   * @returns {Promise<MarketListPage>} the route's page.
    */
   async function fetchPage(query: MarketListQuery): Promise<MarketListPage> {
     const page = await api.marketList({
@@ -196,7 +196,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Load one item's detail into the store.
-   * @param {any} item - the market item.
+   * @param {MarketItem} item - the market item.
    * @returns {Promise<void>}
    */
   async function loadDetail(item: MarketItem): Promise<void> {
@@ -230,7 +230,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Ask before installing.
-   * @param {any} item - the market item.
+   * @param {MarketItem} item - the market item.
    * @returns {void}
    */
   function askInstall(item: MarketItem) {
@@ -239,7 +239,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Ask before overwriting.
-   * @param {any} item - the market item.
+   * @param {MarketItem} item - the market item.
    * @returns {void}
    */
   function askUpdate(item: MarketItem) {
@@ -248,7 +248,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Send the install request and fold the three outcomes back into the store.
-   * @param {any} item - the market item.
+   * @param {MarketItem} item - the market item.
    * @returns {Promise<void>}
    */
   async function confirmInstall(item: MarketItem): Promise<void> {
@@ -280,7 +280,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Overwrite the installed copy with the card's version, and fold the outcome back.
-   * @param {any} item - the market item.
+   * @param {MarketItem} item - the market item.
    * @returns {Promise<void>}
    */
   async function confirmUpdate(item: MarketItem): Promise<void> {
@@ -375,7 +375,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         })),
       });
       if (disposed) return;
-      const icons: Record<string, any> = {};
+      const icons: Record<string, string | null> = {};
       for (const entry of batch) {
         const url = data?.icons?.[entry.key];
         icons[entry.key] = typeof url === 'string' && url !== '' ? url : null;
