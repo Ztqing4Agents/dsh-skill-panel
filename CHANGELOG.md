@@ -6,6 +6,28 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-26
+
+### Added
+
+- **写操作并发互斥**：技能启停（文件与内置）与安装、更新、卸载共用同一张进程内写锁表，同一目标或全局并发写已满时立即返回 `429 E_INSTALL_BUSY`，两次写入不再互相覆盖。
+
+### Changed
+
+- **架构等价升级（零迁移成本）**：前端按应用、领域切片与共享层重组并全量迁移到 TypeScript，后端统一错误响应、请求体解析并拆分安装链路；界面、交互、接口、磁盘格式与配置键均保持不变，升级无需任何操作。
+- **宿主外壳与样式管线**：页头、工作区、详情与市场外壳拆为独立展示模块，样式由真实 CSS 文件拼装，宿主刻度令牌由基线文件确定性生成并随样式表发布。
+- **写失败响应与诊断统一**：路由校验失败统一返回既有 `E_*` 错误码与 HTTP 状态，失败日志按路由与错误码稳定记录（仅内部错误附详情）；响应码与界面文案不变。
+- **已安装技能详情直读**：打开技能详情直接读取目标技能目录并按需回退完整目录扫描，切换详情不再每次全量重扫技能根。
+- **本地检查门禁增强**：`npm run check` 纳入 TypeScript 类型检查、客户端分层架构检查与标准文档门禁；新增 `npm run sync:host-tokens` 生成宿主刻度令牌、`npm run check:host-drift` 检查宿主漂移。
+
+### Fixed
+
+- **同一进程多上下文挂载**：宿主在同一进程内为不同上下文分别挂载插件时，各上下文独立生效、互不抑制；释放后可重新挂载。
+
+### Security
+
+- **写路由跨站来源防护**：所有写路由在回环围栏之外拒绝携带非本机 `Origin` 的跨站请求并返回 `403 E_FORBIDDEN`，不带 `Origin` 的本机脚本照常；`auth` 仍为 `anonymous`。
+
 ## [1.3.0] - 2026-12-25
 
 ### Changed
@@ -196,7 +218,8 @@
 - **字节保真写入**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 的 `disable-model-invocation` 字段，完整保留原有换行符（CRLF/LF）、BOM 与行序。
 - **软链只读保护与边界提示**：符号链接引入的技能标记为「软链·只读」并禁用写操作；页脚统计并提示位于项目级或其他未扫描目录中的技能数量。
 
-[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.0...v1.2.1

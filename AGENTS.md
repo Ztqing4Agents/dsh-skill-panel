@@ -10,14 +10,13 @@ npm run check:i18n   # zh/en 键集一致 + 入口键存在 + lib/ 与 src/ 无 
 npm run check:client # 重打一次与 client.js 逐字节比对 + 装载形状 + exports["./client"]
 npm run check:docs   # 文档门禁 R1–R14：白名单/头注/章节/锚点/引用/零行号/体量/用例落点（自测见 test/docs-gate）
 npm run check:board  # 看板格式与依据锚点（无 .agents/work/ 时跳过）
-npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx 由 check:client 的 esbuild 守）
+npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx/.ts/.tsx 由 check:client 的 esbuild 与 check:types 守）
 npm run check:arch   # 零依赖架构门禁：src/client/host-shell 与 domains 三条机械规则（支持 --root 临时树自测）
-npm run check:types  # 两段 tsc：tsconfig.lib.json（全部 lib/**/*.js，checkJs，历史文件首行 @ts-nocheck）&& tsconfig.client.json（src/client/**/* 全覆盖，checkJs:false，TS 面 strict；0 error）
+npm run check:types  # 两段 tsc：tsconfig.lib.json（全部 lib/**/*.js，checkJs，历史文件首行 @ts-nocheck）&& tsconfig.client.json（src/client 已全量 TS（仅 styles.js 为 .js），新前端写 .ts/.tsx，TS 面 strict + noUncheckedIndexedAccess；0 error）
 npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，已并入 npm run check（G14 清零后启用），升级方式见脚本头注
 npm run check        # 共九门：i18n / client / docs / docs:standards / hosts / board / syntax / arch / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
-npm run sync:host-tokens # 由 docs/reference/host-baseline.json 生成 src/client/host-shell/tokens.css（--check 只校验；不接进 check）
-npm test             # node scripts/run-tests.mjs 递归 test/**/*.test.mjs（四栏 unit/client/routes/contracts，跳过点目录/node_modules/fixtures，POSIX 排序；--import 预载 TS/CSS/primitives loader；Node 20.6+ 跨平台稳定；测试由 QA 维护）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁
-npm run test:coverage # 同一入口 + Node 原生 --experimental-test-coverage（只出报告、不设阈值、不进 check）
+npm run sync:host-tokens # 由 docs/reference/host-baseline.json 生成 src/client/host-shell/tokens.css（生成物不手改，--check 只校验；不接进 check）
+npm test             # node scripts/run-tests.mjs 递归 test/**/*.test.mjs（四栏 unit/client/routes/contracts，跳过点目录/node_modules/fixtures，POSIX 排序；--import 预载 TS/CSS/primitives loader；Node 20.6+ 跨平台稳定；测试由 QA 维护）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁；npm run test:coverage 同一入口 + Node 原生 --experimental-test-coverage（只出报告、不设阈值、不进 check）
 git tag v<version> && git push origin v<version>   # 正式发布只有这条路：push v* tag 触发 .github/workflows/publish.yml（npm 可信发布 / OIDC，无长期 token；prepublishOnly 自带 check+test+check-version，CI 里别重复跑；末尾一步顺带用 `scripts/release-body.mjs` 从 `docs/releases/` 下与 tag 同名的正文生成建 GitHub Release——漏了就用同一条命令手工补 `gh release create`，正文体例见 `docs/standards/release-doc-standard.md`）；本地 `npm publish` 降为应急且不受支持（仍需一次性 bypass token：2FA 绑通行密钥、CLI 的 --otp 只吃 TOTP，token 不进仓库、不进对话）；换宿主代际不再对旧代际版本执行 `npm deprecate`（Z-14 已废止）：代际隔离由 `engines.dsh` 与 `peerDependencies` 硬闸 + README / CHANGELOG / Release 的旧宿主安装指引承担，`npm deprecate` 仅保留给存在严重缺陷或完全不可用的特定版本
 ```
 
@@ -48,8 +47,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 
 1. **不要手改 `client.js`**：它由 `npm run build` 生成，`npm run check:client` 会逐字节比对。
    改了源码必须重新 build 并提交产物，否则真机装的还是旧代码。`src/client/styles.js` 只拼装 `host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css` 三份真实 CSS（构建与测试加载器把 `.css` 当文本导入并做原语类双写），不要再写回模板字符串；
-   注释**不进**产物（`minifyWhitespace` 连注释一起剥、`legalComments: 'none'`），`src/client/**` 的注释只留「为什么不能改」，为可读不为体积。
-   `locale/*.json` 也是构建输入（esbuild 内联）：改文案键必须重新 build，否则 `check:client` 红——`meta` 块被 `uiDictionary()` 滤掉，但字节仍进产物。
+   注释**不进**产物（`minifyWhitespace` 连注释一起剥、`legalComments: 'none'`），`src/client/**` 的注释只留「为什么不能改」，为可读不为体积。`locale/*.json` 也是构建输入（esbuild 内联）：改文案键必须重新 build，否则 `check:client` 红——`meta` 块被 `uiDictionary()` 滤掉，但字节仍进产物。
 2. **不要在 `lib/**` 或 `src/client/**` 写中文**（注释也不行）：`check:i18n` 直接 exit 1。
    界面文案一律进 `locale/*.json`，代码里只出现键名。
 3. **入口名与插件名都只在 `locale/*.json` 里改**（`panel.label` = 侧栏行标题，`meta.title` = 插件名，**两键可独立取值**：侧栏 `技能`/`Skills`，插件名 `技能面板`/`Skill Panel`），代码零改动。
@@ -74,6 +72,8 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 17. **npm 包名（scoped `@ztqing4agents/dsh-skill-panel`）≠ 插件内部 id（短名 `dsh-skill-panel`）**：cordis `name`、15 条 `/api/dsh-skill-panel/*`、`NS`/`PANEL_ID`/`STYLE_ID`、`$DSH_HOME/dsh-skill-panel/`、patch 的 `insert[].id` 一律不动，只有 `client.js` 的装载 id 跟包名（宿主强制，`check-client` 守 `id == pkg.name`）——别「顺手统一」成一处。
 18. **宿主区间只有一个写法：`>=0.4.0-0 <0.5.0-0`**，`engines.dsh` 与七条 `@deepseek-ai/dsh-*` peer 同串，`-0` 不许省（省了预发布判 false）；改区间只改 `scripts/hosts.mjs` 一处（`check:hosts` 守声明一致）。**宿主与 npm 是两套规则**：宿主走 `includePrerelease`、npm/pnpm 的 peer 解析不纳入预发布，同一条区间两侧可给相反结论，别拿一侧推另一侧；宿主包不进 `devDependencies`，本地验版本靠锁文件钉住、`npm ci` 冷装。逐条实测与换代纪律见 `docs/contracts/host-support.md` §12（Z-1–Z-19，Z-14 已废止）。
 19. **身份两个字段不许混写**：`_meta.json` / 自有台账 / `scan.upstream` / `MarketItem` 里，`publisherId` 装发布者**稳定 id**（`publisherIdOf`：SkillHub 取 `namespace.displayName`，ClawHub 取 `upstream_owner_login`），`ownerHandle`（浏览器侧仍叫 `owner`）装**装载那一刻的 handle**；`ownerHandle` 缺失 ⇔ 旧记录，那种记录的 id 槽里装的是 handle，`scan.upstream.publisherId` 必须给 `null`、不许冒充 id。我们的字段叫 `publisherId`，不叫 `ownerId`（后者是上游包顶层数值账号 id），两套 id 空间不许混写；读侧兼容旧拼法 `ownerId` 但只当别名、绝不写回。`publisherId` 只由 `plan()` 从清单响应取，浏览器不许送（硬约束 6）；`id` / `identityOf` / 图标与名称缓存键 / `withLock` 键公式一律不动。**`_meta.json` 只有一层**：只写自己的八个键（`schemaVersion`（恒 `2`）/`source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`），其余键（上游数值 `ownerId`、`publishedAt`、未知键）原样保留、只读不改；`slug`/`version` 与上游重叠时以本机实际装的为准。写盘只补不改，不生成 `_meta.upstream.json`；唯一例外：文档是我们写的且顶层 `ownerId` 不是纯数字时丢掉它（R7/R8 塞在 id 槽里的 handle），纯数字是上游账号 id 照留。**启动迁移只改形态、不补身份**（`lib/market/migrate.js`：拍平 `_skc`、搬旧 id、补 `schemaVersion`、ISO 时间戳转毫秒；纯上游文档一个字节不动，幂等、原子、单条失败只记日志）；身份缺失由 `market/versions` 解析后顺手补空值（`lib/market/backfill.js`，不联网、不改版本）。口径与三态见 `docs/contracts/decisions.md` 附录 AD。
+20. **Client 分层红线**：domains 不互引对方 `store.*`/`store/**`，domains 不直连 `@deepseek-ai/dsh-client-ui-primitives`（只经 `host-shell/primitives.ts`），host-shell 不 import domains；跨切片联动只走 `app/coordinator.ts`；store 由 `app/runtime.ts` 的 `createAppRuntime()` 每 apply 建一套（无模块级单例，`dispose()` 收订阅/定时器/代际令牌）；新前端写 `.ts/.tsx` 过 `check:types`；`host-shell/tokens.css` 由 `npm run sync:host-tokens` 生成不手改。由 `check:arch`/`check:types` 与 `test/client/{app-runtime,coordinator}.test.mjs` 守。
+21. **后端写路由红线**：写路由走 `wrapper.js`（`parseBody`、`mutating:true` 受 Origin 回环校验、校验失败 throw `RouteError`/`marketError`/`localError`，统一 responder 查表定 status、每次失败一行日志）；所有写共用 `lib/shared/write-lock.js` 同一锁实例（`local:<name>` / 市场身份 / `github:<owner>/<repo>` / `__provider_toggles__`），同 key 或全局满 2 立即 `429 E_INSTALL_BUSY`；安装只经 `createInstaller`，install-fetch/stage/swap 拆分与三级回滚语义不得回并。
 
 ## 宿主升级 SOP
 
@@ -95,5 +95,5 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 ## 改完自检
 
 ```bash
-node scripts/build-client.mjs && node scripts/check-client.mjs && node scripts/check-i18n.mjs && node scripts/check-docs.mjs && node scripts/sync-hosts.mjs && node scripts/check-board.mjs && node scripts/check-syntax.mjs
+npm run check && npm test   # 宿主漂移 / 真机冒烟另按宿主升级 SOP 手动跑
 ```

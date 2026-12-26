@@ -28,7 +28,7 @@
 
 #### 12.2 验证面：什么算「验过」
 
-往 `supportedHosts` 追加一个版本之前，必须在该宿主上跑通 `node scripts/test-compat.mjs --host <ver>`：H1 基线与声明一致、H6 seed 表、H8 provides、health、面板挂载、宿主插件侧栏里本包条目未 `disabled`（0.4 起左侧分组栏；被默认折叠时先经侧栏搜索框筛出）、控制台无 error、十五条路由无凭据可达。它自建隔离 `DSH_HOME` 与只装本包的 profile，不碰真实 `~/.dsh`。
+往 `supportedHosts` 追加一个版本之前，必须在该宿主上跑通 `node scripts/test-compat.mjs --host <ver>`：H1 基线与声明一致、H6 seed 表、H8 provides、health、面板挂载、宿主插件侧栏里本包条目未 `disabled`（0.4 起左侧分组栏；被默认折叠时先经侧栏搜索框筛出）、控制台无 error、十五条路由无凭据可达；H9 顶栏与侧栏左缘贴齐（≤1px）、H10 切换零水平抖动（三态宽度变化 0px）、H11 版本栏垂直对齐（≤2px）、H12 暗色无硬编码溢出、H13 700px 窄屏切单列。它自建隔离 `DSH_HOME` 与只装本包的 profile，不碰真实 `~/.dsh`。
 
 boot 冒烟与「真装 → 落盘 → 台账 → 卸载」是两件事，口径与最近一次通过记录在 `docs/contracts/acceptance.md` 第 12 项。本地开发基线靠锁文件钉住 + `npm ci` 冷装复现，宿主包不进 `devDependencies`。
 
@@ -64,5 +64,5 @@ boot 冒烟与「真装 → 落盘 → 台账 → 卸载」是两件事，口径
 
 - `npm run check:hosts`（即 `scripts/sync-hosts.mjs`）守 §12.1 的同源关系：`package.json` 的 `engines.dsh`、七条宿主 peer 与两份 README 徽标都要与 `scripts/hosts.mjs` 一致，改别处即红。
 - §12.1 的五条不变量另有表驱动单测（`test/contracts/hosts.test.mjs`：升序、`developmentHost` 属于清单、peer 与 `engines.dsh` 同串、`requiredHostPeers` 不多不少、清单内每版都满足区间且上一代际与下一大版不满足），它是第二道闸——门被从 `npm run check` 摘掉时仍会红。
-- §12.2 的「验过」只能真机跑：`node scripts/test-compat.mjs --host <ver>` 八条判据全绿才算，它不进 `npm test`。
+- §12.2 的「验过」只能真机跑：`node scripts/test-compat.mjs --host <ver>` H1–H13 全部判据全绿才算，它不进 `npm test`。
 - §12.4 的每条登记都要能指出来源（宿主实测、semver 真值表、用户拍板日期），没有一条是「因为我觉得」。

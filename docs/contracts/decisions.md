@@ -54,7 +54,7 @@
 | # | 现行口径 |
 | --- | --- |
 | I-1 | 图标与标题只做会话内缓存（`market.icons` / `iconsTried` / `market.names`），不落盘、不读别人的存储（`AGENTS.md` 硬约束 10）。 |
-| I-2 | 已安装行主动解析一次：图标循环上移到 `page.jsx`，候选同时含市场缺图条目与已安装有身份未问过的行；每源 ≤12、总 ≤24，失败静默。 |
+| I-2 | 已安装行主动解析一次：图标循环收在 `domains/market/controller.ts` 的 `syncIcons`（runtime 绑定期间订阅 store），候选同时含市场缺图条目与已安装有身份未问过的行；每源 ≤12、总 ≤24，失败静默。 |
 | I-3 | 手工 / 别的工具装的技能无身份 ⇒ 字母瓦片；**不从目录名反推**、不按名字 join 台账、不用 slug 猜 owner。 |
 | I-4 | 已安装行标题用上游标题（`names[key]` → 本地 `metadata.displayName` → `row.name`），`row.name` 退到 tooltip；容器、字号、单行省略不动。 |
 
@@ -292,7 +292,7 @@
 | AF-6 | `docs/reference/host-plugin-page.md` 按 0.4 asar 整份重采，采集方式为 node 读 asar + 源码 CSS 声明值；宿主升级后整份重采，不在旧值上打补丁。 |
 | AF-7 | 产物门禁与字典口径同 T-16 / AE-6；阶段 3 精修项（文案、图标 48 框全幅铺满、启用态 primary 判定、版本卡与弹窗宽度按用途区分）以 `visual.md`、`installed-detail.md`、`client.md`、`market.md` 为现行真源。 |
 | AF-8 | 视觉精修项以 `styles.test.mjs` K136 与 `visual.md` / `visual-row.md` / `installed-detail.md` / `client.md` 为真源；产物门禁同 T-16。 |
-| AF-9 | 模块级 store 会话内详情缓存与侧栏/详情滚动偏移：重复点击已读技能不回 loading、切对话回来原位恢复；「包含的技能」用宿主 Switch；现行类名与刻度以 `styles.test.mjs` 与视觉契约为真源。 |
+| AF-9 | 运行时 store（`app/runtime.ts`）的会话内详情缓存与侧栏/详情滚动偏移：重复点击已读技能不回 loading、切对话回来原位恢复；「包含的技能」用宿主 Switch；现行类名与刻度以 `styles.test.mjs` 与视觉契约为真源。 |
 
 ## 验收
 

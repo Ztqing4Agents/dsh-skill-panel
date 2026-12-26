@@ -117,9 +117,9 @@ await withWriteLock(`local:${name}`, async () => {                       // ① 
 #### 3.3.3 `detail` 的读盘围栏与出参
 
 ```js
-if (!isSkillName(name)) return fail(res, 400, 'E_BAD_NAME')            // ① 请求里只有 name
-const row = await context.rowByName(name)                              // ② 按 name 直查（不扫全盘）
-if (!row) return fail(res, 404, 'E_NOT_FOUND')
+if (!isSkillName(name)) throw routeError('E_BAD_NAME', message, null, 400)   // ① 请求里只有 name
+const row = await context.rowByName(name)                                     // ② 按 name 直查（不扫全盘）
+if (!row) throw routeError('E_NOT_FOUND', message, null, 404)
 const file = row.symlink ? row.realPath : row.path                     // ③ 软链行读链路末端
 if (file === null) return ok({ ...blank, body: null, files: null })    // ④ 内置行不是错误
 const st = await lstat(file)                                           // ⑤ 末端仍是软链就不再跟随
@@ -217,7 +217,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 - **身份**是 `provider#name`（`PRD` 的 3.4 节 所说的「键」），磁盘上存成数组而非对象键：name 有文法约束但 provider id 无，用 `#` 拼接作对象键会引入分隔符注入；数组形态也是 `PROF/@linxin666/dsh-client-ui-skill-explorer/lib/types/provider-toggles.d.ts` 的已验证形状。
 - 归一化：`name` 必须过 `isSkillName`；`provider` 限 64 字符的可打印 ASCII；`provider` 缺失归一成 `''`。
 - 降级（`PRD` A5）：文件缺失 / 非法 JSON / 顶层不是对象 / `version !== 1` / `disabled` 不是数组 / 单条不合规格 / 文件 > 64 KiB / `stat` 非 `ENOENT` 错误（如 EACCES）⇒ 视为 **`{version:1, disabled:[]}`（全部启用）**，并在 `diagnostics` 里留一条（`stat` 非 `ENOENT` 与其他不可读情形同样留 `provider-toggles:unreadable`），**绝不让 list 失败**。
-- 写：进程内按存储路径分 key 的写串行（同台账的队列语义）；临时文件 `fsync` + `rename` + 目录 fsync；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
+- 写：进程内按存储路径分 key 的写串行（同台账的队列语义）；临时文件 `fsync` + `rename` + 目录 fsync；双向幂等（停用两次只留一条；启用不存在的记录则不写盘）；路由层另有 `__provider_toggles__` 固定 key 写锁（429 E_INSTALL_BUSY），见 §3.3.2。只读别人的存储（`PRD` 的 3.4 节 通用规则 5）：`~/.dsh/skills-manager/state.json`、`$DSH_HOME/skill-market/*`、`.skills-lock.json` **只读不写**。
 
 市场面的 8 个 `market/*` 路由端点、安装链路十四阶段与市场错误码已拆到 `docs/contracts/market-routes.md`（§3.7 / §8.6）；本节只留本地面 7 个端点。
 
@@ -230,7 +230,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 | code | HTTP | 含义 | 前端表现 |
 | --- | --- | --- | --- |
 | `OK` | 200 | 成功 | —— |
-| `E_FORBIDDEN` | 403 | 非 loopback（socket / Host / 转发头 / `sec-fetch-site` / Origin 任一不过） | 整页错误态 + 重试 |
+| `E_FORBIDDEN` | 403 | 非 loopback（socket / Host / 转发头 / `sec-fetch-site` / Origin 任一不过）；写路由另在 `mutating` 上做 `isLoopbackOrigin` 纵深校验（带非回环 Origin ⇒ 403） | 整页错误态 + 重试 |
 | `E_METHOD` | 405 | 方法不对 | 同上（正常不会发生） |
 | `E_BAD_REQUEST` | 400 | body 非法 / 超 64 KiB / 字段类型错 | 同上 |
 | `E_BAD_NAME` | 400 | 技能名不合文法 | 行内原因 |

@@ -2,13 +2,13 @@
 
 > 类型：契约
 > 读者：加改市场源适配器、上游调用、归一化、图标管道，或改市场页视觉刻度的人
-> 真源：`lib/market/` 下的模块与 `src/client/` 下 `market-` 前缀文件的实际导出
+> 真源：`lib/market/` 下的模块与 `src/client/domains/market/**` 的实际导出
 > 更新触发：加删源适配器、改上游调用、归一化、图标管道、版本列表，或改市场刻度时，同步改 §7 / 附录 F
 > 规模上限：300
 
 2026-11-29 拆分：§7.11（覆盖安装）迁入 `docs/contracts/market-install.md`，附录 G（市场半部文件清单）迁入 `docs/contracts/file-map.md`，编号不变。
 
-本文只写市场面（Host 的 `lib/market/**` 与 Client 的 `market-*` 组件）的读侧契约。路由表与市场错误码在 `docs/contracts/market-routes.md` §3.7 / §8.6；安装与覆盖安装的算法在 `docs/contracts/market-install.md`；类型与归一化在 `docs/contracts/market-data.md` §3.8；调用顺序在 `docs/contracts/flows.md` §4.5 与 `docs/contracts/flows-write.md` §4.6。
+本文只写市场面（Host 的 `lib/market/**` 与 Client 的 `domains/market/` 组件）的读侧契约。路由表与市场错误码在 `docs/contracts/market-routes.md` §3.7 / §8.6；安装与覆盖安装的算法在 `docs/contracts/market-install.md`；类型与归一化在 `docs/contracts/market-data.md` §3.8；调用顺序在 `docs/contracts/flows.md` §4.5 与 `docs/contracts/flows-write.md` §4.6。
 
 ## 范围
 

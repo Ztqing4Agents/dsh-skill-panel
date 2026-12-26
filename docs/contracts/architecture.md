@@ -35,7 +35,14 @@
 | 7 | 软链技能只读（队长决策 2） | 三层同时拦：扫描层给 `symlink` 事实 → 展示层渲染静态标记不渲染开关 → **写路由拒绝并发错误码** | 队长消息（2026-11-08）；`PRD` 的 3.1.1 节 R4（`lstat().isSymbolicLink()`，不是 `stat`） |
 | 8 | 已安装详情页的正文从哪来 | **本地读盘**（`lib/scan.js` 的 `readSkillContent`，第 12 条路由当场读一次），**不借** `market/detail` | 已安装详情答的是「我磁盘上这一份」，与上游那份允许不一致（`upstream === null` 是常态，见 `docs/contracts/decisions.md` 附录 I）；只有当场读盘才能反映手改 |
 
-架构模式：**分层 + 两半（dual-face）**。Host 半部 = 纯数据面（扫描/判定/写入/路由，零 React）；Client 半部 = 纯展示面（React 组件 + 一个模块级 store），二者只通过 `/api/dsh-skill-panel/*` 的 JSON 契约耦合。
+架构模式：**分层 + 两半（dual-face）**。Host 半部 = 纯数据面（扫描/判定/写入/路由，零 React）；Client 半部 = 纯展示面（React 组件 + `app/runtime.ts` 的 `createAppRuntime()` 每 apply 建一套三切片 store，无模块级单例），二者只通过 `/api/dsh-skill-panel/*` 的 JSON 契约耦合。
+
+**v2.0.0 架构口径**：
+
+- **客户端分层**：`app/`（组合根、runtime、coordinator）→ `domains/{installed,market,updates}`（各含 `store.ts` / `controller.ts`）→ `shared/`；`host-shell/` 只留纯展示壳与 `primitives.ts` 唯一出口。
+- **运行时与联动**：`createAppRuntime()` 每 apply 建一套三切片 store 与控制器，`dispose()` 收订阅 / 定时器 / 代际令牌；跨切片联动只走 `coordinator` 四联动（安装标脏重读、升级写 checks、locale 同步、`detailOrigin` 往返）。
+- **样式管线**：样式由 `host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css` 三份真实 CSS 拼装，宿主刻度令牌由基线文件确定性生成并随样式表发布；构建期按白名单把原语类双写提特异性，规则仍用字面量 / 自有变量。
+- **后端收口**：写路由统一走 `wrapper.js`（`parseBody`、`mutating` Origin 回环校验、`RouteError` + 四张 status 表、每次失败一行日志），所有写共用 `lib/shared/write-lock.js` 同一张锁表；`install` 拆为 fetch / stage / swap 三段且三级回滚语义不变，`index.js` 以 `WeakSet<ctx>` 守重入，`detail` 按声明名直查目标目录并回退完整 `collect`。
 
 #### 1.2 包形态与接线
 
@@ -64,7 +71,8 @@
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-layout",
-        "@deepseek-ai/dsh-client-ui-sidebar"
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-primitives"
       ]
     }
   }
@@ -76,7 +84,7 @@
 - **`exports["./client"]` 是硬契约**：宿主按 `clientExportOf(pkgName, pkg.exports)` 取它，缺失即 `client-modules: <pkg> declares dsh.client but exports no "./client" bundle`（`EX/dsh-client-modules/lib/index.js`）。只接受字符串，或 `{ default: string }`；不接受 `{import, require}` 之外的嵌套形态。
 - **`dsh.client` 的合法字段**只有四个：`platform`（必填字符串）、`inject`（字符串数组）、`external`（字符串数组）、`immediately`（布尔）。多写/类型错会在扫描时抛错（`parseDshClient`，`EX/dsh-client-modules/lib/index.js`）。
 - `immediately: true` 的语义是**启动时预取该 bundle**（`SHELL/index-B8miqkaN.js` 的 `prefetchImmediateTier()`：`manifest.plugins.filter(e => e.immediately).map(e => this.modules.prefetch(e.id))`），不是「立即 apply」。我们取 `true`，与 `PROF/dsh-hidder/package.json`、`PROF/@montersy123/dsh-skill-market/package.json` 一致（首屏侧栏行不等一个网络瀑布）。
-- `inject` 只影响 **bundle 加载顺序**（boot graph 让被请求者排在消费者之前，`EX/dsh-client-modules/lib/index.js` 的 `graphRow`/排序注释）。真正的座位等待由 `ctx.slots.inject(...)` 完成（见 1.2.3），所以 `inject` 写少了也不会崩，写多了只是多拉几个已在图里的包。这里只列我们真正依赖的三个。
+- `inject` 只影响 **bundle 加载顺序**（boot graph 让被请求者排在消费者之前，`EX/dsh-client-modules/lib/index.js` 的 `graphRow`/排序注释）。真正的座位等待由 `ctx.slots.inject(...)` 完成（见 1.2.3），所以 `inject` 写少了也不会崩，写多了只是多拉几个已在图里的包。这里只列我们真正依赖的四个。
 - **Host 半部不需要 `dsh.client`，Client 半部不需要 `main`**：`main`/`exports["."]` 给 Host（cordis 加载 ESM 插件），`exports["./client"]` 给浏览器。
 
 ##### 1.2.2 `cordis.patch.yml` 需要哪些行
@@ -113,7 +121,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
   name: 'main',
   key: PANEL_ID,
   locale: NS,                // 让页面组件拿到 t（宿主同款）
-  inject: () => ({ store, api }),
+  inject: () => ({ store, api, agent, runtime }),
 }, SkillsPage));
 ```
 
@@ -156,7 +164,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 | | 方案 A 零构建手写单文件 | 方案 B（**选定**）esbuild + 模块化源码 |
 | --- | --- | --- |
-| 可维护性 | `PROF/dsh-hidder/client.js` 已 259 KB / 约 6000 行，其 `AGENTS.md` 明文写「不要整文件重写…一次改动不该让 diff 变成整个文件」——这就是单文件的代价 | 10 个源文件，每个 ≤ 300 行，改一个函数只 diff 一个文件 |
+| 可维护性 | `PROF/dsh-hidder/client.js` 已 259 KB / 约 6000 行，其 `AGENTS.md` 明文写「不要整文件重写…一次改动不该让 diff 变成整个文件」——这就是单文件的代价 | 按 `app/` / `domains/` / `shared/` / `host-shell/` 分层，职责单一，改一个函数只 diff 一个文件 |
 | 可测试性 | 纯函数被关在 `window.__ModuleLoader__` 的 factory 闭包里，node 无法 import；测它只能造假 `window`（hidder 的 `HIDDER/test/smoke.mjs` 就是这条路，`168` 个用例全跑在假 DOM 上，其 `AGENTS.md` 明确记录「证明不了那个选择器选中的是对的」） | 纯函数放在**普通 ESM 文件**里，`node --test` 直接 import，无需浏览器、无需构建 |
 | 「1:1」风险 | JSX 手写成 `createElement`，易错 | JSX 交给 esbuild，组件树与宿主同形 |
 
@@ -279,7 +287,7 @@ ledger.readAll() ─────────────────┘   （R5�
 | 失败 toast | `Toast` | `{text, icon, holdMs?, onDone}` |
 | 进行中/错误指示 | `StateDot` | `{state ∈ {ongoing, error, idle}, size?}` |
 | 侧栏行图标 | `IconSkillOutlineRegular` | `{size}` |
-| ⓘ / 刷新 / 箭头 / 软链标记 / 警告 | `IconInfoOutlineRegular`(11)、`IconRefreshOutlineRegular`(13)、`IconChevronDownOutlineRegular`、`IconLinkOutlineRegular`、`IconWarningOutlineRegular` | `{size, "aria-hidden"?}` |
+| 刷新 / 箭头 / 软链标记 / 警告 | `IconRefreshOutlineRegular`(13)、`IconChevronDownOutlineRegular`、`IconLinkOutlineRegular`、`IconWarningOutlineRegular`（完整白名单以 `host-shell/primitives.ts` 的 `PRIMITIVE_NAMES` 为准） | `{size, "aria-hidden"?}` |
 
 依据：`EX/dsh-client-ui-plugin-manager/lib/client.js`（SegmentedTabs / Switch / Button / Tooltip / StateDot / Toast 的真实调用点，见 §3.3 各条引注）；导出名在 `SHELL/index-B8miqkaN.js` 中存在（如 `IconSkillOutlineRegular`、`IconLinkOutlineRegular`、`StateDot`、`Toast`）。
 

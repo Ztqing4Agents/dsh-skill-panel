@@ -31,7 +31,7 @@ ClientPlugin.apply(ctx)
 
 `main` 槽注册带 `locale: NS` ⇒ 页面组件从框架拿到 `t`（宿主同款；依据 `EX/dsh-client-ui-plugin-manager/lib/client.js` 的 `function PluginManagerPage(props){ const { t, ensure, renderSlot, resolveText } = props; … }` 与其 `main` 注册里的 `locale: NS`）。
 
-页签状态放**模块级 store**（不是 `localStorage`）：满足 P0-3「离开页面再回来保持所选页签」，且与宿主一致（宿主用 `main` 注册的 `store` 选项保存视图状态，页面卸载后重建仍能恢复）；`market` 子状态同理（见 §3.9.1），它和 `tab` 一样跨页签存活，**离开市场页签不会销毁已加载的页、筛选与滚动位置**。
+页签状态放 **runtime 级 store**（`createAppRuntime()` 每 apply 一套；页面卸载不销毁，随 apply cleanup `dispose()`；不是 `localStorage`）：满足 P0-3「离开页面再回来保持所选页签」，且与宿主一致（宿主用 `main` 注册的 `store` 选项保存视图状态，页面卸载后重建仍能恢复）；`market` 子状态同理（见 §3.9.1），它和 `tab` 一样跨页签存活，**离开市场页签不会销毁已加载的页、筛选与滚动位置**。
 
 **滚动与会话状态不变式**：桌面 `.skc_pageBody[data-workspace-desktop]` 锁外层 `overflow:hidden`，`.skc_workspace:not([data-compact])` 与 `.skc_navigationShell` 定高 `--skc-mine-available-height`，左侧 `.skc_scrollList` 与右侧 `.skc_detailPane` 各自独立滚动（右侧 `scrollbar-gutter:stable; overscroll-behavior:contain`，`openRow`/`openPlugin`/跨 Tab 进入时回顶）；compact 态仍由外层 `[data-skc-body]` 滚动。紧凑选中时侧栏隐藏但保持挂载、返回恢复列表 scroll；跨页签与切去其他对话再切回时，原位保留选中技能 / 内置插件、侧栏 `query` / `expandedGroups` / `scrollTop` 与 `detailPaneScrollTop`。重复点击当前技能仍滚回顶部，切换已看过的技能直接命中会话内 `detailCache` 显示已缓存正文，不再白屏闪烁；`detailCache` 在刷新 / 更新 / 卸载 / 列表重载变动时清空，版本答案按 5 分钟会话 TTL（`VERSION_TTL_MS`）复用、不持久化。
 
@@ -48,7 +48,7 @@ ClientPlugin.apply(ctx)
 
 #### 3.9.1 状态机
 
-`PageState.market` 与 `tab` 一样放在模块级 store 里，因此**离开市场页签再回来，已加载的页、筛选、排序、详情状态与滚动位置都还在**（页签离开不销毁任何东西）。
+`PageState.market` 与 `tab` 一样放在 runtime 级 store 里，因此**离开市场页签再回来，已加载的页、筛选、排序、详情状态与滚动位置都还在**（页签离开不销毁任何东西）。
 
 ```text
 market = {
@@ -159,7 +159,7 @@ MarketSkeleton / MarketTailSkeleton、IconTile / tileElement / useIconState（ho
 | `marketDetailReady(data)` / `marketDetailFailed({code,message})` / `marketDetailClose()` | MarketDetail / 错误 / —— | 详情三态与关闭 |
 | `openDetailFromMarket(row)` / `detailOriginSet(origin)` | 已安装 row / `'market'\|null` | 跨页签原子写 `tab='installed'`、`detailOrigin='market'`、detail loading 与 `pluginDetail=null`（不持久化）；`resetPage` / `closeDetail` / 非 installed 的 `setTab` 清 origin |
 | `marketInstallConfirm(id,mode)` / `marketInstallCancel(id)` | id + `'install'\|'update'` | 确认弹窗开关（**不发请求**）；`mode` 只说画哪个弹窗（安装确认 / 更新确认），两个在途状态都挡住重复点击 |
-| `marketInstallOk(id,{name,path,version})` | —— | `installed` + `installed[id]` + `installedDirty` + 推 `notice{kind:'install-ok', name, path, seq}`；这一行台账的 `skillFile` 是 **`null`（未知）**——`SKILL.md` 这一层由 Host 拼、客户端不拼，卡面靠运行时座位说「已安装」，下一次 `market/installed` 才带真值 |
+| `marketInstallOk(id,{name,path,version})` | —— | `installed` + `installed[id]` + `installedDirty` + 推 `notice{kind:'install-ok', name, path, seq}`；这一行台账的 `skillFile` 是 **`null`（未知）**——`SKILL.md` 这一层由 Host 拼、客户端不拼，卡面靠运行时座位说「已安装」，下一次 `market/installed` 才带真值；`installed` 的 `notice` 与跨切片原子写由 `app/runtime.ts` 合并 store 承担（`updateApplied` 同轮写 `checks` + payload 行 + `detailCache` + notice） |
 | `marketInstallFail(id, reason)` | 本地化原因 | `state='failed'` + `reason` |
 | `marketNamesSeeded(names)` | `{[id]: title}` | 只合并进 `names`（空值忽略、已有键不覆盖），**不写 `iconsTried`**：列表里的 `displayName` 是已知答案 |
 | `marketNamesReady(names)` | `{[id]: title\|null}` | 批量端点回填：非空才写（覆盖同名种子），`null` 忽略——名字缺失不影响图标 |

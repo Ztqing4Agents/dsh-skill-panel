@@ -24,12 +24,12 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `package.json` | 包清单：`exports` / `dsh.client` / `peerDependencies` / `scripts`（build、check（九门）、check:i18n、check:syntax、check:arch、check:types、sync:host-tokens、test、test:coverage）/ `files` |
+| `package.json` | 包清单：`exports` / `dsh.client` / `peerDependencies` / `scripts`（build、check（九门）、check:i18n、check:syntax、check:arch、check:types、check:docs:standards、check:host-drift、prepublishOnly、sync:host-tokens、test、test:coverage）/ `files` |
 | `cordis.patch.yml` | bundle 层：一条 `insert` 让包可被 profile 选中 |
 | `index.js` | **Host 半部入口**：`name` / `inject` / `apply(ctx, config)`；解析 `dshHome`/`skillsRoot`，装配 `makeRoutes()`，`ctx.effect` 注册与释放路由；重入守卫是 `WeakSet<ctx>`（同一 ctx 幂等、不同 ctx 各自挂载、dispose 后删除该 ctx 可重挂） |
 | `client.js` ★ | **Client 半部产物**：`__ModuleLoader__.load` 外壳 + 全部页面代码（由 `scripts/build-client.mjs` 生成） |
 | `.github/workflows/ci.yml` | CI：push `main` + `pull_request`；`permissions: contents: read`；按 PR/ref 的 concurrency（`cancel-in-progress`）；Node 20/22/24 矩阵（`fail-fast: false`），每档 `npm ci` 后跑 `npm run check && npm test`；两个 action 与 `publish.yml` 同 SHA 锁定，无 `registry-url`/token |
-| `tsconfig.json` / `tsconfig.lib.json` / `tsconfig.client.json` | 类型门禁三件（`check:types` = `tsc -p tsconfig.lib.json && tsc -p tsconfig.client.json`，根文件只做 references）：lib 覆盖全部 `lib/**/*.js`（`allowJs` / `checkJs`、`module`/`moduleResolution: NodeNext`、`strict: false`、`types: ["node"]`，历史文件按需在首行 `// @ts-nocheck`）；client include `src/client/**/*`（现有 `.js/.jsx` 与 `.ts/.tsx/.d.ts` 全纳入，`allowJs: true` / `allowImportingTsExtensions: true` / `checkJs: false` 下 JS 不报语义错，TS 面 `strict: true`、`noUncheckedIndexedAccess`、`jsx: react-jsx`、`types: []`） |
+| `tsconfig.json` / `tsconfig.lib.json` / `tsconfig.client.json` | 类型门禁三件（`check:types` = `tsc -p tsconfig.lib.json && tsc -p tsconfig.client.json`，根文件只做 references）：lib 覆盖全部 `lib/**/*.js`（`allowJs` / `checkJs`、`module`/`moduleResolution: NodeNext`、`strict: false`、`types: ["node"]`，历史文件按需在首行 `// @ts-nocheck`）；client include `src/client/**/*`（客户端已全量 TS，仅 `styles.js` 为 `.js`；`allowJs: true` / `allowImportingTsExtensions: true` / `checkJs: false`，TS 面 `strict: true`、`noUncheckedIndexedAccess`、`jsx: react-jsx`、`types: []`） |
 | `assets/icon.svg` | 插件列表图标（`package.json` 的 `icon` 指向它） |
 | `README.md` / `AGENTS.md` | 使用者视角（能力、安装、已知限制）与维护者视角（命令、真源文件地图、硬约束：不手改产物、不硬编码中文） |
 | `locale/{zh,en}.json` | 两语唯一文案真源（`zh.json` 含 `meta.title` = 插件名、`panel.label`、全部 UI 键）；两语键集必须完全一致，`check:i18n` 强制 |
@@ -49,8 +49,8 @@
 | `lib/classify.js` | **纯函数核心**：`rankOf(level)`、`classifySkill(input)`、`buildRow(facts)`（导出的行构造器，merge 与 detail 直查共用）、`mergeCatalog({scanned, registry, ledger})`、`buildGroups()` |
 | `lib/provider-toggles.js` | 自有存储 `$DSH_HOME/dsh-skill-panel/provider-toggles.json`：`deserialize`/`serialize`/`read`/`setEnabled`（进程内写串行、fsync 原子写、损坏降级）。同族的另一份自有存储是 `lib/market/store.js` 的安装台账（形状与 `writeAtomic` 见 `docs/contracts/market-install.md` §3.7.4） |
 | `lib/routes.js` | 路由入口：`ROUTES` / `WRITE_STATUS`（从 `lib/shared/errors.js` 原样 re-export）/ `statusOf` 与 `makeRoutes(ctx, deps) → WebRoute[]`；`makeRoutes` 只负责装配，顺序固定为 skills（5）→ market（8）→ local（2）。本地面逐条清单见 `docs/contracts/routes.md` §3.3，市场面见 `docs/contracts/market-routes.md` §3.7（两条图片端点与收藏写路由已不存在）；逐条清单与条数以两份契约为准 |
-| `lib/routes/wrapper.js` | `createRouteWrapper({logger, statusOf})` → `guard` / `logFailure` / `respondFailure` / `route()`：**统一包装**（`auth: 'anonymous'`；不再有 `kind`）——`guard` 先 loopback 围栏、再对 `mutating` 路由做 `Origin` 校验（携带非回环 Origin ⇒ `403 E_FORBIDDEN`）、再判方法；`route({mutating, parseBody})` 不把这两个字段泄漏到注册对象上；`parseBody` 统一 `readJsonBody` 并转成 `400 E_BAD_REQUEST`；所有失败经 `respondFailure` 查四张 status 表并**恰好记一行**日志（`{route,code}`，仅 `E_INTERNAL` 附 `error`）；不 import 入口、上下文或域模块 |
-| `lib/routes/context.js` | `createRouteContext({ctx, deps, ROUTES, statusOf})`：解析 logger 与 market，构造 `panelCwd` / `collect`（出参含 `ledger.sources`、`providerToggles{readable,disabled}`）/ `rescan` / `withWriteLock` / `localSkills` / `findRow` / `rowByName`（detail 直查：registry 低 rank 胜出，否则 `readSkillCandidate` 直读目录）/ `countOf` / `queryCwd` / `queryOf` / `requireSource` / `requireScope` 与 `route`；只 import `wrapper.js` 与核心 helper，不 import 入口或三个域 |
+| `lib/routes/wrapper.js` | `createRouteWrapper({logger, statusOf})` → `guard` / `logFailure` / `respondFailure` / `route()`：**统一包装**（`auth: 'anonymous'`；不再有 `kind`）——`guard` 先 loopback 围栏、再对 `mutating` 路由做 `Origin` 校验（携带非回环 Origin ⇒ `403 E_FORBIDDEN`）、再判方法；`route({mutating, parseBody})` 不把这两个字段泄漏到注册对象上；`parseBody` 统一 `readJsonBody` 并转成 `400 E_BAD_REQUEST`；所有失败经 `respondFailure`：`RouteError` 用自身 status，其余带已知 code 异常查四张 status 表，并**恰好记一行**日志（`{route,code}`，仅 `E_INTERNAL` 附 `error`）；不 import 入口、上下文或域模块 |
+| `lib/routes/context.js` | `createRouteContext({ctx, deps, ROUTES, statusOf})`：解析 logger 与 market，构造 `panelCwd` / `collect`（出参含 `ledger.sources`、`providerToggles{readable,disabled}`）/ `rescan` / `withWriteLock` / `localSkills` / `findRow` / `rowByName`（detail 直查：registry 低 rank 胜出，否则 `readSkillCandidate` 直读目录；直读仅当 `candidate.declaredName === name`，否则回退一次完整 `collect` + `findRow`，再回退 registry）/ `countOf` / `queryCwd` / `queryOf` / `requireSource` / `requireScope` 与 `route`；只 import `wrapper.js` 与核心 helper，不 import 入口或三个域 |
 | `lib/routes/skills.js` | `createSkillsRoutes(context)`：已安装面 5 条（`list` / `toggle` / `provider-toggle` / `health` / `detail`）；`detail` 用 `rowByName` 直查 + `publicUrlOf(row.upstream)`；`toggle` 持 `local:<name>` 写锁、`provider-toggle` 持固定 key `__provider_toggles__`（导出 `PROVIDER_TOGGLES_LOCK_KEY`），锁覆盖 collect→校验→写整段；`health` 复用 `collect(cwd,{icons:false})`；不 import 入口 / 上下文 / wrapper / 其他域 |
 | `lib/routes/market.js` | `createMarketRoutes(context)`：市场面 8 条（bootstrap / list / detail / installed / install / versions / update / icons）；bootstrap 保留 scope 计数与 `sources: scopesFor()`，versions 在 `writeJson` 后 `await backfillPublisherId`；不 import 入口 / 上下文 / wrapper / 其他域 |
 | `lib/routes/local.js` | `createLocalRoutes(context)`：本地写面 2 条（`add` / `remove`），只把 HTTP 请求适配到 context 的 `localSkills`；不 import 入口 / 上下文 / wrapper / 其他域 |
@@ -65,7 +65,7 @@
 | `src/client/app/index.tsx` | `apply(ctx)`：注册 locale 字典、注入样式表、注册 `sidebar.panellist` + `main` + `shell.overlay`（toast），`createAppRuntime({t})` 建一套 runtime，cleanup 先跑 disposer 再 `runtime.dispose()` |
 | `src/client/app/page.tsx` | 薄组合根 `SkillsPage`：绑定 runtime、`useCompactViewport`、侧栏宽度持久化、页头 / 已安装工作区 / 市场面板 / 添加弹窗拼装（无业务分支） |
 | `src/client/app/header.tsx` | `PageHeader` 包装：算好文案/页签后渲染 `host-shell/page-chrome.tsx` 的 `PageChrome`，无 DOM 量测 |
-| `src/client/app/runtime.ts` | `createStore()` 合并三切片 store（`getSnapshot` 形状不变、65 个 action 名保留、跨切片 action 原子写）；`createAppRuntime()` 建 store + api + 三 controller + coordinator；`bindAppRuntime({store,api,t})` 按 store WeakMap 缓存 |
+| `src/client/app/runtime.ts` | `createStore()` 合并三切片 store（`getSnapshot` 形状不变、64 个 action 名保留、跨切片 action 原子写）；`createAppRuntime()` 建 store + api + 三 controller + coordinator；`bindAppRuntime({store,api,t})` 按 store WeakMap 缓存 |
 | `src/client/app/coordinator.ts` | 四条跨切片联动：市场安装标脏 → 已安装重读一次（仅 installed 页签）、升级落地 → `updateApplied`（写 identity/fromIdentity 两条 checks + payload/detailCache/notice）、locale 切换 → `marketLocale`、`detailOrigin:'market'` 往返还原 |
 | `src/client/app/selectors.ts` | **纯函数 selector**：`selectSkillsView(state)`、`skillsViewEqual(a, b)`、`selectIconSync(state)`、`installedVisualsOf(payload, icons, names)` |
 | `src/client/shared/api.ts` | `SkillCenterApi`：`list()` / `toggle({name,path,enabled})` / `toggleProvider({provider,name,enabled})` / `skillDetail({name})` 与市场六法；文档相对 URL；把 `{code,data,message}` 归一成 `ApiError{code}` |
@@ -91,7 +91,7 @@
 | `src/client/domains/market/detail.tsx` | 内嵌详情：面包屑返回 + 头 + `FactsTable` 事实表 + `DetailDocument` 正文 + 文件清单 |
 | `src/client/domains/market/confirm.tsx` | `MarketConfirm`（安装确认）与 `UpdateConfirm`（更新确认，带作者漂移行） |
 | `src/client/domains/market/marks.tsx` | 两枚来源品牌位图（data URI 常量）+ 三段字形；无 hook、无状态 |
-| `src/client/domains/updates/store.ts` | 版本检测切片 store：`checks` + `refreshProgress`、`appliedChecks` 与 5 个 action 语义（`versionsPatch/dropStaleVersions/progressSet/checkLanded/updateApplied`） |
+| `src/client/domains/updates/store.ts` | 版本检测切片 store：`checks` + `refreshProgress`、`appliedChecks` 与 4 个 action 语义（`versionsPatch/dropStaleVersions/progressSet/checkLanded`）；`updateApplied` 由 `app/runtime.ts` 合并 store 组装 |
 | `src/client/domains/updates/controller.ts` | 版本检测控制器：`ensure`（5 分钟 TTL）、`checkOne`（in-flight 表去重 + `updatingKey` 跳过）、`checkAll`、`recheck`、`setUpdating`、原子 `refresh`（loading → reload → checking → 400ms 下限）、`askVersions` |
 | `src/client/styles.js` | 薄拼装：`import tokens/layout/feature from '*.css'` → `[tokens, layout, feature].join('\n')`，导出只有 `cn` 与 `injectStyles()`（按 `data-plugin-css` 注入单份样式表） |
 | `src/client/host-shell/tokens.css` | 由 `scripts/sync-host-tokens.mjs` 从 `docs/reference/host-baseline.json` 确定性生成的宿主刻度令牌（`:root` 16 个 `--skc-host-*` + 末尾窄屏 `@media` 覆写）；由 `styles.js` 拼装进最终样式表 |
@@ -116,14 +116,14 @@
 | `scripts/check-client.mjs` | 重新构建到临时文件并与 `client.js` 逐字节比对；校验产物含 `__ModuleLoader__.load({ id: "<包名>"`；无 esbuild 时给出可读报错 |
 | `scripts/check-i18n.mjs` | `zh.json`/`en.json` 键集一致；`src/client/**` 与 `lib/**`（`.js/.jsx/.mjs/.ts/.tsx`）中**禁止 CJK 字面量**；`panel.label` 键存在 |
 | `scripts/check-syntax.mjs` | 零依赖递归语法门禁：`lib/**` 全部 `.js` + 根 `index.js`/`client.js` + `scripts/*.mjs` 逐个 `node --check`；失败打印文件与 stderr 并 exit 1；`.jsx` 由 `check:client` 的 esbuild 守 |
-| `scripts/check-arch.mjs` | 零依赖架构门禁（`check:arch`）：扫 `src/client/host-shell/` 与 domains 目录（尚未创建，缺侧按 0 文件）的三条机械规则（host-shell 不引 domains、domains 不直连 primitives、domains 切片互不引对方 `store.*`/`store/**`），支持 `--root <dir>`，违规 `rel:line [rule-N] "<specifier>"` |
+| `scripts/check-arch.mjs` | 零依赖架构门禁（`check:arch`）：扫 `src/client/host-shell/` 与 domains 三切片（installed/market/updates）目录（缺侧按 0 文件，`--root` 自测边界）的三条机械规则（host-shell 不引 domains、domains 不直连 primitives、domains 切片互不引对方 `store.*`/`store/**`），支持 `--root <dir>`，违规 `rel:line [rule-N] "<specifier>"` |
 | `scripts/run-tests.mjs` | 零依赖测试入口（`npm test` 与 `test:coverage` 共用）：递归扫描 `test/**/*.test.mjs`（四栏 unit/client/routes/contracts，跳过点目录、`node_modules`、`fixtures`），按 POSIX 相对路径排序后 spawn `node --test`，以 `--import` 预载 `test/helpers/register-ts.mjs`，透传参数（如 `--experimental-test-coverage`）与退出码；不依赖 Node 22+ 的 glob 展开，Node 20.6+ 跨平台稳定 |
 | `scripts/sync-host-tokens.mjs` | 从 `docs/reference/host-baseline.json`（支持 `DSH_HOST_BASELINE`）确定性生成 `src/client/host-shell/tokens.css`；导出 `renderTokens(baseline)`，默认同内容不重写，`--check` 不一致/缺文件 exit 1；坏基线/坏 `mobileRule` 输出中文可读错误 |
 | `scripts/host-drift.mjs` | 宿主漂移检查（不进 `check`）：8 个宿主包入口字节/导出、9 个核心 UI 文件 sha256、12 条 CSS 刻度（schemaVersion 2 的 `detailColumns`/`tabs`/`marketCard` 为固定子键对象，兼容读取 v1 串）；L1/L2/L3 分级与 `--update-baseline` 刷新 `docs/reference/host-baseline.json` |
 | `scripts/check-docs.mjs`、`scripts/check-board.mjs` | 文档门禁（白名单 / 头注 / 章节 / 锚点 / 引用 / 零行号 / 体积 R10–R12 / 用例落点 R14，自测在 `test/contracts/docs-gate.test.mjs`）与看板门禁（格式 + 依据锚点，无 `.agents/work/` 时跳过） |
 | `scripts/hosts.mjs`、`scripts/sync-hosts.mjs`、`scripts/semver-lite.mjs` | 宿主真源：`supportedHosts` / `peerRange` / `developmentHost` / `requiredHostPeers` 与 `assertHostPeers()`；`sync-hosts` 就是九门里的 `check:hosts`——**默认只读校验**（`package.json` 与两条 README 漂移即红），**回写必须显式 `--write`**；`semver-lite` 是前两者与 `check-version` 共用的最小 semver 实现（含 `includePrerelease` 口径） |
-| `scripts/check-version.mjs`、`scripts/test-compat.mjs`、`scripts/asar-read.mjs`、`scripts/cdp.mjs` | 发布前三断言（tag 逐字等于 `v<package.json version>`、`engines` 与 peer 同串且覆盖 `supportedHosts`、预发布禁发 `latest`）与真机冒烟 H1–H8（`--host <ver>`，隔离 `DSH_HOME` 起实例；不进本地门禁）；后两只只在冒烟脚本内用——读 `app.asar` 与零依赖 CDP 驱动 |
-| `scripts/release-body.mjs` | GitHub Release 正文生成器：由 `docs/releases/` 下与 tag 同名的正文去掉 `# vX.Y.Z` 标题与紧随空行、其余原样输出，文末收尾句文档已有则不补、缺才补；工作流的建 Release 步骤与手工补建共用同一条命令（体例见 `docs/standards/release-doc-standard.md`，链路见 `docs/contracts/host-support.md` §12.4 的 Z-16） |
+| `scripts/check-version.mjs`、`scripts/test-compat.mjs`、`scripts/asar-read.mjs`、`scripts/cdp.mjs` | 发布前四断言（tag 逐字等于 `v<package.json version>`、`engines` 与 peer 同串且覆盖 `supportedHosts`、预发布禁发 `latest`、每个 `vX.Y.Z` tag 须有 `docs/releases/` 下与 tag 同名的 Release 文档）与真机冒烟 **H1–H13**（`--host <ver>`，隔离 `DSH_HOME` 起实例；不进本地门禁）；后两只只在冒烟脚本内用——读 `app.asar` 与零依赖 CDP 驱动 |
+| `scripts/release-body.mjs` | GitHub Release 正文生成器：由 `docs/releases/` 下与 tag 同名的正文去掉 `# vX.Y.Z` 标题与紧随空行、其余原样输出，不追加任何收尾句，仓库正文与线上 Release 正文 1:1（仅去首行标题）；工作流的建 Release 步骤与手工补建共用同一条命令（体例见 `docs/standards/release-doc-standard.md`，链路见 `docs/contracts/host-support.md` §12.4 的 Z-16） |
 
 #### 2.5 测试与文档
 
@@ -137,6 +137,7 @@
 esbuild@0.25.0            —— 打包 client 半部；与 PROF/@michengai/dsh-skills-manager 同版本
 react@19.3.1              —— JSX 类型与本地渲染测试（运行时由宿主的 provides 提供，见 `docs/contracts/architecture.md` §1.2.4）
 react-dom@19.3.1          —— renderToStaticMarkup 结构测试（同上，provides）
+typescript@7.1.2 / @types/node@20.19.43 —— 类型门禁（tsconfig.lib/client）与测试脚本的类型
 @types/react@~19.3 / @types/react-dom@~19.3 —— 编辑器补全（仅类型）
 ```
 
@@ -154,7 +155,7 @@ react-dom@19.3.1          —— renderToStaticMarkup 结构测试（同上，pr
 react / react-dom                      ^19.3.1
 ```
 
-依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 九门里的 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.4.0` 会把 `0.4.0-alpha.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/host-support.md` §12.1 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-19；当前支持面是 `0.4.0` 代际（`supportedHosts` 只列 `0.4.0-alpha.1`），`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
+依据：`PROF/@michengai/dsh-skills-manager/package.json` 与 `PROF/@linxin666/dsh-client-ui-skill-explorer/package.json` 的 peer 集合（我们只取真正用到的子集）。四条口径：①**区间只在一处维护**——`scripts/hosts.mjs` 的 `supportedHosts` / `peerRange` 是真源，`npm run check` 九门里的 `check:hosts`（`scripts/sync-hosts.mjs`，默认只校验、`--write` 才回写）守 `package.json` 与两条 README 的声明与它一致，改别处即红；②**`-0` 不许省**——写成 `>=0.4.0` 会把 `0.4.0-alpha.*` 全部挡在门外（预发布只有其 `major.minor.patch` 出现在比较子里才可比较，`-0` 就是把它显式放进来的写法）；③**宿主与 npm 是两套比较器**——宿主 `satisfies(..., { includePrerelease: true })`、npm / pnpm 走默认模式，同一条区间两侧可以给出不同结论，声明必须以「npm 侧装得上」为准（两侧语义与逐条实测见 `docs/contracts/host-support.md` §12.1 的 Z-8）；④换代际的触发与代价见同附录 Z-9–Z-19；当前支持面是 `0.4.0` 代际：`supportedHosts` 为 `0.4.0-alpha.1`、`0.4.0-alpha.2`，`developmentHost` 为 `0.4.0-alpha.2`；`supportedHosts` 里只列真机验过的版本（清单见 `scripts/hosts.mjs`）。
 
 市场面同样**不新增任何 dependency / devDependency**：`node:https`、`node:crypto`、`node:fs/promises` 都是 node 内置；没有 zip 读取器（`package:'zip'` 那条路已不存在）。
 
