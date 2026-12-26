@@ -6,7 +6,7 @@
 > 更新触发：改组件结构、状态机、文案键、命名约定、i18n 形状或前端纯逻辑（§3.2.5）时，同步改 §3.2.5 / §3.5 / §3.6 / §3.9 / §3.10 / §8.2–§8.5
 > 规模上限：300
 
-编号 §3.5 / §3.6 / §8.2–§8.5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）；2026-11-29 收进原 `docs/contracts/client.md` §3.2.5（`model.js` 的纯函数契约），编号不变。0.4.0-alpha.1 起页头停靠由 `header.jsx` 与 `styles.js` 承担，旧滚动停靠模块已删除。
+编号 §3.5 / §3.6 / §8.2–§8.5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）；2026-11-29 收进原 `docs/contracts/client.md` §3.2.5（`model.js` 的纯函数契约），编号不变。0.4.0-alpha.1 起页头停靠由 `header.jsx` 包装 + `host-shell/page-chrome.tsx` 与 `host-shell/layout.css` 承担，旧滚动停靠模块已删除。
 
 ## 范围
 
@@ -40,7 +40,7 @@ ClientPlugin.apply(ctx)
 完整、可直接抄进代码的样式表见 **`docs/contracts/visual.md`**：类名↔宿主规则的映射逐条写在它的规则注释里（`[PM-CSS] .page`、`[PM-CSS] .cards / .card / …`、`SHELL` 这几类记号），本文不另存一份副本。
 页骨架的 `skc_` 前缀与「不引第二套样式系统」见 `AGENTS.md` 硬约束 4。
 
-`.skc_iconTile` 的**容器是宿主 `.cardIcon` 原样式**（`.5px` `border-l3` 描边、`radius-lg` 圆角、48 内容盒、不写 `box-sizing`），市场卡沿用；侧栏条目用独立 24 槽（内图 22×22 `contain`），详情 Hero 用 48 盒 `var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))` 内描边、36px 实图（`docs/contracts/visual.md` A.10）。颜色不是样式表常量，而是 `avatar.js` 的 6 组色板经 `icon-tile.jsx` / `sidebar-list.jsx` 以 `--skc-avatar-bg` / `--skc-avatar-ink` 行内传入；`background-clip: padding-box` 保证粉彩底不盖住半透明描边。骨架复用 `.skc_iconTile` 类并由 `.skc_skeletonIcon` 自己再写灰色底。
+`.skc_iconTile` 的**容器是宿主 `.cardIcon` 原样式**（`.5px` `border-l3` 描边、`radius-lg` 圆角、48 内容盒、不写 `box-sizing`），市场卡沿用；侧栏条目用独立 24 槽（内图 22×22 `contain`），详情 Hero 用 48 盒 `var(--skc-avatar-bg, var(--dsw-alias-bg-layer-2))` 内描边、36px 实图（`docs/contracts/visual.md` A.10）。颜色不是样式表常量，而是 `avatar.js` 的 6 组色板经 `host-shell/discover-shell.tsx` / `host-shell/master-detail.tsx` 以 `--skc-avatar-bg` / `--skc-avatar-ink` 行内传入；`background-clip: padding-box` 保证粉彩底不盖住半透明描边。骨架复用 `.skc_iconTile` 类并由 `.skc_skeletonIcon` 自己再写灰色底。
 
 ### 3.9 市场页组件与状态
 
@@ -120,7 +120,7 @@ SkillsPage (page.jsx：PageHeader 52px sticky 单行页头 + 两个页签；mark
     ├─ ul 之后：加载更多一行（`skc_marketLoadMore`，aria-hidden；播报由 sr-only role=status 负责）；到底 / 追加失败页脚
     ├─ MarketDetail (market-detail.jsx)：面包屑 + 头（同一个动作位）+ 事实表 + `DetailDocument` 正文（`detailDocumentState` + `useDetailDocumentLabels`，外层 MarkdownBoundary；加载骨架 / 失败 FailureNotice + useRetryNotice）+ 文件
     └─ MarketConfirm / UpdateConfirm (market-confirm.jsx)：Modal；安装确认与更新确认
-MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（IconTile / tileElement / useIconState）；markdown.jsx（MarkdownBoundary / MarkdownBlock）
+MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx 再导出 host-shell/discover-shell.tsx)；icon-tile.jsx 再导出 IconTile / tileElement / useIconState；markdown.jsx（MarkdownBoundary / MarkdownBlock，正文走 MarkdownSurface）
 ```
 
 八条结构约束：
@@ -211,7 +211,7 @@ MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（Icon
 | 先播种 | `iconSeeds(market)`：列表里 `iconUrl` 非空、且 `icons` 还没有该键的条目 → `marketIconsSeeded()`（**不碰 `iconsTried`**）。effect 里播种后直接 `return`，写缓存会再触发一轮 effect，那一轮才走网络——幂等，不会死循环；effect 依赖含 `sync.market.items`，切页签/搜索/切分类/翻页/追加页带来新 items 时必重跑（播种与入批同时覆盖新卡片） |
 | 选谁 | `iconBatch(payload, market)`：市场半边 = `iconCandidates()`（ClawHub / 无图 / 没问过）；已安装半边 = `row.upstream !== null` + `icons` 为空 + `iconsTried` 未命中 + `sourceId ∈ MARKET_SOURCE_IDS`；**`owner`/`slug` 必须是非空字符串（坏三元组跳过，不让整批 400）**；每源 ≤12、总 ≤24、按 key 去重（市场条目先） |
 | 身份 | `Row.upstream = {sourceId, owner, slug} \| null`（Host 从 `_meta.json` 带出）；`null` ⇒ 该行永远是字母瓦片，不按名字猜 |
-| 视觉单元 | `icon-tile.jsx`：`tileElement()`（无 hook）+ `useIconState()`；`IconTile` 组件与 `MarketIcon` 共用，`baseClass`/`imageClass` 参数化（市场 `.skc_iconTile`，详情 `.skc_detailHeroIcon`，插件行 `.skc_callIcon`）。旧 `.skc_cardIcon` 已改名 `.skc_iconTile` |
+| 视觉单元 | `host-shell/discover-shell.tsx`（`icon-tile.jsx` 再导出）：`tileElement()`（无 hook）+ `useIconState()`；`IconTile` 组件与 `MarketIcon` 共用，`baseClass`/`imageClass` 参数化（市场 `.skc_iconTile`，详情 `.skc_detailHeroIcon`，插件行 `.skc_callIcon`）。旧 `.skc_cardIcon` 已改名 `.skc_iconTile` |
 | 失败 | 单条 → `null`；整批失败 → `marketIconsAttempted` 记 tried，不重试、不弹 toast、不写行内原因 |
 | 标题优先级 | `rowTitleOf(row, market)`：`names[marketKeyOf(row.upstream)]` → `row.displayName`（本地 `metadata.displayName`）→ `row.name`。**行内不给任何悬浮提示**（与宿主同）：行内没有 `title` 属性，标题按钮只带 `aria-describedby` 指向描述；kebab 名只在详情页的调用名一处可见 |
 | 失效 | 切页签不动 · 「我的」刷新不动 · 切来源 / 搜索 / 筛选（`marketSetFilter` / `marketCommitKeyword`）清空（`icons`/`iconsTried`/`names` 一起，一次性、下一批自愈）· 安装成功后不动（新技能与市场条目同键）· 新会话清空（不落盘） |
@@ -275,7 +275,7 @@ MarketSkeleton / MarketTailSkeleton (market-skeleton.jsx)；icon-tile.jsx（Icon
 
 ### 8.5 样式字面量单点
 
-尺寸与颜色字面量只允许出现在 `src/client/styles.js`（样式）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `styles.js`（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**；旧 `.skc_cardIcon` 已退役，市场图标统一复用 `.skc_iconTile`（list 行附加 `.skc_marketRowIcon` 与内图 `.skc_marketRowIconImg`（均 100% `cover`）），grid 仍用 `.skc_marketIconImg`。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:cover`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；列表与网格统一在 48 圆角图块内全幅铺满，首字母 / 默认占位保留柔底居中。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/client/styles.test.mjs`；把刻度搬进组件时那条用例先红。
+尺寸与颜色字面量只允许出现在三份 CSS 文件（`host-shell/tokens.css`、`host-shell/layout.css`、`shared/feature.css`）与 `src/client/avatar.js`（6 组头像色板，含 `rgba()` 半透明底与实色字；全仓库仅此两处色值）；其它组件文件不得写颜色/尺寸（`size={11|13}` 这类图标尺寸除外）。市场样式同样只进 `shared/feature.css` 与 `host-shell/layout.css` 的骨架段（类名 `skc_market*`，取值逐条来自 `docs/contracts/market.md` 附录 F）；**市场不新增任何颜色字面量**；旧 `.skc_cardIcon` 已退役，市场图标统一复用 `.skc_iconTile`（list 行附加 `.skc_marketRowIcon` 与内图 `.skc_marketRowIconImg`（均 100% `cover`）），grid 仍用 `.skc_marketIconImg`。上游图标用的 `.skc_marketIconImg` 只有四条声明（`width/height:100%`、`object-fit:cover`、`display:block`、`border-radius:calc(var(--dsw-radius-lg) - .5px)` 同心内圆角），不含色值；列表与网格统一在 48 圆角图块内全幅铺满，首字母 / 默认占位保留柔底居中。分类 chip 的数量位用 `.skc_marketChipCount`（`margin-left:4px`、12px/18px、`var(--dsw-alias-label-secondary)`），**不改 chip 的高度与点击面积**，也不新增色值。锚点：`test/client/styles.test.mjs`；把刻度搬进组件时那条用例先红。
 
 ### 3.2.5 `src/client/model.js`
 

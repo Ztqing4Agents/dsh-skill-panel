@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createStore } from '../../src/client/state.js';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
+import { collectElements } from '../helpers/dom-tree.mjs';
 
 let modules;
 let t;
@@ -64,16 +65,8 @@ function renderPage(setup = {}) {
   return renderToStaticMarkup(createElement(modules.page.SkillsPage, { store, api, t }));
 }
 
-function elementsOf(node, found = []) {
-  if (node === null || node === undefined || typeof node !== 'object') return found;
-  if (Array.isArray(node)) { for (const child of node) elementsOf(child, found); return found; }
-  found.push(node);
-  if (node.type === modules.header.PageHeader) {
-    elementsOf(modules.header.PageHeader(node.props), found);
-    return found;
-  }
-  elementsOf(node.props?.children, found);
-  return found;
+function elementsOf(node) {
+  return collectElements(node);
 }
 
 function mountPage(api, store = createStore()) {
@@ -232,7 +225,7 @@ test('K134 页头添加组：主按钮打开添加弹窗，chevron 菜单两项�
 });
 
 test('K148 添加菜单锚点不在 addBusy 时禁用（否则关闭菜单焦点掉 body）', async () => {
-  const source = await import('node:fs/promises').then((fs) => fs.readFile('src/client/header.jsx', 'utf8'));
+  const source = await import('node:fs/promises').then((fs) => fs.readFile('src/client/host-shell/page-chrome.tsx', 'utf8'));
   const at = source.indexOf("className={cn('addMore')}");
   const block = source.slice(at, source.indexOf('</Button>', at));
   assert.match(block, /disabled=\{!loaded\}/);

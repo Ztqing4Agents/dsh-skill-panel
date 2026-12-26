@@ -13,7 +13,7 @@
  * it is an empty state.
  */
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Button, StateDot, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, StateDot, IconWarningOutlineRegular } from './host-shell/primitives.ts';
 
 import { cn } from './styles.js';
 import {

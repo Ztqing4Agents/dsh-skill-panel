@@ -26,6 +26,7 @@ const TMP_ROOT = join(ROOT, 'test', '.tmp');
 const REGISTER = pathToFileURL(join(ROOT, 'test', 'helpers', 'register-ts.mjs')).href;
 
 const CSS_TEXT = '/* probe */\n.a { color: #123456; }\n.b::after { content: "x\\ny"; }\n';
+const PRIMITIVE_CSS_TEXT = '.skc_pageTabList{ color: #123456; }\n';
 
 test('loader 冒烟：--import register-ts.mjs 可直接 import .ts/.tsx/.css（含 ?v=1）且 CSS 为真实文本', async () => {
   await mkdir(TMP_ROOT, { recursive: true });
@@ -47,12 +48,14 @@ test('loader 冒烟：--import register-ts.mjs 可直接 import .ts/.tsx/.css（
       '',
     ].join('\n'));
     await writeFile(join(dir, 'style.css'), CSS_TEXT);
+    await writeFile(join(dir, 'primitive.css'), PRIMITIVE_CSS_TEXT);
     await writeFile(join(dir, 'entry.mjs'), [
       "import { add, pair } from './math.ts';",
       "import { add as addQ } from './math.ts?v=1';",
       "import Hello from './hello.tsx?raw=1';",
       "import cssDefault, * as cssNs from './style.css?v=1';",
       "import cssAgain from './style.css?v=1#frag';",
+      "import primitiveCss from './primitive.css';",
       "import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client';",
       "import { Button as StubButton } from '../../helpers/primitives-stub.mjs';",
       "import { readFileSync } from 'node:fs';",
@@ -63,6 +66,7 @@ test('loader 冒烟：--import register-ts.mjs 可直接 import .ts/.tsx/.css（
       '  cssLen: cssDefault.length,',
       '  cssNsDefaultSame: cssNs.default === cssDefault,',
       '  hashSame: cssAgain === cssDefault,',
+      '  primitiveCss,',
       '  tsxType: typeof Hello,',
       "  tsxHtml: renderToStaticMarkup(Hello({ name: 'QA' })),",
       "  stubOk: typeof Button === 'function' && Button === StubButton,",
@@ -87,6 +91,7 @@ test('loader 冒烟：--import register-ts.mjs 可直接 import .ts/.tsx/.css（
     assert.equal(parsed.cssMatches, true, 'CSS 默认导出必须等于 readFileSync 的文件文本');
     assert.equal(parsed.cssNsDefaultSame, true);
     assert.equal(parsed.hashSame, true, '?v=1 与 ?v=1#frag 应指向同一 CSS 文本');
+    assert.equal(parsed.primitiveCss, '.skc_pageTabList.skc_pageTabList{ color: #123456; }\n', 'CSS 导入经同一个原语类双写变换');
     assert.equal(parsed.tsxType, 'function');
     assert.equal(parsed.tsxHtml, '<span data-probe="tsx">hello QA</span>');
     assert.equal(parsed.stubOk, true, 'primitives 映射到 test/helpers/primitives-stub.mjs');

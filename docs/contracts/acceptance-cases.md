@@ -203,7 +203,7 @@ K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役；K50 / K51 / K109 为�
 | --- | --- | --- |
 | **K152** | asar 数据区起点 = `8 + u32@4`（4 字节对齐），不是 `16 + jsonLength` | L2 · `test/unit/asar-read.test.mjs` |
 | **K153** | 十五条 exact 路由逐条显式 `auth: 'anonymous'` | L1 · `test/routes/routes-auth.test.mjs` |
-| **K154** | 传给 primitive 的 `skc_` 类：规则碰上宿主的属性时必须双类 | L1 · `test/client/styles.test.mjs` |
+| **K154** | 传给 primitive 的 `skc_` 类：构建期把 18 个原语类选择器自动双写（`.skc_x.skc_x`） | L1 · `test/client/styles.test.mjs` |
 | **K155** | git-less 兜底分支不读 test/.build/，也不许变成全盲 | L2 · `test/contracts/docs-gate.test.mjs` |
 
 #### D.15 英文界面分类名与详情短稿（K156–K160）

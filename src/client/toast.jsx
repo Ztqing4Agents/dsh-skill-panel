@@ -11,8 +11,9 @@
  * without inventing a second overlay.
  */
 import { useSyncExternalStore } from 'react';
-import { Toast, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
+import { IconWarningOutlineRegular } from './host-shell/primitives.ts';
+import { OverlayToast } from './host-shell/discover-shell.tsx';
 import { identityTranslate } from './model.js';
 import { cn } from './styles.js';
 
@@ -31,8 +32,8 @@ export function ToastHost({ t = identityTranslate, store }) {
   const dismiss = () => store.actions.dismissNotice(notice.seq);
   if (notice.kind === 'update-ok') {
     return (
-      <Toast
-        key={notice.seq}
+      <OverlayToast
+        toastKey={notice.seq}
         holdMs={INSTALL_HOLD_MS}
         tone="success"
         text={t('detail.updateOk', { version: notice.version ?? '' })}
@@ -42,8 +43,8 @@ export function ToastHost({ t = identityTranslate, store }) {
   }
   if (notice.kind === 'install-ok') {
     return (
-      <Toast
-        key={notice.seq}
+      <OverlayToast
+        toastKey={notice.seq}
         holdMs={INSTALL_HOLD_MS}
         tone="success"
         text={(
@@ -60,8 +61,8 @@ export function ToastHost({ t = identityTranslate, store }) {
   }
   if (notice.kind !== 'refresh-failed') return null;
   return (
-    <Toast
-      key={notice.seq}
+    <OverlayToast
+      toastKey={notice.seq}
       text={t('page.refreshError')}
       icon={<IconWarningOutlineRegular />}
       onDone={dismiss}

@@ -18,8 +18,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { transformSync } from 'esbuild';
 
+import { doublePrimitiveSelectors, primitiveClassNames } from '../../scripts/client-css.mjs';
+
 const PRIMITIVES_CLIENT = '@deepseek-ai/dsh-client-ui-primitives/client';
 const STUB_URL = new URL('./primitives-stub.mjs', import.meta.url).href;
+const CLIENT_DIR = fileURLToPath(new URL('../../src/client/', import.meta.url));
+
+/** Primitive class names, scanned once per loader thread. */
+let primitiveClasses = null;
+
+/** The primitive class set used by the CSS transform. */
+function primitiveClassSet() {
+  if (primitiveClasses === null) primitiveClasses = new Set(primitiveClassNames(CLIENT_DIR));
+  return primitiveClasses;
+}
 
 /** Split a relative specifier into its path part and its `?query#hash` suffix. */
 function splitSpecifier(specifier) {
@@ -71,7 +83,7 @@ export async function load(url, context, nextLoad) {
       clean.hash = '';
       const filePath = fileURLToPath(clean);
       if (pathname.endsWith('.css')) {
-        const cssText = readFileSync(filePath, 'utf8');
+        const cssText = doublePrimitiveSelectors(readFileSync(filePath, 'utf8'), primitiveClassSet());
         return { format: 'module', source: `export default ${JSON.stringify(cssText)};`, shortCircuit: true };
       }
       const source = readFileSync(filePath, 'utf8');

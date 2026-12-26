@@ -6,6 +6,8 @@
  */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { PAGE_FRAME_MEDIA_QUERY } from './host-shell/breakpoints.ts';
+
 /** The host Menu's focus hand-back scrolls the body ~12ms after close; guard for 150ms. */
 const MENU_SCROLL_GUARD_MS = 150;
 
@@ -102,7 +104,7 @@ export function useMenuScrollGuard(open, getBody) {
  * @returns {boolean} true below 768px.
  */
 export function useCompactViewport() {
-  const query = '(max-width: 767px)';
+  const query = PAGE_FRAME_MEDIA_QUERY;
   const read = () => {
     try {
       return typeof window !== 'undefined' && typeof window.matchMedia === 'function'

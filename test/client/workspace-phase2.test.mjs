@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createStore } from '../../src/client/state.js';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks, mountHooksWithEffects } from '../helpers/hooks.mjs';
+import { collectElements } from '../helpers/dom-tree.mjs';
 
 let modules;
 let t;
@@ -55,13 +56,8 @@ function payload() {
   };
 }
 
-function elementsOf(node, found = []) {
-  if (node === null || node === undefined || typeof node !== 'object') return found;
-  if (Array.isArray(node)) { for (const child of node) elementsOf(child, found); return found; }
-  found.push(node);
-  if (node.type === modules.header.PageHeader) { elementsOf(modules.header.PageHeader(node.props), found); return found; }
-  elementsOf(node.props?.children, found);
-  return found;
+function elementsOf(node) {
+  return collectElements(node);
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));

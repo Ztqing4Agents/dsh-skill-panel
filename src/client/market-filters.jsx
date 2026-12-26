@@ -25,7 +25,7 @@ import {
   IconFlatListOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives/client';
+} from './host-shell/primitives.ts';
 
 import { useMenuScrollGuard } from './hooks.js';
 import { cn } from './styles.js';

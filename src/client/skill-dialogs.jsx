@@ -13,7 +13,7 @@
  * the host's `ConfirmDialog` without a checkbox.
  */
 import { useRef } from 'react';
-import { Button, Input, Modal, StateDot, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, Input, Modal, StateDot, IconWarningOutlineRegular } from './host-shell/primitives.ts';
 
 import { FactsTable } from './market-detail.jsx';
 import { reasonKeyOf } from './market-model.js';

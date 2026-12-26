@@ -6,11 +6,16 @@
  * their DOM handlers thin.
  */
 
-/** Sidebar width bounds and default (px). */
-export const SIDEBAR_MIN = 228;
-export const SIDEBAR_MAX = 320;
-export const SIDEBAR_DEFAULT = 228;
-export const SIDEBAR_KEY_STEP = 16;
+import { SIDEBAR_DEFAULT, clampSidebarWidth } from './host-shell/master-detail.tsx';
+
+/** Sidebar width helpers live with the workspace shell; re-exported for existing callers. */
+export {
+  SIDEBAR_DEFAULT,
+  SIDEBAR_KEY_STEP,
+  SIDEBAR_MAX,
+  SIDEBAR_MIN,
+  clampSidebarWidth,
+} from './host-shell/master-detail.tsx';
 
 /** Independent storage key: never the host's own plugin-manager key. */
 export const SIDEBAR_STORAGE_KEY = 'dsh.skill-panel.sidebar-width';
@@ -58,22 +63,6 @@ export function writeMarketView(storage, value) {
     // Storage is an enhancement; the in-memory view still applies.
   }
   return next;
-}
-
-/**
- * Round and clamp one sidebar width to the supported range.
- * @param {unknown} value - candidate width.
- * @param {number} [fallback] - value used when the candidate is not finite.
- * @returns {number} an integer in [228, 320].
- */
-export function clampSidebarWidth(value, fallback = SIDEBAR_DEFAULT) {
-  const raw = Number(value);
-  if (!Number.isFinite(raw)) {
-    const base = Number(fallback);
-    if (!Number.isFinite(base)) return SIDEBAR_DEFAULT;
-    return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(base)));
-  }
-  return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(raw)));
 }
 
 /**

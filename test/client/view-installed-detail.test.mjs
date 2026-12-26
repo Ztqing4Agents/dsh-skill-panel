@@ -15,7 +15,7 @@ let modules;
 let t;
 
 before(async () => {
-  modules = await loadClientModules(['installedDetail', 'markdown']);
+  modules = await loadClientModules(['installedDetail', 'markdown', 'detailShell']);
   t = await zhTranslator();
 });
 
@@ -133,7 +133,10 @@ test('K113 正文非空：DetailDocument 里走 MarkdownText，外层保留 Mark
   assert.match(html, /role="region" aria-label="技能说明"/);
   assert.equal(html.includes('skc_detailBodyBox'), false, '旧外层滚动框已删除');
   const source = modules.markdown.MarkdownBlock({ text: '## x', fallbackClassName: 'detailBody', t });
-  assert.equal(source.type, modules.markdown.MarkdownBoundary);
+  assert.equal(typeof source.type, 'function', 'MarkdownBlock returns a component element');
+  assert.equal(source.props.fallback.props.className, 'skc_detailBody', 'fallback keeps the caller type scale');
+  const bodyHtml = renderToStaticMarkup(createElement(modules.markdown.MarkdownBlock, { text: '## x', fallbackClassName: 'detailBody', t }));
+  assert.ok(bodyHtml.includes('data-stub-markdown="body"'), 'the host MarkdownText renders the body');
 });
 
 test('K113 渲染器抛错：MarkdownBoundary 兜底为同文本段落；换 text 复位', () => {
@@ -385,12 +388,12 @@ test('窄容器：ResizeObserver 宽度<=740 显示 概述/版本信息 下划�
     disconnect() {}
   };
   try {
-    const mounted = mountHooks(modules.installedDetail.InstalledDetail, props({ row: verdictRow(), check: withFace('available') }));
-    // mountHooks 的 useEffect 不执行；源码层面确认 ResizeObserver 阈值与页签在。
-    const source = modules.installedDetail.InstalledDetail.toString();
+    // mountHooks 的 useEffect 不执行；源码层面确认 ResizeObserver 阈值与页签在壳里。
+    const source = modules.detailShell.DetailFrame.toString();
     assert.match(source, /ResizeObserver/);
-    const rendered = mounted.render();
-    assert.ok(JSON.stringify(rendered).includes('skc_detailColumns'));
+    assert.match(source, /DETAIL_FOLD_MAX_WIDTH/);
+    const rendered = renderToStaticMarkup(createElement(modules.installedDetail.InstalledDetail, props({ row: verdictRow(), check: withFace('available') })));
+    assert.ok(rendered.includes('skc_detailColumns'));
   } finally {
     globalThis.ResizeObserver = previous;
   }

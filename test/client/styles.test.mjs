@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
 
-import { primitiveClassNames, ruleBlocks, specificityOf, subjectCompounds } from '../helpers/skc-css.mjs';
+import { primitiveClassNames, primitiveSelectorDoublingViolations, ruleBlocks, specificityOf, subjectCompounds } from '../helpers/skc-css.mjs';
 import { ROOT } from '../helpers/ssr.mjs';
 import { cn, injectStyles } from '../../src/client/styles.js';
 import * as styles from '../../src/client/styles.js';
@@ -227,7 +227,7 @@ test('K136 类名总数与既有挂点的规则条数（终版精修实测）', 
   assert.equal(css.includes('--skc-entry-icon-size'), false, '废弃变量 --skc-entry-icon-size 已删');
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
-  assert.equal(counts('skc_addPrimary'), 5);
+  assert.equal(counts('skc_addPrimary'), 6);
   assert.equal(counts('skc_addMore'), 4);
   assert.equal(counts('skc_detailDanger'), 6);
   assert.equal(counts('skc_detailDangerFill'), 4);
@@ -247,20 +247,23 @@ test('K148 添加菜单的四条宿主刻度（逐字取宿主「插件」页那
   assert.match(desc, /-webkit-box-orient:\s*vertical/);
 });
 
-test('K154 传给 primitive 的 skc_ 类：碰上宿主的属性就必须双类（A.9 可 grep 断言）', () => {
+test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（18 类）', () => {
   const css = capturedCss();
   const primitives = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
-  assert.ok(primitives.has('skc_pageTabList'));
-  assert.ok(primitives.has('skc_detailActionButton'));
-  const violations = [];
-  for (const rule of ruleBlocks(css)) {
-    for (const compound of subjectCompounds(rule.selector)) {
-      const match = /^\.(skc_[A-Za-z0-9_]+)$/.exec(compound);
-      if (match === null || !primitives.has(match[1])) continue;
-      if (specificityOf(rule.selector)[1] < 2) violations.push(`${rule.selector} (${match[1]})`);
-    }
+  assert.equal(primitives.size, 18, `原语类恰好 18 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
+  for (const name of ['skc_pageTabList', 'skc_detailActionButton', 'skc_detailTabs', 'skc_addMore', 'skc_addMenu']) {
+    assert.ok(primitives.has(name), `原语类集合点名包含 ${name}`);
   }
-  assert.deepEqual(violations, [], '单类形态出现在 primitive 根元素上即返工');
+  for (const name of ['skc_marketRowIcon', 'skc_marketSearchField']) {
+    assert.equal(primitives.has(name), false, `${name} 不是原语类`);
+  }
+  const violations = primitiveSelectorDoublingViolations(css, primitives);
+  assert.deepEqual(violations, [], '所有含原语类的规则都恰好双写');
+  for (const name of primitives) {
+    assert.ok(new RegExp(`\\.${name}\\.${name}(?![A-Za-z0-9_])`).test(css), `${name} 在样式表里双写`);
+    assert.equal(new RegExp(`\\.${name}\\.${name}\\.${name}(?![A-Za-z0-9_])`).test(css), false, `${name} 不三写`);
+  }
+  assert.match(css, /\.skc_marketRowIcon\{/, '非原语类保持单类');
 });
 
 test('K162 更新蓝点：6×6、business-primary、flex none', () => {
@@ -326,7 +329,7 @@ test('A.3 窄窗（<600px）：@container plugin-page-bar 隐藏 toolbarLabel（
   assert.notEqual(block, -1);
   const inside = css.slice(block);
   assert.ok(inside.includes('.skc_toolbarLabel{ display: none }'));
-  assert.ok(inside.includes('.skc_pageHead .skc_addButton, .skc_pageHead .skc_addPrimary{'));
+  assert.ok(inside.includes('.skc_pageHead .skc_addButton.skc_addButton, .skc_pageHead .skc_addPrimary.skc_addPrimary{'));
   assert.match(inside, /width:\s*32px; min-width:\s*32px; padding-inline:\s*0/);
   assert.ok(inside.includes('.skc_toolbar{ flex-shrink: 0; max-width: 100% }'));
   assert.equal(css.includes('@container skc-page-bar'), false);
@@ -349,7 +352,7 @@ test('0.4 页头：52px sticky 单行、底线 T 字交角、下划线页签、�
   assert.match(ruleBody(css, '.skc_pageBarWithTabs .skc_pageHeading'), /clip-path:\s*inset\(50%\)/);
   const tabs = ruleBody(css, '.skc_pageTabList.skc_pageTabList');
   for (const declaration of ['height: 36px', 'gap: 22px', 'background: transparent', 'border-radius: 0']) assert.ok(tabs.includes(declaration), declaration);
-  assert.match(ruleBody(css, ".skc_pageTabList > span[aria-hidden='true']"), /display:\s*none/);
+  assert.match(ruleBody(css, ".skc_pageTabList.skc_pageTabList > span[aria-hidden='true']"), /display:\s*none/);
   assert.match(ruleBody(css, ".skc_pageTabList.skc_pageTabList [role='tab'][aria-selected='true']::after"), /height:\s*2px/);
   assert.ok(css.includes('@media (width <= 767px){\n.skc_pageHead{ gap: 12px }\n.skc_pageTabList.skc_pageTabList{ gap: 18px }'));
   for (const gone of ['data-natural', 'data-measuring', 'skc_pageBar[data-compact]', '--skc-header-', '--skc-part-', 'skc_pageIntro', 'skc_infoButton', '.skc_status{']) {
@@ -377,5 +380,5 @@ function capturedCss() {
     head: { appendChild: () => {} },
   };
   try { injectStyles(); } finally { delete globalThis.document; }
-  return captured;
+  return captured.replace(/\/\*[\s\S]*?\*\//g, '');
 }

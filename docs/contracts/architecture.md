@@ -162,7 +162,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 **决定**：
 
-- 源码：`src/client/*.jsx|*.js`，**普通 ESM**，纯逻辑模块（`model.js`、`styles.js`、`selectors.js` 等）**不含 JSX**，可被 node 直接 import。
+- 源码：`src/client/*.jsx|*.js` 与 `host-shell/*.ts|*.tsx`、`shared/*.css`，**普通 ESM**，纯逻辑模块（`model.js`、`styles.js`、`selectors.js` 等）**不含 JSX**，可被 node 直接 import；`.css` 由构建与测试加载器当文本导入并做原语类双写。
 - 产物：`client.js`（仓库根）—— `scripts/build-client.mjs` 用 esbuild 打成 **CJS 单文件**，再套上 `__ModuleLoader__.load` 外壳；**产物入库**（本插件靠 `link:` 安装，没有 install 步骤，不提交产物就没有可用的浏览器半部）。
 - 版本锁定与守卫：`esbuild@0.25.0`（与 `PROF/@michengai/dsh-skills-manager` 的 devDependency 同版本），并在 `scripts/check-client.mjs` 里做「重打一次 → 与已提交产物逐字节比对」，防止「改了源码忘了 build」。
 - 若 `npm install` 不可用（离线）：已提交的 `client.js` 仍可运行；`npm run build` 会失败并明确报错，不会静默产出半成品。
@@ -258,13 +258,13 @@ ledger.readAll() ─────────────────┘   （R5�
 0.3 的「克隆量测 + 逐部件插值」在 0.4.0-alpha.1 的宿主里已整条移除（旧滚动停靠模块与其纯函数测试随之删除），现在页头条是**纯 CSS 的 52px 单行 sticky**：
 
 1. `pageBar` 是滚动容器内的 `position: sticky; top: 0; z-index: 5`，`background: var(--dsw-alias-bg-base)`、底线 `.5px solid var(--dsw-alias-border-l3)`，`container: plugin-page-bar / inline-size`；它常驻流内 52px 高，列表滚动范围不随滚动偏移改变。
-   滚动容器 `pageBody` 的 0.4 实测没有 `scrollbar-gutter`（滚动轴仅 `overflow-x:hidden` / `overflow-y:auto`）；本页 `styles.js` 同步删除旧 0.3 的 `scrollbar-gutter: stable`，保留 `overflow: hidden auto` / `position: relative`，不再预留沟槽。
+   滚动容器 `pageBody` 的 0.4 实测没有 `scrollbar-gutter`（滚动轴仅 `overflow-x:hidden` / `overflow-y:auto`）；本页 `host-shell/layout.css` 同步删除旧 0.3 的 `scrollbar-gutter: stable`，保留 `overflow: hidden auto` / `position: relative`，不再预留沟槽。
 2. `pageHead` 是 `display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; min-height:52px; padding-block:8px`，挂 `data-window-drag` 拖窗口。
 3. 标题 `h1` 保留（`16/24/500`，占 36px），有页签时其容器 `clip-path: inset(50%)` 视觉隐藏、供读屏；页签替换到第一列。
-4. 页签用宿主 `SegmentedTabs`（默认 md 档，不再传 `size="sm"`）并由 `styles.js` 双类覆写成 36px 高、gap 22（≤767px gap 18）、隐藏宿主滑块、选中项 2px 下划线；窄窗 `@container plugin-page-bar (width < 600px)` 隐藏 `.skc_toolbarLabel`（含刷新计数）并把刷新 / 添加主按钮退成 32px 纯图标。
+4. 页签用宿主 `SegmentedTabs`（默认 md 档，不再传 `size="sm"`）并由 `host-shell/layout.css` 经构建期自动双写覆写成 36px 高、gap 22（≤767px gap 18）、隐藏宿主滑块、选中项 2px 下划线；窄窗 `@container plugin-page-bar (width < 600px)` 隐藏 `.skc_toolbarLabel`（含刷新计数）并把刷新 / 添加主按钮退成 32px 纯图标。
 5. darwin 安全区：`[data-platform=darwin]` 下页头 `padding-top/bottom: 8px`，`[data-sidebar-collapsed]` 的页头条左内距 `calc(var(--dsh-frame-leading-clearance, 0px) + 8px)`。
 
-实现分两处：`src/client/header.jsx`（`PageHeader`，纯 props，无 DOM 量测）与 `src/client/styles.js` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/client/styles.test.mjs`。
+实现分两处：`src/client/header.jsx`（`PageHeader` 包装）+ `src/client/host-shell/page-chrome.tsx`（`PageChrome`，纯 props，无 DOM 量测）与 `src/client/host-shell/layout.css` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/client/styles.test.mjs`。
 
 ##### 1.5.3 用到的 primitives 导出（逐个核实存在）
 
@@ -272,7 +272,7 @@ ledger.readAll() ─────────────────┘   （R5�
 
 | 用途 | 导出名 | 关键 props（宿主用法） |
 | --- | --- | --- |
-| 页签 | `SegmentedTabs` | `{className, label, value, onChange, items:[{value,label,id,panelId}]}`（默认 md 档，页面用双类 CSS 覆写成 36px 宿主 workspace 样式） |
+| 页签 | `SegmentedTabs` | `{className, label, value, onChange, items:[{value,label,id,panelId}]}`（默认 md 档，页面用构建期自动双写的 CSS 覆写成 36px 宿主 workspace 样式） |
 | 行内开关 | `Switch` | `{checked, label, disabled, title?, onChange}` |
 | 刷新 / 重试 / 添加 | `Button` | `{variant ∈ {ghost, outline, primary}, size:'sm', className, icon, disabled, onClick, children}` |
 | tooltip | `Tooltip` | `{label, side:'bottom', delayMs, focusDelayMs?, maxWidth?, portal, openOnClick?, disabled?}` |

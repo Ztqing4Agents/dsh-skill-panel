@@ -20,6 +20,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { doublePrimitiveSelectors, primitiveClassNames } from './client-css.mjs';
+
 /** Package root: this script lives one level down, in scripts/. */
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -60,6 +62,18 @@ async function loadEsbuild() {
 export async function buildClient() {
   const esbuild = await loadEsbuild();
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  // Every `.css` import is text for the stylesheet string. Primitive class tokens in a
+  // selector prelude are doubled here (0,2,0) so the source rules write each class once.
+  const primitiveClasses = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
+  const cssPlugin = {
+    name: 'skc-css',
+    setup(build) {
+      build.onLoad({ filter: /\.css$/ }, (args) => ({
+        contents: doublePrimitiveSelectors(readFileSync(args.path, 'utf8'), primitiveClasses),
+        loader: 'text',
+      }));
+    },
+  };
   const result = await esbuild.build({
     absWorkingDir: ROOT,
     entryPoints: [join(ROOT, 'src', 'client', 'index.jsx')],
@@ -70,6 +84,7 @@ export async function buildClient() {
     jsx: 'automatic',
     external: EXTERNAL,
     loader: { '.json': 'json' },
+    plugins: [cssPlugin],
     // Identifiers stay readable (a stack trace still names modules and functions):
     // whitespace is dropped and syntax is folded (constant folding, dead branches),
     // while identifiers are never renamed.

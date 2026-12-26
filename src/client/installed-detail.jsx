@@ -3,14 +3,13 @@
  * document, and a normal-flow metadata/version rail. On a narrow container (<=740px,
  * observed with ResizeObserver) the rail becomes a second segmented tab.
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Button,
   DetailDocument,
   FailureNotice,
   Menu,
   MenuItemButton,
-  SegmentedTabs,
   StateDot,
   Tag,
   detailDocumentState,
@@ -22,8 +21,9 @@ import {
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular,
   IconTrashOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives/client';
+} from './host-shell/primitives.ts';
 
+import { DetailFrame, DetailHero, DetailRailSection } from './host-shell/detail-shell.tsx';
 import { EnableControl, ReadonlyTag } from './detail-controls.jsx';
 import { IconTile } from './icon-tile.jsx';
 import { MarkdownBoundary } from './markdown.jsx';
@@ -43,9 +43,6 @@ import {
 } from './model.js';
 import { safeExternalUrl } from './workspace.js';
 
-/** The detail rail becomes a tab when the columns container is this narrow or narrower. */
-const NARROW_DETAIL_WIDTH = 740;
-
 /**
  * Render the detail view of one installed skill.
  * @param {object} props - detail state, row, runtime rows, translator, verdict and handlers.
@@ -57,10 +54,6 @@ export function InstalledDetail({
   onCheck, onUpdate, onExpand, onUpdatePrompt, onDeletePrompt, onDelete,
   origin = null, onBackToMarket,
 }) {
-  const tabsId = useId();
-  const columnsRef = useRef(null);
-  const [compact, setCompact] = useState(false);
-  const [detailTab, setDetailTab] = useState('overview');
   const [menuOpen, setMenuOpen] = useState(false);
   const key = row === null || row === undefined ? '' : rowKey(row);
 
@@ -82,33 +75,8 @@ export function InstalledDetail({
   );
 
   useEffect(() => {
-    setDetailTab('overview');
     setMenuOpen(false);
   }, [key]);
-
-  useEffect(() => {
-    const node = columnsRef.current;
-    if (node === null || node === undefined) return undefined;
-    const apply = (width) => {
-      if (Number.isFinite(width) && width > 0) setCompact(width <= NARROW_DETAIL_WIDTH);
-    };
-    const measure = () => {
-      try {
-        apply(node.getBoundingClientRect?.().width ?? 0);
-      } catch {
-        // No layout in SSR/node.
-      }
-    };
-    measure();
-    if (typeof ResizeObserver !== 'function') return undefined;
-    const observer = new ResizeObserver((entries) => {
-      const width = entries?.[0]?.contentRect?.width ?? entries?.[0]?.contentRect?.inlineSize;
-      if (Number.isFinite(width)) apply(width);
-      else measure();
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
 
   if (row === null || row === undefined) {
     return (
@@ -196,7 +164,7 @@ export function InstalledDetail({
   }
 
   const versionBlock = showVersion ? (
-    <section className={cn('detailRailSection')} data-skc-version-face={face}>
+    <DetailRailSection versionFace={face}>
       <div className={cn('detailVersionHead')}>
         <h3 className={cn('detailRailTitle')}>{t('detail.sectionVersion')}</h3>
         <Button
@@ -270,13 +238,13 @@ export function InstalledDetail({
           ) : null}
         </ul>
       ) : null}
-    </section>
+    </DetailRailSection>
   ) : null;
 
   const rail = (
-    <aside className={cn('detailRail')} hidden={compact && detailTab !== 'versions'}>
+    <>
       {versionBlock}
-      <section className={cn('detailRailSection')}>
+      <DetailRailSection>
         {showVersion ? null : <h3 className={cn('detailRailTitle')}>{t('detail.sectionInfo')}</h3>}
         <dl className={cn('detailFacts')}>
           {version === null ? null : (
@@ -313,35 +281,37 @@ export function InstalledDetail({
             </div>
           )}
         </dl>
-      </section>
-    </aside>
+      </DetailRailSection>
+    </>
   );
 
-  return (
-    <div className={cn('detail')} data-skc-installed-detail={key}>
+  const hero = (
+    <>
       {origin === 'market' ? (
         <button type="button" className={cn('detailBack')} onClick={() => onBackToMarket?.()}>
           <IconChevronLeftOutlineMedium size={16} aria-hidden="true" />
           <span>{t('market.detailBack')}</span>
         </button>
       ) : null}
-      <header className={cn('detailHero')}>
-        <IconTile
-          iconUrl={iconUrl}
-          title={row.name}
-          baseClass="detailHeroIcon"
-          imageClass="detailHeroImg"
-        />
-        <div className={cn('detailIdentity')}>
-          <div className={cn('detailHeadingRow')}>
-            <h3 className={cn('detailTitle')}>{title ?? row.name}</h3>
+      <DetailHero
+        icon={(
+          <IconTile
+            iconUrl={iconUrl}
+            title={row.name}
+            baseClass="detailHeroIcon"
+            imageClass="detailHeroImg"
+          />
+        )}
+        title={title ?? row.name}
+        tags={(
+          <>
             {version === null ? null : <Tag tone="neutral">{t('market.metaVersion', { version })}</Tag>}
             {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
-          </div>
-          {title && title !== row.name ? <p className={cn('detailCallName')}><code>{row.name}</code></p> : null}
-          {row.description === '' ? null : <p className={cn('detailDescription')}>{row.description}</p>}
-        </div>
-      </header>
+          </>
+        )}
+        callName={title && title !== row.name ? row.name : null}
+        description={row.description === '' ? null : row.description}
+      />
       {reason === null ? null : <p className={cn('reason')} role="alert">{reason}</p>}
       <div className={cn('detailActions')}>
         {showUpdate ? (
@@ -428,27 +398,29 @@ export function InstalledDetail({
           </span>
         ) : null}
       </div>
-      {compact ? (
-        <div className={cn('detailSectionNavigation')}>
-          <SegmentedTabs
-            className={cn('detailTabs')}
-            label={t('detail.tabsLabel')}
-            value={detailTab}
-            onChange={setDetailTab}
-            items={[
-              { value: 'overview', label: t('detail.tabOverview'), id: `${tabsId}-overview`, panelId: `${tabsId}-overview-panel` },
-              { value: 'versions', label: t(showVersion ? 'detail.sectionVersion' : 'detail.sectionInfo'), id: `${tabsId}-versions`, panelId: `${tabsId}-versions-panel` },
-            ]}
-          />
-        </div>
-      ) : null}
-      <div className={cn('detailColumns')} data-compact={compact || undefined} ref={columnsRef}>
-        <div className={cn('detailMain')} hidden={compact && detailTab === 'versions'} role="tabpanel">
-          <div className={cn('detailDocument')}>{document}</div>
-          {data?.truncated === true ? <p className={cn('marketScope')}>{t('detail.truncated')}</p> : null}
-        </div>
-        {rail}
-      </div>
+    </>
+  );
+
+  const main = (
+    <>
+      <div className={cn('detailDocument')}>{document}</div>
+      {data?.truncated === true ? <p className={cn('marketScope')}>{t('detail.truncated')}</p> : null}
+    </>
+  );
+
+  return (
+    <DetailFrame
+      rootAttrs={{ 'data-skc-installed-detail': key }}
+      resetKey={key}
+      labels={{
+        tabsLabel: t('detail.tabsLabel'),
+        overviewLabel: t('detail.tabOverview'),
+        railLabel: t(showVersion ? 'detail.sectionVersion' : 'detail.sectionInfo'),
+      }}
+      hero={hero}
+      main={main}
+      rail={rail}
+    >
       {deleteOpen && canUninstall ? (
         <DeleteConfirm
           name={title ?? row.name}
@@ -480,6 +452,6 @@ export function InstalledDetail({
           }}
         />
       )}
-    </div>
+    </DetailFrame>
   );
 }

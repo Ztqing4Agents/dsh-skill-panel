@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { ROOT } from '../helpers/ssr.mjs';
+import { readClientCss } from '../helpers/skc-css.mjs';
 
 import { SKC_AVATAR_TONES, avatarOf } from '../../src/client/avatar.js';
 
@@ -313,7 +314,7 @@ test('字符只取一个码点：中文、数字、标点、代理对都不会�
 
 test('K59 六组色板不随主题走：字面量写死在模块里，样式只读两个自定义属性', async () => {
   const moduleText = await readFile(join(ROOT, 'src', 'client', 'avatar.js'), 'utf8');
-  const css = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
+  const css = readClientCss(ROOT);
 
   // 1) 色板里不许出现任何主题令牌/媒体查询：一旦引用了 --dsw-*，深色下就会变成另一块瓦片。
   const paletteBlock = moduleText.slice(moduleText.indexOf('export const SKC_AVATAR_TONES'), moduleText.indexOf(']);', moduleText.indexOf('export const SKC_AVATAR_TONES')));

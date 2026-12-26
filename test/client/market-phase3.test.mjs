@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { createStore } from '../../src/client/state.js';
 import { loadClientModules, zhTranslator, ROOT } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
-import { flattenDoubling } from '../helpers/skc-css.mjs';
+import { collectElements } from '../helpers/dom-tree.mjs';
+import { flattenDoubling, readClientCss } from '../helpers/skc-css.mjs';
 
 let modules;
 let t;
@@ -126,12 +127,8 @@ function seededStore() {
   return store;
 }
 
-function elementsOf(node, found = []) {
-  if (node === null || node === undefined || typeof node !== 'object') return found;
-  if (Array.isArray(node)) { for (const child of node) elementsOf(child, found); return found; }
-  found.push(node);
-  elementsOf(node.props?.children, found);
-  return found;
+function elementsOf(node) {
+  return collectElements(node);
 }
 
 function renderWithStorage(store, value, fn) {
@@ -424,7 +421,7 @@ test('list 首屏骨架为 4 行横向行（48 图标 + 两条 bar），grid 保
 });
 
 test('market phase 3 style ticks: 1000px tab panel, list/grid rules, 48 icon + 36 image, click layer, detail back', async () => {
-  const css = flattenDoubling(await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8'));
+  const css = flattenDoubling(readClientCss(ROOT));
   const ruleOf = (selector) => {
     const at = css.indexOf(`${selector}{`);
     return at === -1 ? '' : css.slice(at, css.indexOf('}', at) + 1);

@@ -13,7 +13,7 @@ let modules;
 let t;
 
 before(async () => {
-  modules = await loadClientModules(['pluginDetail']);
+  modules = await loadClientModules(['pluginDetail', 'detailShell']);
   t = await zhTranslator();
 });
 
@@ -112,8 +112,8 @@ test('插件详情：无空字符串类名、窄容器 ResizeObserver 折叠右�
   const html = render(blockOf('univer', ['sheet', 'docx']));
   assert.equal(html.includes('skc_pluginDotOff'), false, '全部启用时不产生空字符串类名');
   assert.match(html, /class="skc_pluginDot"/);
-  const source = modules.pluginDetail.PluginDetail.toString();
+  const source = modules.detailShell.DetailFrame.toString();
   assert.match(source, /ResizeObserver/);
-  assert.match(source, /NARROW_DETAIL_WIDTH/);
+  assert.match(source, /DETAIL_FOLD_MAX_WIDTH/);
   assert.match(source, /SegmentedTabs/);
 });

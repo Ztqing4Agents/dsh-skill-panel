@@ -1,8 +1,8 @@
 # 「我的」详情页：统一详情、版本轨与动作
 
 > 类型：契约
-> 读者：改「我的」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
-> 真源：`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/styles.js`、`locale/{zh,en}.json`
+> 读者：改「我的」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/host-shell/detail-shell.tsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
+> 真源：`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/host-shell/detail-shell.tsx`、`src/client/host-shell/layout.css`、`src/client/shared/feature.css`、`locale/{zh,en}.json`
 > 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 45 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 
@@ -106,4 +106,4 @@
 ## 验收
 
 - 结构 / 状态 / 文案：`test/client/view-installed-detail.test.mjs`、`test/client/view-plugin-detail.test.mjs`、`test/client/view-row.test.mjs`、`test/client/view-skill-dialogs.test.mjs`、`test/client/view-page.test.mjs`（K110–K115、K120–K122、K133、K168、K179 / K180 等）。
-- 视觉刻度：`test/client/styles.test.mjs` 逐条守 `styles.js` 的 Hero / 动作 / 事实表 / 窄页签取值；真机像素仍需人工复量。
+- 视觉刻度：`test/client/styles.test.mjs` 逐条守 CSS 文件的 Hero / 动作 / 事实表 / 窄页签取值；真机像素仍需人工复量。

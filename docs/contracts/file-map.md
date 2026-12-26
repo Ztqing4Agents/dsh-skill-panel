@@ -29,7 +29,7 @@
 | `index.js` | **Host 半部入口**：`name` / `inject` / `apply(ctx, config)`；解析 `dshHome`/`skillsRoot`，装配 `makeRoutes()`，`ctx.effect` 注册与释放路由 |
 | `client.js` ★ | **Client 半部产物**：`__ModuleLoader__.load` 外壳 + 全部页面代码（由 `scripts/build-client.mjs` 生成） |
 | `.github/workflows/ci.yml` | CI：push `main` + `pull_request`；`permissions: contents: read`；按 PR/ref 的 concurrency（`cancel-in-progress`）；Node 20/22/24 矩阵（`fail-fast: false`），每档 `npm ci` 后跑 `npm run check && npm test`；两个 action 与 `publish.yml` 同 SHA 锁定，无 `registry-url`/token |
-| `tsconfig.json` / `tsconfig.lib.json` / `tsconfig.client.json` | 类型门禁三件（`check:types` = `tsc -p tsconfig.lib.json && tsc -p tsconfig.client.json`，根文件只做 references）：lib 覆盖全部 `lib/**/*.js`（`allowJs` / `checkJs`、`module`/`moduleResolution: NodeNext`、`strict: false`、`types: ["node"]`，历史文件按需在首行 `// @ts-nocheck`）；client include `src/client/**/*`（现有 `.js/.jsx` 与未来 `.ts/.tsx/.d.ts` 全纳入，`allowJs: true` / `checkJs: false` 下 JS 不报语义错，TS 面 `strict: true`、`noUncheckedIndexedAccess`、`jsx: react-jsx`、`types: []`） |
+| `tsconfig.json` / `tsconfig.lib.json` / `tsconfig.client.json` | 类型门禁三件（`check:types` = `tsc -p tsconfig.lib.json && tsc -p tsconfig.client.json`，根文件只做 references）：lib 覆盖全部 `lib/**/*.js`（`allowJs` / `checkJs`、`module`/`moduleResolution: NodeNext`、`strict: false`、`types: ["node"]`，历史文件按需在首行 `// @ts-nocheck`）；client include `src/client/**/*`（现有 `.js/.jsx` 与 `.ts/.tsx/.d.ts` 全纳入，`allowJs: true` / `allowImportingTsExtensions: true` / `checkJs: false` 下 JS 不报语义错，TS 面 `strict: true`、`noUncheckedIndexedAccess`、`jsx: react-jsx`、`types: []`） |
 | `assets/icon.svg` | 插件列表图标（`package.json` 的 `icon` 指向它） |
 | `README.md` / `AGENTS.md` | 使用者视角（能力、安装、已知限制）与维护者视角（命令、真源文件地图、硬约束：不手改产物、不硬编码中文） |
 | `locale/{zh,en}.json` | 两语唯一文案真源（`zh.json` 含 `meta.title` = 插件名、`panel.label`、全部 UI 键）；两语键集必须完全一致，`check:i18n` 强制 |
@@ -74,22 +74,32 @@
 | `src/client/sidebar-list.jsx` | `SidebarList` / `buildSidebarGroups` / `SidebarResizeHandle`：已安装→本地→内置分组、搜索、折叠、34px 紧凑条目、更新蓝点、拖拽 / 键盘宽度手柄 |
 | `src/client/welcome-pane.jsx` | `WelcomePane`：120×120 图标 + 16/24 主标题 + 14/20 提示，有技能未选中 / 暂无技能两态 |
 | `src/client/detail-controls.jsx` | `EnableControl`（`Button role=switch`，启用/停用图标与 busy StateDot）、`ReadonlyTag`（软链只读标记） |
-| `src/client/header.jsx` | `PageHeader`：0.4.0-alpha.1 的 52px 单行 sticky 页头（标题 / 下划线页签 / 「我的」页签工具条：刷新与添加组）；纯 props，无 DOM 量测 |
-| `src/client/styles.js` | 单一 CSS 字符串（`docs/contracts/visual.md` 的全文）+ `injectStyles()`（按 `data-plugin-css` 去重） |
+| `src/client/header.jsx` | `PageHeader` 包装：算好文案/页签后渲染 `host-shell/page-chrome.tsx` 的 `PageChrome`（52px sticky 单行页头：标题 / 下划线页签 / 「我的」工具条），无 DOM 量测 |
+| `src/client/styles.js` | 薄拼装：`import tokens/layout/feature from '*.css'` → `[tokens, layout, feature].join('\n')`，导出只有 `cn` 与 `injectStyles()`（按 `data-plugin-css` 注入单份样式表） |
 | `src/client/toast.jsx` | `shell.overlay` 占位者：渲染刷新失败 toast（primitives `Toast`），离开页面后仍可见 |
-| `src/client/icon-tile.jsx` | `IconTile` / `tileElement()` / `useIconState()`：头像槽唯一画法；`baseClass` / `imageClass` 参数化（市场卡 `.skc_iconTile`、详情 Hero `.skc_detailHeroIcon`、插件行 `.skc_callIcon`），远程图 `referrerPolicy="no-referrer"`；旧 `.skc_cardIcon` 已改名 `.skc_iconTile` |
-| `src/client/installed-detail.jsx` | `InstalledDetail`：统一详情（Hero / 动作区 / `DetailDocument` 正文 / 右轨事实与版本 / 窄容器页签 / 更新与删除弹窗） |
-| `src/client/plugin-detail.jsx` | `PluginDetail({block, t, rows, onToggle})`：内置包统一详情（Hero + 技能行 `EnableControl` + 元数据右轨），无面包屑 / 旧卡片 |
+| `src/client/icon-tile.jsx` | 兼容适配器：再导出 `host-shell/discover-shell.tsx` 的 `IconTile` / `tileElement()` / `useIconState()`（头像槽唯一画法；`baseClass` / `imageClass` 参数化；远程图 `referrerPolicy="no-referrer"`） |
+| `src/client/installed-detail.jsx` | `InstalledDetail` 包装：业务推导与文案后把 hero/main/rail/弹窗交给 `host-shell/detail-shell.tsx` 的 `DetailFrame`（Hero / 动作区 / `DetailDocument` 正文 / 右轨事实与版本 / 窄容器页签 / 更新与删除弹窗） |
+| `src/client/plugin-detail.jsx` | `PluginDetail({block, t, rows, onToggle})` 包装：内置包统一详情（Hero + 技能行 `EnableControl` + 元数据右轨）交给 `DetailFrame`，无面包屑 / 旧卡片 |
 | `src/client/skill-dialogs.jsx` | 「我的」页签的两个弹窗：`AddSkillDialog`（一条路径输入 + 三态 + 就地报因）与 `DeleteConfirm`（标题 + 正文 + 一行路径事实）；座位与 `market-confirm.jsx` 同一套 `Modal`，规范见 `docs/contracts/client.md` §3.9.7 |
-| `src/client/host-shell/tokens.css` | 由 `scripts/sync-host-tokens.mjs` 从 `docs/reference/host-baseline.json` 确定性生成的宿主刻度令牌（`:root` 16 个 `--skc-host-*` + 末尾窄屏 `@media` 覆写）；当前只落盘、不接入任何现有样式或 JSX |
+| `src/client/host-shell/tokens.css` | 由 `scripts/sync-host-tokens.mjs` 从 `docs/reference/host-baseline.json` 确定性生成的宿主刻度令牌（`:root` 16 个 `--skc-host-*` + 末尾窄屏 `@media` 覆写）；由 `styles.js` 拼装进最终样式表 |
 | `src/client/host-shell/dsh-primitives.d.ts` | ambient 声明：`@deepseek-ai/dsh-client-ui-primitives/client` 实际用到的 39 个导出、`*.css` 默认导出与 `DshSkillPanelHost.HostContext`（供 M2 与类型门禁） |
+| `src/client/host-shell/primitives.ts` | 宿主原语唯一出口：单个 `export { … } from '@deepseek-ai/dsh-client-ui-primitives/client'` 重导出 39 个符号 + 只读 `PRIMITIVE_NAMES`；全仓 `src/client` 只有本文件与 `.d.ts` 出现宿主包 specifier |
+| `src/client/host-shell/breakpoints.ts` | 断点真源：`PAGE_FRAME_MAX_WIDTH=767`、`PAGE_FRAME_MEDIA_QUERY='(max-width: 767px)'`、`DETAIL_FOLD_MAX_WIDTH=740`；`hooks.js` 与 `detail-shell.tsx` 读取它，CSS 保留 767 字面量、740 不进 CSS |
+| `src/client/host-shell/layout.css` | 真实 CSS：页框/顶栏/页签/添加菜单、两栏 workspace/侧栏/拖拽/返回栏/欢迎态、共享原子/骨架/iconTile/failure/tabPanel、详情壳与版本卡/repo link、市场骨架与 MarketCardFrame 骨架 |
+| `src/client/shared/feature.css` | 真实 CSS：业务微调（roTag/refreshCount/reason/footer、市场 toolbar/search/chips/notice/文案区、市场详情内容、DetailAction 按钮群/danger/plugin 行/弹窗宽度、toast 副行） |
+| `src/client/host-shell/cordis-bridge.ts` | `ctx.*` 桥接：`agentCreatorOf` / `activeLocaleOf` / `watchLocale` / `uiDictionary` / `registerPanel(ctx, seat, shared)` / `registerToast(ctx, seat, shared)`；`index.jsx` 只保留身份、字面量 `inject` 与 `apply` 编排 |
+| `src/client/host-shell/page-chrome.tsx` | 纯展示壳 `PageChrome`（顶栏、页签、添加组/菜单）；无 hook、无 locale key，文案与页签由 `header.jsx` 算好传入 |
+| `src/client/host-shell/master-detail.tsx` | 纯展示壳与手柄：`SIDEBAR_MIN/MAX/DEFAULT/KEY_STEP`、`clampSidebarWidth`、`SidebarResizeHandle`、`SidebarSearchField`、`SidebarNavigation`、`MasterDetail`、`DetailPane`、`MobileBackBar`、`WelcomeSurface`（`workspace.js` 再导出宽度 helper） |
+| `src/client/host-shell/detail-shell.tsx` | 统一详情壳：`DetailHero`、`DetailRailSection`、`DetailFrame`（`useId`/`useRef`/`useState` detailTab、ResizeObserver + `DETAIL_FOLD_MAX_WIDTH`、SSR 无 ResizeObserver 不进 compact、`resetKey` 回 overview、rootAttrs 与 columns 后 children） |
+| `src/client/host-shell/discover-shell.tsx` | 发现/市场展示壳：`tileElement`/`useIconState`/`IconTile`、`MarkdownBoundary`/`MarkdownSurface`、`OverlayToast`、`MarketCardFrame`、`CardSkeleton`、`MarketChipsSkeleton`/`MarketSkeleton`/`MarketTailSkeleton`（`icon-tile.jsx` 与 `market-skeleton.jsx` 为再导出适配器） |
 | `src/client/` 下的 `market-*` 文件 | 市场页的纯函数模块与 6 个组件（列表 / 筛选 / 卡片 / 详情 / 骨架 / 确认）加图形单元（品牌位图与三段字形）；职责见 `docs/contracts/file-map.md` 附录 G。`src/client/installed-detail.jsx`（已安装详情页）与 `src/client/markdown.jsx`（两页共用的正文渲染 + 兜底）见 `docs/contracts/installed-detail.md` |
 
 #### 2.4 构建与门禁脚本（`scripts/`）
 
 | 文件 | 职责 |
 | --- | --- |
-| `scripts/build-client.mjs` | esbuild 打包（`minifyWhitespace` + `minifySyntax`，identifiers 保留）+ `__ModuleLoader__` 外壳；两次构建逐字节一致才写盘（不生成 sourcemap） |
+| `scripts/build-client.mjs` | esbuild 打包（`minifyWhitespace` + `minifySyntax`，identifiers 保留）+ `__ModuleLoader__` 外壳；`.css` onLoad 读文件经 `doublePrimitiveSelectors` 后以 `text` 导入；两次构建逐字节一致才写盘（不生成 sourcemap） |
+| `scripts/client-css.mjs` | 共享零依赖 CSS 模块：`readPrimitiveNames(clientDir)`（解析 `primitives.ts` 的 39 项重导出）、`primitiveClassNames(clientDir)`（递归扫 `.js/.jsx/.ts/.tsx`，识别宿主包与 `host-shell/primitives` 导入的标签、`className`/`listClassName`，当前 18 类）、`doublePrimitiveSelectors(css, set)`（选择器 prelude 里原语类 `.skc_x` → `.skc_x.skc_x`，幂等、跳过字符串/属性/伪类括号与 `@keyframes`/`@font-face`）；构建与测试加载器共用 |
 | `scripts/check-client.mjs` | 重新构建到临时文件并与 `client.js` 逐字节比对；校验产物含 `__ModuleLoader__.load({ id: "<包名>"`；无 esbuild 时给出可读报错 |
 | `scripts/check-i18n.mjs` | `zh.json`/`en.json` 键集一致；`src/client/**` 与 `lib/**`（`.js/.jsx/.mjs/.ts/.tsx`）中**禁止 CJK 字面量**；`panel.label` 键存在 |
 | `scripts/check-syntax.mjs` | 零依赖递归语法门禁：`lib/**` 全部 `.js` + 根 `index.js`/`client.js` + `scripts/*.mjs` 逐个 `node --check`；失败打印文件与 stderr 并 exit 1；`.jsx` 由 `check:client` 的 esbuild 守 |
@@ -104,7 +114,7 @@
 
 #### 2.5 测试与文档
 
-全部用例按四栏分在 `test/unit/`、`test/client/`、`test/routes/`、`test/contracts/`（`test/**/*.test.mjs`），`npm test` 一次跑完；测试 loader 在 `test/helpers/ts-loader.mjs`，由 `test/helpers/register-ts.mjs` 预载（primitives 映射、TS/TSX 转换、CSS 文本导入、相对 `.js→.ts/.tsx` 回退）；**分层依据、夹具与用例编号见附录 D**（本设计只给口径，不给骨架）。本文件是架构与接口契约，「想知道什么该看哪份」的读者入口见 `AGENTS.md` 的文档地图；页面视觉刻度在 `docs/contracts/visual.md`，宿主页面形状（外部取值来源）在 `docs/reference/host-plugin-page.md`。
+全部用例按四栏分在 `test/unit/`、`test/client/`、`test/routes/`、`test/contracts/`（`test/**/*.test.mjs`），`npm test` 一次跑完；测试 loader 在 `test/helpers/ts-loader.mjs`，由 `test/helpers/register-ts.mjs` 预载（primitives 映射、TS/TSX 转换、CSS 文本导入并做原语类双写、相对 `.js→.ts/.tsx` 回退）；`test/helpers/ssr.mjs` 用同款 CSS onLoad 插件，`test/helpers/skc-css.mjs` 委托 `scripts/client-css.mjs` 并提供 `readClientCss(root)`；视图测试用 `test/helpers/dom-tree.mjs` 展开无 hook 展示壳；**分层依据、夹具与用例编号见附录 D**（本设计只给口径，不给骨架）。本文件是架构与接口契约，「想知道什么该看哪份」的读者入口见 `AGENTS.md` 的文档地图；页面视觉刻度在 `docs/contracts/visual.md`，宿主页面形状（外部取值来源）在 `docs/reference/host-plugin-page.md`。
 
 ### 6 依赖包
 

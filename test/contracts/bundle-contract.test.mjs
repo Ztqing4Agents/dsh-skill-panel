@@ -152,5 +152,7 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // a filled danger confirm, search divider and detail stability. The artifact is 223603 B.
   // Polish batch 2 (225571 B) crossed 225 KB with a frameless welcome SVG, an independent
   // desktop detail scroller and full repo URL; the ceiling stays 230 KB, same tripwire only.
-  assert.equal(size < 230_000, true, `产物不超过 230 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  // 240 KB: v2 M2 split the client into host-shell presentation modules and real CSS files;
+  // the artifact is 233716 B. Same tripwire, same rationale.
+  assert.equal(size < 240_000, true, `产物不超过 240 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

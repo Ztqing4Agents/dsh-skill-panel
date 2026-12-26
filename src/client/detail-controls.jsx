@@ -11,7 +11,7 @@ import {
   IconDisableOutlineRegular,
   IconEnableFillMedium,
   IconLinkOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives/client';
+} from './host-shell/primitives.ts';
 
 import { cn } from './styles.js';
 

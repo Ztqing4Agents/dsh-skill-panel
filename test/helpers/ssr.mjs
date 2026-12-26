@@ -19,6 +19,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { doublePrimitiveSelectors, primitiveClassNames } from '../../scripts/client-css.mjs';
+
 const require = createRequire(import.meta.url);
 
 /** Package root: this helper lives two levels down, in test/helpers/. */
@@ -51,6 +53,13 @@ const SOURCES = {
   markdown: 'markdown.jsx',
   panel: 'market-panel.jsx',
   confirm: 'market-confirm.jsx',
+  primitives: 'host-shell/primitives.ts',
+  breakpoints: 'host-shell/breakpoints.ts',
+  cordisBridge: 'host-shell/cordis-bridge.ts',
+  pageChrome: 'host-shell/page-chrome.tsx',
+  masterDetail: 'host-shell/master-detail.tsx',
+  detailShell: 'host-shell/detail-shell.tsx',
+  discoverShell: 'host-shell/discover-shell.tsx',
 };
 
 /** Bundles already built in this process, by cache key. */
@@ -88,6 +97,16 @@ async function build(names) {
     const entry = join(dir, 'entry.mjs');
     await writeFile(entry, `${lines.join('\n')}\n`);
     const outfile = join(dir, 'bundle.mjs');
+    const primitiveClasses = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
+    const cssPlugin = {
+      name: 'skc-css',
+      setup(build) {
+        build.onLoad({ filter: /\.css$/ }, async (args) => ({
+          contents: doublePrimitiveSelectors(await readFile(args.path, 'utf8'), primitiveClasses),
+          loader: 'text',
+        }));
+      },
+    };
     await esbuild({
       entryPoints: [entry],
       outfile,
@@ -95,7 +114,7 @@ async function build(names) {
       format: 'esm',
       platform: 'node',
       jsx: 'automatic',
-      loader: { '.css': 'text' },
+      plugins: [cssPlugin],
       external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/server'],
       alias: { '@deepseek-ai/dsh-client-ui-primitives/client': stub },
       logLevel: 'silent',

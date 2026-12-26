@@ -61,7 +61,7 @@ function sourcesOf(targets) {
     for (const entry of info) {
       const full = join(target, entry.name);
       if (entry.isDirectory()) walk(full);
-      else if (/\.(js|jsx|mjs)$/.test(entry.name)) out.push(full);
+      else if (/\.(js|jsx|mjs|ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full);
     }
   };
   for (const target of targets) walk(target);

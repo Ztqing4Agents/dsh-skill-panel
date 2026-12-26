@@ -27,6 +27,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createStore } from '../../src/client/state.js';
 import { ROOT, loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
+import { readClientCss } from '../helpers/skc-css.mjs';
+import { collectElements } from '../helpers/dom-tree.mjs';
 
 /** The bundled client page. */
 let page;
@@ -205,15 +207,8 @@ function matches(html, pattern) {
  * @param {object[]} [found] - accumulator.
  * @returns {object[]} the elements.
  */
-function elementsOf(node, found = []) {
-  if (node === null || node === undefined || typeof node !== 'object') return found;
-  if (Array.isArray(node)) {
-    for (const child of node) elementsOf(child, found);
-    return found;
-  }
-  found.push(node);
-  elementsOf(node.props?.children, found);
-  return found;
+function elementsOf(node) {
+  return collectElements(node);
 }
 
 /**
@@ -940,7 +935,7 @@ test('K55 单源：一次只问一个 scope，默认「所有来源」；切到 
 });
 
 test('K56 图标在 48 框内全幅铺满（object-fit: cover），列表与网格统一', async () => {
-  const css = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
+  const css = readClientCss(ROOT);
   const start = css.indexOf('.skc_marketIconImg{');
   const rule = css.slice(start, css.indexOf('}', start) + 1);
   assert.match(rule, /object-fit: cover/, '图片全幅铺满 48 框（无 6px 白边）');
@@ -1014,7 +1009,7 @@ test('K52 ① iconUrl 有效：首帧是「隐藏探测图 + 字母」，onLoad 
 });
 
 test('K52 ① 填满内容盒的四条声明在样式表里（0.5px 描边仍压在图上方）', async () => {
-  const css = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
+  const css = readClientCss(ROOT);
   const start = css.indexOf('.skc_marketIconImg{');
   assert.notEqual(start, -1, '样式表里有 .skc_marketIconImg 规则');
   const rule = css.slice(start, css.indexOf('}', start) + 1);

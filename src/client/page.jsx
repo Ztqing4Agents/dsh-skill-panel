@@ -8,11 +8,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
-  IconChevronLeftOutlineMedium,
   IconWarningOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives/client';
+} from './host-shell/primitives.ts';
 
 import { PageHeader } from './header.jsx';
+import { DetailPane, MasterDetail, MobileBackBar } from './host-shell/master-detail.tsx';
 import { cn } from './styles.js';
 import { useCompactViewport, useMenuScrollGuard, useStoreSelector } from './hooks.js';
 import { InstalledDetail } from './installed-detail.jsx';
@@ -1075,107 +1075,102 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null }) 
           canPortal={CAN_PORTAL}
         />
         {showsInstalled ? (
-          <div
-            className={cn('workspace')}
-            data-compact={compact || undefined}
-            style={{ '--skc-mine-sidebar-width': `${sidebarWidth}px` }}
-          >
-            <SidebarList
-              t={t}
-              payload={state.payload}
-              visuals={state.visuals}
-              checks={state.checks}
-              selected={selectedEntryId}
-              onSelect={selectEntry}
-              compact={compact}
-              loading={loadingFirst}
-              hidden={compact && hasSelection}
-              sidebarWidth={sidebarWidth}
-              onResizeSidebar={resizeSidebar}
-              sidebarListRef={sidebarListRef}
-              sidebarState={state.sidebar}
-              onSidebarState={store.actions.sidebarSet}
-              footer={excluded > 0 ? t('footer.excluded', { count: excluded }) : null}
-            />
-            <div
-              className={cn('detailPane')}
-              ref={detailPaneRef}
-              hidden={compact && !hasSelection}
-              onScroll={(event) => {
-                if (!compact) store.actions.rememberDetailPaneScroll(event.currentTarget.scrollTop);
-              }}
-            >
-              {compact && hasSelection ? (
-                <div className={cn('mobileBar')}>
-                  <button
-                    type="button"
-                    className={cn('back')}
+          <MasterDetail
+            compact={compact}
+            sidebarWidth={sidebarWidth}
+            sidebar={(
+              <SidebarList
+                t={t}
+                payload={state.payload}
+                visuals={state.visuals}
+                checks={state.checks}
+                selected={selectedEntryId}
+                onSelect={selectEntry}
+                compact={compact}
+                loading={loadingFirst}
+                hidden={compact && hasSelection}
+                sidebarWidth={sidebarWidth}
+                onResizeSidebar={resizeSidebar}
+                sidebarListRef={sidebarListRef}
+                sidebarState={state.sidebar}
+                onSidebarState={store.actions.sidebarSet}
+                footer={excluded > 0 ? t('footer.excluded', { count: excluded }) : null}
+              />
+            )}
+            detail={(
+              <DetailPane
+                hidden={compact && !hasSelection}
+                paneRef={detailPaneRef}
+                onScroll={(event) => {
+                  if (!compact) store.actions.rememberDetailPaneScroll(event.currentTarget.scrollTop);
+                }}
+              >
+                {compact && hasSelection ? (
+                  <MobileBackBar
+                    label={t(fromMarket ? 'market.detailBack' : 'sidebar.backToList')}
                     onClick={fromMarket ? returnToMarket : clearSelection}
-                  >
-                    <IconChevronLeftOutlineMedium size={18} aria-hidden="true" />
-                    <span>{t(fromMarket ? 'market.detailBack' : 'sidebar.backToList')}</span>
-                  </button>
-                </div>
-              ) : null}
-              <div className={cn('workspaceContent')} data-empty={!hasSelection || undefined}>
-                {failedFirst ? (
-                  <div className={cn('failure')}>
-                    <IconWarningOutlineRegular className={cn('failureIcon')} />
-                    <div className={cn('failureBody')}>
-                      <div className={cn('failureHead')}>
-                        <p className={cn('failureText')} role="alert">{t('page.error')}</p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className={cn('failureRetry')}
-                          onClick={() => void load('initial')}
-                        >
-                          {t('page.retry')}
-                        </Button>
+                  />
+                ) : null}
+                <div className={cn('workspaceContent')} data-empty={!hasSelection || undefined}>
+                  {failedFirst ? (
+                    <div className={cn('failure')}>
+                      <IconWarningOutlineRegular className={cn('failureIcon')} />
+                      <div className={cn('failureBody')}>
+                        <div className={cn('failureHead')}>
+                          <p className={cn('failureText')} role="alert">{t('page.error')}</p>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className={cn('failureRetry')}
+                            onClick={() => void load('initial')}
+                          >
+                            {t('page.retry')}
+                          </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ) : loadingFirst ? (
-                  <p className={cn('workspaceLoading')} role="status">{t('page.loading')}</p>
-                ) : pluginBlock !== null && detailKey === null ? (
-                  <PluginDetail
-                    block={pluginBlock}
-                    t={t}
-                    rows={state.rows}
-                    onToggle={onToggle}
-                  />
-                ) : detailRow !== null ? (
-                  <InstalledDetail
-                    detail={state.detail}
-                    row={detailRow}
-                    rows={state.rows}
-                    t={t}
-                    status={detailStatus}
-                    check={detailCheck}
-                    updating={detailIdentity !== '' && updatingKey === detailIdentity}
-                    deleting={deletingKey !== null && deletingKey === detailKey}
-                    iconUrl={state.visuals[rowKey(detailRow)]?.iconUrl ?? null}
-                    title={state.visuals[rowKey(detailRow)]?.title ?? ''}
-                    expanded={expandedVersions}
-                    updateTarget={updateTarget}
-                    onRetry={retryDetail}
-                    onToggle={onToggle}
-                    onCheck={recheckDetail}
-                    onUpdate={runUpdate}
-                    onExpand={setExpandedVersions}
-                    onUpdatePrompt={setUpdateTarget}
-                    deleteOpen={deleteOpen}
-                    onDeletePrompt={askDelete}
-                    onDelete={(row) => void runRemove(row)}
-                    origin={compact ? null : (fromMarket ? 'market' : null)}
-                    onBackToMarket={returnToMarket}
-                  />
-                ) : (
-                  <WelcomePane hasSkills={hasAnySkill} t={t} />
-                )}
-              </div>
-            </div>
-          </div>
+                  ) : loadingFirst ? (
+                    <p className={cn('workspaceLoading')} role="status">{t('page.loading')}</p>
+                  ) : pluginBlock !== null && detailKey === null ? (
+                    <PluginDetail
+                      block={pluginBlock}
+                      t={t}
+                      rows={state.rows}
+                      onToggle={onToggle}
+                    />
+                  ) : detailRow !== null ? (
+                    <InstalledDetail
+                      detail={state.detail}
+                      row={detailRow}
+                      rows={state.rows}
+                      t={t}
+                      status={detailStatus}
+                      check={detailCheck}
+                      updating={detailIdentity !== '' && updatingKey === detailIdentity}
+                      deleting={deletingKey !== null && deletingKey === detailKey}
+                      iconUrl={state.visuals[rowKey(detailRow)]?.iconUrl ?? null}
+                      title={state.visuals[rowKey(detailRow)]?.title ?? ''}
+                      expanded={expandedVersions}
+                      updateTarget={updateTarget}
+                      onRetry={retryDetail}
+                      onToggle={onToggle}
+                      onCheck={recheckDetail}
+                      onUpdate={runUpdate}
+                      onExpand={setExpandedVersions}
+                      onUpdatePrompt={setUpdateTarget}
+                      deleteOpen={deleteOpen}
+                      onDeletePrompt={askDelete}
+                      onDelete={(row) => void runRemove(row)}
+                      origin={compact ? null : (fromMarket ? 'market' : null)}
+                      onBackToMarket={returnToMarket}
+                    />
+                  ) : (
+                    <WelcomePane hasSkills={hasAnySkill} t={t} />
+                  )}
+                </div>
+              </DetailPane>
+            )}
+          />
         ) : (
           <div
             className={cn('tabPanel')}

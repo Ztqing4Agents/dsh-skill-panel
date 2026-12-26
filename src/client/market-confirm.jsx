@@ -6,7 +6,7 @@
  * request; confirming hands back to the panel, which is the only thing that talks to the
  * install route.
  */
-import { Button, Modal, Tag, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, Modal, Tag, IconWarningOutlineRegular } from './host-shell/primitives.ts';
 
 import { cn } from './styles.js';
 import { MarketIcon } from './market-card.jsx';

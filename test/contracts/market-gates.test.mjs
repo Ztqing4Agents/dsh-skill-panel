@@ -19,7 +19,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { flattenDoubling } from '../helpers/skc-css.mjs';
+import { flattenDoubling, readClientCss } from '../helpers/skc-css.mjs';
 import { ROOT } from '../helpers/ssr.mjs';
 
 const exec = promisify(execFile);
@@ -108,7 +108,7 @@ test('K40 本轮新增的市场编号都能在契约里解析，且全仓库只�
 });
 
 test('K40 styles.js 里没有宿主构建哈希类名（形如 abc123_）', async () => {
-  const text = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
+  const text = readClientCss(ROOT);
   const hashLike = [...text.matchAll(/[A-Za-z0-9]{6}_/g)].map((match) => match[0]);
   assert.deepEqual(hashLike, [], `样式表里没有 xxxxxx_ 形式的宿主哈希类名（发现：${hashLike.join(', ')}）`);
   assert.equal(/^\.(?!skc_)/m.test(text), false, '没有不带 skc_ 前缀的类选择器');
@@ -117,7 +117,7 @@ test('K40 styles.js 里没有宿主构建哈希类名（形如 abc123_）', asyn
 test('K40 市场刻度逐条落地：默认 list + grid 保留、cardOpen 铺满、cardEnd 浮起', async () => {
   // 读「某条规则的声明」：先把双类（`.skc_x.skc_x`，A.9 的特异性写法）折叠回单类，再找规则，
   // 否则匹配到的是复合选择器的**后半截**——加一个类或一个属性选择器就会静默读错块。
-  const css = flattenDoubling(await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8'));
+  const css = flattenDoubling(readClientCss(ROOT));
   const ruleOf = (selector) => {
     const index = css.indexOf(`${selector}{`);
     return index === -1 ? '' : css.slice(index, css.indexOf('}', index) + 1);
@@ -251,7 +251,7 @@ test('K40 市场刻度逐条落地：默认 list + grid 保留、cardOpen 铺满
 });
 
 test('K41 市场块不新增颜色字面量：色值只来自宿主令牌与 avatar.js', async () => {
-  const css = await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8');
+  const css = readClientCss(ROOT);
   const marketBlock = css.slice(css.indexOf('/* market: toolbar and chips'));
   assert.notEqual(marketBlock, '', '样式表里有市场块');
   const literals = [...marketBlock.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(/g)].map((match) => match[0]);
@@ -363,7 +363,7 @@ test('K41 点击边界按页签划：市场页有 cardOpen 手段，已安装行
 test('K81 点击层级：一个动作位，其余都在点击层之下', async () => {
   // 读「某条规则的声明」：先把双类（`.skc_x.skc_x`，A.9 的特异性写法）折叠回单类，再找规则，
   // 否则匹配到的是复合选择器的**后半截**——加一个类或一个属性选择器就会静默读错块。
-  const css = flattenDoubling(await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8'));
+  const css = flattenDoubling(readClientCss(ROOT));
   const ruleOf = (selector) => {
     const index = css.indexOf(`${selector}{`);
     return index === -1 ? '' : css.slice(index, css.indexOf('}', index) + 1);
@@ -393,7 +393,9 @@ test('K81 点击层级：一个动作位，其余都在点击层之下', async (
   assert.equal(literalButtons, 1, `源码里只有一个字面 <button>：标题锚点（实际 ${literalButtons}）`);
   const primitiveButtons = [...code.matchAll(/<Button/g)].length;
   assert.equal(primitiveButtons, 3, '安装位是唯一的 primitives Button（忙碌 / 已安装跳转 / 普通动作三个分支）');
-  const listItem = /<li className=\{cn\('marketCard'[^\n]*\}([^>]*)>/.exec(code);
+  const shell = await readFile(join(ROOT, 'src', 'client', 'host-shell', 'discover-shell.tsx'), 'utf8');
+  const shellCode = shell.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const listItem = /<li className=\{cn\('marketCard'[^\n]*\}([^>]*)>/.exec(shellCode);
   assert.ok(listItem !== null, '找得到卡片的 <li>');
   assert.equal(/onClick|tabIndex|role=/.test(listItem[1]), false, '<li> 上没有 onClick / tabIndex / role');
 });
@@ -401,7 +403,7 @@ test('K81 点击层级：一个动作位，其余都在点击层之下', async (
 test('K83 标签 chip 的刻度逐字落地（描边、无颜色字面量、可省略）', async () => {
   // 读「某条规则的声明」：先把双类（`.skc_x.skc_x`，A.9 的特异性写法）折叠回单类，再找规则，
   // 否则匹配到的是复合选择器的**后半截**——加一个类或一个属性选择器就会静默读错块。
-  const css = flattenDoubling(await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8'));
+  const css = flattenDoubling(readClientCss(ROOT));
   const ruleOf = (selector) => {
     const index = css.indexOf(`${selector}{`);
     return index === -1 ? '' : css.slice(index, css.indexOf('}', index) + 1);
@@ -524,7 +526,7 @@ test('K81 包装层不得掉下点击层：头部/正文/标签/三段都没有 
   // does nothing"). `position: relative` is as fatal here as `position: absolute`.
   // 读「某条规则的声明」：先把双类（`.skc_x.skc_x`，A.9 的特异性写法）折叠回单类，再找规则，
   // 否则匹配到的是复合选择器的**后半截**——加一个类或一个属性选择器就会静默读错块。
-  const css = flattenDoubling(await readFile(join(ROOT, 'src', 'client', 'styles.js'), 'utf8'));
+  const css = flattenDoubling(readClientCss(ROOT));
   const ruleOf = (selector) => {
     const index = css.indexOf(`${selector}{`);
     return index === -1 ? '' : css.slice(index, css.indexOf('}', index) + 1);
@@ -888,9 +890,9 @@ test('K115 visual-row.md A.5 有侧栏条目、选中底色与更新圆点的阶
   assert.equal(a5.includes('skc_card'), false, 'A.5 不再写旧 .skc_card* 刻度');
 });
 
-test('K115 体积门禁抬到 230000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 240000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 230_000/, '产物上限是 230000 B');
+  assert.match(bundleTest, /size < 240_000/, '产物上限是 240000 B');
   assert.equal(/size < 225_000/.test(bundleTest), false, '旧上限 225000 已经不在（不能两个都在）');
   assert.equal(/size < 215_000/.test(bundleTest), false, '旧上限 215000 已经不在（不能两个都在）');
   assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
@@ -948,8 +950,9 @@ test('K115 体积门禁抬到 230000，locale 恰好 217 键（含 6 个 markdow
     flat(zh).filter((key) => key.startsWith('markdown.')).sort(),
     'labelsOf() 取的键与字典里的 markdown.* 键集逐字相同（不许多取、不许少取）',
   );
-  const labelsCall = /<MarkdownText[^>]*\/>/.exec(markdownSource);
-  assert.ok(labelsCall !== null, 'markdown.jsx 里有一处 MarkdownText 调用');
+  const markdownShell = await readFile(join(ROOT, 'src', 'client', 'host-shell', 'discover-shell.tsx'), 'utf8');
+  const labelsCall = /<MarkdownText[^>]*\/>/.exec(markdownShell);
+  assert.ok(labelsCall !== null, 'discover-shell 里有一处 MarkdownText 调用');
   assert.match(labelsCall[0], /\slabels=\{/, 'MarkdownText 收到 labels（缺了就在第一个围栏上抛错）');
 });
 
@@ -1000,9 +1003,9 @@ test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名�
   assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 230000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 240000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 230000、check:docs 与 check:board 0 warn', async () => {
+test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 240000、check:docs 与 check:board 0 warn', async () => {
   // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
   // 的合并判据——上一轮它们分四处漂，谁都没先红。
   const { ROUTES } = await import('../../lib/routes.js');
@@ -1029,10 +1032,10 @@ test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 �
   assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 230_000/, '体积门禁是 230000');
+  assert.match(bundleTest, /size < 240_000/, '体积门禁是 240000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 230_000, true, `产物 ${size} B 在 230000 以内`);
+  assert.equal(size < 240_000, true, `产物 ${size} B 在 240000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs.mjs');

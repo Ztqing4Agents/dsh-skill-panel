@@ -22,6 +22,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createStore } from '../../src/client/state.js';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
+import { collectElements } from '../helpers/dom-tree.mjs';
 
 /** Bundled client modules under test. */
 let modules;
@@ -41,19 +42,8 @@ before(async () => {
  * @param {object[]} [found] - accumulator.
  * @returns {object[]} the elements.
  */
-function elementsOf(node, found = []) {
-  if (node === null || node === undefined || typeof node !== 'object') return found;
-  if (Array.isArray(node)) {
-    for (const child of node) elementsOf(child, found);
-    return found;
-  }
-  found.push(node);
-  if (node.type === modules.header.PageHeader) {
-    elementsOf(modules.header.PageHeader(node.props), found);
-    return found;
-  }
-  for (const value of Object.values(node.props ?? {})) elementsOf(value, found);
-  return found;
+function elementsOf(node) {
+  return collectElements(node);
 }
 
 /**
@@ -64,19 +54,6 @@ function elementsOf(node, found = []) {
  */
 function findByType(tree, name) {
   return elementsOf(tree).find((element) => typeof element.type === 'function' && element.type.name === name) ?? null;
-}
-
-/**
- * The delete confirmation inside one InstalledDetail element, if it is rendered.
- *
- * `InstalledDetail` and `DeleteConfirm` are both hook-free, so calling them is how a test
- * reaches the dialog: the page's element tree stops at the component boundary.
- * @param {object|null} detail - the `InstalledDetail` element from the page's tree.
- * @returns {object|null} the `DeleteConfirm` element.
- */
-function deleteConfirmOf(detail) {
-  if (detail === null || detail === undefined) return null;
-  return findByType(detail.type(detail.props), 'DeleteConfirm');
 }
 
 /**

@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：改 `sidebar-list.jsx`、`icon-tile.jsx`、`avatar.js`、`detail-controls.jsx`、`installed-detail.jsx` 与 `.skc_entry*` / `.skc_iconTile` / `.skc_skeleton*` / `.skc_roTag` 规则的人
-> 真源：`src/client/styles.js` 与 `src/client/sidebar-list.jsx`、`src/client/icon-tile.jsx`、`src/client/detail-controls.jsx` 的取值；宿主原始取值见 `docs/reference/host-plugin-page.md` 与 0.4 宿主源码
+> 真源：`src/client/host-shell/layout.css`、`src/client/shared/feature.css` 与 `src/client/host-shell/master-detail.tsx`、`discover-shell.tsx`、`detail-controls.jsx` 的取值；宿主原始取值见 `docs/reference/host-plugin-page.md` 与 0.4 宿主源码
 > 更新触发：改行级类名、尺寸、颜色或控件形态时同步改本文件；页面级刻度在 `docs/contracts/visual.md`
 > 规模上限：300
 
@@ -75,7 +75,7 @@
 - 图标瓦片 `.skc_iconTile` 是**48 内容盒**、不写 `box-sizing`（宿主原样 content-box）；技能 / 市场卡用首字母 + 6 组行内 `--skc-avatar-bg/ink` 色板（`avatar.js`），插件位传 `artwork`（`PluginArtworkDefault`）时回落到透明底、不挂粉彩；图标瓦片内实图 `width/height:100%; object-fit:cover`（`.skc_pluginIconImg` / `.skc_marketIconImg` / `.skc_detailHeroImg`）。
 - 远程图片（市场卡、确认弹窗、侧栏条目）一律 `referrerPolicy="no-referrer"`；侧栏 24×24 槽内图 22×22 `object-fit: contain`。
 - 市场骨架沿用 `.skc_skeletonFill` / `.skc_skeletonText` / `.skc_skeletonBar` / `.skc_skeletonHeading` / `.skc_skeletonTitle` / `.skc_skeletonDescription` / `.skc_skeletonIcon`；旧已安装列表骨架 `skeleton.jsx` 已删除。
-- 欢迎态（`welcome-pane.jsx`）：`.skc_welcomeArtwork` 96×96 无框浅灰蓝叠层静态 SVG 插画（宿主 token，无 border 与方形底盒）、`.skc_welcomeTitle` 16/24/500、`.skc_welcomeHint` 14/20 tertiary；有技能未选中（`welcome.select*`）与暂无技能（`welcome.empty*`）两态，纯提示区无按钮。
+- 欢迎态（`welcome-pane.jsx` → `host-shell/master-detail.tsx` 的 `WelcomeSurface`）：`.skc_welcomeArtwork` 96×96 无框浅灰蓝叠层静态 SVG 插画（宿主 token，无 border 与方形底盒）、`.skc_welcomeTitle` 16/24/500、`.skc_welcomeHint` 14/20 tertiary；有技能未选中（`welcome.select*`）与暂无技能（`welcome.empty*`）两态，纯提示区无按钮。
 
 ## 验收
 

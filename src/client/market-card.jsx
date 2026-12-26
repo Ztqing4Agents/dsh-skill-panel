@@ -34,8 +34,9 @@
  * row. A slot with no value draws nothing at all (no icon, no zero) and is hidden from
  * screen readers; when all three are empty the line is dropped.
  */
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client';
+import { Button, StateDot } from './host-shell/primitives.ts';
 
+import { MarketCardFrame } from './host-shell/discover-shell.tsx';
 import { tileElement, useIconState } from './icon-tile.jsx';
 import { SourceMark, StatMark } from './market-marks.jsx';
 import { cn } from './styles.js';
@@ -185,27 +186,33 @@ export function MarketCard({
   const source = sourceLabelOf(item.sourceId, t);
   const metaText = list ? listMetaText(item, market, t) : '';
   return (
-    <li className={cn('marketCard', list ? 'marketRow' : null)} data-skc-market-id={key}>
-      <div className={cn('marketHead')}>
+    <MarketCardFrame
+      list={list}
+      marketKey={key}
+      icon={(
         <MarketIcon
           item={item}
           title={title}
           market={market}
           className={list ? 'marketRowIcon' : undefined}
         />
-        <div className={cn('marketMain')}>
-          <div className={cn('marketTitleRow')}>
-            <button
-              type="button"
-              className={cn('marketCardOpen')}
-              aria-label={t('market.cardOpen', { name: title })}
-              title={title}
-              onClick={() => onOpen(item)}
-            >
-              {title}
-            </button>
-            {list ? null : <SourceMark sourceId={item.sourceId} label={source} />}
-          </div>
+      )}
+      titleRow={(
+        <>
+          <button
+            type="button"
+            className={cn('marketCardOpen')}
+            aria-label={t('market.cardOpen', { name: title })}
+            title={title}
+            onClick={() => onOpen(item)}
+          >
+            {title}
+          </button>
+          {list ? null : <SourceMark sourceId={item.sourceId} label={source} />}
+        </>
+      )}
+      content={(
+        <>
           {list ? (
             typeof item.summary === 'string' && item.summary !== ''
               ? <p className={cn('marketDesc', 'marketRowDesc')}>{item.summary}</p>
@@ -221,20 +228,20 @@ export function MarketCard({
             </p>
           ))}
           {list && metaText !== '' ? <p className={cn('marketMeta', 'marketRowMeta')}>{metaText}</p> : null}
-        </div>
-        <div className={cn('marketCardEnd')}>
-          <InstallAction
-            item={item}
-            market={market}
-            t={t}
-            onInstall={onInstall}
-            onUpdate={onUpdate}
-            onOpenInstalled={onOpenInstalled}
-          />
-        </div>
-      </div>
-      {list ? null : (
-        <div className={cn('marketBody')}>
+        </>
+      )}
+      action={(
+        <InstallAction
+          item={item}
+          market={market}
+          t={t}
+          onInstall={onInstall}
+          onUpdate={onUpdate}
+          onOpenInstalled={onOpenInstalled}
+        />
+      )}
+      body={list ? null : (
+        <>
           {typeof item.summary === 'string' && item.summary !== ''
             ? <p className={cn('marketDesc')}>{item.summary}</p>
             : null}
@@ -263,11 +270,11 @@ export function MarketCard({
                 : <span key={slot.slot} className={cn('marketStat')} aria-hidden="true" />))}
             </p>
           )}
-        </div>
+        </>
       )}
-      {srcView.state === 'failed' && srcView.reason !== ''
+      footer={srcView.state === 'failed' && srcView.reason !== ''
         ? <p className={cn('reason')} role="alert">{srcView.reason}</p>
         : null}
-    </li>
+    />
   );
 }

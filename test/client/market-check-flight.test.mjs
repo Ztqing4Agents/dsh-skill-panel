@@ -16,6 +16,7 @@ import test, { before } from 'node:test';
 import { createStore } from '../../src/client/state.js';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
+import { collectElements } from '../helpers/dom-tree.mjs';
 
 /** The bundled page module. */
 let page;
@@ -40,12 +41,7 @@ const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
  * @returns {object[]} the elements.
  */
 function elementsOf(node) {
-  if (node === null || node === undefined || typeof node !== 'object') return [];
-  if (Array.isArray(node)) return node.flatMap(elementsOf);
-  const own = typeof node.type === 'function' || typeof node.type === 'string' ? [node] : [];
-  if (node.type === header.PageHeader) return [...own, ...elementsOf(header.PageHeader(node.props))];
-  const children = node.props?.children;
-  return [...own, ...elementsOf(children)];
+  return collectElements(node);
 }
 
 /**
