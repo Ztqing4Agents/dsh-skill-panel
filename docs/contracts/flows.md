@@ -237,4 +237,4 @@ sequenceDiagram
 
 ## 验收
 
-`test/api.test.mjs`（请求形状）、`test/routes.test.mjs`（真实落盘到临时目录）、`test/state.test.mjs`（pending → commit / fail）、`test/index.test.mjs`（初始化与 `ctx.effect` 释放）。
+`test/client/api.test.mjs`（请求形状）、`test/routes/routes.test.mjs`（真实落盘到临时目录）、`test/client/state.test.mjs`（pending → commit / fail）、`test/routes/index.test.mjs`（初始化与 `ctx.effect` 释放）。

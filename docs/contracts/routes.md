@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：加改路由、错误码、请求围栏或写盘实现的人
-> 真源：`lib/routes.js`（装配入口）、`lib/routes/wrapper.js`（围栏与失败处理）、`lib/routes/context.js`、`lib/routes/skills.js`、`lib/routes/local.js`、`lib/write-skill.js`、`lib/loopback.js`、`lib/http.js` 与 `test/routes.test.mjs`
+> 真源：`lib/routes.js`（装配入口）、`lib/routes/wrapper.js`（围栏与失败处理）、`lib/routes/context.js`、`lib/routes/skills.js`、`lib/routes/local.js`、`lib/write-skill.js`、`lib/loopback.js`、`lib/http.js` 与 `test/routes/routes.test.mjs`
 > 更新触发：改路由表、访问策略、错误码、body 上限、写盘步骤或 add/remove 判据时，同步改 §3.2.6 / §3.3 / §3.4 / §8.1
 > 规模上限：300
 
@@ -248,4 +248,4 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 
 ## 验收
 
-K13–K20：`test/write-skill.test.mjs`（原子写与回滚）、`test/provider-toggles.test.mjs`（降级与幂等）、`test/loopback.test.mjs`（围栏）、`test/http.test.mjs`（body 上限）、`test/routes.test.mjs`（身份校验四分支与 §8.1 错误码）。§3.2.6 的判据由 `test/local-rules.test.mjs` 与 `test/local-spec.test.mjs` 守。
+K13–K20：`test/unit/write-skill.test.mjs`（原子写与回滚）、`test/unit/provider-toggles.test.mjs`（降级与幂等）、`test/unit/loopback.test.mjs`（围栏）、`test/unit/http.test.mjs`（body 上限）、`test/routes/routes.test.mjs`（身份校验四分支与 §8.1 错误码）。§3.2.6 的判据由 `test/unit/local-rules.test.mjs` 与 `test/unit/local-spec.test.mjs` 守。

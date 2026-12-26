@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：加改市场路由、参数白名单或市场错误码的人
-> 真源：`lib/routes/market.js` 的 `createMarketRoutes(context)`（市场八条，由 `lib/routes.js` 装配）、`lib/routes/context.js`、`lib/routes/wrapper.js`、`lib/market/**` 与 `test/market-routes.test.mjs` / `test/market-errors.test.mjs`
+> 真源：`lib/routes/market.js` 的 `createMarketRoutes(context)`（市场八条，由 `lib/routes.js` 装配）、`lib/routes/context.js`、`lib/routes/wrapper.js`、`lib/market/**` 与 `test/routes/market-routes.test.mjs` / `test/unit/market-errors.test.mjs`
 > 更新触发：改市场八条路由、参数白名单或 §8.6 错误码时，同步改本文件的 §3.7 与 §8.6
 > 规模上限：300
 
@@ -141,7 +141,7 @@ const SORTS     = new Set(['recommended', 'updated', 'downloads']);
 
 ## 验收
 
-- 八条路由的围栏、查询白名单与信封：`test/market-routes.test.mjs`（K35 / K36）。
-- 契约自洽（两张表合计十五条、§8.6 十九个码、§3.7 头注条数）：`test/market-gates.test.mjs`（K115 / K125）；错误码表与 `MARKET_STATUS` 逐条对表：`test/market-errors.test.mjs`（K30）。
-- 安装链路与覆盖安装：`test/market-install.test.mjs`（K34 / K123 / K124），契约在 `docs/contracts/market-install.md`。
+- 八条路由的围栏、查询白名单与信封：`test/routes/market-routes.test.mjs`（K35 / K36）。
+- 契约自洽（两张表合计十五条、§8.6 十九个码、§3.7 头注条数）：`test/contracts/market-gates.test.mjs`（K115 / K125）；错误码表与 `MARKET_STATUS` 逐条对表：`test/unit/market-errors.test.mjs`（K30）。
+- 安装链路与覆盖安装：`test/unit/market-install.test.mjs`（K34 / K123 / K124），契约在 `docs/contracts/market-install.md`。
 - 用例编号与分层见 `docs/contracts/acceptance-cases.md` 附录 D.5 / D.6。

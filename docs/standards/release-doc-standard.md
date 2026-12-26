@@ -121,5 +121,5 @@
 - **白名单与引用仍然生效**：`node scripts/check-docs.mjs` 对 `docs/releases/` 只豁免 R2–R5；R1（白名单）、R7（`§x.y` 与附录锚点）、R8（反引号里的仓库路径必须存在、链接必须可达）、R9（禁止 `file:line`）、R13（禁止引 `.agents/work/` 瞬态产物）照旧——正文里写进一个不存在的路径，或把某句改成带行号的引用，门禁直接红。
 - **豁免口径没有放松别处**：`.docs-standards.json` 的 `exclude` 只多一条 `docs/releases/**`；`node scripts/check-docs-standards.mjs` 的红条数应保持在改前的基线，契约与 `AGENTS.md` / `README.md` / `CHANGELOG.md` 一条也没被豁免掉。
 - **tag ↔ 文档硬闸未动**：`node scripts/check-version.mjs` 第 4 条断言每个形如 `vX.Y.Z` 的 tag 都有同名正文，缺了 exit 1，发不出去。
-- **1:1 切法可复现**：`node scripts/release-body.mjs v1.1.5` 的输出＝文档去掉 `# v1.1.5` 标题与紧随空行、去掉尾部空白后的原样内容，**末尾不补任何句子**——所以末行就是「详细变更日志」那一行，线上正文与仓库文件逐字相同。自动用例在 `test/release-body.test.mjs`（切法与逐份正文的逐字对账）与 `test/release-docs.test.mjs`（文件命名、章节次序、两行底行与链首形态）——改切法或改体例，先把这两份跑绿。
+- **1:1 切法可复现**：`node scripts/release-body.mjs v1.1.5` 的输出＝文档去掉 `# v1.1.5` 标题与紧随空行、去掉尾部空白后的原样内容，**末尾不补任何句子**——所以末行就是「详细变更日志」那一行，线上正文与仓库文件逐字相同。自动用例在 `test/contracts/release-body.test.mjs`（切法与逐份正文的逐字对账）与 `test/contracts/release-docs.test.mjs`（文件命名、章节次序、两行底行与链首形态）——改切法或改体例，先把这两份跑绿。
 - **体例判据只靠 review**：是否留空章节、每条是否只有一句话、分类归属贴不贴用户直觉、底行那句「完整变更记录」的措辞——这几条无法自动断言，由写稿人与审稿人按 9.1–9.5 判断；门禁与用例保的是文件形状、章节次序与引用不腐化。

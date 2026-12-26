@@ -129,4 +129,4 @@ ASCII 探针（`grep -ac` 于整包 asar，仅作「组件仍在」的存在性�
 
 ## 验收
 
-- `test/market-gates.test.mjs` 的 K115 检查采集来源版本、文件字节 / 哈希、0.4 单行 52px 页头、市场 Discover 刻度与本文结构；`test/styles.test.mjs` 检查 `styles.js` 与 `docs/contracts/visual.md` 与 `docs/contracts/visual-row.md` 的取值对应。
+- `test/contracts/market-gates.test.mjs` 的 K115 检查采集来源版本、文件字节 / 哈希、0.4 单行 52px 页头、市场 Discover 刻度与本文结构；`test/client/styles.test.mjs` 检查 `styles.js` 与 `docs/contracts/visual.md` 与 `docs/contracts/visual-row.md` 的取值对应。

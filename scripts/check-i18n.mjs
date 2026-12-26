@@ -30,7 +30,7 @@ const REQUIRED_KEYS = ['meta.title', 'meta.description', 'panel.label'];
 const CJK = /[\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uAC00-\uD7AF\uFF00-\uFFEF]/u;
 
 /** File extensions the literal scan looks at. */
-const SOURCE_EXTENSIONS = ['.js', '.jsx', '.mjs'];
+const SOURCE_EXTENSIONS = ['.js', '.jsx', '.mjs', '.ts', '.tsx'];
 
 /** Collected failures, printed together. */
 const problems = [];

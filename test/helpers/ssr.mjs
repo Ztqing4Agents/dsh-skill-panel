@@ -95,6 +95,7 @@ async function build(names) {
       format: 'esm',
       platform: 'node',
       jsx: 'automatic',
+      loader: { '.css': 'text' },
       external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/server'],
       alias: { '@deepseek-ai/dsh-client-ui-primitives/client': stub },
       logLevel: 'silent',

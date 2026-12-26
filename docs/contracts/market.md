@@ -274,7 +274,7 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 三条不可协商的纪律：
 
 1. 市场**不新增任何颜色字面量**：色值只来自 `--dsw-*` 令牌与 `avatar.js` 的 6 组粉彩。
-2. 全仓库**仍然只有 `styles.js` 与 `avatar.js` 两处**有颜色字面量（`test/styles.test.mjs` 会查）；两枚来源品牌图形是**位图**（`src/client/market-marks.jsx` 的两段 `data:image/png;base64`），其颜色是品牌自带的像素、不是可写的样式值——不得据此在样式表里补任何色值。
+2. 全仓库**仍然只有 `styles.js` 与 `avatar.js` 两处**有颜色字面量（`test/client/styles.test.mjs` 会查）；两枚来源品牌图形是**位图**（`src/client/market-marks.jsx` 的两段 `data:image/png;base64`），其颜色是品牌自带的像素、不是可写的样式值——不得据此在样式表里补任何色值。
 3. 市场卡片**复用** `.skc_iconTile`（原 `.skc_cardIcon` 已随阶段 2 改名；48 内容盒、外框 49 / 50、`radius-lg`、`background-clip:padding-box`），声明不变。
 
 卡片**无描边**：描边只出现在头像框上；卡面靠 `radius-xl` + hover 底色表达可点性（依据见 `docs/contracts/decisions.md` 附录 E）。

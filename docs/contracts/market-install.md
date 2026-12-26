@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：改安装阶段顺序、覆盖安装算法、回滚条件或市场写侧失败分支的人
-> 真源：`lib/market/install.js`（`installLocked` / `updateLocked` 与共享的私有 `stagePackage()`）、`lib/market/store.js` 与 `test/market-install.test.mjs`
+> 真源：`lib/market/install.js`（`installLocked` / `updateLocked` 与共享的私有 `stagePackage()`）、`lib/market/store.js` 与 `test/unit/market-install.test.mjs`
 > 更新触发：改十四阶段的顺序与失败码、覆盖安装的搬运算法或回滚条件时，同步改 §3.7.4 与 §7.11
 > 规模上限：300
 
@@ -120,6 +120,6 @@ R2 与 R3 的分界就是「有没有动过磁盘」：动手之前失败一律 
 
 ## 验收
 
-- K34 / K123 / K124：`test/market-install.test.mjs` 守十四阶段顺序、「不留半成品」不变式与回滚。
-- K43：`test/market-upstream.test.mjs` 守字节上限；K88 / K90–K92：`test/market-clawhub-mirror.test.mjs` 守镜像单源的三条链路。
-- 错误码与 `MARKET_STATUS` 逐条对表：`test/market-errors.test.mjs`（K30）。
+- K34 / K123 / K124：`test/unit/market-install.test.mjs` 守十四阶段顺序、「不留半成品」不变式与回滚。
+- K43：`test/unit/market-upstream.test.mjs` 守字节上限；K88 / K90–K92：`test/unit/market-clawhub-mirror.test.mjs` 守镜像单源的三条链路。
+- 错误码与 `MARKET_STATUS` 逐条对表：`test/unit/market-errors.test.mjs`（K30）。

@@ -105,5 +105,5 @@
 
 ## 验收
 
-- 结构 / 状态 / 文案：`test/view-installed-detail.test.mjs`、`test/view-plugin-detail.test.mjs`、`test/view-row.test.mjs`、`test/view-skill-dialogs.test.mjs`、`test/view-page.test.mjs`（K110–K115、K120–K122、K133、K168、K179 / K180 等）。
-- 视觉刻度：`test/styles.test.mjs` 逐条守 `styles.js` 的 Hero / 动作 / 事实表 / 窄页签取值；真机像素仍需人工复量。
+- 结构 / 状态 / 文案：`test/client/view-installed-detail.test.mjs`、`test/client/view-plugin-detail.test.mjs`、`test/client/view-row.test.mjs`、`test/client/view-skill-dialogs.test.mjs`、`test/client/view-page.test.mjs`（K110–K115、K120–K122、K133、K168、K179 / K180 等）。
+- 视觉刻度：`test/client/styles.test.mjs` 逐条守 `styles.js` 的 Hero / 动作 / 事实表 / 窄页签取值；真机像素仍需人工复量。

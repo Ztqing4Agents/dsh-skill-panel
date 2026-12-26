@@ -12,7 +12,7 @@
  *
  * `ruleBlocks` / `specificityOf` / `primitiveClassNames` exist for the K154 guard: a rule that
  * sizes or colours a host primitive's own element must not sit at the host's own specificity
- * — see the header note in test/styles.test.mjs.
+ * — see the header note in test/client/styles.test.mjs.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

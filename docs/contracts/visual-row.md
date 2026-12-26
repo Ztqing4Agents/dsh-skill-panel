@@ -79,5 +79,5 @@
 
 ## 验收
 
-- 行级刻度与控件：`test/view-row.test.mjs`、`test/view-icon-tile.test.mjs`、`test/view-skeleton.test.mjs`、`test/styles.test.mjs`（A.5 / A.6 / K162）。
+- 行级刻度与控件：`test/client/view-row.test.mjs`、`test/client/view-icon-tile.test.mjs`、`test/client/view-skeleton.test.mjs`、`test/client/styles.test.mjs`（A.5 / A.6 / K162）。
 - 真机像素几何、暗色与 coarse 指针档仍需人工按 `docs/contracts/visual.md` A.9 复量。

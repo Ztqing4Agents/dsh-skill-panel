@@ -180,9 +180,9 @@
 | T-13 | `locateSkillDir` 在 `rules.js`，`async` 且只读（无时钟、无网络、不写盘）；「纯」的定义收紧为此。 |
 | T-14 | git 错误文案压短，键与值的真源是 `locale/zh.json`，以此为准。 |
 | T-15 | `E_ADD_AMBIGUOUS_SKILL` 的 `data` 由 `addFromGithub` 在 G4 补齐 `owner`/`repo`（客户端据此拼 `github:<o>/<r>#path:<sub>`），其余码原样透出。 |
-| T-16 | 产物上限只拦「误把 react/react-dom 打进产物」（它们本该由 shell 提供），不是压字节预算；现行值与旧值回归由 `test/bundle-contract.test.mjs` 与 K115 守，不在文档复述数字。 |
+| T-16 | 产物上限只拦「误把 react/react-dom 打进产物」（它们本该由 shell 提供），不是压字节预算；现行值与旧值回归由 `test/contracts/bundle-contract.test.mjs` 与 K115 守，不在文档复述数字。 |
 | T-20 | 版本检查按宿主 `manager-store` 移植：`refreshProgress` 只由刷新轮写（`loading` → `checking{current,total}` → `null`）；自动检查与会话内 5 分钟 TTL 见 AE-4；单行 2s / 整轮 8s 预算与 `E_BUDGET`/`skipped` 已删除；更新在飞跳过该身份；`dropStaleVersions` 清失效结论；未查完不给状态句；字段摊平在 `checks[key]`，键仍是 `source:owner:slug`（判据 K118 / K178 / K179 / K180）。 |
-| T-21 | 产物上限同 T-16，现行值只在 `test/bundle-contract.test.mjs` 写一次。 |
+| T-21 | 产物上限同 T-16，现行值只在 `test/contracts/bundle-contract.test.mjs` 写一次。 |
 | T-22 | S1–S3 按 MIT 条款移植宿主代码：函数与小组件可逐字抄，整页不抄；不另立 `NOTICE`、不改 README 致谢；移植范围只登记在本条与 `git log`。 |
 
 ## 附录 U 添加菜单两项
@@ -275,7 +275,7 @@
 | AE-2 | 统一详情复用 primitives `/client` 的 `DetailDocument` / `detailDocumentState` / `useDetailDocumentLabels` / `FailureNotice` / `useRetryNotice`；右轨 260px 普通流不 sticky；≤740 由 ResizeObserver 切「概述 / 版本信息」页签；Hero 48 盒 + 22 标题 + 动作区 36 高。 |
 | AE-3 | 旧单栏卡片与面包屑已退役；删除/卸载收进 36×36 `…` Menu（`MenuItemButton danger`）；删选中技能清空选中退欢迎态。 |
 | AE-4 | 版本检查会话内 5 分钟 TTL（`VERSION_TTL_MS = 300000`，仅内存、不持久化），`ensureVersions` 由桌面侧栏自动触发点亮更新圆点，手动刷新与重新检查强制；同 identity 在飞 Promise 去重；失败在 TTL 内也视为答案。 |
-| AE-5 | 产物体量门禁口径同 T-16，现行值只在 `test/bundle-contract.test.mjs` 写一次。 |
+| AE-5 | 产物体量门禁口径同 T-16，现行值只在 `test/contracts/bundle-contract.test.mjs` 写一次。 |
 | AE-6 | 字典键与值的真源是 `locale/{zh,en}.json`，键数以 `check:i18n` 输出为准（zh/en 同步、零 CJK 硬编码）；`detail.*` 计数由 K115 交叉核对。 |
 
 ## 附录 AF v1.3.0 阶段 3：市场双视图与跨页签返回

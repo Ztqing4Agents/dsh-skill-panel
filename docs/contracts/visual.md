@@ -166,7 +166,7 @@
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
 | 骨架动画 | 2s `cubic-bezier(.36,0,.64,1)` infinite，1 → .6 → 1 | `@keyframes skc-skeleton` |
 | **市场页** | 容器 / 工具栏 / list 行 / grid 保留 / 详情原语化的刻度 | 见 `docs/contracts/market.md` 附录 F（本表不重复维护市场行） |
-| **覆盖宿主 primitive 的规则** | 一律双类选择器（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画容器 | `test/styles.test.mjs` K154 |
+| **覆盖宿主 primitive 的规则** | 一律双类选择器（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画容器 | `test/client/styles.test.mjs` K154 |
 
 ### A.10 工作区、侧栏与统一详情（阶段 2，0.4.0-alpha.1 宿主实测）
 
@@ -229,5 +229,5 @@
 
 ## 验收
 
-- `test/styles.test.mjs` 逐条守本表与 `styles.js` 的取值对应；`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-row.test.mjs`、`test/view-installed-detail.test.mjs` 守 A.2 / A.3 / A.7 / A.10 的结构面。
-- A.9 / A.10 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`（已按 0.4.0-alpha.1 重采），再改本表与 `styles.js`。市场 list/grid 与详情原语化的刻度在 `market.md` 附录 F 与 `test/market-phase3.test.mjs` 对照。
+- `test/client/styles.test.mjs` 逐条守本表与 `styles.js` 的取值对应；`test/client/view-page.test.mjs`、`test/client/view-skeleton.test.mjs`、`test/client/view-row.test.mjs`、`test/client/view-installed-detail.test.mjs` 守 A.2 / A.3 / A.7 / A.10 的结构面。
+- A.9 / A.10 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`（已按 0.4.0-alpha.1 重采），再改本表与 `styles.js`。市场 list/grid 与详情原语化的刻度在 `market.md` 附录 F 与 `test/client/market-phase3.test.mjs` 对照。

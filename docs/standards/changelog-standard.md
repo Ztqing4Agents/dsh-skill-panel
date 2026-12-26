@@ -103,6 +103,6 @@
 
 - **R6（`node scripts/check-docs.mjs`，只管仓库根的 `CHANGELOG.md`）**：首个一级标题必须是 `# Changelog`；`## [Unreleased]` 在场；每个 `## [` 版本的标题逐字合 `## [x.y.z] - YYYY-MM-DD`（可带 `[YANKED]`）；`### ` 分类头只许六类英文；必须存在 `[Unreleased]:` 对比链接定义行——缺了它（哪怕整块对比链接都没写）即红，因为正文里的 `[Unreleased]` 会在 GitHub 上渲染成原样方括号。
 - **G6（`node scripts/check-docs-standards.mjs`，交付前的第二意见）**：`## [Unreleased]` 存在、版本标题形态（连漏写方括号的 `## 1.2.0` 也抓）、类别白名单。与 R6 交叉覆盖，任一道红都不许发版。
-- **逐版正文的锚点会被反查**：`test/release-docs.test.mjs` 按 `CHANGELOG.md` 的 `## [x.y.z] - YYYY-MM-DD` 反算锚点，与 `docs/releases/` 里那份正文的 CHANGELOG 链接比对——改一个发布日期、或删掉某一节的版本标题，那条用例立刻红。
+- **逐版正文的锚点会被反查**：`test/contracts/release-docs.test.mjs` 按 `CHANGELOG.md` 的 `## [x.y.z] - YYYY-MM-DD` 反算锚点，与 `docs/releases/` 里那份正文的 CHANGELOG 链接比对——改一个发布日期、或删掉某一节的版本标题，那条用例立刻红。
 - **不覆盖什么**：条目该归哪一类、一句话是否说得准、数字是否会腐化、文末链首是否真是上一版，门禁都不判——这些是 review 的活；链接点开 404 只有人会发现。
-- **自检顺序**：`node scripts/check-docs.mjs` → `node scripts/check-docs-standards.mjs` → `npm test`；改的是历史节而非 `[Unreleased]` 时，把 `test/release-docs.test.mjs` 一并看过再提交。
+- **自检顺序**：`node scripts/check-docs.mjs` → `node scripts/check-docs-standards.mjs` → `npm test`；改的是历史节而非 `[Unreleased]` 时，把 `test/contracts/release-docs.test.mjs` 一并看过再提交。

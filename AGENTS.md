@@ -11,10 +11,12 @@ npm run check:client # 重打一次与 client.js 逐字节比对 + 装载形状 
 npm run check:docs   # 文档门禁 R1–R14：白名单/头注/章节/锚点/引用/零行号/体量/用例落点（自测见 test/docs-gate）
 npm run check:board  # 看板格式与依据锚点（无 .agents/work/ 时跳过）
 npm run check:syntax # 递归 node --check：lib 全部子目录 + 根 index.js/client.js + scripts/*.mjs（.jsx 由 check:client 的 esbuild 守）
-npm run check:types  # tsc -p jsconfig.json（checkJs 第一波：lib/shared/ + local/market 的 errors.js；0 error）
+npm run check:arch   # 零依赖架构门禁：src/client/host-shell 与 domains 三条机械规则（支持 --root 临时树自测）
+npm run check:types  # 两段 tsc：tsconfig.lib.json（全部 lib/**/*.js，checkJs，历史文件首行 @ts-nocheck）&& tsconfig.client.json（src/client/**/* 全覆盖，checkJs:false，TS 面 strict；0 error）
 npm run check:docs:standards   # 标准文档门禁：dev-docs-standards 的 vendored 副本，已并入 npm run check（G14 清零后启用），升级方式见脚本头注
-npm run check        # 共八门：i18n / client / docs / docs:standards / hosts / board / syntax / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
-npm test             # node scripts/run-tests.mjs 显式枚举 test/*.test.mjs（Node 20/22/24 与跨平台稳定；测试由 QA 维护）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁
+npm run check        # 共九门：i18n / client / docs / docs:standards / hosts / board / syntax / arch / types（check:hosts 守宿主声明与 scripts/hosts.mjs 一致）
+npm run sync:host-tokens # 由 docs/reference/host-baseline.json 生成 src/client/host-shell/tokens.css（--check 只校验；不接进 check）
+npm test             # node scripts/run-tests.mjs 递归 test/**/*.test.mjs（四栏 unit/client/routes/contracts，跳过点目录/node_modules/fixtures，POSIX 排序；--import 预载 TS/CSS/primitives loader；Node 20.6+ 跨平台稳定；测试由 QA 维护）；真机冒烟另跑 npm run test:compat [-- --host <ver>]，隔离 DSH_HOME 起实例，不进本地门禁
 npm run test:coverage # 同一入口 + Node 原生 --experimental-test-coverage（只出报告、不设阈值、不进 check）
 git tag v<version> && git push origin v<version>   # 正式发布只有这条路：push v* tag 触发 .github/workflows/publish.yml（npm 可信发布 / OIDC，无长期 token；prepublishOnly 自带 check+test+check-version，CI 里别重复跑；末尾一步顺带用 `scripts/release-body.mjs` 从 `docs/releases/` 下与 tag 同名的正文生成建 GitHub Release——漏了就用同一条命令手工补 `gh release create`，正文体例见 `docs/standards/release-doc-standard.md`）；本地 `npm publish` 降为应急且不受支持（仍需一次性 bypass token：2FA 绑通行密钥、CLI 的 --otp 只吃 TOTP，token 不进仓库、不进对话）；换宿主代际不再对旧代际版本执行 `npm deprecate`（Z-14 已废止）：代际隔离由 `engines.dsh` 与 `peerDependencies` 硬闸 + README / CHANGELOG / Release 的旧宿主安装指引承担，`npm deprecate` 仅保留给存在严重缺陷或完全不可用的特定版本
 ```
@@ -38,7 +40,7 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 | 使用者能感知什么、升级要注意什么 | `README.md`、`README.en.md`、`CHANGELOG.md`、`docs/releases/` | 只写使用者视角；README 由用户本人维护、改写先问；体例分别见 `docs/standards/readme-standard.md`、`docs/standards/changelog-standard.md`、`docs/standards/release-doc-standard.md`（tag ↔ 文档硬闸登记在 `docs/contracts/decisions.md` 附录 W-4） |
 | 过去是什么、为什么这么定；现在卡在哪 | `git log`（`git log -S`）；本地看板（见 `scripts/check-board.mjs`） | 仓库里没有 `archive/`，历史交 git；看板列约定在文件头，过程产物在 wip/ 与 scratch/，不入库 |
 
-编号分区：**契约文档**里 `§x.y` 与 `附录 X.n` 在全仓库唯一，正文里看到编号就按上表定位；三份写作体例另用 `§9–§11` 的独立编号，契约续编从 `§12` 起（`docs/contracts/host-support.md`）。编号同时是 `test/*.test.mjs` 头注的锚点（K 号只增不复用），**不许重排或复用**（K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役，号不复用）。
+编号分区：**契约文档**里 `§x.y` 与 `附录 X.n` 在全仓库唯一，正文里看到编号就按上表定位；三份写作体例另用 `§9–§11` 的独立编号，契约续编从 `§12` 起（`docs/contracts/host-support.md`）。编号同时是 `test/**/*.test.mjs` 头注的锚点（K 号只增不复用），**不许重排或复用**（K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役，号不复用）。
 
 **新知识写哪**：可 grep 的断言 → 契约；不能做错的事 → 本文件「硬约束」；用户可感知的变化 → `CHANGELOG`；还没做的事 → 看板；**没定型的探索结论**才进项目记忆。文档里不放过程（PRD、测试报告、设计图）——已移出，见 commit `a8141eb`。
 
@@ -62,9 +64,9 @@ git tag v<version> && git push origin v<version>   # 正式发布只有这条路
 10. **不写别人的存储**：`~/.dsh/skills-manager/state.json`、`skill-market/*`、`.skills-lock.json` 只读。
 11. **Client 半部 `inject` 与 `ctx.*` 严格对齐**：读到未声明的服务会抛 `cannot get property "X" without inject`，
     后果是**整页 web boot 失败**（不是单个面板不显示），宿主还会把 entry 打成 `disabled: true`。`ctx.effect` 是核心能力、不要写进 inject；
-    当前声明 `['slots', 'locale', 'uiWorkspace']`，`uiWorkspace` 只为「让 Agent 创建技能」调 `startSession`——**读它之前必须在 inject 里**，`test/client-entry.test.mjs` 用严格 Proxy ctx 守这条。
+    当前声明 `['slots', 'locale', 'uiWorkspace']`，`uiWorkspace` 只为「让 Agent 创建技能」调 `startSession`——**读它之前必须在 inject 里**，`test/client/client-entry.test.mjs` 用严格 Proxy ctx 守这条。
 12. **`locale/*.json` 必须是单层扁平点号键**：`ctx.locale` 只做字面量查找，嵌套字典会让整页显示 `page.title` 这种原始键名（真机踩过）；
-    唯一例外是顶层 `meta` 块（只给宿主插件列表读，改平会让插件名掉回包名）。`check:i18n` 与 `test/i18n.test.mjs` 双向守，见 `docs/contracts/client.md` §8.3。
+    唯一例外是顶层 `meta` 块（只给宿主插件列表读，改平会让插件名掉回包名）。`check:i18n` 与 `test/client/i18n.test.mjs` 双向守，见 `docs/contracts/client.md` §8.3。
 13. **浏览器半部不直连上游**：单上游 `api.skillhub.cn`（三个 scope）一律走 Host 代理（`lib/market/upstream.js` 是唯一出口）；`src/client/**` 里出现 `fetch('https://api.skillhub.cn…')` 即返工。
 14. **安装只写清单里的文件**：不执行包内脚本、不跟随包内符号链接、不写包外路径；任一步失败必须删掉 `.skc-install-*` 临时目录，`skills/<name>` 与自有台账要么都有、要么都没有（唯一例外：台账写失败时目录保留并报 `E_INSTALL_IO`，见 `docs/contracts/market-routes.md` §3.7）。`files` 形态下**空清单 / 无 `SKILL.md` / 路径不安全**三态一律 `E_PACKAGE_INVALID`——镜像单源之后这是唯一的包闸。
 15. **验收用例行只在契约里发号，且与测试标题双向绑**：用例族在 `docs/contracts/acceptance-cases.md`（`acceptance.md` 只留分层与口径），`check-docs` 的 R14 扫整个 `docs/contracts/`。K115 还钉死 `installed-detail.md`(3 处)、`client.md`(2 处 `detail.*`)、`routes.md` §3.3「十五条 exact 路由」与 `market-routes.md` §3.7「市场面 N 条」——改措辞或改键数须与 `locale/`、`ROUTES` 同轮改，否则红。

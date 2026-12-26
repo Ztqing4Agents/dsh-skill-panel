@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "hostVersion": "0.4.0-alpha.2",
   "asarBytes": 249653195,
   "sha256Prefix": 12,
@@ -34,8 +34,8 @@
     "workspaceGridColumns": "var(--mine-sidebar-width) minmax(0, 1fr)",
     "mineSidebarWidth": "calc(212px + var(--plugin-mine-row-inset) + var(--mine-start-inset))",
     "heroGridColumns": "minmax(260px, 0.9fr) minmax(0, 1.6fr)",
-    "detailColumns": "minmax(0, 1fr) 260px | gap:32px 64px | margin-top:32px",
-    "tabs": "height:38px | gap:28px",
-    "marketCard": "gap:14px | margin:0 -8px | padding:8px"
+    "detailColumns": {"gridTemplateColumns":"minmax(0, 1fr) 260px","gap":"32px 64px","marginTop":"32px"},
+    "tabs": {"height":"38px","gap":"28px"},
+    "marketCard": {"gap":"14px","margin":"0 -8px","padding":"8px"}
   }
 }

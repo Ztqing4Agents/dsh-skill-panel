@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：改 `lib/market/normalize.js`、`lib/market/query.js`、`lib/market/sources/**`，或要读市场 payload 的人
-> 真源：`lib/market/**` 的导出签名与 `test/market-normalize.test.mjs`、`test/market-model.test.mjs`、`test/market-query.test.mjs`
+> 真源：`lib/market/**` 的导出签名与 `test/unit/market-normalize.test.mjs`、`test/client/market-model.test.mjs`、`test/unit/market-query.test.mjs`
 > 更新触发：改 `MarketItem` / `MarketDetail` / `MarketVersions` / `SourcePage` 的字段、缺值不变式或归一化算法时同步改本文件
 > 规模上限：300
 
@@ -113,5 +113,5 @@ mergeBatches(pages: {sourceId: string, items: MarketItem[]}[], options?: {existi
 
 ## 验收
 
-- `test/market-normalize.test.mjs`（K28–K31 的字段与缺值不变式）、`test/market-model.test.mjs`、`test/market-query.test.mjs`（查询键与三条轴）逐条绿。
+- `test/unit/market-normalize.test.mjs`（K28–K31 的字段与缺值不变式）、`test/client/market-model.test.mjs`、`test/unit/market-query.test.mjs`（查询键与三条轴）逐条绿。
 - 字段表与代码同轮改：`normalize.js` 加的字段必须在本文件 §3.8.1 有行，缺一即视为没写完。

@@ -144,7 +144,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 0.2.3 那张 11 项静态 seed 表在 0.3.0 已拆开：React 四件套与 `@tanstack/react-virtual` 移到 provides，primitives 移回独立包。于是「目录缺席不等于模块不可用」这句换了主体——0.2.3 时它说的是 primitives 被静态链接进 shell，现在 primitives 有目录、并由自己的清单声明进图；判可用性读这三档，仍不看目录。
 
-因此：**客户端代码只允许 `require` 这三档里的模块**（我们实际用 `react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives/client`；`test/bundle-contract.test.mjs` 用「三档并集」守这条），其它一律走 `ctx.*` 服务或 `fetch` 自己的路由。市场半部不引入任何新的 `require`：一切都是本插件自己的路由，网络能力全在 Host 侧（`lib/market/upstream.js` 用 `node:https`），详见 `docs/contracts/market.md` §7。
+因此：**客户端代码只允许 `require` 这三档里的模块**（我们实际用 `react`、`react/jsx-runtime`、`@deepseek-ai/dsh-client-ui-primitives/client`；`test/contracts/bundle-contract.test.mjs` 用「三档并集」守这条），其它一律走 `ctx.*` 服务或 `fetch` 自己的路由。市场半部不引入任何新的 `require`：一切都是本插件自己的路由，网络能力全在 Host 侧（`lib/market/upstream.js` 用 `node:https`），详见 `docs/contracts/market.md` §7。
 
 ##### 1.2.5 接线相关的硬事实（不照做就会白屏）
 
@@ -264,7 +264,7 @@ ledger.readAll() ─────────────────┘   （R5�
 4. 页签用宿主 `SegmentedTabs`（默认 md 档，不再传 `size="sm"`）并由 `styles.js` 双类覆写成 36px 高、gap 22（≤767px gap 18）、隐藏宿主滑块、选中项 2px 下划线；窄窗 `@container plugin-page-bar (width < 600px)` 隐藏 `.skc_toolbarLabel`（含刷新计数）并把刷新 / 添加主按钮退成 32px 纯图标。
 5. darwin 安全区：`[data-platform=darwin]` 下页头 `padding-top/bottom: 8px`，`[data-sidebar-collapsed]` 的页头条左内距 `calc(var(--dsh-frame-leading-clearance, 0px) + 8px)`。
 
-实现分两处：`src/client/header.jsx`（`PageHeader`，纯 props，无 DOM 量测）与 `src/client/styles.js` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/styles.test.mjs`。
+实现分两处：`src/client/header.jsx`（`PageHeader`，纯 props，无 DOM 量测）与 `src/client/styles.js` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/client/styles.test.mjs`。
 
 ##### 1.5.3 用到的 primitives 导出（逐个核实存在）
 
@@ -287,4 +287,4 @@ ledger.readAll() ─────────────────┘   （R5�
 
 ## 验收
 
-- `npm run check:client` 通过 ⇒ `exports["./client"]`、产物装载形状与 `src/client/**` 一致（`docs/contracts/file-map.md` §2.4）；`test/bundle-contract.test.mjs`、`test/index.test.mjs` 通过 ⇒ §1.2 的座位接线与包根清单（`docs/contracts/file-map.md` §2.1）没被改坏。
+- `npm run check:client` 通过 ⇒ `exports["./client"]`、产物装载形状与 `src/client/**` 一致（`docs/contracts/file-map.md` §2.4）；`test/contracts/bundle-contract.test.mjs`、`test/routes/index.test.mjs` 通过 ⇒ §1.2 的座位接线与包根清单（`docs/contracts/file-map.md` §2.1）没被改坏。
