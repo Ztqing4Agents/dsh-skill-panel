@@ -69,7 +69,7 @@ README 是项目的**对外门面与上手入口**，读者是准备评估、安
 ## 11.7 验收
 
 - **体量（自动）**：`node scripts/check-docs.mjs` 的 R12 对两条 README 各判一次，超过 120 行即 warn 并点名是哪一版。
-- **DSH 徽标（自动）**：`node scripts/sync-hosts.mjs`（七门里的 `check:hosts`，默认只读）要求每条 README **恰好一处** `![DSH](https://img.shields.io/badge/DSH-…)`，且编码值与 `scripts/hosts.mjs` 的当前宿主下限一致；可选兼容行存在时也必须同值。真正回写只走 `--write`，严禁手改徽标。
+- **DSH 徽标（自动）**：`node scripts/sync-hosts.mjs`（九门里的 `check:hosts`，默认只读）要求每条 README **恰好一处** `![DSH](https://img.shields.io/badge/DSH-…)`，且编码值与 `scripts/hosts.mjs` 的当前宿主下限一致；可选兼容行存在时也必须同值。真正回写只走 `--write`，严禁手改徽标。
 - **双语同构（review）**：两版章节数与列表条目数相等、语言切换格式对称，目前没有自动断言——`scripts/sync-hosts.mjs` 的注释点名了这一条，但代码只校验徽标与兼容行，所以「条目数相等」靠提交前自检与评审核对，别当成门禁绿灯。
 - **链接与零行号（自动）**：`check:docs` 的 R8 校验 README 里的相对链接（截图、`LICENSE`、`README.en.md`、`CHANGELOG.md`）必须可达，R9 禁止任何 `file:line` 写法。
 - **易腐数字与措辞（review）**：分类数、技能总数这类会随上游漂的数字不得写死，标语不得夸大——门禁不判，评审判。

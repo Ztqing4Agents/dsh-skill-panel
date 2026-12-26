@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：改安装阶段顺序、覆盖安装算法、回滚条件或市场写侧失败分支的人
-> 真源：`lib/market/install.js`（`installLocked` / `updateLocked` 与共享的私有 `stagePackage()`）、`lib/market/store.js` 与 `test/market-install.test.mjs`
+> 真源：`lib/market/install.js`（装配与写锁）+ `lib/market/install-fetch.js` / `lib/market/install-stage.js`（共享 `stagePackage()`）/ `lib/market/install-swap.js`（`installLocked` / `updateLocked`）、`lib/shared/write-lock.js`、`lib/market/store.js` 与 `test/unit/market-install.test.mjs`
 > 更新触发：改十四阶段的顺序与失败码、覆盖安装的搬运算法或回滚条件时，同步改 §3.7.4 与 §7.11
 > 规模上限：300
 
@@ -21,7 +21,7 @@
 | 阶段 | 动作 | 失败 → 错误码 |
 | --- | --- | --- |
 | I0 入参 | `source/owner/slug/version` 过 §3.7.3 白名单；`source` 必须在注册表 | `400 E_BAD_QUERY` |
-| I1 互斥 | **仅 install** 先按市场身份 `source:owner:slug` 加锁（进程内 `Set` + 全局上限 2，超 2 个即拒）；update 用目录键 `local:<name>`（见 §7.11） | `429 E_INSTALL_BUSY` |
+| I1 互斥 | **仅 install** 先按市场身份 `source:owner:slug` 加锁（共享写锁 `lib/shared/write-lock.js`：同 key 或全局已跑满 `MAX_CONCURRENT_WRITES = 2` 立即拒，不排队）；update 用目录键 `local:<name>`（见 §7.11） | `429 E_INSTALL_BUSY` |
 | I2 解析 | `plan()`：拿版本 + 包形态 + 文件清单；包里自带 `_meta.json` 的版本与请求版本不符即拒 | `502/503/504` 透传 / `422 E_PACKAGE_INVALID` |
 | I3 清单 | 两源同一套：`GET …/files` 取清单（只有 `files` 一种包形态，没有 zip 读取链路） | `502 E_DOWNLOAD_FAILED` / `422 E_PACKAGE_INVALID`（空清单） |
 | I4 取 `SKILL.md` | 只下这一个文件，按清单比 `size` 与 `sha256`（镜像的 `sha256` 为 `null` 时只比 `size`） | `502 E_DOWNLOAD_FAILED`（网络）/ `422 E_PACKAGE_INVALID`（校验不符、清单没列 `SKILL.md`） |
@@ -65,7 +65,7 @@ fail(k) ⇔ ∄ skillsRoot/<name>
 
 ### 7.11 覆盖安装：启用状态搬运、原子交换与回滚
 
-实现在 `lib/market/install.js` 的 **`update(ref, target)`**：与 `install()` 同文件、**同一张锁表**（进程内 `Set` + `MAX_CONCURRENT_INSTALLS = 2`），但 update 取的是目录键 **`local:<name>`（`writeLockKeyOf(ref.name)`）**，与 remove/backfill/migrate 共享同一目录槽；install 仍持市场身份键 `source:owner:slug`，因此 install 与 update 不再按身份互斥（目录名相同由 claim/目录锁兜住）。`installLocked` / `updateLocked` 复用同一个私有 `stagePackage()` 完成暂存阶段（plan / 清单 / 首文件声明名校验 / 临时目录写入 / `writeMeta`；更新另做启用状态搬运与 `verifyStaged`），落位、交换、回滚与台账仍各自留在原函数。**不新建模块**——少一个文件就少一处会漂移的实现。路由层的前置校验 P0–P7 见 `docs/contracts/market-routes.md` §3.7.7。
+实现在 `lib/market/install.js` 的 **`update(ref, target)`**：与 `install()` **同一张锁表**（`lib/shared/write-lock.js` 的 `createWriteLock`，`MAX_CONCURRENT_INSTALLS = MAX_CONCURRENT_WRITES = 2`；同 key 或全局满立即 `429 E_INSTALL_BUSY`，不排队），但 update 取的是目录键 **`local:<name>`（`writeLockKeyOf(ref.name)`）**，与 remove/backfill/migrate 共享同一目录槽；install 仍持市场身份键 `source:owner:slug`，因此 install 与 update 不再按身份互斥（目录名相同由 claim/目录锁兜住）。实现拆成四个模块：`install.js` 只做装配、锁与 `update` 外层检查；`install-fetch.js` 取包与校验；`install-stage.js` 的 `stagePackage()` 完成两条链路共用的暂存阶段（plan / 清单 / 首文件声明名校验 / 临时目录写入 / `writeMeta`；更新另做启用状态搬运与 `verifyStaged`）；`install-swap.js` 的 `installLocked` / `updateLocked` 负责落位、交换、回滚与台账。三级回滚语义不变。路由层的前置校验 P0–P7 见 `docs/contracts/market-routes.md` §3.7.7。
 
 | 阶段 | 动作 | 失败 → 码 |
 | --- | --- | --- |
@@ -120,6 +120,6 @@ R2 与 R3 的分界就是「有没有动过磁盘」：动手之前失败一律 
 
 ## 验收
 
-- K34 / K123 / K124：`test/market-install.test.mjs` 守十四阶段顺序、「不留半成品」不变式与回滚。
-- K43：`test/market-upstream.test.mjs` 守字节上限；K88 / K90–K92：`test/market-clawhub-mirror.test.mjs` 守镜像单源的三条链路。
-- 错误码与 `MARKET_STATUS` 逐条对表：`test/market-errors.test.mjs`（K30）。
+- K34 / K123 / K124：`test/unit/market-install.test.mjs` 守十四阶段顺序、「不留半成品」不变式与回滚。
+- K43：`test/unit/market-upstream.test.mjs` 守字节上限；K88 / K90–K92：`test/unit/market-clawhub-mirror.test.mjs` 守镜像单源的三条链路。
+- 错误码与 `MARKET_STATUS` 逐条对表：`test/unit/market-errors.test.mjs`（K30）。

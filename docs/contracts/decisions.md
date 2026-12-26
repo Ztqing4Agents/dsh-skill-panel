@@ -54,7 +54,7 @@
 | # | 现行口径 |
 | --- | --- |
 | I-1 | 图标与标题只做会话内缓存（`market.icons` / `iconsTried` / `market.names`），不落盘、不读别人的存储（`AGENTS.md` 硬约束 10）。 |
-| I-2 | 已安装行主动解析一次：图标循环上移到 `page.jsx`，候选同时含市场缺图条目与已安装有身份未问过的行；每源 ≤12、总 ≤24，失败静默。 |
+| I-2 | 已安装行主动解析一次：图标循环收在 `domains/market/controller.ts` 的 `syncIcons`（runtime 绑定期间订阅 store），候选同时含市场缺图条目与已安装有身份未问过的行；每源 ≤12、总 ≤24，失败静默。 |
 | I-3 | 手工 / 别的工具装的技能无身份 ⇒ 字母瓦片；**不从目录名反推**、不按名字 join 台账、不用 slug 猜 owner。 |
 | I-4 | 已安装行标题用上游标题（`names[key]` → 本地 `metadata.displayName` → `row.name`），`row.name` 退到 tooltip；容器、字号、单行省略不动。 |
 
@@ -66,7 +66,7 @@
 
 | # | 现行口径 |
 | --- | --- |
-| J-1 | 来源标识用内联位图（`src/client/market-marks.jsx` 两段 `data:image/png;base64`，16×16、`title` 保留来源名），零网络、零新路由、不新增依赖。 |
+| J-1 | 来源标识用内联位图（`src/client/domains/market/marks.tsx` 两段 `data:image/png;base64`，16×16、`title` 保留来源名），零网络、零新路由、不新增依赖。 |
 | J-3 | 三段为下载 / 收藏 `stars` / 评分 `4 + min(1, score/100000)` 量化一位小数；`score <= 0` 时评分段不出现；`rating` 不进数据层。 |
 | J-4 | 三段独占一行（`repeat(3, minmax(0,72px))` 左对齐），安装按钮另起一行右对齐；按钮四态宽度变化不影响数字列 x。 |
 | J-5 | 缺段槽位占位、内容不出现（无图标/数字/破折号、`aria-hidden`）；三格全缺时整行不渲染。 |
@@ -180,9 +180,9 @@
 | T-13 | `locateSkillDir` 在 `rules.js`，`async` 且只读（无时钟、无网络、不写盘）；「纯」的定义收紧为此。 |
 | T-14 | git 错误文案压短，键与值的真源是 `locale/zh.json`，以此为准。 |
 | T-15 | `E_ADD_AMBIGUOUS_SKILL` 的 `data` 由 `addFromGithub` 在 G4 补齐 `owner`/`repo`（客户端据此拼 `github:<o>/<r>#path:<sub>`），其余码原样透出。 |
-| T-16 | 产物上限只拦「误把 react/react-dom 打进产物」（它们本该由 shell 提供），不是压字节预算；现行值与旧值回归由 `test/bundle-contract.test.mjs` 与 K115 守，不在文档复述数字。 |
+| T-16 | 产物上限只拦「误把 react/react-dom 打进产物」（它们本该由 shell 提供），不是压字节预算；现行值与旧值回归由 `test/contracts/bundle-contract.test.mjs` 与 K115 守，不在文档复述数字。 |
 | T-20 | 版本检查按宿主 `manager-store` 移植：`refreshProgress` 只由刷新轮写（`loading` → `checking{current,total}` → `null`）；自动检查与会话内 5 分钟 TTL 见 AE-4；单行 2s / 整轮 8s 预算与 `E_BUDGET`/`skipped` 已删除；更新在飞跳过该身份；`dropStaleVersions` 清失效结论；未查完不给状态句；字段摊平在 `checks[key]`，键仍是 `source:owner:slug`（判据 K118 / K178 / K179 / K180）。 |
-| T-21 | 产物上限同 T-16，现行值只在 `test/bundle-contract.test.mjs` 写一次。 |
+| T-21 | 产物上限同 T-16，现行值只在 `test/contracts/bundle-contract.test.mjs` 写一次。 |
 | T-22 | S1–S3 按 MIT 条款移植宿主代码：函数与小组件可逐字抄，整页不抄；不另立 `NOTICE`、不改 README 致谢；移植范围只登记在本条与 `git log`。 |
 
 ## 附录 U 添加菜单两项
@@ -190,7 +190,7 @@
 | # | 现行口径 |
 | --- | --- |
 | U-1 | 第二项复用宿主 Creator 草稿（`uiWorkspace.startSession(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })`），不自己造创建流程；不新建会话、不传自定义 preset、不改 `clearPreviousDraft`。 |
-| U-2 | `src/client/index.jsx` 的 `inject` 声明 `uiWorkspace`；两层降级：菜单打开前判 `ready = typeof uiWorkspace?.startSession === 'function'`（读本身抛错当作没有），点击时 `startSession` 抛错吞掉并返回 false；`ready` 为假时该行 `disabled`、副行 `add.createWithAgentOff`，两种都不抛错、不把整页转成错误态（`AGENTS.md` 硬约束 11）。 |
+| U-2 | `src/client/app/index.tsx` 的 `inject` 声明 `uiWorkspace`；两层降级：菜单打开前判 `ready = typeof uiWorkspace?.startSession === 'function'`（读本身抛错当作没有），点击时 `startSession` 抛错吞掉并返回 false；`ready` 为假时该行 `disabled`、副行 `add.createWithAgentOff`，两种都不抛错、不把整页转成错误态（`AGENTS.md` 硬约束 11）。 |
 
 ## 附录 V 官方列表投稿硬闸（awesome-dsh-plugin）
 
@@ -275,7 +275,7 @@
 | AE-2 | 统一详情复用 primitives `/client` 的 `DetailDocument` / `detailDocumentState` / `useDetailDocumentLabels` / `FailureNotice` / `useRetryNotice`；右轨 260px 普通流不 sticky；≤740 由 ResizeObserver 切「概述 / 版本信息」页签；Hero 48 盒 + 22 标题 + 动作区 36 高。 |
 | AE-3 | 旧单栏卡片与面包屑已退役；删除/卸载收进 36×36 `…` Menu（`MenuItemButton danger`）；删选中技能清空选中退欢迎态。 |
 | AE-4 | 版本检查会话内 5 分钟 TTL（`VERSION_TTL_MS = 300000`，仅内存、不持久化），`ensureVersions` 由桌面侧栏自动触发点亮更新圆点，手动刷新与重新检查强制；同 identity 在飞 Promise 去重；失败在 TTL 内也视为答案。 |
-| AE-5 | 产物体量门禁口径同 T-16，现行值只在 `test/bundle-contract.test.mjs` 写一次。 |
+| AE-5 | 产物体量门禁口径同 T-16，现行值只在 `test/contracts/bundle-contract.test.mjs` 写一次。 |
 | AE-6 | 字典键与值的真源是 `locale/{zh,en}.json`，键数以 `check:i18n` 输出为准（zh/en 同步、零 CJK 硬编码）；`detail.*` 计数由 K115 交叉核对。 |
 
 ## 附录 AF v1.3.0 阶段 3：市场双视图与跨页签返回
@@ -292,7 +292,7 @@
 | AF-6 | `docs/reference/host-plugin-page.md` 按 0.4 asar 整份重采，采集方式为 node 读 asar + 源码 CSS 声明值；宿主升级后整份重采，不在旧值上打补丁。 |
 | AF-7 | 产物门禁与字典口径同 T-16 / AE-6；阶段 3 精修项（文案、图标 48 框全幅铺满、启用态 primary 判定、版本卡与弹窗宽度按用途区分）以 `visual.md`、`installed-detail.md`、`client.md`、`market.md` 为现行真源。 |
 | AF-8 | 视觉精修项以 `styles.test.mjs` K136 与 `visual.md` / `visual-row.md` / `installed-detail.md` / `client.md` 为真源；产物门禁同 T-16。 |
-| AF-9 | 模块级 store 会话内详情缓存与侧栏/详情滚动偏移：重复点击已读技能不回 loading、切对话回来原位恢复；「包含的技能」用宿主 Switch；现行类名与刻度以 `styles.test.mjs` 与视觉契约为真源。 |
+| AF-9 | 运行时 store（`app/runtime.ts`）的会话内详情缓存与侧栏/详情滚动偏移：重复点击已读技能不回 loading、切对话回来原位恢复；「包含的技能」用宿主 Switch；现行类名与刻度以 `styles.test.mjs` 与视觉契约为真源。 |
 
 ## 验收
 

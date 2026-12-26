@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "skipLibCheck": true,
+    "strict": false,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "lib/ledger.js",
+    "lib/names.js",
+    "lib/shared/bounded-cache.js",
+    "lib/shared/constants.js",
+    "lib/shared/errors.js",
+    "lib/shared/fs-utils.js",
+    "lib/shared/map-limit.js",
+    "lib/shared/meta-flatten.js",
+    "lib/shared/write-lock.js",
+    "lib/local/errors.js",
+    "lib/market/errors.js",
+    "lib/market/skill-dir.js",
+    "lib/http.js",
+    "lib/loopback.js",
+    "lib/routes/wrapper.js",
+    "lib/routes/skills.js"
+  ],
+  "exclude": [
+    "node_modules",
+    "client.js"
+  ]
+}

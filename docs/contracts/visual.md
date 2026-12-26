@@ -1,9 +1,9 @@
 # 页面外壳、页头、工作区与响应式刻度
 
 > 类型：契约
-> 读者：改 `src/client/styles.js`、`header.jsx`、`page.jsx`、`sidebar-list.jsx`、`welcome-pane.jsx`、`installed-detail.jsx` 的人（行级刻度在 `docs/contracts/visual-row.md`）
-> 真源：`src/client/styles.js` 的取值是最终真源，本文件与它逐条对应；宿主侧的原始取值见 `docs/reference/host-plugin-page.md` 与 0.4.0-alpha.1 asar 源码
-> 更新触发：宿主改版（先重采 reference）或改任何 px / 令牌 / 类名时，同时改 `styles.js` 与本文件；行内元素同步改 `docs/contracts/visual-row.md`
+> 读者：改 `src/client/host-shell/layout.css`、`src/client/shared/feature.css`、`host-shell/*.tsx` 展示壳与 `src/client/app/page.tsx`、`src/client/domains/installed/sidebar.tsx`、`src/client/domains/installed/detail.tsx` 的人（行级刻度在 `docs/contracts/visual-row.md`）
+> 真源：`src/client/host-shell/layout.css` 与 `src/client/shared/feature.css`（`tokens.css` 由 `sync:host-tokens` 生成）的取值是最终真源，本文件与它们逐条对应；宿主侧的原始取值见 `docs/reference/host-plugin-page.md` 与 0.4.0-alpha.1 asar 源码
+> 更新触发：宿主改版（先重采 reference）或改任何 px / 令牌 / 类名时，同时改对应 CSS 文件与本文件；行内元素同步改 `docs/contracts/visual-row.md`
 > 规模上限：300
 
 **编号 A.1–A.9 保持原值**，阶段 2 新增 A.10（工作区、侧栏与统一详情）；A.5 / A.6 在 `docs/contracts/visual-row.md`。阶段 3 起市场页签的容器、工具栏、list 默认视图、网格保留视图与详情原语复用见 `docs/contracts/market.md` 附录 F。
@@ -158,7 +158,7 @@
 | 状态播报 | 静止态**不渲染**任何可见 `updatesNote`（旧 `.skc_status` / `status.updates*` 键退役）；仅刷新两档有视觉隐藏 `.skc_progressAnnouncement`（`role="status"`，`loading` 说 `page.loading`、`checking` 说 `page.refreshChecking`），轮次结束即退出 | `.skc_progressAnnouncement` |
 | 刷新按钮 | 高 **32px**、padding 0 12px、13/20、`radius-md`；工具条整行在**市场页签 `hidden={!onInstalled}`**（仍在 DOM）。刷新期间（整轮）图标换 `StateDot ongoing 13`、`aria-busy`/`disabled` 全程为真、再点无效，按钮只放短计数 `{current}/{total}`（`.skc_refreshCount` `tabular-nums`），`loading` 档仍显示「刷新」；`disabled = !loaded \|\| refreshing`。窄窗（`<600px` 容器）`.skc_toolbarLabel{display:none}`（计数一并隐藏），按钮 `width:32px;min-width:32px;padding-inline:0` 纯图标，`aria-label` 与 Tooltip 保留 | `.skc_addButton` / `.skc_refreshCount` / `.skc_toolbarLabel` |
 | 添加组菜单 | 宽 **320px**（`max-width: calc(100vw - 48px)`）；菜单项高 **72px**（`box-sizing:border-box`、`gap:10px`、`padding:6px 12px`）；副行 12/18 `label-secondary` 两行截断；chevron 12px；`align="end"`；两项 | `.skc_addMenu` / `.skc_addMenuItem` / `.skc_addMenuDescription` |
-| 页签总高 | **36px**；gap **22px**（≤767px gap 18）；宿主滑块隐藏；选中态 2px 下划线 `inset: auto 0 -8px`；文字 15/20（选中 500 primary / 未选 400 tertiary），min-width 44、padding 0 6px、整条 `margin-inline: -6px 0` | `.skc_pageTabList`（双类）与 `[role='tab']` |
+| 页签总高 | **36px**；gap **22px**（≤767px gap 18）；宿主滑块隐藏；选中态 2px 下划线 `inset: auto 0 -8px`；文字 15/20（选中 500 primary / 未选 400 tertiary），min-width 44、padding 0 6px、整条 `margin-inline: -6px 0` | `.skc_pageTabList`（构建期双写）与 `[role='tab']` |
 | 页签交互 | `focus-visible` 2px outline（offset 2px）与 `prefers-reduced-motion` 关闭颜色过渡 | `.skc_pageTabList.skc_pageTabList [role='tab']` |
 | 区标题 | 侧栏组标题 12/18/400 tertiary；详情轨标题 14/20/500（`.skc_detailVersionHead .skc_detailRailTitle` margin 0，配 `margin-bottom:12px`） | `.skc_groupTitle` / `.skc_detailRailTitle` |
 | 侧栏条目 | 高 **34px**（coarse 44）、padding 5 6、13/22、`radius-md`；图标槽 24（内图 22×22 `contain`、`radius-sm`、`PluginArtworkDefault size=22`、首字母 `22×22/11px`）、行内 gap 6；更新点 6×6 `state-business-primary` | `.skc_entry` / `.skc_entryIcon` / `.skc_updateDot`（A.5） |
@@ -166,9 +166,11 @@
 | 软链标记 | 高 18px，padding 0 6px，11/18，`bg-layer-3`，图标 12px | `.skc_roTag` |
 | 骨架动画 | 2s `cubic-bezier(.36,0,.64,1)` infinite，1 → .6 → 1 | `@keyframes skc-skeleton` |
 | **市场页** | 容器 / 工具栏 / list 行 / grid 保留 / 详情原语化的刻度 | 见 `docs/contracts/market.md` 附录 F（本表不重复维护市场行） |
-| **覆盖宿主 primitive 的规则** | 一律双类选择器（`.skc_x.skc_x`，特异性 (0,2,0)），取值一字不改；单类 `.skc_x` 只用于我们自画容器 | `test/styles.test.mjs` K154 |
+| **覆盖宿主 primitive 的规则** | 源码写单类 `.skc_x`，构建与测试加载器按 `host-shell/primitives.ts` 的 39 项白名单把选择器里的原语类自动展开为 `.skc_x.skc_x`（特异性 (0,2,0)，取值一字不改，实测 18 个原语类）；非原语类保持单类 | `test/client/styles.test.mjs` K154 |
 
 ### A.10 工作区、侧栏与统一详情（阶段 2，0.4.0-alpha.1 宿主实测）
+
+`layout.css` 的布局刻度经 `--skc-host-*` 取值（`tokens.css` 由 `docs/reference/host-baseline.json` 生成），本节的 px 数是其计算值。
 
 ```css
 .skc_workspace{
@@ -213,7 +215,7 @@
 }
 ```
 
-- **双栏**：桌面 `>=768` 网格 `var(--skc-mine-sidebar-width, 228px) minmax(0,1fr)`，gap 0；默认 228，范围 228–320（`workspace.js` 的 `clampSidebarWidth`、`readSidebarWidth` / `writeSidebarWidth`，键 `dsh.skill-panel.sidebar-width`，全 try/catch、`Number.isFinite → Math.round → clamp`）。拖拽手柄 `role=separator tabIndex=0 aria-orientation=vertical aria-valuemin=228 aria-valuemax=320 aria-valuenow`，左键 `setPointerCapture` + `requestAnimationFrame` 节流；键盘 Arrow±16 / Home 228 / End 320；只在桌面非 compact 渲染。**精修批 2 起桌面 `.skc_pageBody[data-workspace-desktop]` 锁外层 `overflow:hidden`，`.skc_workspace:not([data-compact])` 与 `.skc_navigationShell` 定高 `--skc-mine-available-height`，左 `.skc_scrollList` 与右 `.skc_detailPane` 各自独立滚动**（右轨 `scrollbar-gutter:stable; overscroll-behavior:contain`；`detailPaneRef` 在 `openRow`/`openPlugin`/跨 Tab 进入时回顶）；compact 态仍由外层 `[data-skc-body]` 滚动并走 `bodyRef` 逻辑。
+- **双栏**：桌面 `>=768` 网格 `var(--skc-mine-sidebar-width, 228px) minmax(0,1fr)`，gap 0；默认 228，范围 228–320（`src/client/shared/workspace.ts` 的 `clampSidebarWidth`、`readSidebarWidth` / `writeSidebarWidth`，键 `dsh.skill-panel.sidebar-width`，全 try/catch、`Number.isFinite → Math.round → clamp`）。拖拽手柄 `role=separator tabIndex=0 aria-orientation=vertical aria-valuemin=228 aria-valuemax=320 aria-valuenow`，左键 `setPointerCapture` + `requestAnimationFrame` 节流；键盘 Arrow±16 / Home 228 / End 320；只在桌面非 compact 渲染。**精修批 2 起桌面 `.skc_pageBody[data-workspace-desktop]` 锁外层 `overflow:hidden`，`.skc_workspace:not([data-compact])` 与 `.skc_navigationShell` 定高 `--skc-mine-available-height`，左 `.skc_scrollList` 与右 `.skc_detailPane` 各自独立滚动**（右轨 `scrollbar-gutter:stable; overscroll-behavior:contain`；`detailPaneRef` 在 `openRow`/`openPlugin`/跨 Tab 进入时回顶）；compact 态仍由外层 `[data-skc-body]` 滚动并走 `bodyRef` 逻辑。
 - **侧栏搜索**：`padding-block:14px`、高 32、`radius-md`、`.5px border-l4`、`IconSearchOutlineRegular 11`、13/18（coarse 16/24）、实时无防抖、Escape 清空、有值显示 24×24 清除按钮（`onMouseDown preventDefault` 保持焦点）；小写归一化子串匹配名称 / 描述 / 来源 / 插件名，**零 `new RegExp`**；搜索头固定 `.5px solid transparent` 底线，滚动 >0 时切 `data-scrolled` 将 `border-bottom-color` 换成 `var(--dsw-alias-border-l3)`，不插删分割线 DOM。
 - **分组**：已安装 → 本地 → 内置；组距 24、组标题 14/20、头下边距 8、条目 gap 2；单组 >10 默认折叠（选中不在前 10 则占末位槽），展开按钮高 28（coarse 44）带 `aria-expanded`；搜索临时展开全部命中、隐藏展开按钮、仅留有命中的组（非搜索态也过滤 0 项空分组）；**搜索过滤掉当前选中项时右侧详情保持**。默认不自动选中首项，未选中显示欢迎态（`.skc_welcome`）。
 - **紧凑 ≤767**：单列；未选中只显侧栏；选中隐藏侧栏 + 详情屏 + `.skc_mobileBar`（sticky top 53 z2、padding 8 20、底线 `.5px border-l3`、返回按钮高 32 / coarse 44 + `IconChevronLeftOutlineMedium 18`）。返回恢复列表滚动；跨 768 缩窄/拉宽按选中态切列，已选中保留详情。
@@ -229,5 +231,5 @@
 
 ## 验收
 
-- `test/styles.test.mjs` 逐条守本表与 `styles.js` 的取值对应；`test/view-page.test.mjs`、`test/view-skeleton.test.mjs`、`test/view-row.test.mjs`、`test/view-installed-detail.test.mjs` 守 A.2 / A.3 / A.7 / A.10 的结构面。
-- A.9 / A.10 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`（已按 0.4.0-alpha.1 重采），再改本表与 `styles.js`。市场 list/grid 与详情原语化的刻度在 `market.md` 附录 F 与 `test/market-phase3.test.mjs` 对照。
+- `test/client/styles.test.mjs` 逐条守本表与三份 CSS 文件的取值对应；`test/client/view-page.test.mjs`、`test/client/view-skeleton.test.mjs`、`test/client/view-row.test.mjs`、`test/client/view-installed-detail.test.mjs` 守 A.2 / A.3 / A.7 / A.10 的结构面。
+- A.9 / A.10 是真机复量的入口：宿主升级后先重采 `docs/reference/host-plugin-page.md`（已按 0.4.0-alpha.1 重采），再改本表与对应 CSS 文件。市场 list/grid 与详情原语化的刻度在 `market.md` 附录 F 与 `test/client/market-phase3.test.mjs` 对照。

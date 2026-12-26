@@ -2,13 +2,13 @@
 
 > 类型：契约
 > 读者：改 `lib/classify.js`、`lib/scan.js`、`lib/frontmatter.js`、`lib/registry.js` 或要读 payload 的人
-> 真源：上述模块的导出签名与 `test/classify.test.mjs`、`test/scan.test.mjs`、`test/frontmatter.test.mjs`
+> 真源：上述模块的导出签名与 `test/unit/classify.test.mjs`、`test/unit/scan.test.mjs`、`test/unit/frontmatter.test.mjs`
 > 更新触发：改 payload 字段、判据阶梯、rank 反推表或 frontmatter 读写规则时同步改 §3.1 / §3.2；市场类型与归一化在 `docs/contracts/market-data.md` §3.8
 > 规模上限：300
 
 编号 §3.1 / §3.2 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号 `EX/` `PROF/` `SHELL/` `HIDDER/` 的定义见 `docs/reference/host-plugin-page.md` §1。
 
-§3.2.5（`src/client/model.js`）见 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）见 `docs/contracts/routes.md`，§3.8（市场类型与归一化）见 `docs/contracts/market-data.md`，编号不变。
+§3.2.5（`src/client/domains/installed/model.ts`）见 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）见 `docs/contracts/routes.md`，§3.8（市场类型与归一化）见 `docs/contracts/market-data.md`，编号不变。
 
 ## 范围
 
@@ -167,4 +167,4 @@ parseFrontmatter(text: string): Frontmatter
 
 ## 验收
 
-用例编号即验收：K1–K5（判据阶梯 / rank / 同名裁决，`test/classify.test.mjs`）、K7–K10（frontmatter 保真，`test/frontmatter.test.mjs`）、K11–K12（扫描，`test/scan.test.mjs`）。市场类型的那一半见 `docs/contracts/market-data.md` 的验收。
+用例编号即验收：K1–K5（判据阶梯 / rank / 同名裁决，`test/unit/classify.test.mjs`）、K7–K10（frontmatter 保真，`test/unit/frontmatter.test.mjs`）、K11–K12（扫描，`test/unit/scan.test.mjs`）。市场类型的那一半见 `docs/contracts/market-data.md` 的验收。

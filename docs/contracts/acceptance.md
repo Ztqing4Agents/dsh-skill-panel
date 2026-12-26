@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：验收人（人或 agent）——回答「怎样算通过」「编号怎么发」
-> 真源：`npm test` 与 `npm run check` 的八道门；本文件只解释分层与编号规则，不记用例数
+> 真源：`npm test` 与 `npm run check` 的九道门；本文件只解释分层与编号规则，不记用例数
 > 更新触发：新增门禁、改分层或改验收口径时同步改本文件；新增用例编号落在 `docs/contracts/acceptance-cases.md`
 > 规模上限：300
 
@@ -22,9 +22,9 @@
 
 | 层 | 判定标准 | 模块 | 测试手段 |
 | --- | --- | --- | --- |
-| **L1 纯函数** | 无 I/O、无 `Date`、无 `Math.random`、无 DOM | `lib/names.js`、`lib/loopback.js`、`lib/http.js`（`asJsonObject`）、`lib/frontmatter.js`、`lib/classify.js`、`lib/ledger.js`（解析半）、`lib/provider-toggles.js`（序列化半）、`lib/market/identity.js`、`src/client/model.js`、`src/client/market-model.js` | `node --test`，直接 import ESM，**不需要构建、不需要浏览器** |
+| **L1 纯函数** | 无 I/O、无 `Date`、无 `Math.random`、无 DOM | `lib/names.js`、`lib/loopback.js`、`lib/http.js`（`asJsonObject`）、`lib/frontmatter.js`、`lib/classify.js`、`lib/ledger.js`（解析半）、`lib/provider-toggles.js`（序列化半）、`lib/market/identity.js`、`src/client/domains/installed/model.ts`、`src/client/domains/market/model.ts` | `node --test`，直接 import ESM，**不需要构建、不需要浏览器** |
 | **L2 需临时目录 / 假请求** | 真实读写临时文件，或手工构造 `{socket, headers}` 对象 | `lib/scan.js`、`lib/write-skill.js`、`lib/routes.js` 与 `lib/routes/**`、`lib/provider-toggles.js`（读写半） | `node --test` + `fs.mkdtemp(os.tmpdir())`，每个用例自建 fixture 树，结束时 `rm -rf` |
-| **L3 需假 DOM** | 组件树结构（不是几何） | `src/client/page.jsx`、`sidebar-list.jsx`、`welcome-pane.jsx`、`installed-detail.jsx`、`plugin-detail.jsx`、`toast.jsx` | **`renderToStaticMarkup`**（`react-dom/server`）把组件渲染成字符串再断言结构；**不用 jsdom**：我们只验 DOM 结构与 ARIA，不验样式计算 |
+| **L3 需假 DOM** | 组件树结构（不是几何） | `src/client/app/page.tsx`、`domains/installed/sidebar.tsx`、`domains/installed/detail.tsx`、`domains/installed/dialogs.tsx`、`shared/toast.tsx` | **`renderToStaticMarkup`**（`react-dom/server`）把组件渲染成字符串再断言结构；**不用 jsdom**：我们只验 DOM 结构与 ARIA，不验样式计算 |
 | **L4 只能真机** | 像素几何、令牌解析、滚动停靠、深色模式、热刷新 | —— | 见文末「真机才能验证的项」清单，人工按 `docs/contracts/visual.md` A.9 的度量表逐项量 |
 
 > `renderToStaticMarkup` 能覆盖的边界：组件必须接受显式 props（不允许在组件里直接 `fetch` 或读 `window`）。因此 `SkillsPage` 只从 `store` + `api` props 取数据，`PageHeader` 是纯 props 的 52px sticky 页头条（无 DOM 量测、无 effect），字符串渲染即可完整覆盖结构。
@@ -58,7 +58,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 | **K11** | 扫描跳过噪声 | `fixtures/skills-messy` 扫描结果不含 `.DS_Store`、不含无 `name`/`description` 的条目、不含非法 name | L2 |
 | **K12** | 软链识别 | `fixtures/skills-symlink` 条目 `symlink === true`、`path === null`、`realPath` 指向 target | L2 |
 | **K13** | 原子写 + 回滚 | 写入后内容等于 `next`；把 rename 目标设为不可写目录 ⇒ `E_WRITE_FAILED` 且原文件字节不变 | L2 |
-| **K14** | 指纹变化 + 写入状态表 | 写入窗口内文件被外部改 size（经 `writeDisableFlag` 的 `beforeVerify` 注入口，不靠 `touch` 抢时序）⇒ 409 `E_FILE_CHANGED`，外部字节留在盘上、面板的写入不落盘、无 `.tmp` 残留；`sameFingerprint` 的 size/mtimeMs/ino/dev 四字段任一不同即判为已变；导出的冻结表 `WRITE_STATUS` 六个码逐条对表（四个 409 + `E_VERIFY_FAILED`/`E_WRITE_FAILED` 两个 500）且表外的码兜底 500，status 与信封 `code` 成对（不出「409 配 `E_INTERNAL`」）；`asLocalError({code}).status === WRITE_STATUS[code]` 在它认识的那三个 409 码上是钉子——`E_FILE_CHANGED`/`E_VERIFY_FAILED`/`E_WRITE_FAILED` 不在 `asLocalError` 已知集，只经 `statusOf` 出站（`routes.md` §8.1）；403 围栏与 2xx 都不进表 | L2 · `test/write-skill.test.mjs` + `test/routes.test.mjs` |
+| **K14** | 指纹变化 + 写入状态表 | 写入窗口内文件被外部改 size（经 `writeDisableFlag` 的 `beforeVerify` 注入口，不靠 `touch` 抢时序）⇒ 409 `E_FILE_CHANGED`，外部字节留在盘上、面板的写入不落盘、无 `.tmp` 残留；`sameFingerprint` 的 size/mtimeMs/ino/dev 四字段任一不同即判为已变；导出的冻结表 `WRITE_STATUS` 六个码逐条对表（四个 409 + `E_VERIFY_FAILED`/`E_WRITE_FAILED` 两个 500）且表外的码兜底 500，status 与信封 `code` 成对（不出「409 配 `E_INTERNAL`」）；`asLocalError({code}).status === WRITE_STATUS[code]` 在它认识的那三个 409 码上是钉子——`E_FILE_CHANGED`/`E_VERIFY_FAILED`/`E_WRITE_FAILED` 不在 `asLocalError` 已知集，只经 `statusOf` 出站（`routes.md` §8.1）；403 围栏与 2xx 都不进表 | L2 · `test/unit/write-skill.test.mjs` + `test/routes/routes.test.mjs` |
 | **K15** | provider 存储损坏降级 | `provider-toggles.json` 内容为 `{`、`[]`、`{"version":9}`、超 64 KiB ⇒ `read()` 返回空集且不抛；`stat` 非 `ENOENT` 错误（如 EACCES）同样降级为空集并留 `provider-toggles:unreadable` 诊断 | L1/L2 |
 | **K16** | provider 存储幂等 | 连续两次停用同一身份 ⇒ 文件里 1 条；启用不存在的身份 ⇒ 文件字节不变；并发 8 个不同身份停用不丢、同身份停/启竞态与最后一次一致；失败后队列不 poison，下次 setEnabled 仍成功；无 `.tmp` 残留 | L2 |
 | **K17** | loopback 围栏 | `{socket:{remoteAddress:'127.0.0.1'}, headers:{host:'127.0.0.1:5173'}}` ⇒ true；改成 `10.0.0.2` / `host:'evil.com'` / 带 `x-forwarded-for` / `sec-fetch-site:'cross-site'` ⇒ false | L1 |
@@ -70,7 +70,7 @@ fixtures/skills-messy/       ← .DS_Store、点文件、无 frontmatter 目录�
 | **K23** | 分组与欢迎态 | payload 三组 | 侧栏组序 已安装→本地→内置；组标题 14/20/400 tertiary、组距 24、条目 gap 2；默认不自动选中首项，右侧欢迎态（有技能未选中 / 暂无技能两态，120×120 图标 + 16/24 + 14/20）；>10 默认折叠、选中不在前 10 占末位槽、展开按钮 28/触屏 44 `aria-expanded`；搜索临时展开命中、隐藏展开按钮、只留命中组 | L3 |
 | **K24** | 首屏 loading / error | 无 payload | loading 工作区显示 `.skc_workspaceLoading[role=status]`「正在读取技能…」，无旧骨架卡；error 显示 `.skc_failure` alert + 重试按钮 | L3 |
 | **K25** | 两个页签 | 默认 / 切市场 | 默认已安装（两个 `role=tab`）；切市场挂载 `.skc_marketSection`，`.skc_workspace` 退场，页头工具条整行 `hidden` | L3 |
-| **K26** | 页头不渲染计数与可见更新句 | 0.4 页头 | 整棵树没有 `.skc_status`（无论检测结论是否齐全），不出现「共 N 个技能」「个已停用」与旧 `updatesNote` 文案；结论只在侧栏 `.skc_updateDot` 与详情版本区块 | L3 · `test/view-page.test.mjs` |
+| **K26** | 页头不渲染计数与可见更新句 | 0.4 页头 | 整棵树没有 `.skc_status`（无论检测结论是否齐全），不出现「共 N 个技能」「个已停用」与旧 `updatesNote` 文案；结论只在侧栏 `.skc_updateDot` 与详情版本区块 | L3 · `test/client/view-page.test.mjs` |
 | **K27** | 不硬编码中文 | `scripts/check-i18n.mjs`：`src/client/**` 与 `lib/**` 的 CJK 计数为 0；`zh.json`/`en.json` 键集相等；`panel.label`（侧栏行）与 `meta.title`（插件名）各自取值、允许不同 | 门禁 |
 
 #### D.4 验收口径（A 组：通过标准，每条都能现场执行）

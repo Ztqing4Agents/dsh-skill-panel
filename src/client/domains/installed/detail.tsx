@@ -1,0 +1,702 @@
+/**
+ * The installed-tab detail surfaces in one module: the unified skill detail, the builtin
+ * provider detail, the empty-pane welcome state and the two shared controls.
+ */
+import { useEffect, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Check, DetailData, RowRuntime, SkillRow, Translate } from '../../shared/types.ts';
+import type { PluginBlock } from './model.ts';
+
+/** Props of the unified installed-skill detail. */
+interface InstalledDetailProps {
+  detail: DetailData | null;
+  row: SkillRow | null | undefined;
+  rows: Map<string, RowRuntime> | null | undefined;
+  t: Translate;
+  status: string;
+  check?: Check | null;
+  updating?: boolean;
+  deleting?: boolean;
+  iconUrl?: string | null;
+  title: string;
+  expanded?: boolean;
+  updateTarget?: string | null;
+  deleteOpen?: boolean;
+  onRetry?: () => void;
+  onToggle?: (row: SkillRow, enabled: boolean) => void;
+  onCheck?: (row: SkillRow) => void;
+  onUpdate?: (row: SkillRow, to: string) => Promise<void> | void;
+  onExpand?: (next: boolean) => void;
+  onUpdatePrompt?: (target: string | null) => void;
+  onDeletePrompt?: (open: boolean) => void;
+  onDelete?: (row: SkillRow) => void;
+  origin?: string | null;
+  onBackToMarket?: () => void;
+}
+import {
+  Button,
+  DetailDocument,
+  FailureNotice,
+  Menu,
+  MenuItemButton,
+  StateDot,
+  Tag,
+  Switch,
+  PluginArtworkDefault,
+  detailDocumentState,
+  useDetailDocumentLabels,
+  useRetryNotice,
+  IconCheckOutlineRegular,
+  IconChevronLeftOutlineMedium,
+  IconEllipsisOutlineRegular,
+  IconLinkOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconTrashOutlineRegular,
+  IconDisableOutlineRegular,
+  IconEnableFillMedium,
+} from '../../host-shell/primitives.ts';
+import { DetailFrame, DetailHero, DetailRailSection } from '../../host-shell/detail-shell.tsx';
+import { WelcomeSurface } from '../../host-shell/master-detail.tsx';
+import { IconTile } from '../../host-shell/discover-shell.tsx';
+import { MarkdownBoundary } from '../../shared/markdown.tsx';
+import { UpdateConfirm } from '../market/confirm.tsx';
+import { DeleteConfirm } from './dialogs.tsx';
+import { cn } from '../../styles.ts';
+import {
+  clockText,
+  dateText,
+  deletable,
+  identityOf,
+  isPending,
+  newerVersions,
+  rowKey,
+  switchMode,
+  verdictOf,
+} from './model.ts';
+import { safeExternalUrl } from '../../shared/workspace.ts';
+
+/**
+ * The unified installed-skill detail: hero identity + actions, a direct skill description
+ * document, and a normal-flow metadata/version rail. On a narrow container (<=740px,
+ * observed with ResizeObserver) the rail becomes a second segmented tab.
+ */
+/**
+ * Render the detail view of one installed skill.
+ * @param {object} props - detail state, row, runtime rows, translator, verdict and handlers.
+ * @returns {import('react').ReactElement} the detail view.
+ */
+export function InstalledDetail({
+  detail, row, rows, t, status, check = null, updating = false, deleting = false, iconUrl = null,
+  title, expanded = false, updateTarget = null, deleteOpen = false, onRetry, onToggle,
+  onCheck, onUpdate, onExpand, onUpdatePrompt, onDeletePrompt, onDelete,
+  origin = null, onBackToMarket,
+}: InstalledDetailProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const key = row === null || row === undefined ? '' : rowKey(row);
+
+  const documentLabels = useDetailDocumentLabels({
+    title: t('detail.documentTitle'),
+    loading: t('detail.loading'),
+    retry: t('detail.retry'),
+    copy: t('markdown.codeCopy'),
+    copied: t('markdown.codeCopied'),
+    codeBlock: t('markdown.codePlain'),
+    wrap: t('markdown.codeWrap'),
+    unwrap: t('markdown.codeUnwrap'),
+    footnotes: t('markdown.footnotes'),
+  });
+  const retryNotice = useRetryNotice(
+    status === 'error' ? t('detail.error') : undefined,
+    status === 'loading',
+    () => onRetry?.(),
+  );
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [key]);
+
+  if (row === null || row === undefined) {
+    return (
+      <div className={cn('detail')} data-skc-detail-missing="">
+        <FailureNotice message={t('error.E_NOT_FOUND')} />
+      </div>
+    );
+  }
+
+  const data = status === 'ready' ? detail?.data ?? null : null;
+  const body = typeof data?.body === 'string' && data.body.trim() !== '' ? data.body : null;
+  const rawReason = rows?.get?.(key)?.reason ?? null;
+  const reason = typeof rawReason === 'string' && rawReason !== '' ? rawReason : null;
+  const mode = switchMode(row);
+  const upstream = row.upstream ?? null;
+  const version = typeof row.version === 'string' && row.version !== '' ? row.version : null;
+  const base = typeof row.realPath === 'string' && row.realPath !== ''
+    ? row.realPath
+    : (typeof row.path === 'string' && row.path !== '' ? row.path : null);
+  const dir = base === null ? null : base.replace(/\/[^/]+$/, '');
+  const codeSource = dir === null
+    ? null
+    : (upstream === null
+      ? (row.symlink === true ? `link:${dir}` : dir)
+      : (version === null ? `${upstream.owner}/${upstream.slug}` : `${upstream.owner}/${upstream.slug}@${version}`));
+  const sourceLabel = upstream !== null
+    ? t(`market.source.${upstream.sourceId}`)
+    : (row.partition === 'builtin' ? t('detail.sourceBuiltin') : t('detail.sourceLocal'));
+  const identity = upstream === null ? '' : identityOf(upstream);
+  const verdict = identity !== '' && check !== null && check.key === identity ? check : null;
+  const busy = verdict?.busy === true;
+  const face = version === null ? 'failed' : verdictOf(verdict, version);
+  const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
+  const updateLabel = t(updating ? 'detail.updating' : 'detail.updateTo', { version: candidate });
+  const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
+  const checkedAt = clockText(typeof verdict?.at === 'number' && Number.isFinite(verdict.at) ? verdict.at : null);
+  const showAt = (face === 'upToDate' || face === 'available') && checkedAt !== '';
+  const faceText = face === 'upToDate'
+    ? t('detail.upToDate')
+    : (face === 'available'
+      ? t('detail.newerVersion', { version: candidate })
+      : (face === 'offline'
+        ? t('detail.checkOffline')
+        : (face === 'failed' ? t('detail.checkFailed') : t('detail.checking'))));
+  const showMark = face === 'upToDate';
+  const showUpdate = face === 'available' && candidate !== '' && row.symlink !== true;
+  const canUninstall = deletable(row);
+  const directUninstall = canUninstall && reason !== null;
+  const repoUrl = safeExternalUrl(data?.repoUrl);
+  const showVersion = upstream !== null && row.symlink !== true;
+
+  let document;
+  if (status === 'error') {
+    document = (
+      <FailureNotice
+        message={retryNotice.message ?? t('detail.error')}
+        retryLabel={t('detail.retry')}
+        retryBusy={retryNotice.retryBusy}
+        retryFailed={retryNotice.retryFailed}
+        onRetry={retryNotice.onRetry}
+      />
+    );
+  } else if (status === 'loading') {
+    document = (
+      <div className={cn('detailDocumentLoading')}>
+        <DetailDocument
+          state={detailDocumentState({ status: 'loading' })}
+          labels={documentLabels}
+          onRetry={() => onRetry?.()}
+        />
+      </div>
+    );
+  } else if (body === null) {
+    document = <p className={cn('detailNoBody')}>{t('detail.noBody')}</p>;
+  } else {
+    document = (
+      <MarkdownBoundary key={body} text={body} fallback={<p className={cn('detailBody')}>{body}</p>}>
+        <DetailDocument
+          state={detailDocumentState({ status: 'ready', markdown: body })}
+          labels={documentLabels}
+          onRetry={() => onRetry?.()}
+        />
+      </MarkdownBoundary>
+    );
+  }
+
+  const versionBlock = showVersion ? (
+    <DetailRailSection versionFace={face}>
+      <div className={cn('detailVersionHead')}>
+        <h3 className={cn('detailRailTitle')}>{t('detail.sectionVersion')}</h3>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={cn('detailRecheck')}
+          disabled={busy || updating}
+          onClick={() => onCheck?.(row)}
+          icon={busy || updating
+            ? <StateDot state="ongoing" size={13} />
+            : <IconRefreshOutlineRegular size={13} />}
+        >
+          {t(updating ? 'detail.updating' : (busy ? 'detail.checking' : 'detail.checkAgain'))}
+        </Button>
+      </div>
+      <div className={cn('detailVersionCard')}>
+        <div className={cn('detailVersionRow')}>
+          {showMark
+            ? <span className={cn('detailVersionMark')} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
+            : null}
+          <div className={cn('detailVersionText')}>
+            <p className={cn('detailVersionTitle')}>{faceText}</p>
+            {showAt ? <p className={cn('detailCheckedAt')}>{t('detail.checkedAt', { time: checkedAt })}</p> : null}
+          </div>
+        </div>
+      </div>
+      {face === 'available' && newer.count > 0 ? (
+        <Button
+          variant="outline"
+          size="sm"
+          aria-expanded={expanded}
+          onClick={() => onExpand?.(!expanded)}
+        >
+          {expanded ? t('detail.collapse') : t('detail.newVersionCount', { count: newer.count })}
+        </Button>
+      ) : null}
+      {face === 'available' && expanded ? (
+        <ul className={cn('detailVersionList')}>
+          {newer.items.map((entry, index) => {
+            const current = entry.version === version;
+            const offered = index === 0 && entry.version === candidate;
+            return (
+              <li className={cn('detailVersionItem')} key={entry.version}>
+                <span>
+                  {t('market.metaVersion', { version: entry.version })}
+                  {Number.isFinite(entry.publishedAt)
+                    ? <span className={cn('marketScope')}> {t('detail.publishedAt', { date: dateText(entry.publishedAt) })}</span>
+                    : null}
+                </span>
+                {current
+                  ? <Tag tone="neutral">{t('market.installed')}</Tag>
+                  : (offered
+                    ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={updating || busy}
+                        onClick={() => onUpdatePrompt?.(entry.version)}
+                      >
+                        {t('detail.updateTo', { version: entry.version })}
+                      </Button>
+                    )
+                    : null)}
+              </li>
+            );
+          })}
+          {newer.more > 0 ? (
+            <li className={cn('detailVersionItem')}>
+              <span className={cn('marketScope')}>{t('detail.moreNewVersions', { count: newer.more })}</span>
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+    </DetailRailSection>
+  ) : null;
+
+  const rail = (
+    <>
+      {versionBlock}
+      <DetailRailSection>
+        {showVersion ? null : <h3 className={cn('detailRailTitle')}>{t('detail.sectionInfo')}</h3>}
+        <dl className={cn('detailFacts')}>
+          {version === null ? null : (
+            <div>
+              <dt>{t('detail.factVersion')}</dt>
+              <dd><code>{version}</code></dd>
+            </div>
+          )}
+          <div>
+            <dt>{t('detail.factSource')}</dt>
+            <dd>{sourceLabel}</dd>
+          </div>
+          {upstream === null ? null : (
+            <div>
+              <dt>{t('detail.factCodeSource')}</dt>
+              <dd><code>{codeSource}</code></dd>
+            </div>
+          )}
+          {dir === null ? null : (
+            <div>
+              <dt>{t('detail.factInstallPath')}</dt>
+              <dd><code>{dir}</code></dd>
+            </div>
+          )}
+          {repoUrl === null ? null : (
+            <div>
+              <dt>{t('detail.factRepo')}</dt>
+              <dd>
+                <a className={cn('detailRepoLink')} href={repoUrl} target="_blank" rel="noopener noreferrer">
+                  {repoUrl}
+                  <IconLinkOutlineRegular size={12} aria-hidden="true" />
+                </a>
+              </dd>
+            </div>
+          )}
+        </dl>
+      </DetailRailSection>
+    </>
+  );
+
+  const hero = (
+    <>
+      {origin === 'market' ? (
+        <button type="button" className={cn('detailBack')} onClick={() => onBackToMarket?.()}>
+          <IconChevronLeftOutlineMedium size={16} aria-hidden="true" />
+          <span>{t('market.detailBack')}</span>
+        </button>
+      ) : null}
+      <DetailHero
+        icon={(
+          <IconTile
+            iconUrl={iconUrl}
+            title={row.name}
+            baseClass="detailHeroIcon"
+            imageClass="detailHeroImg"
+          />
+        )}
+        title={title ?? row.name}
+        tags={(
+          <>
+            {version === null ? null : <Tag tone="neutral">{t('market.metaVersion', { version })}</Tag>}
+            {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
+          </>
+        )}
+        callName={title && title !== row.name ? row.name : null}
+        description={row.description === '' ? null : row.description}
+      />
+      {reason === null ? null : <p className={cn('reason')} role="alert">{reason}</p>}
+      <div className={cn('detailActions')}>
+        {showUpdate ? (
+          <Button
+            variant="primary"
+            size="md"
+            className={cn('detailActionButton')}
+            disabled={updating || busy || deleting}
+            onClick={() => onUpdatePrompt?.(candidate)}
+            aria-label={updateLabel}
+            icon={updating
+              ? <StateDot state="ongoing" size={13} />
+              : <IconRefreshOutlineRegular size={13} />}
+          >
+            {updateLabel}
+          </Button>
+        ) : null}
+        {mode === null
+          ? (row.readonlyReason === 'symlink' ? <ReadonlyTag row={row} t={t} /> : null)
+          : (
+            <EnableControl
+              row={row}
+              t={t}
+              pending={isPending(rows, key) || updating || deleting}
+              onToggle={onToggle}
+              primary={!showUpdate}
+            />
+          )}
+        {directUninstall ? (
+          <Button
+            variant="outline"
+            size="md"
+            className={cn('detailDanger', 'detailActionButton')}
+            disabled={deleting || updating || busy}
+            onClick={() => onDeletePrompt?.(true)}
+            aria-label={t('detail.uninstall')}
+            icon={deleting
+              ? <StateDot state="ongoing" size={13} />
+              : <IconTrashOutlineRegular size={13} />}
+          >
+            {t('detail.uninstall')}
+          </Button>
+        ) : null}
+        {canUninstall && !directUninstall ? (
+          <span className={cn('detailSecondaryActions')}>
+            <Menu
+              open={menuOpen}
+              onClose={() => setMenuOpen(false)}
+              align="end"
+              portal={typeof document !== 'undefined'}
+              autoFocus
+              anchor={(
+                <Button
+                  variant="outline"
+                  size="md"
+                  className={cn('detailActionButton', 'detailMoreAction')}
+                  aria-label={t('detail.moreActions')}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  disabled={deleting || updating || busy}
+                  onClick={() => setMenuOpen((open) => !open)}
+                  onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
+                    if (menuOpen || event.key !== 'ArrowDown') return;
+                    event.preventDefault();
+                    setMenuOpen(true);
+                  }}
+                >
+                  <IconEllipsisOutlineRegular size={16} aria-hidden="true" />
+                </Button>
+              )}
+            >
+              <MenuItemButton
+                danger
+                disabled={deleting || updating || busy}
+                icon={<IconTrashOutlineRegular size={16} />}
+                onSelect={() => {
+                  setMenuOpen(false);
+                  onDeletePrompt?.(true);
+                }}
+              >
+                {t('detail.uninstall')}
+              </MenuItemButton>
+            </Menu>
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+
+  const main = (
+    <>
+      <div className={cn('detailDocument')}>{document}</div>
+      {data?.truncated === true ? <p className={cn('marketScope')}>{t('detail.truncated')}</p> : null}
+    </>
+  );
+
+  return (
+    <DetailFrame
+      rootAttrs={{ 'data-skc-installed-detail': key }}
+      resetKey={key}
+      labels={{
+        tabsLabel: t('detail.tabsLabel'),
+        overviewLabel: t('detail.tabOverview'),
+        railLabel: t(showVersion ? 'detail.sectionVersion' : 'detail.sectionInfo'),
+      }}
+      hero={hero}
+      main={main}
+      rail={rail}
+    >
+      {deleteOpen && canUninstall ? (
+        <DeleteConfirm
+          name={title ?? row.name}
+          target={dir ?? ''}
+          t={t}
+          onCancel={() => onDeletePrompt?.(false)}
+          onConfirm={() => onDelete?.(row)}
+        />
+      ) : null}
+      {updateTarget === null ? null : (
+        <UpdateConfirm
+          name={title ?? row.name}
+          sourceId={upstream?.sourceId ?? ''}
+          from={version ?? ''}
+          to={updateTarget}
+          target={dir ?? ''}
+          fromOwner={typeof upstream?.owner === 'string' ? upstream.owner : ''}
+          toOwner={typeof verdict?.resolvedOwner === 'string' ? verdict.resolvedOwner : ''}
+          t={t}
+          busy={updating}
+          onCancel={() => onUpdatePrompt?.(null)}
+          onConfirm={async () => {
+            const to = updateTarget;
+            try {
+              await onUpdate?.(row, to);
+            } finally {
+              onUpdatePrompt?.(null);
+            }
+          }}
+        />
+      )}
+    </DetailFrame>
+  );
+}
+
+/**
+ * One builtin provider package's unified detail: the same hero, direct content column and
+ * normal-flow metadata rail as a skill detail, with the package's skill rows and their
+ * switches in the main column.
+ */
+/**
+ * One builtin skill inside the provider detail.
+ * @param {{row: object, t: Function, rows: Map<string, object>, onToggle: Function}} props - row and handlers.
+ * @returns {import('react').ReactElement} the information row.
+ */
+function SkillCallRow({ row, t, rows, onToggle }: { row: SkillRow; t: Translate; rows: Map<string, RowRuntime>; onToggle?: (row: SkillRow, enabled: boolean) => void }) {
+  const key = rowKey(row);
+  const mode = switchMode(row);
+  const pending = isPending(rows, key);
+  return (
+    <div className={cn('callRow')} data-skc-row={key}>
+      <IconTile title={row.name} baseClass="callIcon" imageClass="callIconImg" />
+      <div className={cn('callBody')}>
+        <p className={cn('callName')}>{row.displayName ?? row.name}</p>
+        {row.description === '' ? null : <p className={cn('callDesc')}>{row.description}</p>}
+        {row.displayName && row.displayName !== row.name
+          ? <p className={cn('callCallName')}>{row.name}</p>
+          : null}
+      </div>
+      <div className={cn('detailCallEnd')}>
+          <span className={cn('pluginState')} data-enabled={row.enabled === true}>
+            {pending
+              ? <StateDot state="ongoing" size={13} />
+              : <span className={cn('pluginDot', row.enabled === true ? null : 'pluginDotOff')} aria-hidden="true" />}
+            {t(row.enabled === true ? 'plugin.running' : 'plugin.stopped')}
+          </span>
+        {mode === null
+          ? (row.readonlyReason === 'symlink' ? <ReadonlyTag row={row} t={t} /> : null)
+          : (
+            <Switch
+              checked={row.enabled === true}
+              disabled={pending}
+              label={t(row.enabled === true ? 'row.disable' : 'row.enable', { name: row.name })}
+              onChange={(next: boolean) => onToggle?.(row, next)}
+            />
+          )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Render one builtin package's unified detail.
+ * @param {{block: object, t: Function, rows: Map<string, object>, onToggle: Function}} props - block and handlers.
+ * @returns {import('react').ReactElement} the detail.
+ */
+export function PluginDetail({ block, t, rows, onToggle }: { block: PluginBlock; t: Translate; rows: Map<string, RowRuntime>; onToggle?: (row: SkillRow, enabled: boolean) => void }) {
+  const running = block.skills.filter((row) => row.enabled === true).length;
+  return (
+    <DetailFrame
+      rootAttrs={{ 'data-skc-plugin-detail': block.provider, 'data-skc-plugin-pkg': block.key }}
+      resetKey={block.key}
+      labels={{
+        tabsLabel: t('detail.tabsLabel'),
+        overviewLabel: t('detail.tabOverview'),
+        railLabel: t('detail.sectionInfo'),
+      }}
+      hero={(
+        <DetailHero
+          icon={(
+            <IconTile
+              iconUrl={block.iconUrl ?? null}
+              title={block.key}
+              baseClass="detailHeroIcon"
+              imageClass="detailHeroImg"
+              artwork={<PluginArtworkDefault size={36} />}
+            />
+          )}
+          title={block.key}
+          tags={block.version === null
+            ? null
+            : <Tag tone="neutral">{t('market.metaVersion', { version: block.version })}</Tag>}
+          description={block.description}
+        />
+      )}
+      main={(
+        <section className={cn('marketDetailSection')}>
+          <div className={cn('sectionHead')}>
+            <h3 className={cn('detailRailTitle')}>{t('plugin.skills')}</h3>
+            <span className={cn('pluginCount')}>
+              {t('plugin.countRunning', { count: block.skills.length, running })}
+            </span>
+          </div>
+          <div className={cn('callList')}>
+            {block.skills.map((row) => (
+              <SkillCallRow key={row.name} row={row} t={t} rows={rows} onToggle={onToggle} />
+            ))}
+          </div>
+        </section>
+      )}
+      rail={(
+        <DetailRailSection>
+          <h3 className={cn('detailRailTitle')}>{t('detail.sectionInfo')}</h3>
+          <dl className={cn('detailFacts')}>
+            <div>
+              <dt>{t('detail.factPackage')}</dt>
+              <dd><code>{block.key}</code></dd>
+            </div>
+            {block.version === null ? null : (
+              <div>
+                <dt>{t('detail.factVersion')}</dt>
+                <dd><code>{block.version}</code></dd>
+              </div>
+            )}
+            <div>
+              <dt>{t('detail.factSource')}</dt>
+              <dd>{t('detail.sourceBuiltin')}</dd>
+            </div>
+          </dl>
+        </DetailRailSection>
+      )}
+    />
+  );
+}
+
+/**
+ * The installed workspace's empty right pane: a centered welcome state used both when
+ * the library is empty and when skills exist but none is selected yet.
+ *
+ * The illustration is a static 96x96 layered SVG made only of host tokens, with no
+ * user input, no box and no border: three soft overlapping skill cards and a spark.
+ */
+/**
+ * Render the welcome pane.
+ * @param {{hasSkills: boolean, t: Function}} props - whether any skill entry exists, and translate.
+ * @returns {import('react').ReactElement} the pane.
+ */
+export function WelcomePane({ hasSkills, t }: { hasSkills: boolean; t: Translate }) {
+  const titleKey = hasSkills ? 'welcome.selectTitle' : 'welcome.emptyTitle';
+  const hintKey = hasSkills ? 'welcome.selectHint' : 'welcome.emptyHint';
+  return (
+    <WelcomeSurface
+      state={hasSkills ? 'select' : 'empty'}
+      title={t(titleKey)}
+      hint={t(hintKey)}
+    />
+  );
+}
+
+/**
+ * Controls shared by the unified skill detail and the builtin plugin detail.
+ *
+ * Both surfaces show the same enable/disable switch button (the host 0.4 shape: a
+ * Button with role="switch" and an explicit icon) and the same read-only marker for a
+ * symlinked skill.
+ */
+/**
+ * The static marker a symlinked skill carries.
+ * @param {{row: object, t: Function}} props - the row and the translate function.
+ * @returns {import('react').ReactElement} the marker.
+ */
+export function ReadonlyTag({ row, t }: { row: SkillRow; t: Translate }) {
+  return (
+    <span className={cn('roTag')} title={t('row.symlinkTitle', { path: row.realPath ?? '' })}>
+      <IconLinkOutlineRegular size={12} aria-hidden="true" />
+      {t('row.symlinkReadonly')}
+    </span>
+  );
+}
+
+/**
+ * The host-shaped enable/disable action: a Button with role="switch", aria-checked and
+ * the enabled/disabled icon. The caller decides whether it is the row's one primary
+ * action (Update outranks Enable).
+ * @param {{row: object, t: Function, pending?: boolean, onToggle: Function,
+ *   primary?: boolean, size?: 'sm'|'md', className?: string}} props - row, translate,
+ *   busy flag, toggle handler, primary priority and button sizing.
+ * @returns {import('react').ReactElement} the action button.
+ */
+export function EnableControl({
+  row, t, pending = false, onToggle, primary = false, size = 'md', className,
+}: {
+  row: SkillRow | null | undefined;
+  t: Translate;
+  pending?: boolean;
+  onToggle?: (row: SkillRow, enabled: boolean) => void;
+  primary?: boolean;
+  size?: 'sm' | 'md';
+  className?: string;
+}) {
+  const enabled = row?.enabled === true;
+  const label = t(enabled ? 'detail.disableAction' : 'detail.enableAction');
+  const icon = pending
+    ? <StateDot state="ongoing" size={13} />
+    : (enabled ? <IconDisableOutlineRegular size={13} /> : <IconEnableFillMedium size={13} />);
+  return (
+    <Button
+      variant={primary && !enabled ? 'primary' : 'outline'}
+      size={size}
+      className={cn('detailActionButton', className)}
+      role="switch"
+      aria-checked={enabled}
+      aria-label={t(enabled ? 'row.disable' : 'row.enable', { name: row?.name ?? '' })}
+      aria-busy={pending}
+      disabled={pending}
+      icon={icon}
+      onClick={() => onToggle?.(row as SkillRow, !enabled)}
+    >
+      {label}
+    </Button>
+  );
+}

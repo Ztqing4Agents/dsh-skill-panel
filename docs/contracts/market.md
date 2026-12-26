@@ -2,13 +2,13 @@
 
 > 类型：契约
 > 读者：加改市场源适配器、上游调用、归一化、图标管道，或改市场页视觉刻度的人
-> 真源：`lib/market/` 下的模块与 `src/client/` 下 `market-` 前缀文件的实际导出
+> 真源：`lib/market/` 下的模块与 `src/client/domains/market/**` 的实际导出
 > 更新触发：加删源适配器、改上游调用、归一化、图标管道、版本列表，或改市场刻度时，同步改 §7 / 附录 F
 > 规模上限：300
 
 2026-11-29 拆分：§7.11（覆盖安装）迁入 `docs/contracts/market-install.md`，附录 G（市场半部文件清单）迁入 `docs/contracts/file-map.md`，编号不变。
 
-本文只写市场面（Host 的 `lib/market/**` 与 Client 的 `market-*` 组件）的读侧契约。路由表与市场错误码在 `docs/contracts/market-routes.md` §3.7 / §8.6；安装与覆盖安装的算法在 `docs/contracts/market-install.md`；类型与归一化在 `docs/contracts/market-data.md` §3.8；调用顺序在 `docs/contracts/flows.md` §4.5 与 `docs/contracts/flows-write.md` §4.6。
+本文只写市场面（Host 的 `lib/market/**` 与 Client 的 `domains/market/` 组件）的读侧契约。路由表与市场错误码在 `docs/contracts/market-routes.md` §3.7 / §8.6；安装与覆盖安装的算法在 `docs/contracts/market-install.md`；类型与归一化在 `docs/contracts/market-data.md` §3.8；调用顺序在 `docs/contracts/flows.md` §4.5 与 `docs/contracts/flows-write.md` §4.6。
 
 ## 范围
 
@@ -221,7 +221,7 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 >
 > **市场详情**：原 `.skc_marketDetailSection` 概览正文改由 primitives `DetailDocument` + `detailDocumentState` + `useDetailDocumentLabels` 渲染，外层保留 `MarkdownBoundary` 兜底（`.skc_marketDetailDocument` 摊平内部滚动区），加载为骨架、失败为 `FailureNotice` + `useRetryNotice`；删除旧 `.skc_marketFailure` 容器与重复发丝线。操作按钮：已安装 / 已是最新（有台账且不在安装/更新中）为可点 `ghost/sm`，`aria-label` 用 `market.openInstalled`「在我的技能中查看 {name}」，点击切到已安装页签并选中该技能，详情返回可回市场列表（保留原搜索 / 筛选 / 排序 / 滚动）。新增文案键 `market.refresh`、`market.viewList`、`market.viewGrid`、`market.openInstalled`（终版精修后 zh/en 217 键总数）。
 >
-市场样式全部落在 `src/client/styles.js` 的 `skc_market*` 类里，取值逐字取自宿主插件市场的 `DiscoverSection` 规则体（宿主类名是构建哈希，只作证据，不进选择器）；**三处例外**（搜索框容器 / 搜索框 / 框内清除按钮）取自 `dsh-market` 的 `SearchInput`，每行都标了理由。市场**不新增任何颜色字面量**。
+市场样式全部落在 `src/client/shared/feature.css`（文案/工具栏/详情）与 `src/client/host-shell/layout.css`（骨架）的 `skc_market*` 类里，取值逐字取自宿主插件市场的 `DiscoverSection` 规则体（宿主类名是构建哈希，只作证据，不进选择器）；**三处例外**（搜索框容器 / 搜索框 / 框内清除按钮）取自 `dsh-market` 的 `SearchInput`，每行都标了理由。市场**不新增任何颜色字面量**。
 
 | 类 | 取值（逐字） | 取自宿主哪条 |
 | --- | --- | --- |
@@ -240,7 +240,7 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 | `.skc_marketNotice` | `border-radius:var(--dsw-radius-md); background:var(--dsw-alias-state-warn-tertiary); align-items:flex-start; gap:8px; margin:0; padding:10px 12px; font-size:12px; line-height:18px; display:flex` | `.notice` |
 | `.skc_marketGrid` | `display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:12px; margin:0; padding:0; list-style:none` | **新刻度** |
 | `.skc_marketCard` | `border-radius:var(--dsw-radius-xl); align-items:stretch; gap:8px; padding:14px; display:flex; flex-direction:column; position:relative; min-width:0` + hover `background:var(--dsw-alias-interactive-bg-hover)` | `.card`（**无边框**）；column 下必须 `stretch`——`flex-start` 会让骨架条形段与描述收缩包裹 |
-| `.skc_marketMain` / `TitleRow` | `flex-direction:column; flex:1; gap:2px; min-width:0; display:flex` / `flex-wrap:nowrap; align-items:center; gap:8px; min-width:0; align-self:flex-start; max-width:100%; display:flex` | `.main` / `.titleRow`。`align-self:flex-start` 让标题行按**内容宽**排版（不被 column 父级拉满），所以来源品牌图紧跟标题、只隔一个 8px 的 `gap`；`max-width:100%` 把长标题关在卡片内。**`flex-wrap:nowrap` 不可省**：换行容器按 flex base size 先分行、收缩只在同一行内生效，长标题会先把品牌图挤到第二行（实测两张卡：行高 20 → 44px）而不是自己省略；这一行只有「标题 + 品牌图」两个子项，永远不需要换行。**骨架行是唯一例外**：骨架卡这一行里放的是百分比宽的 `.skc_skeletonTitle`，父级收缩包裹时百分比没有可参照的量、条宽解析为 0，所以 `src/client/styles.js` 用 `.skc_marketTitleRow:has(> .skc_skeletonTitle){ align-self: stretch }` 只把骨架那一行拉回撑满（真卡这行的 `flex-start` 一字不动）；规则与理由见 `docs/contracts/visual-row.md` A.6 |
+| `.skc_marketMain` / `TitleRow` | `flex-direction:column; flex:1; gap:2px; min-width:0; display:flex` / `flex-wrap:nowrap; align-items:center; gap:8px; min-width:0; align-self:flex-start; max-width:100%; display:flex` | `.main` / `.titleRow`。`align-self:flex-start` 让标题行按**内容宽**排版（不被 column 父级拉满），所以来源品牌图紧跟标题、只隔一个 8px 的 `gap`；`max-width:100%` 把长标题关在卡片内。**`flex-wrap:nowrap` 不可省**：换行容器按 flex base size 先分行、收缩只在同一行内生效，长标题会先把品牌图挤到第二行（实测两张卡：行高 20 → 44px）而不是自己省略；这一行只有「标题 + 品牌图」两个子项，永远不需要换行。**骨架行是唯一例外**：骨架卡这一行里放的是百分比宽的 `.skc_skeletonTitle`，父级收缩包裹时百分比没有可参照的量、条宽解析为 0，所以 `src/client/host-shell/layout.css` 用 `.skc_marketTitleRow:has(> .skc_skeletonTitle){ align-self: stretch }` 只把骨架那一行拉回撑满（真卡这行的 `flex-start` 一字不动）；规则与理由见 `docs/contracts/visual-row.md` A.6 |
 | `.skc_marketCardOpen` | `max-width:100%; color:inherit; font:inherit; text-align:left; cursor:pointer; text-overflow:ellipsis; white-space:nowrap; background:0 0; border:0; padding:0; flex:0 1 auto; min-width:0; font-size:14px; font-weight:500; line-height:20px; overflow:hidden` | `.cardOpen`。`flex:0 1 auto` = **grow 0 / shrink 1**：标题只占自己的内容宽（品牌图因此紧跟），长标题靠 `shrink:1` + `min-width:0` 缩成省略号，绝不把品牌图或安装位挤到第二行（`flex:1` 会把品牌图推到文本块最右端，与草图不符） |
 | `.skc_marketCardOpen::after` | `content:""; border-radius:var(--dsw-radius-xl); position:absolute; inset:0` | `.cardOpen:after`（整卡可点的唯一手段） |
 | `.skc_marketCardOpen:focus-visible` | `outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset:2px` | `.cardOpen:focus-visible` |
@@ -273,13 +273,13 @@ ClawHub 的**目录、详情、安装包**三条链路都由 SkillHub 的镜像�
 
 三条不可协商的纪律：
 
-1. 市场**不新增任何颜色字面量**：色值只来自 `--dsw-*` 令牌与 `avatar.js` 的 6 组粉彩。
-2. 全仓库**仍然只有 `styles.js` 与 `avatar.js` 两处**有颜色字面量（`test/styles.test.mjs` 会查）；两枚来源品牌图形是**位图**（`src/client/market-marks.jsx` 的两段 `data:image/png;base64`），其颜色是品牌自带的像素、不是可写的样式值——不得据此在样式表里补任何色值。
+1. 市场**不新增任何颜色字面量**：色值只来自 `--dsw-*` 令牌与 `src/client/shared/avatar.ts` 的 6 组粉彩。
+2. 全仓库**仍然只有三份 CSS 文件与 `src/client/shared/avatar.ts` 两处**有颜色字面量（`test/client/styles.test.mjs` 会查）；两枚来源品牌图形是**位图**（`src/client/domains/market/marks.tsx` 的两段 `data:image/png;base64`），其颜色是品牌自带的像素、不是可写的样式值——不得据此在样式表里补任何色值。
 3. 市场卡片**复用** `.skc_iconTile`（原 `.skc_cardIcon` 已随阶段 2 改名；48 内容盒、外框 49 / 50、`radius-lg`、`background-clip:padding-box`），声明不变。
 
 卡片**无描边**：描边只出现在头像框上；卡面靠 `radius-xl` + hover 底色表达可点性（依据见 `docs/contracts/decisions.md` 附录 E）。
 
-**头像位的两种内容**：`iconUrl !== null` 时头像盒里渲染 `<img src={iconUrl}>`——占满盒子（`width:100%; height:100%`）、`object-fit:contain`（图标常带透明边或非正方形，`cover` 会裁掉形状）、圆角 `calc(var(--dsw-radius-lg) - .5px)` 即落在 0.5px 描边**内侧**（与既有 `background-clip:padding-box` 是同一套几何，改错会在描边处露出 1px 白边）；`iconUrl === null` 与**图片加载失败**（`onError`，按 URL 记录、不重试）都回落 `avatar.js` 的首字母头像。两种内容共用同一个 48×48 盒子，切换**不改变**行高、节距与网格列宽——「有图标」只是换盒内内容，不新增容器。两个源的 `iconUrl` 都是上游的绝对 `https` 图片，走同一个 `<img>`；`lucide:` 与 `/skill-icons/…` 两种旧形态不存在（随 `clawhub.ai` 与两条代理路由一起退场），图标不再需要本机转发或额外着色逻辑。
+**头像位的两种内容**：`iconUrl !== null` 时头像盒里渲染 `<img src={iconUrl}>`——占满盒子（`width:100%; height:100%`）、`object-fit:contain`（图标常带透明边或非正方形，`cover` 会裁掉形状）、圆角 `calc(var(--dsw-radius-lg) - .5px)` 即落在 0.5px 描边**内侧**（与既有 `background-clip:padding-box` 是同一套几何，改错会在描边处露出 1px 白边）；`iconUrl === null` 与**图片加载失败**（`onError`，按 URL 记录、不重试）都回落 `src/client/shared/avatar.ts` 的首字母头像。两种内容共用同一个 48×48 盒子，切换**不改变**行高、节距与网格列宽——「有图标」只是换盒内内容，不新增容器。两个源的 `iconUrl` 都是上游的绝对 `https` 图片，走同一个 `<img>`；`lucide:` 与 `/skill-icons/…` 两种旧形态不存在（随 `clawhub.ai` 与两条代理路由一起退场），图标不再需要本机转发或额外着色逻辑。
 
 ## 验收
 

@@ -33,12 +33,12 @@ export const name = 'dsh-skill-panel';
 export const inject = ['webServer', 'skills', 'sessions'];
 
 /**
- * Guard against a second host apply while the first is still mounted:
- * re-registering an exact route throws and would take the boot down with it.
- * The effect cleanup below clears it, so a host that disposes the plugin and
- * applies it again in the same process gets a fresh set of routes.
+ * Guard against a second host apply on the same context while the first is still
+ * mounted: re-registering an exact route throws and would take the boot down with it.
+ * Keyed by context, so two host contexts in one process can each mount; the effect
+ * cleanup below removes the context, so a disposed plugin can be applied again.
  */
-let applied = false;
+const appliedContexts = new WeakSet();
 
 /**
  * Resolve the DSH home directory: explicit config, then $DSH_HOME, then ~/.dsh.
@@ -59,8 +59,8 @@ function resolveDshHome(config) {
  * @param {object} [config] - plugin config: {dshHome?, skillsRoot?}.
  */
 export function apply(ctx, config) {
-  if (applied) return;
-  applied = true;
+  if (appliedContexts.has(ctx)) return;
+  appliedContexts.add(ctx);
   const dshHome = resolveDshHome(config);
   const configuredRoot = typeof config?.skillsRoot === 'string' ? config.skillsRoot.trim() : '';
   const skillsRoot = configuredRoot !== '' ? configuredRoot : join(dshHome, 'skills');
@@ -87,7 +87,7 @@ export function apply(ctx, config) {
         for (const dispose of disposers) dispose();
         market.dispose();
       } finally {
-        applied = false;
+        appliedContexts.delete(ctx);
       }
     };
   }, 'dsh-skill-panel: routes');

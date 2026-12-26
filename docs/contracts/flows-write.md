@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：要跟一次「市场安装 / 覆盖安装 / 加本机目录或 GitHub / 卸载」的完整路径，或改失败回滚的人
-> 真源：`lib/market/install.js`、`lib/local/index.js`、`lib/routes.js` 与 `lib/routes/{context,wrapper,skills,market,local}.js` 的实际调用顺序
+> 真源：`lib/market/install.js`（+ `install-fetch.js` / `install-stage.js` / `install-swap.js`）、`lib/shared/write-lock.js`、`lib/local/index.js`、`lib/routes.js` 与 `lib/routes/{context,wrapper,skills,market,local}.js` 的实际调用顺序
 > 更新触发：改写侧调用顺序、阶段划分、失败回滚或确认弹窗时机时，同步改 §4.6–§4.9
 > 规模上限：300
 
@@ -67,7 +67,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor U as 用户
-    participant PG as page.jsx（检测 runner）
+    participant PG as updates/controller.ts（检测队列）
     participant API as SkillCenterApi
     participant DV as 路由 market/versions
     participant MV as 路由 market/update
@@ -106,7 +106,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor U as 用户
-    participant PG as page.jsx（addGroup + AddSkillDialog）
+    participant PG as installed/controller.ts + AddSkillDialog
     participant API as SkillCenterApi
     participant RT as 路由 add（#17）
     participant LS as local/index.js
@@ -149,7 +149,7 @@ sequenceDiagram
     autonumber
     actor U as 用户
     participant DV as InstalledDetail + DeleteConfirm
-    participant PG as page.jsx
+    participant PG as installed/controller.ts
     participant API as SkillCenterApi
     participant RT as 路由 remove（#18）
     participant LS as local/index.js
@@ -180,5 +180,5 @@ sequenceDiagram
 - **G3 的 git 环境是白名单，透传两类、拒绝一类**：基础键（`PATH`/`HOME`/`TMPDIR`/`LC_ALL` 与「不问凭据」的 `GIT_TERMINAL_PROMPT=0`、`GIT_ASKPASS=`、`GIT_CONFIG_COUNT=1`+`credential.helper=` 等）；
   **网络可达性**透传 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`（大小写都认，存在才透传）与 `GIT_SSL_CAINFO`/`SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`（企业自签 CA 同理，否则「终端能连、面板连不上」）；
   **能改传输方向的**一律不进：`GIT_SSH*`、`GIT_PROXY_COMMAND`、`GIT_ALLOW_PROTOCOL`、`GIT_CONFIG*`、`GIT_EXEC_PATH`——那些会把一次元数据读取变成任意执行。代理与 CA 是网络可达性，与凭据泄露无关；写出清单的常量是 `lib/local/git.js` 内的 `PASSTHROUGH_ENV`（模块内常量，不导出）。
-- 添加与卸载：`test/local-routes.test.mjs`（K126–K137）、`test/local-git.test.mjs`（K138–K147）、`test/view-skill-dialogs.test.mjs`（两个弹窗）。
-- 安装与更新：`test/market-install.test.mjs`（K34 / K123 / K124）。
+- 添加与卸载：`test/routes/local-routes.test.mjs`（K126–K137）、`test/unit/local-git.test.mjs`（K138–K147）、`test/client/view-skill-dialogs.test.mjs`（两个弹窗）。
+- 安装与更新：`test/unit/market-install.test.mjs`（K34 / K123 / K124）。

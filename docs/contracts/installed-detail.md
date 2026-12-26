@@ -1,8 +1,8 @@
 # 「我的」详情页：统一详情、版本轨与动作
 
 > 类型：契约
-> 读者：改「我的」页签的详情页（`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
-> 真源：`src/client/installed-detail.jsx`、`src/client/plugin-detail.jsx`、`src/client/detail-controls.jsx`、`src/client/styles.js`、`locale/{zh,en}.json`
+> 读者：改「我的」页签的详情页（`src/client/domains/installed/detail.tsx`、`src/client/host-shell/detail-shell.tsx`）、更新检测 / 覆盖安装的前端口径或它那 45 个文案键的人
+> 真源：`src/client/domains/installed/detail.tsx`、`src/client/host-shell/detail-shell.tsx`、`src/client/host-shell/layout.css`、`src/client/shared/feature.css`、`locale/{zh,en}.json`
 > 更新触发：区块顺序、检测状态机、详情布局、更新动作或这 45 个键时，本文件与 `docs/contracts/routes.md` §3.3.3、`docs/contracts/market-routes.md` §3.7.7、`docs/contracts/market-install.md` §7.11 一起改
 > 规模上限：300
 
@@ -23,7 +23,7 @@
 
 ### 启用 / 停用与删除
 
-- `EnableControl`（`detail-controls.jsx`）：`Button size="md" role="switch" aria-checked aria-label="启用/停用 {name}"`；已启用显示 `IconDisableOutlineRegular` + `detail.disableAction`「停用技能」，未启用显示 `IconEnableFillMedium` + `detail.enableAction`「启用技能」，进行中用 `StateDot ongoing`；禁用态 `aria-busy`。软链行不渲染按钮，只渲染 `.skc_roTag` 只读标记（硬约束 5）。
+- `EnableControl`（`src/client/domains/installed/detail.tsx`）：`Button size="md" role="switch" aria-checked aria-label="启用/停用 {name}"`；已启用显示 `IconDisableOutlineRegular` + `detail.disableAction`「停用技能」，未启用显示 `IconEnableFillMedium` + `detail.enableAction`「启用技能」，进行中用 `StateDot ongoing`；禁用态 `aria-busy`。软链行不渲染按钮，只渲染 `.skc_roTag` 只读标记（硬约束 5）。
 - 删除 / 卸载默认收进 **36×36 outline** 的 `…` 更多菜单：`Menu` + `MenuItemButton danger` + `IconTrashOutlineRegular`，锚点 `aria-haspopup="menu"` / `aria-expanded`，`ArrowDown` 可打开；按钮 `disabled` 只在删除 / 更新 / 检查进行中。**异常态**（该行有失败原因 `reason`）才在动作区直接外露 `.skc_detailDanger` 危险卸载按钮。
 - 卸载确认复用 `DeleteConfirm`（`delete.{title,body,confirm,factDir}`）；确认后先关弹窗再请求；成功后清空选中退欢迎态（窄屏退列表）、`detailSeqRef++` 防旧正文回写、不推成功 toast、台账映射标过期并重扫列表。失败留在详情，`.skc_reason` 行内报因；`E_STALE_PATH` 额外重扫。
 
@@ -105,5 +105,5 @@
 
 ## 验收
 
-- 结构 / 状态 / 文案：`test/view-installed-detail.test.mjs`、`test/view-plugin-detail.test.mjs`、`test/view-row.test.mjs`、`test/view-skill-dialogs.test.mjs`、`test/view-page.test.mjs`（K110–K115、K120–K122、K133、K168、K179 / K180 等）。
-- 视觉刻度：`test/styles.test.mjs` 逐条守 `styles.js` 的 Hero / 动作 / 事实表 / 窄页签取值；真机像素仍需人工复量。
+- 结构 / 状态 / 文案：`test/client/view-installed-detail.test.mjs`、`test/client/view-plugin-detail.test.mjs`、`test/client/view-row.test.mjs`、`test/client/view-skill-dialogs.test.mjs`、`test/client/view-page.test.mjs`（K110–K115、K120–K122、K133、K168、K179 / K180 等）。
+- 视觉刻度：`test/client/styles.test.mjs` 逐条守 CSS 文件的 Hero / 动作 / 事实表 / 窄页签取值；真机像素仍需人工复量。

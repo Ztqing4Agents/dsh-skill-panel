@@ -3,19 +3,22 @@
  * `skc_` classes handed to a host primitive.
  *
  * Why the reading helpers exist: rules that override a host primitive are written with the
- * class twice (`.skc_x.skc_x`, specificity 0,2,0 — docs/contracts/visual.md A.9). A test that
- * looks for the literal `.skc_x{` then only matches because the *second* half of the doubled
- * selector happens to end in that substring; add a third class or an attribute to the same
- * rule and the same test silently reads the wrong block. `flattenDoubling` collapses the
- * doubling first, so every caller expresses the thing it means ("the declarations of
- * .skc_x") instead of a string accident.
+ * class once in source (`.skc_x`) and expanded to `.skc_x.skc_x` (specificity 0,2,0 —
+ * docs/contracts/visual.md A.9) by the build and the test CSS loaders. `flattenDoubling`
+ * collapses the expanded form first, so every caller expresses the thing it means ("the
+ * declarations of .skc_x") instead of relying on the doubled selector's second half.
  *
- * `ruleBlocks` / `specificityOf` / `primitiveClassNames` exist for the K154 guard: a rule that
- * sizes or colours a host primitive's own element must not sit at the host's own specificity
- * — see the header note in test/styles.test.mjs.
+ * `ruleBlocks` / `specificityOf` / `primitiveClassNames` exist for the K154 guard: a rule
+ * that sizes or colours a host primitive's own element must not sit at the host's own
+ * specificity — see the header note in test/client/styles.test.mjs.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import {
+  CLIENT_CSS_FILES,
+  primitiveClassNames as scanPrimitiveClassNames,
+} from '../../scripts/client-css.mjs';
 
 /**
  * Collapse `.skc_x.skc_x` (any number of repeats) into `.skc_x`.
@@ -27,7 +30,7 @@ import { join } from 'node:path';
  * @returns {string} the same text with repeated same-class compounds collapsed.
  */
 export function flattenDoubling(css) {
-  return css.replace(/(\.skc_[A-Za-z0-9_]+)(?:\.\1)+/g, '$1');
+  return css.replace(/(\.skc_[A-Za-z0-9_]+)(?:\1)+(?![A-Za-z0-9_-])/g, '$1');
 }
 
 /**
@@ -104,93 +107,121 @@ export function subjectCompounds(selectorList) {
 }
 
 /**
- * The `skc_` classes handed to a host primitive in `src/client/*.jsx`.
+ * The `skc_` classes handed to a host primitive anywhere under `src/client`.
  *
- * Derivation, not a hand-kept list: an opening tag whose name was imported from
- * `@deepseek-ai/dsh-client-ui-primitives/client`, plus the string literals inside its own
- * `className={cn(...)}` (or a literal `className="…"`). The tag body is walked with brace and
- * quote tracking so `=>` and nested JSX (`anchor={(<Button className={...}/>)}`) do not end
- * the tag early; only the attribute at brace depth 0 is read, so a child element's class is
- * not attributed to its parent (the first version of this scan did exactly that).
+ * Delegates to `scripts/client-css.mjs`, the single scanner shared by the build and the
+ * test loaders. The old hand-kept walk over top-level `.jsx` files is gone.
  *
  * @param {string} dir - directory to scan (normally `src/client`).
  * @returns {string[]} sorted class names, `skc_` prefix included.
  */
 export function primitiveClassNames(dir) {
-  const findTagEnd = (text, from) => {
-    let depth = 0;
-    let quote = null;
-    for (let i = from; i < text.length; i += 1) {
-      const ch = text[i];
-      if (quote !== null) {
-        if (ch === quote && text[i - 1] !== '\\') quote = null;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
-      if (ch === '{') depth += 1;
-      else if (ch === '}') depth -= 1;
-      else if (ch === '>' && depth === 0) return i;
-    }
-    return -1;
-  };
+  return scanPrimitiveClassNames(dir);
+}
 
-  const ownClassName = (text, from, to) => {
-    let depth = 0;
-    let quote = null;
-    for (let i = from; i < to; i += 1) {
-      const ch = text[i];
-      if (quote !== null) {
-        if (ch === quote && text[i - 1] !== '\\') quote = null;
-        continue;
-      }
-      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
-      if (ch === '{') { depth += 1; continue; }
-      if (ch === '}') { depth -= 1; continue; }
-      if (depth !== 0 || !text.startsWith('className=', i)) continue;
-      const valueAt = i + 'className='.length;
-      if (text[valueAt] === '"') return { kind: 'literal', text: text.slice(valueAt + 1, text.indexOf('"', valueAt + 1)) };
-      if (text[valueAt] !== '{') return null;
-      let braces = 0;
-      let innerQuote = null;
-      for (let k = valueAt; k < to; k += 1) {
-        const c = text[k];
-        if (innerQuote !== null) {
-          if (c === innerQuote && text[k - 1] !== '\\') innerQuote = null;
+/**
+ * The assembled stylesheet as the three source files are written (tokens -> layout ->
+ * feature, no build-time doubling).
+ * @param {string} root - package root.
+ * @returns {string} the joined CSS text.
+ */
+export function readClientCss(root) {
+  return CLIENT_CSS_FILES
+    .map((parts) => readFileSync(join(root, 'src', 'client', ...parts), 'utf8'))
+    .join('\n');
+}
+
+/**
+ * Index just past a quoted string starting at `index`.
+ * @param {string} text - selector text.
+ * @param {number} index - opening quote.
+ * @returns {number} position just past the closing quote.
+ */
+function skipQuoted(text, index) {
+  const quote = text[index];
+  let i = index + 1;
+  while (i < text.length) {
+    if (text[i] === '\\') {
+      i += 2;
+      continue;
+    }
+    if (text[i] === quote) return i + 1;
+    i += 1;
+  }
+  return i;
+}
+
+/**
+ * Whether `token` occurs again at `index` as a whole class token (not as the prefix of a
+ * longer class such as `.skc_addMenuItem`).
+ * @param {string} text - selector text.
+ * @param {number} index - candidate start.
+ * @param {string} token - the full `.skc_x` token.
+ * @returns {boolean} true when the same complete class starts here.
+ */
+function sameClassTokenAt(text, index, token) {
+  if (!text.startsWith(token, index)) return false;
+  const next = text[index + token.length];
+  return next === undefined || !/[A-Za-z0-9_-]/.test(next);
+}
+
+/**
+ * Every occurrence of a primitive class token in a selector prelude that is not immediately
+ * doubled (`.skc_x.skc_x`). Used by K154 to prove the built stylesheet doubles every
+ * primitive selector; brackets, parentheses and strings are ignored.
+ * @param {string} css - stylesheet text.
+ * @param {Set<string>|string[]} primitiveSet - primitive class names (with `skc_`).
+ * @returns {string[]} one violation string per un-doubled occurrence.
+ */
+export function primitiveSelectorDoublingViolations(css, primitiveSet) {
+  const set = primitiveSet instanceof Set ? primitiveSet : new Set(primitiveSet ?? []);
+  const violations = [];
+  for (const rule of ruleBlocks(css)) {
+    for (const part of rule.selector.split(',')) {
+      let i = 0;
+      let paren = 0;
+      let bracket = 0;
+      while (i < part.length) {
+        const ch = part[i];
+        if (ch === '"' || ch === "'") {
+          i = skipQuoted(part, i);
           continue;
         }
-        if (c === '"' || c === "'" || c === '`') { innerQuote = c; continue; }
-        if (c === '{') braces += 1;
-        else if (c === '}') {
-          braces -= 1;
-          if (braces === 0) return { kind: 'expression', text: text.slice(valueAt + 1, k) };
+        if (ch === '(') {
+          paren += 1;
+          i += 1;
+          continue;
         }
+        if (ch === ')') {
+          paren = Math.max(0, paren - 1);
+          i += 1;
+          continue;
+        }
+        if (ch === '[') {
+          bracket += 1;
+          i += 1;
+          continue;
+        }
+        if (ch === ']') {
+          bracket = Math.max(0, bracket - 1);
+          i += 1;
+          continue;
+        }
+        if (ch === '.' && paren === 0 && bracket === 0) {
+          const match = /^\.(skc_[A-Za-z0-9_]+)/.exec(part.slice(i));
+          const name = match?.[1];
+          if (match !== null && name !== undefined && set.has(name)) {
+            const base = match[0];
+            let j = i + base.length;
+            while (sameClassTokenAt(part, j, base)) j += base.length;
+            if (j === i + base.length) violations.push(`${part.trim()} (${name})`);
+            i = j;
+            continue;
+          }
+        }
+        i += 1;
       }
-      return null;
-    }
-    return null;
-  };
-
-  const found = new Set();
-  for (const file of readdirSync(dir).filter((name) => name.endsWith('.jsx'))) {
-    const text = readFileSync(join(dir, file), 'utf8');
-    const imported = [...text.matchAll(/import\s*\{([^{}]*)\}\s*from\s*'@deepseek-ai\/dsh-client-ui-primitives\/client'/g)]
-      .flatMap((match) => match[1].split(',').map((part) => part.trim().split(/\s+as\s+/).pop()).filter(Boolean));
-    if (imported.length === 0) continue;
-    const tag = new RegExp(`<(${imported.join('|')})(?=[\\s/>])`, 'g');
-    for (const match of text.matchAll(tag)) {
-      const start = match.index;
-      const end = findTagEnd(text, start + match[0].length);
-      if (end < 0) continue;
-      const value = ownClassName(text, start + match[0].length, end);
-      if (value === null) continue;
-      // A literal attribute (`className="skc_x"`) is the whole list; an expression is searched
-      // for its string literals only, so a pass-through `className={className}` contributes
-      // nothing (an earlier version invented a class named `skc_className`).
-      const names = value.kind === 'literal'
-        ? value.text.split(/\s+/)
-        : [...value.text.matchAll(/'([^']*)'|"([^"]*)"/g)].map((literal) => literal[1] ?? literal[2]).flatMap((one) => one.split(/\s+/));
-      for (const name of names) if (name !== '' && /^[A-Za-z][\w-]*$/.test(name)) found.add(`skc_${name}`);
     }
   }
-  return [...found].sort();
+  return violations;
 }

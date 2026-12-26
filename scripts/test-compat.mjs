@@ -32,6 +32,8 @@
  *      `[data-skc-panel]` 左缘偏差各 <= 1px；
  *   H10 切换零水平抖动：欢迎态 → 点击 fixture 技能 → 重复点击同一技能，三态下
  *      `[data-skc-bar]`、`.skc_detailPane` 与 `.skc_workspaceContent` 的宽度变化为 0px；
+ *      前置：选中 fixture 的稳定状态下 `.skc_detailPane` 必须纵向溢出
+ *      （`scrollHeight > clientHeight`），否则滚动容器未成形、本判据直接 FAIL；
  *   H11 版本栏垂直对齐：隔离 home 里带 `_meta.json` 的 fixture 技能让上游版本块出现，
  *      「版本信息」标题与「重新检查」按钮的垂直中线偏差 <= 2px；
  *   H12 暗色主题无硬编码溢出：CDP 模拟 `prefers-color-scheme: dark` 后，`[data-skc-panel]`、
@@ -45,7 +47,8 @@
  * 用宿主自带的 `dsh web --no-open --port 0` 起实例，从 stdout 取带 token 的 URL。
  * **绝不触碰真实 `~/.dsh`，也不连正在运行的 GUI**（端口由系统分配，永远取 0 号端口的实际值）。
  * 隔离 home 的 `skills/` 里会写一个最小 fixture 技能（`compat-fixture`，带 market 形态
- * `_meta.json`），供 H9–H13 选中并让 H11 的版本块真实出现；它的自动版本检查在浏览器侧用
+ * `_meta.json`），正文是 60 行列表项（真实 MarkdownText 产出 60 个块，让详情滚动容器在
+ * 1440×920 下纵向溢出），供 H9–H13 选中并让 H11 的版本块真实出现；它的自动版本检查在浏览器侧用
  * CDP `Fetch` 拦截并回 200（不联网、不产生 4xx 控制台日志），H7 前关闭拦截。
  *
  * 收尾：实例与浏览器都以 `detached` 起、按**进程组**杀；临时目录无论成败都删。
@@ -139,7 +142,7 @@ const EX_DIR = 'dsh/node_modules/@deepseek-ai/';
 /**
  * H6 的期望值：0.3.0 起（0.4.0-alpha.1 实测不变）宿主 shell 里 `staticModules` 返回的平台种子模块（3 项）。
  *
- * 与 `test/bundle-contract.test.mjs` 的 `SEED_MODULES` 逐项相同——那边守「产物只 require
+ * 与 `test/contracts/bundle-contract.test.mjs` 的 `SEED_MODULES` 逐项相同——那边守「产物只 require
  * 平台给得到的模块」，这边守「宿主真的还给这些」。两处各存一份是故意的：一边读不到对方的
  * 存在理由（一个是产物契约、一个是宿主读数），改一处就得同时改另一处，改漏了这边会红着说话。
  *
@@ -493,7 +496,7 @@ function provisionHome() {
     'description: Isolated compatibility fixture skill.',
     '---',
     '',
-    'Isolated fixture body.',
+    ...Array.from({ length: 60 }, (_, index) => `- Line ${String(index + 1).padStart(2, '0')}: isolated compatibility body.`),
     '',
   ].join('\n'));
   writeFileSync(join(fixtureDir, '_meta.json'), `${JSON.stringify({
@@ -735,6 +738,14 @@ try {
   await sleep(500);
   const selectedWidths = await measureWidths();
   widths.push({ state: 'selected', ...selectedWidths });
+  // H10 的前置断言：稳定选中态下详情滚动容器必须真的纵向溢出（60 个 markdown 块），
+  // 否则「宽度为 0 变化」可能只是详情内容太短、滚动容器尚未撑开造成的假绿。
+  const selectedScroll = await browser.evaluate(`(() => {
+    const pane = document.querySelector('.skc_detailPane');
+    if (pane === null) return { found: false, scrollHeight: null, clientHeight: null, overflows: false };
+    return { found: true, scrollHeight: pane.scrollHeight, clientHeight: pane.clientHeight, overflows: pane.scrollHeight > pane.clientHeight };
+  })()`);
+  const hasVerticalOverflow = selectedScroll.found === true && selectedScroll.overflows === true;
   const clickTwo = await clickFixture();
   await sleep(500);
   const againWidths = await measureWidths();
@@ -744,13 +755,13 @@ try {
     return values.length === widths.length ? Math.max(...values) - Math.min(...values) : null;
   };
   const spreads = { bar: spreadOf('bar'), detailPane: spreadOf('detailPane'), content: spreadOf('content') };
-  judge('H10', '切换零水平抖动：欢迎态 → 点击技能 → 重复点击同一技能，三态下 [data-skc-bar] 与右侧内容容器宽度变化为 0px',
-    welcomeReady === true && clickOne.clicked === true && clickTwo.clicked === true && detailReady === true
+  judge('H10', '切换零水平抖动（前置：.skc_detailPane 纵向溢出 scrollHeight > clientHeight）：欢迎态 → 点击技能 → 重复点击同一技能，三态下 [data-skc-bar] 与右侧内容容器宽度变化为 0px',
+    hasVerticalOverflow === true && welcomeReady === true && clickOne.clicked === true && clickTwo.clicked === true && detailReady === true
       && spreads.bar !== null && spreads.detailPane !== null && spreads.content !== null
       && spreads.bar <= 0.01 && spreads.detailPane <= 0.01 && spreads.content <= 0.01,
-    { clickOne, clickTwo, detailReady, widths, spreads },
-    { spreads: { bar: '0px', detailPane: '0px', content: '0px' } },
-    { spreads, widths });
+    { clickOne, clickTwo, detailReady, widths, spreads, scroll: selectedScroll },
+    { spreads: { bar: '0px', detailPane: '0px', content: '0px' }, scroll: 'scrollHeight > clientHeight' },
+    { spreads, widths, scroll: selectedScroll });
 
   /* H11 版本栏垂直对齐（fixture 带 _meta.json，上游版本块应真实出现） */
   const recheckReady = await browser.waitFor(`(() => {

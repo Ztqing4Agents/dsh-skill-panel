@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：要跟一次「打开面板 / 点开关 / 启动初始化 / 市场浏览」的完整路径，或要判断哪些行为还没定的人
-> 真源：`lib/routes.js`（装配入口）+ `lib/routes/{context,wrapper,skills,market,local}.js` + `lib/scan.js` + `src/client/state.js` 的实际调用顺序
+> 真源：`lib/routes.js`（装配入口）+ `lib/routes/{context,wrapper,skills,market,local}.js` + `lib/scan.js` + `src/client/app/runtime.ts`（合并 store / runtime）与 `src/client/app/coordinator.ts`（跨切片联动）的实际调用顺序
 > 更新触发：改读侧调用顺序、缓存策略、初始化时机，或某个未定事项有了结论时，同步改 §4 / §5；写侧在 `docs/contracts/flows-write.md`
 > 规模上限：300
 
@@ -89,8 +89,9 @@ sequenceDiagram
     PG-->>U: 开关 disabled + StateDot(ongoing) + aria-live 播报
     PG->>API: toggle({name, path, enabled})
     API->>RT: POST api/dsh-skill-panel/toggle
-    RT->>RT: isLoopbackRequest → 403 E_FORBIDDEN
-    RT->>SC: 重新扫描（磁盘是唯一真源）
+    RT->>RT: guard → loopback 围栏 → Origin 校验（写路由）→ 403 E_FORBIDDEN
+    RT->>RT: withWriteLock('local:<name>') → 锁忙 429 E_INSTALL_BUSY
+    RT->>SC: 重新扫描（磁盘是唯一真源；在锁内）
     SC-->>RT: row' | undefined
     alt row' 不存在
         RT-->>API: 404 E_NOT_FOUND
@@ -125,7 +126,7 @@ sequenceDiagram
     end
 ```
 
-- **内置行（provider 开关）**：`POST provider-toggle` → 归一化 `(provider,name)` → 重新 `mergeCatalog` 断言该身份仍是 `partition:'builtin'` 且 `readonlyReason:'provider-store'` → 写自有存储 → 返回 `{disabled}`。**没有路径可校验，也没有文件被碰**。
+- **内置行（provider 开关）**：`POST provider-toggle` → 归一化 `(provider,name)` → 持固定写锁 key `__provider_toggles__`（`PROVIDER_TOGGLES_LOCK_KEY`，锁忙 `429 E_INSTALL_BUSY`）→ 重新 `collect` 断言该身份仍是 `partition:'builtin'` 且 `readonlyReason:'provider-store'` → 写自有存储 → 返回 `{disabled}`。**没有路径可校验，也没有文件被碰**。
 - **软链行**：客户端**根本不发请求**（`row.writable === false` ⇒ 不渲染 `EnableSwitch`，渲染 `ReadonlyTag`）；服务端仍保留拒绝（双保险），错误码 `E_SYMLINK_READONLY`，前端文案 `error.E_SYMLINK_READONLY`。
 
 #### 4.4 初始化（Host 半部）
@@ -144,7 +145,7 @@ sequenceDiagram
     Note over H,WS: 重复注册同路径会 throw（宿主契约），故 apply 必须幂等
 ```
 
-单实例守卫：`apply` 里若检测到同名路由已存在（重复加载同一包），第二次注册会抛错并打断启动 —— 因此 `index.js` 用一个模块级 `let applied = false` 做幂等（`PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `mountOnce(...)` 是同一目的的更完整实现，我们只需要最简单的形态）。
+单实例守卫：`apply` 里若检测到同名路由已存在（重复加载同一包），第二次注册会抛错并打断启动 —— 因此 `index.js` 用模块级 `WeakSet<ctx>` 记已挂载的上下文：同一 ctx 再次 `apply` 是 no-op，不同 ctx 可各自挂载，effect cleanup 时删除该 ctx 以便 dispose 后重挂（`PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `mountOnce(...)` 是同一目的的更完整实现）。
 
 #### 4.5 市场浏览与跨源搜索
 
@@ -159,7 +160,7 @@ sequenceDiagram
     participant SRC as sources 适配器
     participant IO as upstream(io)
     participant NH as normalize.js
-    participant MM as market-model.js
+    participant MM as domains/market/model.ts
 
     U->>MP: 切到「发现」页签
     MP->>ST: 记 boot=loading
@@ -237,4 +238,4 @@ sequenceDiagram
 
 ## 验收
 
-`test/api.test.mjs`（请求形状）、`test/routes.test.mjs`（真实落盘到临时目录）、`test/state.test.mjs`（pending → commit / fail）、`test/index.test.mjs`（初始化与 `ctx.effect` 释放）。
+`test/client/api.test.mjs`（请求形状）、`test/routes/routes.test.mjs`（真实落盘到临时目录）、`test/client/state.test.mjs`（pending → commit / fail）、`test/routes/index.test.mjs`（初始化与 `ctx.effect` 释放）。

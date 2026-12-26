@@ -19,6 +19,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { doublePrimitiveSelectors, primitiveClassNames } from '../../scripts/client-css.mjs';
+
 const require = createRequire(import.meta.url);
 
 /** Package root: this helper lives two levels down, in test/helpers/. */
@@ -29,28 +31,41 @@ const BUILD_ROOT = join(ROOT, 'test', '.build');
 
 /** The client sources a test may ask for, by short name. */
 const SOURCES = {
-  page: 'page.jsx',
-  sidebarList: 'sidebar-list.jsx',
-  welcomePane: 'welcome-pane.jsx',
-  workspace: 'workspace.js',
-  detailControls: 'detail-controls.jsx',
-  toast: 'toast.jsx',
-  entry: 'index.jsx',
-  styles: 'styles.js',
-  model: 'model.js',
-  state: 'state.js',
-  api: 'api.js',
-  header: 'header.jsx',
-  card: 'market-card.jsx',
-  iconTile: 'icon-tile.jsx',
-  detail: 'market-detail.jsx',
-  filters: 'market-filters.jsx',
-  installedDetail: 'installed-detail.jsx',
-  skillDialogs: 'skill-dialogs.jsx',
-  pluginDetail: 'plugin-detail.jsx',
-  markdown: 'markdown.jsx',
-  panel: 'market-panel.jsx',
-  confirm: 'market-confirm.jsx',
+  page: 'app/page.tsx',
+  sidebarList: 'domains/installed/sidebar.tsx',
+  welcomePane: 'domains/installed/detail.tsx',
+  workspace: 'shared/workspace.ts',
+  detailControls: 'domains/installed/detail.tsx',
+  toast: 'shared/toast.tsx',
+  entry: 'app/index.tsx',
+  styles: 'styles.ts',
+  model: 'domains/installed/model.ts',
+  state: 'app/runtime.ts',
+  runtime: 'app/runtime.ts',
+  coordinator: 'app/coordinator.ts',
+  api: 'shared/api.ts',
+  header: 'app/header.tsx',
+  card: 'domains/market/card.tsx',
+  iconTile: 'host-shell/discover-shell.tsx',
+  detail: 'domains/market/detail.tsx',
+  filters: 'domains/market/filters.tsx',
+  installedDetail: 'domains/installed/detail.tsx',
+  skillDialogs: 'domains/installed/dialogs.tsx',
+  pluginDetail: 'domains/installed/detail.tsx',
+  markdown: 'shared/markdown.tsx',
+  panel: 'domains/market/panel.tsx',
+  confirm: 'domains/market/confirm.tsx',
+  selectors: 'app/selectors.ts',
+  hooks: 'shared/hooks.ts',
+  avatar: 'shared/avatar.ts',
+  translate: 'shared/translate.ts',
+  primitives: 'host-shell/primitives.ts',
+  breakpoints: 'host-shell/breakpoints.ts',
+  cordisBridge: 'host-shell/cordis-bridge.ts',
+  pageChrome: 'host-shell/page-chrome.tsx',
+  masterDetail: 'host-shell/master-detail.tsx',
+  detailShell: 'host-shell/detail-shell.tsx',
+  discoverShell: 'host-shell/discover-shell.tsx',
 };
 
 /** Bundles already built in this process, by cache key. */
@@ -88,6 +103,16 @@ async function build(names) {
     const entry = join(dir, 'entry.mjs');
     await writeFile(entry, `${lines.join('\n')}\n`);
     const outfile = join(dir, 'bundle.mjs');
+    const primitiveClasses = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
+    const cssPlugin = {
+      name: 'skc-css',
+      setup(build) {
+        build.onLoad({ filter: /\.css$/ }, async (args) => ({
+          contents: doublePrimitiveSelectors(await readFile(args.path, 'utf8'), primitiveClasses),
+          loader: 'text',
+        }));
+      },
+    };
     await esbuild({
       entryPoints: [entry],
       outfile,
@@ -95,6 +120,7 @@ async function build(names) {
       format: 'esm',
       platform: 'node',
       jsx: 'automatic',
+      plugins: [cssPlugin],
       external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/server'],
       alias: { '@deepseek-ai/dsh-client-ui-primitives/client': stub },
       logLevel: 'silent',

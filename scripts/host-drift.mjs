@@ -20,6 +20,10 @@
  *   - 9 个核心 UI 文件（manager 6 个、market 3 个）的字节数与 sha256；
  *   - 12 条关键 CSS 刻度（页头高、页面内缩、内容列宽、市场外盒、窄屏规则、图标盒、
  *     工作区 grid、侧栏宽、Hero grid、详情双栏、页签高/间距、市场卡片间距/负边距/内边距）。
+ *     基线 schemaVersion 2 中 detailColumns / tabs / marketCard 是固定键序的复合对象
+ *     （detailColumns: gridTemplateColumns/gap/marginTop；tabs: height/gap；
+ *     marketCard: gap/margin/padding），其余 9 条仍是字符串；旧 v1 的 `a | key:b` 串在
+ *     比较前按同一口径归一化，--update-baseline 会把 v1 基线迁成 v2。
  *   - 基线里的 sha256 一律取前 12 位（48 bit，与报告口径一致）以把文件压在约 6KB；报告/差异里同口径显示。
  *
  * 分级规则（写死在这里，不靠感觉）：
@@ -58,7 +62,9 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 /** 基线默认在仓库里；`DSH_HOST_BASELINE` 可指向别处（只读对照/临时实验用）。 */
 const BASELINE_PATH = process.env.DSH_HOST_BASELINE ?? join(ROOT, 'docs', 'reference', 'host-baseline.json');
 const EX_PREFIX = 'dsh/node_modules/@deepseek-ai/';
-const SCHEMA_VERSION = 1;
+/** 当前写出的基线 schemaVersion；v1（旧基线）仍可读、可比较、可用 --update-baseline 迁移。 */
+const SCHEMA_VERSION = 2;
+const READABLE_SCHEMA_VERSIONS = Object.freeze([1, 2]);
 const EXIT = Object.freeze({ L1: 0, L3: 1, L2: 2, SKIP: 3 });
 
 /**
@@ -128,6 +134,23 @@ const SCALE_KEYS = Object.freeze([
   'tabs',
   'marketCard',
 ]);
+
+/** 三个复合刻度的固定子键序；其余 9 条刻度仍是字符串。 */
+const COMPOSITE_SCALES = Object.freeze({
+  detailColumns: Object.freeze(['gridTemplateColumns', 'gap', 'marginTop']),
+  tabs: Object.freeze(['height', 'gap']),
+  marketCard: Object.freeze(['gap', 'margin', 'padding']),
+});
+
+/** v1 串里每个子键的前缀（detailColumns 首项无前缀，其余全带键名）。 */
+const V1_FIELD_PREFIX = Object.freeze({
+  gridTemplateColumns: null,
+  gap: 'gap:',
+  marginTop: 'margin-top:',
+  height: 'height:',
+  margin: 'margin:',
+  padding: 'padding:',
+});
 
 /** 基线指纹：sha256 前 12 位（48 bit）；足够识别漂移，同时把基线体积压在约 6KB。 */
 const sha256 = (value) => createHash('sha256').update(value).digest('hex').slice(0, 12);
@@ -221,10 +244,15 @@ function scanRequiredPrimitives() {
       }
       if (!/\.(?:jsx?|tsx?)$/.test(entry)) continue;
       const text = readFileSync(abs, 'utf8');
-      const pattern = /import\s*\{([^}]*)\}\s*from\s*['"]@deepseek-ai\/dsh-client-ui-primitives\/client['"]/g;
+      // 同时认 `import { … } from` 与 `export { … } from`（转出口同样把名字钉进 required）。
+      // `import type` / `export type` 与 `{ type X }` 是纯类型引用，不计入运行时 required；
+      // `X as Y` 取宿主名 X。已知边界：`export * from '…/client'` 不解析（静态拿不到名字）。
+      const pattern = /\b(?:import|export)\s+(?!type\b)\{([^}]*)\}\s*from\s*['"]@deepseek-ai\/dsh-client-ui-primitives\/client['"]/g;
       for (const match of text.matchAll(pattern)) {
         for (const part of match[1].split(',')) {
-          const name = part.trim().split(/\s+as\s+/)[0].trim();
+          const piece = part.trim();
+          if (piece === '' || /^type\s/.test(piece)) continue;
+          const name = piece.split(/\s+as\s+/)[0].trim();
           if (name !== '') names.add(name);
         }
       }
@@ -242,18 +270,24 @@ function scanRequiredPrimitives() {
  * @param {string} asarPath - app.asar 路径。
  * @param {{name: string, entries: Array<{id: string, file: string, kind: 'esm'|'client', required?: boolean}>}} pkg - 包描述。
  * @param {string[]} required - primitives 的 required 名单（仅 required 包使用）。
- * @returns {{version: string, entries: Record<string, object>}|null} 快照；包或任一口径入口缺失时返回 `null`。
+ * 每个入口只读一次、只解析一次导出：快照进基线，导出名集合留给 compareSnapshots 的
+ * 增删导出比对（不写进基线）。
+ *
+ * @returns {{snapshot: {version: string, entries: Record<string, object>}, exportNames: Record<string, string[]>}|null}
+ *   包或任一登记入口缺失时返回 `null`。
  */
 function snapshotPackage(asarPath, pkg, required) {
   const base = `${EX_PREFIX}${pkg.name}/`;
   const manifest = readAsarJson(asarPath, `${base}package.json`);
   if (manifest === null || typeof manifest.version !== 'string') return null;
   const entries = {};
+  const exportNames = {};
   for (const spec of pkg.entries) {
     const entryBuffer = readAsarFile(asarPath, `${base}${spec.file}`);
     if (entryBuffer === null) return null;
     const text = entryBuffer.toString('utf8');
     const names = spec.kind === 'client' ? clientExports(text) : esmExports(text);
+    exportNames[spec.id] = names;
     const exports = exportSummary(names, spec.required !== true);
     if (spec.required === true) exports.required = required;
     entries[spec.id] = {
@@ -263,7 +297,7 @@ function snapshotPackage(asarPath, pkg, required) {
       exports,
     };
   }
-  return { version: manifest.version, entries };
+  return { snapshot: { version: manifest.version, entries }, exportNames };
 }
 
 /* -------------------------------------------------------------- CSS 刻度 */
@@ -328,10 +362,10 @@ function firstDeclaration(css, property) {
   return match === null ? null : normalizeSpace(match[1]);
 }
 
-/** 组合若干片段；任一片段缺失则整体为 `null`（表示刻度提取失败）。 */
-function compose(parts) {
-  if (parts.some((part) => part === null || part === undefined)) return null;
-  return parts.join(' | ');
+/** 复合刻度的子项齐了才返回对象（键序即传入顺序）；任一子项缺失整体记 `null`。 */
+function structured(parts) {
+  if (Object.values(parts).some((part) => part === null || part === undefined)) return null;
+  return parts;
 }
 
 /**
@@ -375,24 +409,64 @@ function extractCssScales(sources) {
     workspaceGridColumns: declaration(workspace, 'grid-template-columns'),
     mineSidebarWidth: firstDeclaration(my, '--mine-sidebar-width'),
     heroGridColumns: declaration(hero, 'grid-template-columns'),
-    detailColumns: compose([
-      declaration(columns, 'grid-template-columns'),
-      declaration(columns, 'gap') === null ? null : `gap:${declaration(columns, 'gap')}`,
-      declaration(columns, 'margin-top') === null ? null : `margin-top:${declaration(columns, 'margin-top')}`,
-    ]),
-    tabs: compose([
-      declaration(tabs, 'height') === null ? null : `height:${declaration(tabs, 'height')}`,
-      declaration(tabs, 'gap') === null ? null : `gap:${declaration(tabs, 'gap')}`,
-    ]),
-    marketCard: compose([
-      declaration(card, 'gap') === null ? null : `gap:${declaration(card, 'gap')}`,
-      declaration(card, 'margin') === null ? null : `margin:${declaration(card, 'margin')}`,
-      declaration(card, 'padding') === null ? null : `padding:${declaration(card, 'padding')}`,
-    ]),
+    detailColumns: structured({
+      gridTemplateColumns: declaration(columns, 'grid-template-columns'),
+      gap: declaration(columns, 'gap'),
+      marginTop: declaration(columns, 'margin-top'),
+    }),
+    tabs: structured({
+      height: declaration(tabs, 'height'),
+      gap: declaration(tabs, 'gap'),
+    }),
+    marketCard: structured({
+      gap: declaration(card, 'gap'),
+      margin: declaration(card, 'margin'),
+      padding: declaration(card, 'padding'),
+    }),
   };
   const ordered = {};
   for (const key of SCALE_KEYS) ordered[key] = values[key] ?? null;
   return ordered;
+}
+
+/**
+ * 把一个刻度值归一化成用于比较的形态。
+ * - 复合刻度：v2 对象取固定子键（缺失记 null）；旧 v1 的 `a | key:b` 串按固定键序还原成
+ *   同形对象，任一子键缺失整体记 null（与提取失败同口径）。
+ * - 其余 9 条字符串刻度原样返回。
+ *
+ * @param {string} key - 刻度键名。
+ * @param {unknown} value - 基线或快照里的刻度值。
+ * @returns {unknown} 归一化后的值。
+ */
+function normalizeScaleValue(key, value) {
+  const fields = COMPOSITE_SCALES[key];
+  if (fields === undefined) return value;
+  if (typeof value === 'string') {
+    const parts = value.split(' | ').map((part) => part.trim());
+    const restored = {};
+    for (const field of fields) {
+      const prefix = V1_FIELD_PREFIX[field];
+      let found;
+      if (prefix === null) {
+        found = parts[0];
+      } else {
+        const hit = parts.find((part) => part.startsWith(prefix));
+        found = hit === undefined ? null : hit.slice(prefix.length).trim();
+      }
+      restored[field] = found === undefined || found === '' ? null : found;
+    }
+    return fields.some((field) => restored[field] === null) ? null : restored;
+  }
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const restored = {};
+    for (const field of fields) {
+      const child = value[field];
+      restored[field] = typeof child === 'string' && child !== '' ? child : null;
+    }
+    return restored;
+  }
+  return value;
 }
 
 /* ---------------------------------------------------------------- 读快照 */
@@ -419,15 +493,9 @@ function snapshotHost(asarPath) {
   const packages = {};
   const exportNames = {};
   for (const pkg of PACKAGES) {
-    const snapshot = snapshotPackage(asarPath, pkg, required);
-    packages[pkg.name] = snapshot;
-    if (snapshot !== null) {
-      exportNames[pkg.name] = {};
-      for (const spec of pkg.entries) {
-        const text = readAsarFile(asarPath, `${EX_PREFIX}${pkg.name}/${spec.file}`).toString('utf8');
-        exportNames[pkg.name][spec.id] = spec.kind === 'client' ? clientExports(text) : esmExports(text);
-      }
-    }
+    const built = snapshotPackage(asarPath, pkg, required);
+    packages[pkg.name] = built === null ? null : built.snapshot;
+    if (built !== null) exportNames[pkg.name] = built.exportNames;
   }
 
   const files = {};
@@ -707,10 +775,18 @@ function compareSnapshots(baseline, current, options = {}) {
   const nowScales = current.cssScales ?? {};
   for (const key of SCALE_KEYS) {
     if (!(key in baseScales)) continue;
-    const expected = baseScales[key];
-    const actual = nowScales[key];
+    const expected = normalizeScaleValue(key, baseScales[key]);
+    const actual = normalizeScaleValue(key, nowScales[key]);
     if (actual === null || actual === undefined) {
-      add('L3', `关键 CSS 刻度无法提取：${key}（基线 ${JSON.stringify(expected)}）`);
+      add('L3', `关键 CSS 刻度无法提取：${key}（基线 ${JSON.stringify(baseScales[key])}）`);
+    } else if (COMPOSITE_SCALES[key] !== undefined) {
+      for (const field of COMPOSITE_SCALES[key]) {
+        const before = expected === null || expected === undefined ? null : expected[field] ?? null;
+        const after = actual[field] ?? null;
+        if (before !== after) {
+          add('L3', `关键 CSS 刻度变化：${key}.${field} ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+        }
+      }
     } else if (actual !== expected) {
       add('L3', `关键 CSS 刻度变化：${key} ${JSON.stringify(expected)} → ${JSON.stringify(actual)}`);
     }
@@ -765,8 +841,8 @@ function formatBaseline(snapshot) {
  */
 function validateBaseline(baseline) {
   if (typeof baseline !== 'object' || baseline === null || Array.isArray(baseline)) return '基线不是 JSON 对象';
-  if (baseline.schemaVersion !== SCHEMA_VERSION) {
-    return `基线 schemaVersion=${JSON.stringify(baseline.schemaVersion)}，本脚本只认 ${SCHEMA_VERSION}`;
+  if (!READABLE_SCHEMA_VERSIONS.includes(baseline.schemaVersion)) {
+    return `基线 schemaVersion=${JSON.stringify(baseline.schemaVersion)}，本脚本只认 1（旧 v1）与 ${SCHEMA_VERSION}（当前 v2）`;
   }
   if (typeof baseline.hostVersion !== 'string') return '基线缺 hostVersion';
   if (typeof baseline.packages !== 'object' || baseline.packages === null) return '基线缺 packages';
