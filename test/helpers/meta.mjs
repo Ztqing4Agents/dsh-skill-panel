@@ -1,11 +1,9 @@
 /**
- * `_meta.json` as the panel writes it: **one flat level**, our seven keys beside whatever the
- * package put there.
+ * `_meta.json` as the panel writes it: **one flat level** (`schemaVersion: 2`), our eight keys
+ * beside whatever the package put there.
  *
- * The document has had three shapes by now - a flat one (this round), a nested one with our
- * account under `_skc` (2026-11-29, read-only compatibility now), and before that a flat one
- * with different field names. Every test reads through these helpers so a shape change lands
- * in one place instead of twenty assertions.
+ * Every test reads through these helpers so a shape change lands in one place instead of
+ * twenty assertions.
  *
  * `ledgerOf` reads **only the top level**: if the writer ever nests again, it returns null
  * (or missing keys) and the assertions fail loudly, instead of quietly agreeing with a shape
@@ -44,7 +42,7 @@ export async function metaOf(target) {
 }
 
 /**
- * Our seven keys, read from the top level of a skill directory's `_meta.json`.
+ * Our eight keys, read from the top level of a skill directory's `_meta.json`.
  * @param {string} target - the skill directory, or the file path itself.
  * @returns {Promise<object|null>} the keys that are present, or null when none of them are.
  */
@@ -60,16 +58,4 @@ export async function ledgerOf(target) {
     }
   }
   return seen ? own : null;
-}
-
-/**
- * The `_skc` sub-object of a nested (2026-11-29) document - only for the tests that read that
- * shape on purpose; the writer never produces it any more.
- * @param {string} target - the skill directory, or the file path itself.
- * @returns {Promise<object|null>} the nested account, or null.
- */
-export async function nestedLedgerOf(target) {
-  const meta = await metaOf(target);
-  const nested = meta === null ? undefined : meta._skc;
-  return nested !== null && typeof nested === 'object' && !Array.isArray(nested) ? nested : null;
 }

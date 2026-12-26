@@ -77,7 +77,7 @@ test('技能根不存在时返回空数组而不是抛错', async () => {
 test('两种 _meta.json 写法给出对应的证据标记', async () => {
   const plain = await scanUserSkills(fixture('skills-plain'));
   const release = plain.find((row) => row.dirName === 'clawhub-wpank--ui-design');
-  assert.equal(release.metaRelease, true, 'ownerId+slug 命中发布记录口径');
+  assert.equal(release.metaRelease, false, '纯上游文档没有我们的 publisherId ⇒ 不命中发布记录口径');
   assert.equal(release.metaSource, false, '没有 source 字段时不命中来源口径');
   const directoryOnly = plain.find((row) => row.dirName === 'indiv-guipi--find-skills');
   assert.equal(directoryOnly.metaRelease, false, '没有 _meta.json 时没有发布记录');

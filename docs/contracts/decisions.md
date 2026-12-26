@@ -255,16 +255,16 @@
 
 | # | 口径 |
 | --- | --- |
-| AD-1 | `publisherId` = 发布者稳定 id，`ownerHandle` = 装载那一刻的公开 handle；四处载体（`_meta.json`、台账 `installs[]`、`scan.upstream`、`MarketItem`）同一口径，`publisherId` 不进任何键；字段不叫 `ownerId`（那是上游数值账号 id），读侧接受 `ownerId` 别名但不写回。 |
+| AD-1 | `publisherId` = 发布者稳定 id，`ownerHandle` = 装载那一刻的公开 handle；四处载体（`_meta.json`、台账 `installs[]`、`scan.upstream`、`MarketItem`）同一口径，`publisherId` 不进任何键；字段不叫 `ownerId`（那是上游数值账号 id），只认 `publisherId`，不读 `ownerId` 别名、不写回，v2.0.0 已下线读侧兼容。 |
 | AD-2 | `publisherIdOf(raw)` 一处取值：SkillHub 取 `namespace.displayName`，ClawHub 取 `upstream_owner_login` 优先、缺则回落 `displayName`；写路径同一值来自 `plan()`。 |
-| AD-3 | 三态：A 老（id 槽装的是 handle ⇒ `scan.upstream.publisherId` 给 `null`）、B 新（两字段都在）、C 新半（上游没给命名空间 ⇒ `publisherId: ""`）；唯一判据是 `ownerHandle` 在不在，读侧 id 按 `publisherId` → 旧 `ownerId` 回落，不写迁移脚本。 |
+| AD-3 | `publisherId` 留空（上游没给命名空间）时 `_meta.json` 与台账都写 `""`；`scan.upstream.publisherId` 给 `null`，不拿 handle 冒充 id。单一形状在 `v2.0.0` 下线清理，旧形态兼容已移除。 |
 | AD-4 | P5 不比较稳定 id（已知缺口、接受）：请求体不许带身份字段，Host 自取 id 只能排在 `plan()` 之后，认领会把 id 改写一次；写入前的「包声明名 = 本机目录名」仍挡住异名包。 |
 | AD-5 | `claims`（`source:slug`）服务同 shelf 内改名，`claimsById`（`publisherId:slug`，不带 source）服务跨 source 认领；两表都沿用「同一键下恰好一条记录才发布」。 |
 | AD-6 | `market/versions` / `market/icons` 的可选 `publisherId` 只喂 `pickRow` 第 1 档，是提示不是请求目标；非法值按「没有提示」处理。 |
-| AD-7 | 不引入上游包内 `_meta.json` 的数值 `ownerId`（如 `820028`），公开 API 与安装清单都拿不到它，两套 id 空间不混写。 |
-| AD-9 | `_meta.json` 一层平铺：`writeMeta` 只写 `source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt`，其余上游键原样保留；`slug`/`version` 重叠时以本机为准；读侧先把 R9 的 `_skc` 拍平再读、永不写回；包不自带 `_meta.json` 时继承目标目录现有键；窄规则「文档是我们写的且 `ownerId` 非纯数字 ⇒ 丢」清掉 R7/R8 的 handle 残留，纯数字照留。 |
-| AD-10 | 元数据格式迁移与版本更新解耦：`lib/market/migrate.js` 纯本地、只改形态不补身份、幂等、原子、单条失败只记日志；`schemaVersion: 2` 显式标形态，台账升 `version: 2`；`publisherId` 留空由 `market/versions` 顺手补空值（只填空、不覆盖、失败不影响响应、幂等，见 `docs/contracts/market-routes.md` §3.7.1a），迁移同时只填空地把磁盘 handle / `source` 同步进台账。 |
-| AD-11 | 台账写入串行化（整段事务排进同一条 Promise 队列）、`writeAtomic` 临时名加进程内自增序号与随机尾巴、身份回写与启动迁移共用 `refusalOf` 守软链只读三层拦截；锁键统一按目录名 `local:<name>`。 |
+| AD-7 | 不引入上游包内 `_meta.json` 的数值 `ownerId`（如 `820028`），公开 API 与安装清单都拿不到它，两套 id 空间不混写；它在 `_meta.json` 顶层原样保留、只读不动。 |
+| AD-9 | `_meta.json` 只有 `schemaVersion: 2` 一层平铺：`writeMeta` 只写 `source`/`publisherId`/`ownerHandle`/`slug`/`version`/`name`/`installedAt` 与 `schemaVersion`，其余上游键原样保留；`slug`/`version` 重叠时以本机为准；包不自带 `_meta.json` 时继承目标目录现有键；v2.0.0 起 `_skc` 拍平与 `dropStaleOwnOwnerId` 窄规则全部下线。 |
+| AD-10 | 元数据格式迁移与版本更新解耦的旧口径已在 `v2.0.0` 下线清理：启动迁移模块、旧 `_meta.json` 三态兼容、旧台账 `version: 1` 升级与 ISO 字符串解析全部移除，台账恒为 `version: 2`、`installedAt` 恒为 epoch 毫秒。只留 `publisherId` 空值由 `market/versions` 解析后经 `lib/market/backfill.js` 顺手补空值（只填空、不覆盖、失败不影响响应、幂等，见 `docs/contracts/market-routes.md` §3.7.1a）。 |
+| AD-11 | 台账写入串行化（整段事务排进同一条 Promise 队列）、`writeAtomic` 临时名加进程内自增序号与随机尾巴、身份回写共用 `refusalOf` 守软链只读三层拦截；锁键统一按目录名 `local:<name>`；启动迁移的锁占用已随迁移一并移除。 |
 | AD-12 | 前端 `askVersions` / `ensureVersions` / `iconBatch` 三处带 `publisherId`（缓存键公式不动）；`gitEnvironment()` 白名单透传代理与 CA 变量，不放行可改传输方向的 `GIT_SSH*` 等；批量与单条检查在飞拆分、共享按 identity 的在飞集合；`upstream.js` 连接超时以 `secureConnect` 为界（非 TLS 时 `connect` 兜底）。 |
 
 ## 附录 AE v1.3.0 阶段 2：双栏工作区、统一详情与原语复用

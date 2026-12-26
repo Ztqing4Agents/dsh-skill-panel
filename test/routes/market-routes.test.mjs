@@ -1226,8 +1226,10 @@ async function writeInstalledSkill(mounted, over = {}) {
   const skillPath = join(dir, 'SKILL.md');
   await writeFile(skillPath, `---\nname: ${name}\ndescription: Installed fixture.\n${flag}---\n\n# ${name}\n`);
   await writeFile(join(dir, '_meta.json'), JSON.stringify({
+    schemaVersion: 2,
     source: over.source ?? 'skillhub',
-    ownerId: over.owner ?? 'ake',
+    publisherId: over.publisherId ?? 'user_ake',
+    ownerHandle: over.owner ?? 'ake',
     slug: over.slug ?? 'dev-god',
     version: over.version ?? '1.0.0',
     name,
@@ -1309,7 +1311,7 @@ test('K124 P2：软链行 409 E_SYMLINK_READONLY（三层拦截的第二层在�
     const body = '---\nname: linked-skill\ndescription: Linked.\n---\n\n# linked\n';
     await writeFile(join(outside, 'SKILL.md'), body);
     await writeFile(join(outside, '_meta.json'), JSON.stringify({
-      source: 'skillhub', ownerId: 'ake', slug: 'dev-god', version: '1.0.0', name: 'linked-skill',
+      schemaVersion: 2, source: 'skillhub', publisherId: 'user_ake', ownerHandle: 'ake', slug: 'dev-god', version: '1.0.0', name: 'linked-skill', installedAt: NOW(),
     }));
     await symlink(outside, join(mounted.skillsRoot, 'linked-skill'));
 
@@ -1433,7 +1435,7 @@ test('K163 漂移端到端（Host 半部）：versions 给 resolvedOwner → 用
 
     // ③ 落盘即迁移：_meta.json 与台账都记新 handle，没有第三个「旧名」字段要维护。
     const own = await ledgerOf(join(mounted.skillsRoot, 'dev-god'));
-    assert.equal(own.ownerHandle, 'indiv-new', '_skc.ownerHandle 记新 handle');
+    assert.equal(own.ownerHandle, 'indiv-new', '`_meta.json` 的 `ownerHandle` 记新 handle');
     assert.equal(own.publisherId, 'user_org', 'publisherId 记稳定 id（plan 给的），不再是 handle');
     assert.equal(own.version, '2.0.0', '版本也换了');
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
@@ -1467,10 +1469,10 @@ test('K163 claims 的保守档：同一 source 下同 slug 有两条记录 ⇒ �
   try {
     const { createStore: makeStore } = await import('../../lib/market/store.js');
     const store = makeStore({ dshHome: mounted.dshHome, skillsRoot: mounted.skillsRoot, now: NOW });
-    await store.append({ source: 'skillhub', owner: 'indiv-a', slug: 'dev-god', name: 'dev-god', version: '1.0.0' });
-    await store.append({ source: 'skillhub', owner: 'indiv-b', slug: 'dev-god', name: 'dev-god-copy', version: '1.2.0' });
+    await store.append({ source: 'skillhub', ownerHandle: 'indiv-a', slug: 'dev-god', name: 'dev-god', version: '1.0.0' });
+    await store.append({ source: 'skillhub', ownerHandle: 'indiv-b', slug: 'dev-god', name: 'dev-god-copy', version: '1.2.0' });
     // 另一条不同 slug 的记录照常认领，证明「不收」是按 slug 判的，不是整张表失效。
-    await store.append({ source: 'skillhub', owner: 'indiv-c', slug: 'solo', name: 'solo', version: '3.0.0' });
+    await store.append({ source: 'skillhub', ownerHandle: 'indiv-c', slug: 'solo', name: 'solo', version: '3.0.0' });
 
     const response = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
     assert.equal(response.status, 200, 'installed 200');
@@ -1491,7 +1493,7 @@ test('K164 判据反向：slug / source 不等时磁盘一格都不动（含台�
     const skillPath = await writeInstalledSkill(mounted);
     const { createStore: makeStore } = await import('../../lib/market/store.js');
     const store = makeStore({ dshHome: mounted.dshHome, skillsRoot: mounted.skillsRoot, now: NOW });
-    await store.append({ source: 'skillhub', owner: 'ake', slug: 'dev-god', name: 'dev-god', version: '1.0.0' });
+    await store.append({ source: 'skillhub', ownerHandle: 'ake', slug: 'dev-god', name: 'dev-god', version: '1.0.0' });
 
     const readdir = (await import('node:fs/promises')).readdir;
     const snapshot = async () => ({
@@ -1529,7 +1531,7 @@ test('K164 判据反向：slug / source 不等时磁盘一格都不动（含台�
 });
 
 test('K124 P7：update 占 local:<name> 目录槽——同槽占用 ⇒ 429，释放后 200；同身份 install 槽不再挡 update', async () => {
-  // ① 目录槽被占（remove / backfill / migrate 或另一个 update 持 local:dev-god）⇒ update 429。
+  // ① 目录槽被占（remove / backfill 或另一个 update 持 local:dev-god）⇒ update 429。
   let release = () => {};
   const gate = new Promise((resolve) => { release = resolve; });
   const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
@@ -1694,9 +1696,9 @@ test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 han
 
     // ③ 落盘：_meta.json 与台账都记新 handle + 新版本。
     const own = await ledgerOf(join(mounted.skillsRoot, 'find-skills'));
-    assert.equal(own.ownerHandle, 'guipi888', '_skc.ownerHandle 是原生 handle');
-    assert.equal(own.publisherId, 'user_2dc8a2f8', '_skc.publisherId 是稳定 id（不再是 handle）');
-    assert.equal(own.version, '1.7.0', '_skc.version 是 1.7.0');
+    assert.equal(own.ownerHandle, 'guipi888', '`_meta.json` 的 `ownerHandle` 是原生 handle');
+    assert.equal(own.publisherId, 'user_2dc8a2f8', '`_meta.json` 的 `publisherId` 是稳定 id（不再是 handle）');
+    assert.equal(own.version, '1.7.0', '`_meta.json` 的 `version` 是 1.7.0');
     assert.equal(own.source, 'clawhub', 'source 不变（换的只是 handle）');
     assert.equal(own.slug, 'find-skills', 'slug 不变');
     assert.equal(own.name, 'find-skills', '目录名不变');
@@ -1721,13 +1723,13 @@ test('K170 端到端：resolvedOwner 送进 update ⇒ ownerHandle 换成新 han
 test('K171 claimsById：同 slug 不同命名空间各有各的键，同源同 slug 两条仍不发布，id 空的记录不进表', async () => {
   const mounted = await mount();
   try {
-    // 手写台账：三条记录 —— 两条同 slug 不同命名空间（B 态）+ 一条 C 态（id 位空）。
+    // 手写台账：三条记录 —— 两条同 slug 不同命名空间 + 一条 id 位空。
     const ledger = {
-      version: 1,
+      version: 2,
       installs: [
-        { source: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: '2026-11-29T00:00:00.000Z' },
-        { source: 'clawhub', publisherId: 'user_other', ownerHandle: 'indiv-other', slug: 'find-skills', name: 'find-skills-other', version: '2.0.0', installedAt: '2026-11-29T00:00:00.000Z' },
-        { source: 'skillhub', publisherId: '', ownerHandle: 'indiv-guipi', slug: 'dev-god', name: 'dev-god', version: '1.0.0', installedAt: '2026-11-29T00:00:00.000Z' },
+        { source: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: 1796000000000 },
+        { source: 'clawhub', publisherId: 'user_other', ownerHandle: 'indiv-other', slug: 'find-skills', name: 'find-skills-other', version: '2.0.0', installedAt: 1796000000000 },
+        { source: 'skillhub', publisherId: '', ownerHandle: 'indiv-guipi', slug: 'dev-god', name: 'dev-god', version: '1.0.0', installedAt: 1796000000000 },
       ],
     };
     await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
@@ -1758,24 +1760,23 @@ test('K171 claimsById：同 slug 不同命名空间各有各的键，同源同 s
   }
 });
 
-test('K173 claimsById 键 = `publisherId:slug`（与浏览器 stableClaimKeyOf 同形），带旧拼法的台账记录仍被认领', async () => {
+test('K173 claimsById 键 = `publisherId:slug`（与浏览器 stableClaimKeyOf 同形），v2 台账记录全被认领', async () => {
   const mounted = await mount();
   try {
-    // 台账里两条：一条是 R9 的旧拼法（`ownerId`），一条是 R8 的平铺（`ownerId` + `ownerHandle`）。
-    // `normalizeRecord` 把两者都折成 `publisherId`，所以下表键名统一、认领照旧。
+    // 台账里两条都是 v2 形状（publisherId / ownerHandle / 数字 installedAt）。
     await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
     await writeFile(mounted.storeFile, JSON.stringify({
-      version: 1,
+      version: 2,
       installs: [
-        { source: 'clawhub', ownerId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: '2026-11-29T00:00:00.000Z' },
-        { source: 'skillhub', ownerId: 'user_7e37093e', ownerHandle: 'indiv-ztqing', slug: 'dev-docs-standards', name: 'dev-docs-standards', version: '1.3.1', installedAt: '2026-11-20T00:00:00.000Z' },
+        { source: 'clawhub', publisherId: 'user_2dc8a2f8', ownerHandle: 'guipi888', slug: 'find-skills', name: 'find-skills', version: '1.7.0', installedAt: 1796000000000 },
+        { source: 'skillhub', publisherId: 'user_7e37093e', ownerHandle: 'indiv-ztqing', slug: 'dev-docs-standards', name: 'dev-docs-standards', version: '1.3.1', installedAt: 1796000000000 },
       ],
     }), 'utf8');
 
     const response = await callRoute(mounted.byPath[ROUTES.marketInstalled], { headers: LOOPBACK_HEADERS });
     const { claimsById, items } = response.json.data;
     assert.deepEqual(Object.keys(claimsById).sort(), ['user_2dc8a2f8:find-skills', 'user_7e37093e:dev-docs-standards'],
-      '旧拼法的记录也出版了 `publisherId:slug` 键');
+      'v2 台账出版 `publisherId:slug` 键');
     assert.equal(claimsById['user_2dc8a2f8:find-skills'].publisherId, 'user_2dc8a2f8', '值是 `publisherId`（不再是 ownerId）');
     assert.equal(Object.hasOwn(claimsById['user_2dc8a2f8:find-skills'], 'ownerId'), false, '值对象里没有 ownerId');
     assert.equal(claimsById['user_2dc8a2f8:find-skills'].owner, 'guipi888', 'handle 仍在（拼精确键用）');
@@ -1849,13 +1850,13 @@ test('K176 回写：`market/versions` 解析到稳定 id ⇒ 空 `publisherId` �
     }),
   });
   try {
-    await writeInstalledSkill(mounted);
+    await writeInstalledSkill(mounted, { publisherId: '' });
     await putLedgerRecords(mounted, [{
       source: 'skillhub', publisherId: '', ownerHandle: 'ake', slug: 'dev-god',
       name: 'dev-god', version: '1.0.0', installedAt: NOW(),
     }]);
     const before = await metaIn(mounted, 'dev-god');
-    assert.equal(before.publisherId, undefined, '前提：盘上的记录还没有 `publisherId`（R8 A 态）');
+    assert.equal(before.publisherId, '', '前提：盘上的 v2 记录 `publisherId` 为空');
 
     const first = await checkVersions(mounted, { source: 'skillhub', owner: 'ake', slug: 'dev-god' });
     assert.equal(first.status, 200, '检查更新 200');
@@ -1877,9 +1878,9 @@ test('K176 回写：`market/versions` 解析到稳定 id ⇒ 空 `publisherId` �
   }
 });
 
-test('K176 回写认得「台账两字段都空、handle 只在磁盘上」：这正是真实旧记录的形状', async () => {
-  // 用户机器上的旧记录就是这样：台账是 R7 写的（`publisherId` / `ownerHandle` 两个字段都没有），
-  // handle 只写在 `_meta.json` 里。判据必须从盘上取，否则永远认不到目标 —— 这条钉的就是它。
+test('K176 回写认得「台账两字段都空、handle 只在磁盘上」：v2 磁盘与空台账字段的组合', async () => {
+  // 台账里 `publisherId` / `ownerHandle` 都是空串，handle 写在 `_meta.json` 里。
+  // 判据必须从盘上取，否则永远认不到目标 —— 这条钉的就是它。
   const mounted = await mount({
     skillhub: adapter({
       id: 'skillhub',
@@ -1893,8 +1894,7 @@ test('K176 回写认得「台账两字段都空、handle 只在磁盘上」：�
     }),
   });
   try {
-    // 文件是**启动迁移之后**的形状：handle 已经在 `ownerHandle` 里（A 态那个 id 槽是迁移搬的），
-    // 缺的只有 `publisherId`；台账则两字段都空（R7 写的记录连 handle 都没留）。
+    // v2 磁盘形状：`ownerHandle` 在磁盘上，`publisherId` 是空串；台账两字段都空。
     await writeInstalledSkill(mounted);
     await writeFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), JSON.stringify({
       schemaVersion: 2, source: 'skillhub', publisherId: '', ownerHandle: 'ake',
@@ -1940,9 +1940,9 @@ test('K176 回写反向：磁盘 handle 与请求的 `owner`/`resolvedOwner` 都
     }),
   });
   try {
-    await writeInstalledSkill(mounted, { owner: 'ake' });
+    await writeInstalledSkill(mounted, { owner: 'other-handle', publisherId: '' });
     await putLedgerRecords(mounted, [{
-      source: 'skillhub', publisherId: '', ownerHandle: '', slug: 'dev-god',
+      source: 'skillhub', publisherId: '', ownerHandle: 'other-handle', slug: 'dev-god',
       name: 'dev-god', version: '1.0.0', installedAt: NOW(),
     }]);
     const beforeText = await readFile(join(mounted.skillsRoot, 'dev-god', '_meta.json'), 'utf8');
@@ -1955,7 +1955,7 @@ test('K176 回写反向：磁盘 handle 与请求的 `owner`/`resolvedOwner` 都
       '盘上一个字节没变（handle 对不上 ⇒ 不认领）');
     const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
     assert.equal(ledger.installs[0].publisherId, '', '台账也没变');
-    assert.equal(ledger.installs[0].ownerHandle, '', '连 handle 都不补');
+    assert.equal(ledger.installs[0].ownerHandle, 'other-handle', '台账其余字段一个不动');
   } finally {
     await mounted.close();
   }
@@ -1998,7 +1998,7 @@ test('K176 回写只填空：已有 `publisherId` ⇒ 不覆盖（上游给出�
 test('K176 回写：解析不到稳定 id ⇒ 一个字节都不写（空串照旧）', async () => {
   const mounted = await mount({ skillhub: adapter({ id: 'skillhub' }) });
   try {
-    await writeInstalledSkill(mounted);
+    await writeInstalledSkill(mounted, { publisherId: '' });
     await putLedgerRecords(mounted, [{
       source: 'skillhub', publisherId: '', ownerHandle: 'ake', slug: 'dev-god',
       name: 'dev-god', version: '1.0.0', installedAt: NOW(),
@@ -2027,7 +2027,7 @@ test('K176 回写只挂在 `market/versions` 上：`market/icons` 读了同样�
       }
       return { icons, names };
     };
-    await writeInstalledSkill(mounted);
+    await writeInstalledSkill(mounted, { publisherId: '' });
     await putLedgerRecords(mounted, [{
       source: 'skillhub', publisherId: '', ownerHandle: 'ake', slug: 'dev-god',
       name: 'dev-god', version: '1.0.0', installedAt: NOW(),

@@ -20,7 +20,6 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { makeRoutes } from './lib/routes.js';
-import { migrateInstalledMeta } from './lib/market/migrate.js';
 import { makeMarketDeps } from './lib/market/sources/index.js';
 
 const require = createRequire(import.meta.url);
@@ -91,19 +90,4 @@ export function apply(ctx, config) {
       }
     };
   }, 'dsh-skill-panel: routes');
-
-  // The metadata shape is brought up to date once, in the background, and never in the request
-  // path: routes are registered above, so a slow or unreadable skills directory costs the panel
-  // nothing. No network, no version changes, no prompt - a user upgrades and finds their old
-  // installations in the current shape. Failures are counted and logged inside the migration;
-  // the extra `catch` is only for the impossible case (a bug in the migration itself), because
-  // an unhandled rejection here would surface as a plugin error.
-  void migrateInstalledMeta({
-    skillsRoot,
-    store: market.store,
-    logger,
-    // One slot per directory, shared with updates, uninstalls and identity backfills.
-    withLock: (key, run) => market.installer.withWriteLock(key, run),
-  })
-    .catch((error) => logger.warn({ route: 'migrate', code: 'E_MIGRATE', error }));
 }

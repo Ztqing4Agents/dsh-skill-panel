@@ -85,8 +85,8 @@ function assertOnlySwitchLineChanged(before, rewrite) {
 /** The expected verdict for each of the five samples. */
 const EXPECTED = [
   ['dev-docs-standards', 'local', 'R4', 'high', true],
-  ['frontend-design', 'installed', 'R7', 'high', false],
-  ['ui-design', 'installed', 'R7', 'high', false],
+  ['frontend-design', 'local', 'R9', 'high', false],
+  ['ui-design', 'installed', 'R8', 'medium', false],
   ['find-skills', 'installed', 'R8', 'medium', false],
   ['dev-expert-pro', 'installed', 'R8', 'medium', false],
 ];

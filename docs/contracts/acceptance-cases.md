@@ -129,10 +129,10 @@ K33 / K58 / K60 / K75 / K76 / K77 / K80 / K85 已退役；K50 / K51 / K109 为�
 | **K123** | 更新成功与启用状态往返 | L1/L2 · `test/unit/market-install.test.mjs` + `test/client/model.test.mjs` |
 | **K124** | 回滚四路与不变式 | L2 · `test/unit/market-install.test.mjs` + `test/routes/market-routes.test.mjs` |
 | **K125** | 门禁同步（路由表、字典键集、§8.6 单码行、产物上限与两份文档门禁同轮绿） | 门禁 · `test/contracts/market-gates.test.mjs` + `test/contracts/bundle-contract.test.mjs` |
-| **K172** | `_meta.json` 的「只补不改」：一层平铺，我们只写八个键（`schemaVersion: 2` 领头） | L1 · `test/unit/market-install.test.mjs` |
-| **K174** | `installedAt` 的形状：写侧只出一种（epoch 毫秒），读侧三态容忍 | L1 · `test/unit/market-install.test.mjs` |
-| **K175** | 平铺回退的两个真空：`_skc` 迁移与无 meta 包的键继承 | L1 · `test/unit/market-install.test.mjs` |
-| **K176** | 启动静默迁移 + 检查更新时顺手补空身份 | L1 + L2 · `test/unit/market-migrate.test.mjs` + `test/routes/market-routes.test.mjs` |
+| **K172** | `_meta.json` 的「只补不改」：一层平铺，只支持 `schemaVersion: 2`，我们只写八个键 | L1 · `test/unit/market-install.test.mjs` |
+| **K174** | `installedAt` 的形状：写侧只出一种（epoch 毫秒），读侧缺/非法安全降级 | L1 · `test/unit/market-install.test.mjs` |
+| **K175** | 平铺回退的真空：无 meta 包的键继承 | L1 · `test/unit/market-install.test.mjs` |
+| **K176** | 检查更新时顺手补空身份（只填空、不覆盖、不影响响应） | L2 · `test/routes/market-routes.test.mjs` |
 | **K177** | 写入路径的并发与围栏（评审修复的验收） | L1 + L2 · `test/unit/market-concurrency.test.mjs` + `test/routes/market-routes.test.mjs` + `test/unit/scan-upstream.test.mjs` |
 | **K178** | 评审四条修复 + 产物闸抬档（在飞拆分、git 环境白名单、TLS 超时锚点、publisherId 断链、两段式失败文案） | L1 + L2 + L3 · `test/client/market-check-flight.test.mjs` + `test/unit/local-git.test.mjs` + `test/unit/market-upstream.test.mjs` + `test/client/model.test.mjs` |
 | **K179** | 刷新进度：按钮短计数 + 视觉隐藏播报（0.4 同形） | L1 + L3 · test/client/view-page.test.mjs |

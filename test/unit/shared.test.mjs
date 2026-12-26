@@ -18,13 +18,11 @@ import { fileURLToPath } from 'node:url';
 
 import { createBoundedCache } from '../../lib/shared/bounded-cache.js';
 import { BACKUP_PREFIX, TEMP_PREFIX, UPDATE_PREFIX } from '../../lib/shared/constants.js';
-import { RouteError, SHARED_STATUS, routeError } from '../../lib/shared/errors.js';
+import { describeError, RouteError, SHARED_STATUS, routeError } from '../../lib/shared/errors.js';
 import { pathExists, syncDirectory } from '../../lib/shared/fs-utils.js';
 import { mapLimit } from '../../lib/shared/map-limit.js';
-import { flattenMeta } from '../../lib/shared/meta-flatten.js';
 import { LocalError, asLocalError, localError } from '../../lib/local/errors.js';
 import { MARKET_STATUS, MarketError, asMarketError, marketError } from '../../lib/market/errors.js';
-import { flattenMeta as flattenFromSchema } from '../../lib/market/meta-schema.js';
 import { mapLimit as mapLimitFromUpstream } from '../../lib/market/upstream.js';
 import { TEMP_PREFIX as installTEMP } from '../../lib/market/install.js';
 
@@ -88,24 +86,6 @@ test('fs-utils：syncDirectory 对真实目录成功、对不存在的目录 bes
   }
 });
 
-/* ---------------------------------------------------------- meta-flatten */
-
-test('meta-flatten：scan 与 meta-schema 两个入口是同一个函数，嵌套 _skc 折叠成扁平', () => {
-  assert.equal(flattenFromSchema, flattenMeta, 'meta-schema 的 flattenMeta 就是 shared 的那一个');
-  const nested = {
-    _skc: { source: 'skillhub', publisherId: 'user_1', ownerHandle: 'h', slug: 's', version: '1', name: 'n', schemaVersion: 2, installedAt: 1, ownerId: 'legacy' },
-    ownerId: 820028,
-    extra: true,
-  };
-  const flat = flattenMeta(nested);
-  assert.equal('_skc' in flat, false, '_skc 被删除');
-  assert.equal(flat.publisherId, 'user_1', '嵌套 ownerId 落到空着的 publisherId 槽');
-  assert.equal(flat.ownerId, 820028, '包自己的数值 ownerId 原样保留');
-  assert.equal(flat.extra, true, '未知顶层键保留');
-  assert.deepEqual(flattenMeta(null), {}, '非对象 → {}');
-  assert.deepEqual(flattenMeta([]), {}, '数组 → {}');
-});
-
 /* -------------------------------------------------------------- errors */
 
 test('errors：LocalError / MarketError 都是 RouteError 的子类，code/detail/name 保留', () => {
@@ -124,6 +104,14 @@ test('errors：LocalError / MarketError 都是 RouteError 的子类，code/detai
   assert.equal(market.name, 'MarketError', 'MarketError 名字保留');
   assert.equal(local instanceof MarketError, false, '两个面仍可区分');
   assert.equal(market instanceof LocalError, false, '两个面仍可区分');
+});
+
+test('errors：describeError 对 Error / 带 code 的 Error / 非 Error 的归一', () => {
+  assert.equal(describeError(new Error('disk full')), 'disk full', '普通 Error 只取 message');
+  assert.equal(describeError(Object.assign(new Error('io failed'), { code: 'EIO' })), 'EIO: io failed', '带字符串 code 的 Error 带前缀');
+  assert.equal(describeError(Object.assign(new Error('io failed'), { code: 42 })), 'io failed', 'code 不是字符串时不加前缀');
+  assert.equal(describeError('plain string'), 'plain string', '非 Error 走 String()');
+  assert.equal(describeError(null), 'null', 'null 也走 String()');
 });
 
 test('errors：RouteError 缺省 status 先查 SHARED_STATUS 再查 WRITE_STATUS，未知码 500', () => {

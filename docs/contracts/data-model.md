@@ -40,7 +40,7 @@ isSafeRelativePath(value: string): boolean
 // 真: 'SKILL.md' | 'references/a.md' | '.gitignore'    假: '' | '/abs' | '../x' | 'a/../b' | 'a\\b' | 'C:x' | 'a//b' | 段长 >100 | 整体 >240
 // 用途：安装清单的唯一路径闸（市场侧，见 §3.8）
 
-isUpstreamIdentity(sourceId: string, handle: string, slug: string): boolean   // 判形状，不判语义；调用方喂的是 `ownerHandle ?? publisherId`（历史拼法见下）
+isUpstreamIdentity(sourceId: string, handle: string, slug: string): boolean   // 判形状，不判语义；调用方喂的是 `ownerHandle ?? publisherId`
 // 三段同时过 UPSTREAM_SOURCE_ID / UPSTREAM_OWNER / UPSTREAM_SLUG，且都不含 '..'；`market/query.js` 的上游白名单就是这三个常量的别名（一处定义两处消费，别抄第二份）
 // 真: ('skillhub','ake','dev-god')    假: ('nope!','a','b') | ('clawhub','../x','y') | (undefined,…)
 // Row 的展示字段不进 classifySkill，均由同一个「包根」推导（详见 docs/contracts/routes.md §3.3.1）：
@@ -50,10 +50,9 @@ isUpstreamIdentity(sourceId: string, handle: string, slug: string): boolean   //
 //     （≤256 KiB / svg·png·jpg·jpeg·webp / 不跟随软链 / 不出包根 / 绝不加载模块式导出）；任何一步失败都是 null。
 // ScanCandidate.upstream = {sourceId, publisherId, ownerHandle, owner, slug}，读自 _meta.json 平铺键：
 //   handle = ownerHandle ?? publisherId；owner 是 ownerHandle 的浏览器拼法（source:owner:slug 缓存键）。
-// 身份落盘与迁移（现行口径真源：AGENTS.md 硬约束 19、docs/contracts/decisions.md 附录 AD）：
-//   _meta.json 一层平铺，我们只写 schemaVersion(2)/source/publisherId/ownerHandle/slug/version/name/installedAt；
-//   上游数值 ownerId、publishedAt 及未知键原样保留，ownerId 永不参与身份。
-//   启动迁移 lib/market/migrate.js 只改形态不补身份（_skc 拍平、R8 形态归一、幂等、原子、纯上游文档不动）。
+// 身份落盘（现行口径真源：AGENTS.md 硬约束 19、docs/contracts/decisions.md 附录 AD）：
+//   _meta.json 只有 schemaVersion: 2 一层平铺，我们只写 schemaVersion(2)/source/publisherId/ownerHandle/slug/version/name/installedAt；
+//   上游数值 ownerId、publishedAt 及未知键原样保留，ownerId 永不参与身份；已无启动迁移与旧拼法兼容。
 //   publisherId 留空由 lib/market/backfill.js 在 market/versions 响应后顺手补空值（只填空、失败不影响响应）。
 //   读侧 publisherId 提示（market/versions、market/icons）校验比 owner 宽松：非空、无空白/控制字符、≤128；
 //   非法按「没有提示」处理。身份判据不变：不从目录名反推、不按名字 join、不进分区判据（routes.md §3.3.1）。

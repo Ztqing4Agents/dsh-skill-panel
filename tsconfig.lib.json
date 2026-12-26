@@ -20,7 +20,7 @@
     "lib/shared/errors.js",
     "lib/shared/fs-utils.js",
     "lib/shared/map-limit.js",
-    "lib/shared/meta-flatten.js",
+    "lib/market/meta-schema.js",
     "lib/shared/write-lock.js",
     "lib/local/errors.js",
     "lib/market/errors.js",

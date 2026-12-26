@@ -81,13 +81,13 @@ sortByUpdatedDesc(items): MarketItem[]      // 新的降序数组；null 时间�
 identityKeyOf({source|sourceId, owner, slug}): string   // `${source}:${owner}:${slug}`，与 marketId 逐字同源（缓存键与去重键都是它）
 slugKeyOf({source|sourceId, slug}): string               // `${source}:${slug}` —— claims 的键，也是浏览器 claimKeyOf 的产物（两侧逐字相同）
 sameSkill(a, b): 'exact'|'drifted'|'none'                // source+slug 逐字相等即同一技能；owner 相等是 exact，不等是 drifted；其余 none
-pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|null   // record 可带 publisherId（也认旧拼法 ownerId / namespaceId）与 ownerHandle（`owner` 是 ownerHandle 的旧拼法）
+pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|null   // record 只认 `publisherId` 与 `ownerHandle`（`owner` 是 `ownerHandle` 的旧拼法，供运行时 claims 候选）
 ```
 `pickRow` 的四档，**只按强弱排序、任一档不命中都往下走（不许否决）**——ClawHub 的发布者 id 在认领那一刻会变一次，任何「两侧都有 id 就必须相等」的写法都会否掉唯一正确的行：
 
-1. **记录侧稳定 id**：仅当记录是**新形态**（`publisherId` 与 `ownerHandle` 都非空，这是它与「id 槽里装的是 handle」的老记录的唯一区别）；命中条件是候选行答得出这个 id 的任一拼法（`namespace.displayName` 或 ClawHub 原生 login）；
-2. **别名 × `namespace.displayName`**：记录的 `ownerHandle` / `publisherId` 逐个去比候选行的 `displayName`。老记录若恰好把真 id 装在 id 槽里，靠这一档认回；
-3. **别名 × 当前 handle**：同上一档比的是候选行的当前 handle（`upstream_owner_login ?? namespace.handle`）。老记录装的是 handle、以及「认领后 id 变了但 handle 没变」都由它兜住；
+1. **记录侧稳定 id**：仅当记录的 `publisherId` 非空；命中条件是候选行答得出这个 id 的任一拼法（`namespace.displayName` 或 ClawHub 原生 login）；
+2. **别名 × `namespace.displayName`**：记录的 `ownerHandle` / `publisherId` 逐个去比候选行的 `displayName`；
+3. **别名 × 当前 handle**：同上一档比的是候选行的当前 handle（`upstream_owner_login ?? namespace.handle`）。「认领后 id 变了但 handle 没变」由它兜住；
 4. **候选集内唯一**，且唯一档要求 `complete === true`（该次 `keyword=` 查询的 `data.total` 被这一页覆盖）。
 
 第 1–3 档**允许跨 source**：`source` 只是装机时的归类，认领会把 `community` 重标成 `clawhub`，而依据是「同一发布者 + 同一 slug」，比「候选集唯一」强。前三档多条命中一律继续往下走，不猜。`slug` 在一个 source 内**不全局唯一**（实测 `dev-expert` 有 4 条），所以唯一性永远是「候选集内的性质」，不是 URL 的性质；不使用名字、顺序或相似度去挑。

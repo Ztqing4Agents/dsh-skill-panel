@@ -333,3 +333,9 @@ test('K171 stableKeyOf 与浏览器 stableClaimKeyOf 逐字同形：`publisherId
     assert.equal(stableClaimKeyOf(empty), '', '浏览器侧同样给空串');
   }
 });
+
+test('K171 partsOf 不再认 ownerId / namespaceId 别名（身份字段只认 publisherId）', () => {
+  assert.equal(stableKeyOf({ ownerId: 'user_2dc8a2f8', slug: 's' }), '', 'ownerId 不算 publisherId');
+  assert.equal(stableKeyOf({ namespaceId: 'user_2dc8a2f8', slug: 's' }), '', 'namespaceId 不算 publisherId');
+  assert.equal(stableKeyOf({ publisherId: 'user_2dc8a2f8', slug: 's' }), 'user_2dc8a2f8:s', '只认 publisherId');
+});

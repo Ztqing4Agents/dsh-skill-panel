@@ -133,7 +133,7 @@ test('K63 集成：真扫描出来的行，带身份的规则仍只落在 R4/R5/
   const { dir, cleanup } = await tempDir();
   try {
     const root = join(dir, 'skills');
-    const meta = JSON.stringify({ source: 'clawhub', ownerId: 'awspace', slug: 'pdf', version: '1.0.0' });
+    const meta = JSON.stringify({ schemaVersion: 2, source: 'clawhub', publisherId: 'user_awspace', ownerHandle: 'awspace', slug: 'pdf', version: '1.0.0', installedAt: 1796000000000 });
     // 一条普通的已安装行（R6）
     await mkdir(join(root, 'with-identity'), { recursive: true });
     await writeFile(join(root, 'with-identity', 'SKILL.md'), skillFile({ name: 'with-identity' }));
@@ -142,7 +142,7 @@ test('K63 集成：真扫描出来的行，带身份的规则仍只落在 R4/R5/
     const target = join(dir, 'target-repo');
     await mkdir(target, { recursive: true });
     await writeFile(join(target, 'SKILL.md'), skillFile({ name: 'linked-with-identity' }));
-    await writeFile(join(target, '_meta.json'), JSON.stringify({ source: 'skillhub', ownerId: 'ake', slug: 'dev-god' }));
+    await writeFile(join(target, '_meta.json'), JSON.stringify({ schemaVersion: 2, source: 'skillhub', publisherId: 'user_ake', ownerHandle: 'ake', slug: 'dev-god', installedAt: 1796000000000 }));
     await symlink(target, join(root, 'linked-with-identity'));
 
     const rows = await scanUserSkills(root);

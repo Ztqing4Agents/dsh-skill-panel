@@ -17,6 +17,7 @@ import {
   MARKET_STATUS,
   MarketError,
   asMarketError,
+  badResponse,
   isMarketError,
   marketError,
   statusOfMarketError,
@@ -64,6 +65,15 @@ test('K30 MarketError 带 code / message / detail；detail 缺省是 null', () =
 
   const explained = marketError('E_ALREADY_INSTALLED', 'exists', { path: '/tmp/x', existing: { name: 'x', version: null } });
   assert.deepEqual(explained.detail, { path: '/tmp/x', existing: { name: 'x', version: null } }, 'detail 原样携带');
+});
+
+test('K30 badResponse：E_SOURCE_BAD_RESPONSE 的简写，status 502、detail null', () => {
+  const error = badResponse('malformed upstream answer');
+  assert.equal(error instanceof MarketError, true, '返回 MarketError');
+  assert.equal(error.code, 'E_SOURCE_BAD_RESPONSE', 'code 固定');
+  assert.equal(error.message, 'malformed upstream answer', 'message 原样保留');
+  assert.equal(statusOfMarketError(error), 502, 'HTTP 502');
+  assert.equal(error.detail, null, 'detail 为 null');
 });
 
 test('K30 asMarketError 兜底：陌生异常变 E_INTERNAL，带已知 code 的系统错误保留 code', () => {
