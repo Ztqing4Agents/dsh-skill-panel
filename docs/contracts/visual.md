@@ -1,7 +1,7 @@
 # 页面外壳、页头、工作区与响应式刻度
 
 > 类型：契约
-> 读者：改 `src/client/host-shell/layout.css`、`src/client/shared/feature.css`、`host-shell/*.tsx` 展示壳与 `page.jsx`、`sidebar-list.jsx`、`welcome-pane.jsx`、`installed-detail.jsx` 的人（行级刻度在 `docs/contracts/visual-row.md`）
+> 读者：改 `src/client/host-shell/layout.css`、`src/client/shared/feature.css`、`host-shell/*.tsx` 展示壳与 `src/client/app/page.tsx`、`src/client/domains/installed/sidebar.tsx`、`src/client/domains/installed/detail.tsx` 的人（行级刻度在 `docs/contracts/visual-row.md`）
 > 真源：`src/client/host-shell/layout.css` 与 `src/client/shared/feature.css`（`tokens.css` 由 `sync:host-tokens` 生成）的取值是最终真源，本文件与它们逐条对应；宿主侧的原始取值见 `docs/reference/host-plugin-page.md` 与 0.4.0-alpha.1 asar 源码
 > 更新触发：宿主改版（先重采 reference）或改任何 px / 令牌 / 类名时，同时改对应 CSS 文件与本文件；行内元素同步改 `docs/contracts/visual-row.md`
 > 规模上限：300
@@ -213,7 +213,7 @@
 }
 ```
 
-- **双栏**：桌面 `>=768` 网格 `var(--skc-mine-sidebar-width, 228px) minmax(0,1fr)`，gap 0；默认 228，范围 228–320（`workspace.js` 的 `clampSidebarWidth`、`readSidebarWidth` / `writeSidebarWidth`，键 `dsh.skill-panel.sidebar-width`，全 try/catch、`Number.isFinite → Math.round → clamp`）。拖拽手柄 `role=separator tabIndex=0 aria-orientation=vertical aria-valuemin=228 aria-valuemax=320 aria-valuenow`，左键 `setPointerCapture` + `requestAnimationFrame` 节流；键盘 Arrow±16 / Home 228 / End 320；只在桌面非 compact 渲染。**精修批 2 起桌面 `.skc_pageBody[data-workspace-desktop]` 锁外层 `overflow:hidden`，`.skc_workspace:not([data-compact])` 与 `.skc_navigationShell` 定高 `--skc-mine-available-height`，左 `.skc_scrollList` 与右 `.skc_detailPane` 各自独立滚动**（右轨 `scrollbar-gutter:stable; overscroll-behavior:contain`；`detailPaneRef` 在 `openRow`/`openPlugin`/跨 Tab 进入时回顶）；compact 态仍由外层 `[data-skc-body]` 滚动并走 `bodyRef` 逻辑。
+- **双栏**：桌面 `>=768` 网格 `var(--skc-mine-sidebar-width, 228px) minmax(0,1fr)`，gap 0；默认 228，范围 228–320（`src/client/shared/workspace.ts` 的 `clampSidebarWidth`、`readSidebarWidth` / `writeSidebarWidth`，键 `dsh.skill-panel.sidebar-width`，全 try/catch、`Number.isFinite → Math.round → clamp`）。拖拽手柄 `role=separator tabIndex=0 aria-orientation=vertical aria-valuemin=228 aria-valuemax=320 aria-valuenow`，左键 `setPointerCapture` + `requestAnimationFrame` 节流；键盘 Arrow±16 / Home 228 / End 320；只在桌面非 compact 渲染。**精修批 2 起桌面 `.skc_pageBody[data-workspace-desktop]` 锁外层 `overflow:hidden`，`.skc_workspace:not([data-compact])` 与 `.skc_navigationShell` 定高 `--skc-mine-available-height`，左 `.skc_scrollList` 与右 `.skc_detailPane` 各自独立滚动**（右轨 `scrollbar-gutter:stable; overscroll-behavior:contain`；`detailPaneRef` 在 `openRow`/`openPlugin`/跨 Tab 进入时回顶）；compact 态仍由外层 `[data-skc-body]` 滚动并走 `bodyRef` 逻辑。
 - **侧栏搜索**：`padding-block:14px`、高 32、`radius-md`、`.5px border-l4`、`IconSearchOutlineRegular 11`、13/18（coarse 16/24）、实时无防抖、Escape 清空、有值显示 24×24 清除按钮（`onMouseDown preventDefault` 保持焦点）；小写归一化子串匹配名称 / 描述 / 来源 / 插件名，**零 `new RegExp`**；搜索头固定 `.5px solid transparent` 底线，滚动 >0 时切 `data-scrolled` 将 `border-bottom-color` 换成 `var(--dsw-alias-border-l3)`，不插删分割线 DOM。
 - **分组**：已安装 → 本地 → 内置；组距 24、组标题 14/20、头下边距 8、条目 gap 2；单组 >10 默认折叠（选中不在前 10 则占末位槽），展开按钮高 28（coarse 44）带 `aria-expanded`；搜索临时展开全部命中、隐藏展开按钮、仅留有命中的组（非搜索态也过滤 0 项空分组）；**搜索过滤掉当前选中项时右侧详情保持**。默认不自动选中首项，未选中显示欢迎态（`.skc_welcome`）。
 - **紧凑 ≤767**：单列；未选中只显侧栏；选中隐藏侧栏 + 详情屏 + `.skc_mobileBar`（sticky top 53 z2、padding 8 20、底线 `.5px border-l3`、返回按钮高 32 / coarse 44 + `IconChevronLeftOutlineMedium 18`）。返回恢复列表滚动；跨 768 缩窄/拉宽按选中态切列，已选中保留详情。

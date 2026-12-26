@@ -1,5 +1,5 @@
 /**
- * `src/client/api.js` — the browser's only door to the host half.
+ * `src/client/shared/api.ts` — the browser's only door to the host half.
  *
  * Contract: docs/contracts/client.md §3.9.4 (the five market methods) and §8.2
  * (document-relative route prefix); docs/contracts/routes.md §8.1 (the envelope is
@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ApiError, SkillCenterApi } from '../../src/client/api.js';
+import { ApiError, SkillCenterApi } from '../../src/client/shared/api.ts';
 
 /**
  * A fetch stub that records calls and answers one canned response.

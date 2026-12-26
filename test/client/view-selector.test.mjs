@@ -8,21 +8,22 @@
  */
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { shallowEqual, useStoreSelector } from '../../src/client/hooks.js';
-import { iconUrlFor, marketKeyOf, rowTitleOf } from '../../src/client/market-model.js';
-import { identityTranslate, rowKey } from '../../src/client/model.js';
+import { shallowEqual, useStoreSelector } from '../../src/client/shared/hooks.ts';
+import { iconUrlFor, marketKeyOf, rowTitleOf } from '../../src/client/domains/market/model.ts';
+import { rowKey } from '../../src/client/domains/installed/model.ts';
+import { identityTranslate } from '../../src/client/shared/translate.ts';
 import {
   installedVisualsOf,
   selectIconSync,
   selectSkillsView,
   skillsViewEqual,
-} from '../../src/client/selectors.js';
-import { createStore } from '../../src/client/state.js';
+} from '../../src/client/app/selectors.ts';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { mountHooks } from '../helpers/hooks.mjs';
 import { ROOT } from '../helpers/ssr.mjs';
 
@@ -521,31 +522,39 @@ test('useStoreSelector 服务端渲染不抛错，hooks.js 的 useSyncExternalSt
   const html = renderToStaticMarkup(createElement(SsrProbe, { store }));
   assert.equal(html, '<span>installed:ready:5:ui-design</span>', 'SSR 输出 selector 值（IconSync 的 selectIconSync 服务端切片同理由页面渲染覆盖）');
 
-  const source = await readFile(join(ROOT, 'src/client/hooks.js'), 'utf8');
+  const source = await readFile(join(ROOT, 'src/client/shared/hooks.ts'), 'utf8');
   assert.ok(
     source.includes('useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot)'),
     'useSyncExternalStore 的第三参 getServerSnapshot 传的是同一个 getSnapshot',
   );
 });
 
-test('identityTranslate 只在 model.js 定义一处，page/toast/markdown 从 model.js import', async () => {
-  assert.equal(identityTranslate('page.title'), 'page.title', 'model.js 导出恒等翻译');
+test('identityTranslate 只在 shared/translate.ts 定义一处，page/toast/markdown 从 translate.ts import', async () => {
+  assert.equal(identityTranslate('page.title'), 'page.title', 'translate.ts 导出恒等翻译');
   const clientDir = join(ROOT, 'src/client');
-  const files = (await readdir(clientDir)).filter((name) => /\.(js|jsx)$/.test(name));
+  const walk = async (dir, out = []) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) await walk(full, out);
+      else if (/\.(js|jsx|mjs|ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full);
+    }
+    return out;
+  };
+  const files = await walk(clientDir);
   const definitions = [];
   for (const file of files) {
-    const source = await readFile(join(clientDir, file), 'utf8');
+    const source = await readFile(file, 'utf8');
     const count = [...source.matchAll(/\b(?:const|let|var|function)\s+identityTranslate\b/g)].length;
-    if (count > 0) definitions.push({ file, count });
+    if (count > 0) definitions.push({ file: relative(clientDir, file).split('\\').join('/'), count });
   }
-  assert.deepEqual(definitions, [{ file: 'model.js', count: 1 }], '全目录只有 model.js 一处定义 identityTranslate');
+  assert.deepEqual(definitions, [{ file: 'shared/translate.ts', count: 1 }], '全目录只有 shared/translate.ts 一处定义 identityTranslate');
 
-  for (const file of ['page.jsx', 'toast.jsx', 'markdown.jsx']) {
+  for (const file of ['app/page.tsx', 'shared/toast.tsx', 'shared/markdown.tsx']) {
     const source = await readFile(join(clientDir, file), 'utf8');
     assert.match(
       source,
-      /import\s*\{[^}]*\bidentityTranslate\b[^}]*\}\s*from\s*'\.\/model\.js'/,
-      `${file} 从 ./model.js import identityTranslate`,
+      /import\s*\{[^}]*\bidentityTranslate\b[^}]*\}\s*from\s*'(?:\.\.\/shared\/translate\.ts|\.\/translate\.ts)'/,
+      `${file} 从 shared/translate.ts import identityTranslate`,
     );
     assert.equal(/\b(?:const|let|var|function)\s+identityTranslate\b/.test(source), false, `${file} 没有本地定义`);
   }

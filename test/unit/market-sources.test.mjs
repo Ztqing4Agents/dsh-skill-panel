@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { clawhubSource } from '../../lib/market/sources/clawhub.js';
-import { SOURCES, descriptors, descriptorsOf, getSource, ids, makeMarketDeps } from '../../lib/market/sources/index.js';
+import { SOURCES, descriptors, descriptorsOf, getSource, ids, makeMarketDeps, publicUrlOf } from '../../lib/market/sources/index.js';
 import { skillhubSource } from '../../lib/market/sources/skillhub.js';
 import { tempDir } from '../helpers/tree.mjs';
 
@@ -477,4 +477,15 @@ test('K116 两源同一实现：适配器上都挂着 versions（不是可选能
     (error) => error.code === 'E_SOURCE_BAD_RESPONSE',
     '解析阶段的失败带码往上抛',
   );
+});
+
+
+test('publicUrlOf：两个来源同一公共页 URL，缺身份给 null', () => {
+  const base = { sourceId: 'skillhub', publisherId: 'user_x', ownerHandle: 'ake', owner: 'ake', slug: 'dev-god' };
+  assert.equal(publicUrlOf(base), 'https://skillhub.cn/skills/ake/dev-god', 'SkillHub 身份拼出公共页');
+  assert.equal(publicUrlOf({ ...base, sourceId: 'clawhub' }), 'https://skillhub.cn/skills/ake/dev-god', 'ClawHub 身份同一 URL');
+  assert.equal(publicUrlOf({ ownerHandle: 'indiv-guipi', slug: 'find-skills' }), 'https://skillhub.cn/skills/indiv-guipi/find-skills', '按 handle 而不是稳定 id 拼');
+  for (const value of [null, undefined, 'x', 42, [], {}, { ownerHandle: 'ake' }, { slug: 'dev-god' }, { ownerHandle: 42, slug: 'dev-god' }, { ownerHandle: 'ake', slug: null }]) {
+    assert.equal(publicUrlOf(value), null, `${JSON.stringify(value)} ⇒ null`);
+  }
 });

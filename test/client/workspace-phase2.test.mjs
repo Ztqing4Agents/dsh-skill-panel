@@ -8,7 +8,7 @@ import test, { before } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { createStore } from '../../src/client/state.js';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks, mountHooksWithEffects } from '../helpers/hooks.mjs';
 import { collectElements } from '../helpers/dom-tree.mjs';

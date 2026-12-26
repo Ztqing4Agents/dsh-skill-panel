@@ -1,5 +1,5 @@
 /**
- * L3 — `src/client/toast.jsx`: the refresh-failure toast that outlives the page.
+ * L3 — `src/client/shared/toast.tsx`: the refresh-failure toast that outlives the page.
  *
  * Contract: docs/contracts/client.md §3.5 (`shell.overlay` seat, P0-12) and §3.9.3
  * (`marketInstallOk` 推 `notice{kind:'install-ok'}`，由本组件按 `kind` 选文案; the
@@ -11,7 +11,7 @@ import test, { before } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { createStore } from '../../src/client/state.js';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 
 /** Bundled toast module. */

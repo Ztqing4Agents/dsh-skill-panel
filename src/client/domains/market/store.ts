@@ -1,0 +1,596 @@
+/**
+ * The market slice store: boot descriptors, filters, the merged list, its cursors,
+ * snapshots, the inline detail view, the per-item install seats and the icon/title caches.
+ *
+ * `createMarketStore` returns a plain slice store; the composed page store in
+ * `app/runtime.ts` owns the toast notice that `marketInstallOk` also writes, so the
+ * market action here only touches the market sub-state.
+ */
+import { MARKET_DEFAULT_SOURCE, marketKeyOf, marketQueryKeyOf } from './model.ts';
+
+/** How many query results are kept for the "refresh failed, here is what you had" path. */
+const MARKET_SNAPSHOT_LIMIT = 8;
+
+/** The market sub-state: boot, filters, the merged list, its cursors, the detail view. */
+export function initialMarket() {
+  return {
+    boot: 'idle',
+    sources: [],
+    categories: [],
+    categoriesOk: true,
+    total: null,
+    countsOk: true,
+    // The shell's active locale id: components never see `ctx`, and the category table has
+    // two columns (`name` / `nameEn`). `apply` writes it and follows `ctx.locale`; '' reads
+    // the column the site does.
+    locale: '',
+    filters: { source: MARKET_DEFAULT_SOURCE, category: null, sort: 'recommended' },
+    // The scope the current `categories` + counts belong to, and whether a scope change is
+    // waiting for its numbers: only the chips row goes to skeleton, the cards stay put.
+    bootScope: '',
+    categoriesLoading: false,
+    keyword: '',
+    input: '',
+    items: [],
+    pages: 0,
+    cursors: {},
+    exhausted: {},
+    page: { status: 'idle', code: null, message: null },
+    listStatus: 'idle',
+    // Per query (`marketQueryKeyOf`): the list as it last loaded, so a failed refresh can put
+    // it back on screen under a "these are the previous results" line.
+    snapshots: {},
+    // Non-null while what is on screen came from `snapshots` rather than from the last answer.
+    stale: null,
+    detail: null,
+    installed: {},
+    // The host's judgement for cards whose namespace - not whose skill - was renamed upstream.
+    claims: {},
+    // The same judgement one field further out: `${publisherId}:${slug}` (`stableClaimKeyOf`).
+    claimsById: {},
+    installedReady: false,
+    installs: {},
+    icons: {},
+    iconsTried: {},
+    names: {},
+    installedDirty: false,
+    scrollTop: 0,
+  };
+}
+
+/**
+ * Drop the paging cursors so the next effect run fetches page one again.
+ * @param {any} market - current market state.
+ * @returns {any} the pagination patch.
+ */
+function clearedPaging(market: any) {
+  return {
+    pages: 0,
+    cursors: {},
+    exhausted: {},
+    page: { status: 'idle', code: null, message: null },
+    listStatus: market.items.length > 0 ? 'ready' : 'idle',
+    // A new query is not the stale one.
+    stale: null,
+  };
+}
+
+/**
+ * Put one query's result into the snapshot map, newest last, oldest dropped past the cap.
+ * @param {Record<string, any>} snapshots - the current map.
+ * @param {string} key - `marketQueryKeyOf` product.
+ * @param {any} entry - `{items, pages, cursors, exhausted}` as it now stands.
+ * @returns {Record<string, any>} the new map.
+ */
+function withSnapshot(snapshots: any, key: any, entry: any) {
+  const next = { ...snapshots };
+  delete next[key];
+  next[key] = entry;
+  const keys = Object.keys(next);
+  for (const stale of keys.slice(0, Math.max(0, keys.length - MARKET_SNAPSHOT_LIMIT))) delete next[stale];
+  return next;
+}
+
+/**
+ * Whether a card's seat is already writing: `installing` or `updating`.
+ * @param {any} installs - the market sub-state's per-item runtime seats.
+ * @param {string} id - the item's market key.
+ * @returns {boolean} true when the caller must do nothing.
+ */
+function seatIsBusy(installs: any, id: any) {
+  const current = installs?.[id]?.state;
+  return current === 'installing' || current === 'updating';
+}
+
+/**
+ * Create one market-slice store.
+ * @param {{nextSeq: () => number, onChange?: () => void}} deps - sequence source and change hook.
+ * @returns {{getState: () => any, set: (patch: any) => void, actions: any}} the slice store.
+ */
+export function createMarketStore({ nextSeq, onChange = () => {} }: any) {
+  let state: any = initialMarket();
+
+  const set = (patch: any) => {
+    state = { ...state, ...patch };
+    onChange();
+  };
+  const setMarket = (patch: any) => {
+    set({ ...patch });
+  };
+  const setInstall = (id: any, entry: any) => {
+    const installs = { ...state.installs };
+    if (entry === null) delete installs[id];
+    else installs[id] = entry;
+    setMarket({ installs });
+  };
+
+  const actions = {
+    /**
+     * `bootstrap` is in flight. A first visit has nothing to draw yet; a scope change keeps
+     * the cards on screen and only puts the chips row into its skeleton.
+     * @returns {void}
+     */
+    marketBootLoading: () => {
+      const known = state.boot === 'ready';
+      setMarket({
+        boot: known ? 'ready' : 'loading',
+        ...(known ? { categoriesLoading: true } : {}),
+      });
+    },
+    /**
+     * `bootstrap` answered.
+     * @param {any} data - route payload.
+     * @returns {void}
+     */
+    marketBootReady: (data: any) => {
+      setMarket({
+        boot: 'ready',
+        sources: Array.isArray(data?.sources) ? data.sources : [],
+        categories: Array.isArray(data?.categories) ? data.categories : [],
+        categoriesOk: data?.categoriesOk !== false,
+        total: Number.isFinite(data?.total) ? data.total : null,
+        countsOk: data?.countsOk !== false,
+        bootScope: typeof data?.source === 'string' ? data.source : '',
+        categoriesLoading: false,
+      });
+    },
+    /**
+     * `bootstrap` failed. Not an error state: the list still works with the fallback sources.
+     * @param {any[]} sources - descriptors to fall back to.
+     * @returns {void}
+     */
+    marketBootFallback: (sources: any) => {
+      setMarket({
+        boot: 'ready',
+        categoriesLoading: false,
+        sources: Array.isArray(sources) ? sources : [],
+        categories: [],
+        categoriesOk: false,
+        total: null,
+        countsOk: false,
+      });
+    },
+    /**
+     * The shell's active locale changed (or was read for the first time).
+     * @param {string} id - the active locale id; anything else is treated as unknown.
+     * @returns {void}
+     */
+    marketLocale: (id: any) => {
+      const locale = typeof id === 'string' ? id : '';
+      if (state.locale === locale) return;
+      setMarket({ locale });
+    },
+    /**
+     * The search box's current text, before any debounce is decided.
+     * @param {string} text - raw input value.
+     * @returns {void}
+     */
+    marketSetInput: (text: any) => {
+      setMarket({ input: typeof text === 'string' ? text : '' });
+    },
+    /**
+     * Commit a keyword: it becomes the query, and paging restarts.
+     * @param {string} text - the keyword to send.
+     * @returns {void}
+     */
+    marketCommitKeyword: (text: any) => {
+      const keyword = typeof text === 'string' ? text : '';
+      setMarket({ keyword, input: keyword, ...clearedPaging(state) });
+    },
+    /**
+     * Narrow the query by source, category or sort. Paging restarts and an open detail view
+     * closes, but the cards stay on screen until the answer arrives.
+     * @param {any} patch - the filters to change.
+     * @returns {void}
+     */
+    marketSetFilter: (patch: any) => {
+      if (patch === null || typeof patch !== 'object') return;
+      const filters = { ...state.filters };
+      let changed = false;
+      for (const key of ['source', 'category', 'sort']) {
+        if (!(key in patch)) continue;
+        if (patch[key] === filters[key]) continue;
+        filters[key] = patch[key];
+        changed = true;
+      }
+      if (!changed) return;
+      const scopeChanged = filters.source !== state.filters.source;
+      setMarket({
+        filters,
+        detail: null,
+        ...(scopeChanged ? { categoriesLoading: true } : {}),
+        ...clearedPaging(state),
+      });
+    },
+    /**
+     * Cache icons the list route already answered inline.
+     * @param {Record<string, string>} icons - icon URL keyed by market id; empties ignored.
+     * @returns {void}
+     */
+    marketIconsSeeded: (icons: any) => {
+      const entries = icons !== null && typeof icons === 'object' ? Object.entries(icons) : [];
+      const usable = entries.filter(([, url]) => typeof url === 'string' && url !== '');
+      if (usable.length === 0) return;
+      const nextIcons = { ...state.icons };
+      for (const [id, url] of usable) {
+        if (Object.prototype.hasOwnProperty.call(nextIcons, id)) continue;
+        nextIcons[id] = url;
+      }
+      setMarket({ icons: nextIcons });
+    },
+    /**
+     * Cache titles the market list already carries (its `displayName`).
+     * @param {Record<string, string>} names - title keyed by market id; empties ignored.
+     * @returns {void}
+     */
+    marketNamesSeeded: (names: any) => {
+      const entries = names !== null && typeof names === 'object' ? Object.entries(names) : [];
+      const usable = entries.filter(([, title]) => typeof title === 'string' && title !== '');
+      if (usable.length === 0) return;
+      const nextNames = { ...state.names };
+      for (const [id, title] of usable) {
+        if (Object.prototype.hasOwnProperty.call(nextNames, id)) continue;
+        nextNames[id] = title;
+      }
+      setMarket({ names: nextNames });
+    },
+    /**
+     * Fold the titles that came back with a batch of icons.
+     * @param {Record<string, string|null>|null} names - title (or null) keyed by market id.
+     * @returns {void}
+     */
+    marketNamesReady: (names: any) => {
+      const entries = names !== null && typeof names === 'object' ? Object.entries(names) : [];
+      const usable = entries.filter(([, title]) => typeof title === 'string' && title !== '');
+      if (usable.length === 0) return;
+      const nextNames = { ...state.names };
+      for (const [id, title] of usable) nextNames[id] = title;
+      setMarket({ names: nextNames });
+    },
+    /**
+     * Fold one batch of progressively fetched icons into the market state.
+     * @param {Record<string, string|null>} icons - icon URL or null, keyed by market id.
+     * @returns {void}
+     */
+    marketIconsReady: (icons: any) => {
+      const entries = icons !== null && typeof icons === 'object' ? Object.entries(icons) : [];
+      if (entries.length === 0) return;
+      const nextIcons = { ...state.icons };
+      const nextTried = { ...state.iconsTried };
+      for (const [id, url] of entries) {
+        nextTried[id] = true;
+        if (typeof url === 'string' && url !== '') nextIcons[id] = url;
+      }
+      setMarket({ icons: nextIcons, iconsTried: nextTried });
+    },
+    /**
+     * Mark ids as tried without an icon: the batch itself failed.
+     * @param {string[]} ids - market ids the failed batch covered.
+     * @returns {void}
+     */
+    marketIconsAttempted: (ids: any) => {
+      const list = Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && id !== '') : [];
+      if (list.length === 0) return;
+      const nextTried = { ...state.iconsTried };
+      for (const id of list) nextTried[id] = true;
+      setMarket({ iconsTried: nextTried });
+    },
+    /**
+     * The page-one request is in flight.
+     * @param {boolean} [reset] - true when the list is being replaced rather than refreshed.
+     * @returns {void}
+     */
+    marketListLoading: (reset = false) => {
+      setMarket({
+        listStatus: 'loading',
+        page: { status: 'loading', code: null, message: null },
+        ...(state.stale === null && reset !== true ? {} : { pages: 0 }),
+      });
+    },
+    /**
+     * The page-one request failed: this is a failure, not an empty list.
+     * @param {any} error - failure code and note.
+     * @returns {void}
+     */
+    marketListFailed: (error: any) => {
+      const owned = typeof error?.key === 'string' && error.key !== '' ? error.key : marketQueryKeyOf(state);
+      if (owned !== marketQueryKeyOf(state)) return;
+      const page = { status: 'error', code: error?.code ?? null, message: error?.message ?? null };
+      const snapshot = state.snapshots[marketQueryKeyOf(state)] ?? null;
+      const kept = snapshot !== null && Array.isArray(snapshot.items) && snapshot.items.length > 0;
+      if (!kept) {
+        setMarket({ listStatus: 'error', page, items: [], pages: 0 });
+        return;
+      }
+      setMarket({
+        listStatus: 'ready',
+        page: { status: 'idle', code: null, message: null },
+        items: snapshot.items,
+        pages: snapshot.pages,
+        cursors: snapshot.cursors,
+        exhausted: snapshot.exhausted,
+        stale: { code: page.code, message: page.message },
+      });
+    },
+    /**
+     * The append request is in flight.
+     * @returns {void}
+     */
+    marketPageStart: () => {
+      setMarket({ page: { status: 'loading', code: null, message: null } });
+    },
+    /**
+     * A page answered: adopt the merged list and remember that source's cursor.
+     * @param {any} result - the answered page and the query it belongs to.
+     * @returns {void}
+     */
+    marketPageAppended: (result: any) => {
+      const key = typeof result?.key === 'string' && result.key !== '' ? result.key : marketQueryKeyOf(state);
+      if (key !== marketQueryKeyOf(state)) return;
+      const pages = Array.isArray(result?.pages) ? result.pages : [];
+      const cursors = { ...state.cursors };
+      const exhausted = { ...state.exhausted };
+      for (const entry of pages) {
+        const next = entry?.page?.next ?? null;
+        cursors[entry.sourceId] = next;
+        exhausted[entry.sourceId] = next === null;
+      }
+      const more = Object.values(cursors).some((cursor) => cursor !== null);
+      const items = Array.isArray(result?.merged) ? result.merged : state.items;
+      const count = state.pages + (pages.length > 0 ? 1 : 0);
+      setMarket({
+        items,
+        pages: count,
+        cursors,
+        exhausted,
+        page: { status: more ? 'more' : 'done', code: null, message: null },
+        listStatus: 'ready',
+        snapshots: withSnapshot(state.snapshots, key, {
+          items,
+          pages: count,
+          cursors,
+          exhausted,
+        }),
+        stale: null,
+      });
+    },
+    /**
+     * The append request failed: the loaded cards stay, the tail says so.
+     * @param {any} error - failure code, note, and the query the request belonged to.
+     * @returns {void}
+     */
+    marketPageFailed: (error: any) => {
+      const key = typeof error?.key === 'string' && error.key !== '' ? error.key : marketQueryKeyOf(state);
+      if (key !== marketQueryKeyOf(state)) return;
+      setMarket({ page: { status: 'error', code: error?.code ?? null, message: error?.message ?? null } });
+    },
+    /**
+     * The install ledger answered: which market items are already on this machine.
+     * @param {any} map - installed map.
+     * @param {any} [claims] - per-slug claims table.
+     * @param {any} [claimsById] - cross-source id table.
+     * @returns {void}
+     */
+    marketInstalledLoaded: (map: any, claims: any, claimsById: any) => {
+      setMarket({
+        installed: map !== null && typeof map === 'object' ? map : {},
+        claims: claims !== null && typeof claims === 'object' ? claims : {},
+        claimsById: claimsById !== null && typeof claimsById === 'object' ? claimsById : {},
+        installedReady: true,
+      });
+    },
+    /**
+     * Open the inline detail view.
+     * @param {any} item - the market item that was opened.
+     * @returns {void}
+     */
+    marketDetailOpen: (item: any) => {
+      setMarket({ detail: { id: marketKeyOf(item), item, status: 'loading', data: null, code: null } });
+    },
+    /**
+     * The detail route answered.
+     * @param {any} data - MarketDetail.
+     * @returns {void}
+     */
+    marketDetailReady: (data: any) => {
+      const current = state.detail;
+      if (current === null) return;
+      setMarket({
+        detail: {
+          ...current,
+          item: data?.item ?? current.item,
+          status: 'ready',
+          data,
+          code: null,
+        },
+      });
+    },
+    /**
+     * The detail route failed. The way back stays usable.
+     * @param {any} error - failure code and note.
+     * @returns {void}
+     */
+    marketDetailFailed: (error: any) => {
+      const current = state.detail;
+      if (current === null) return;
+      setMarket({
+        detail: { ...current, status: 'error', code: error?.code ?? null, message: error?.message ?? null },
+      });
+    },
+    /** Close the detail view (the panel restores the scroll offset). @returns {void} */
+    marketDetailClose: () => {
+      setMarket({ detail: null });
+    },
+    /**
+     * Ask before writing. No request is sent until the dialog is confirmed.
+     * @param {string} id - the item's market key.
+     * @param {'install'|'update'} [mode] - which dialog to draw; `install` by default.
+     * @returns {void}
+     */
+    marketInstallConfirm: (id: any, mode: any) => {
+      if (seatIsBusy(state.installs, id)) return;
+      setInstall(id, { state: 'confirm', mode: mode === 'update' ? 'update' : 'install' });
+    },
+    /**
+     * Dismiss the confirm dialog without installing.
+     * @param {string} id - the item's market key.
+     * @returns {void}
+     */
+    marketInstallCancel: (id: any) => {
+      if (state.installs[id]?.state !== 'confirm') return;
+      setInstall(id, null);
+    },
+    /**
+     * The install route is being called. Idempotent through the shared gate.
+     * @param {string} id - the item's market key.
+     * @returns {void}
+     */
+    marketInstallStart: (id: any) => {
+      if (seatIsBusy(state.installs, id)) return;
+      setInstall(id, { state: 'installing', seq: nextSeq() });
+    },
+    /**
+     * The skill is on disk. Only the market sub-state is written here; the composed store
+     * adds the toast notice in the same batch.
+     * @param {string} id - the item's market key.
+     * @param {any} result - route payload.
+     * @returns {void}
+     */
+    marketInstallOk: (id: any, result: any) => {
+      const name = typeof result?.name === 'string' ? result.name : '';
+      const path = typeof result?.path === 'string' ? result.path : '';
+      const version = typeof result?.version === 'string' ? result.version : null;
+      const installs = { ...state.installs, [id]: { state: 'installed', path, version } };
+      setMarket({
+        installs,
+        installed: {
+          ...state.installed,
+          [id]: { name, version, path, skillFile: null, exists: true },
+        },
+        installedDirty: true,
+      });
+    },
+    /**
+     * The install failed: the card keeps its place and explains itself, with a retry.
+     * @param {string} id - the item's market key.
+     * @param {string} reason - localized reason.
+     * @returns {void}
+     */
+    marketInstallFail: (id: any, reason: any) => {
+      setInstall(id, { state: 'failed', reason: typeof reason === 'string' ? reason : '' });
+    },
+    /**
+     * The update route is being called. Same seat as the install, same gate, different verb.
+     * @param {string} id - the item's market key.
+     * @returns {void}
+     */
+    marketUpdateStart: (id: any) => {
+      if (seatIsBusy(state.installs, id)) return;
+      setInstall(id, { state: 'updating', seq: nextSeq() });
+    },
+    /**
+     * The directory now holds the card's version: write it back before anything else reads it.
+     * @param {string} id - the item's market key.
+     * @param {string} version - the version now on disk.
+     * @param {'installed'|null} [runtime] - the runtime seat to leave behind.
+     * @param {string} [claimKey] - the claimed slug key to consume.
+     * @param {string} [stableClaimKey] - the claimed `${publisherId}:${slug}` key to consume.
+     * @returns {void}
+     */
+    marketInstalledVersion: (id: any, version: any, runtime = 'installed', claimKey = '', stableClaimKey = '') => {
+      const claims = state.claims ?? {};
+      const claimed = claimKey !== '' ? claims[claimKey] ?? null : null;
+      const claimsById = state.claimsById ?? {};
+      const claimedById = stableClaimKey !== '' ? claimsById[stableClaimKey] ?? null : null;
+      const record = state.installed?.[id] ?? claimedById ?? claimed;
+      if (record === null) {
+        setInstall(id, null);
+        return;
+      }
+      const value = typeof version === 'string' && version !== '' ? version : (record.version ?? null);
+      const installed = { ...state.installed, [id]: { ...record, version: value } };
+      const installs = { ...state.installs };
+      if (runtime === null) delete installs[id];
+      else installs[id] = { state: 'installed', path: record.path ?? '', version: value };
+      const patch: any = { installed, installs, installedDirty: true };
+      if (claimed !== null) {
+        const keptClaims: Record<string, any> = {};
+        for (const [key, entry] of Object.entries(claims)) {
+          if (key !== claimKey) keptClaims[key] = entry;
+        }
+        patch.claims = keptClaims;
+      }
+      if (claimedById !== null) {
+        const keptById: Record<string, any> = {};
+        for (const [key, entry] of Object.entries(claimsById)) {
+          if (key !== stableClaimKey) keptById[key] = entry;
+        }
+        patch.claimsById = keptById;
+      }
+      setMarket(patch);
+    },
+    /**
+     * The update failed: the card keeps its place and explains itself, with a retry.
+     * @param {string} id - the item's market key.
+     * @param {string} reason - localized reason, empty for "nothing to say".
+     * @returns {void}
+     */
+    marketUpdateFail: (id: any, reason: any) => {
+      setInstall(id, {
+        state: 'failed',
+        reason: typeof reason === 'string' ? reason : '',
+        mode: 'update',
+      });
+    },
+    /**
+     * Remember the list's scroll offset before the detail view replaces it.
+     * @param {number} top - scroll offset in pixels.
+     * @returns {void}
+     */
+    marketSetScroll: (top: any) => {
+      setMarket({ scrollTop: Number.isFinite(top) && top > 0 ? top : 0 });
+    },
+    /**
+     * The installed tab reloaded, so the "something was installed" flag can go.
+     * @returns {void}
+     */
+    marketClearInstalledDirty: () => {
+      setMarket({ installedDirty: false });
+    },
+    /**
+     * A skill was added or deleted on disk: the market's installed map is one answer old.
+     * @returns {void}
+     */
+    marketInstalledStale: () => {
+      setMarket({ installedReady: false });
+    },
+  };
+
+  return {
+    getState: () => state,
+    set: setMarket,
+    actions,
+  };
+}
+
+export { MARKET_SNAPSHOT_LIMIT };

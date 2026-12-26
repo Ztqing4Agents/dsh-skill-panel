@@ -1,5 +1,5 @@
 /**
- * `src/client/page.jsx` — the in-flight split between the first-screen batch and a single row.
+ * `src/client/app/page.tsx` — the in-flight split between the first-screen batch and a single row.
  *
  * Contract: docs/contracts/client.md §3.9 (the update-check state machine) and
  * docs/contracts/acceptance-cases.md K178; the reviewer's finding was that opening a row while
@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import test, { before } from 'node:test';
 
-import { createStore } from '../../src/client/state.js';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
 import { collectElements } from '../helpers/dom-tree.mjs';

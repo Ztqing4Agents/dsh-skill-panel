@@ -1,5 +1,5 @@
 /**
- * L3 — `src/client/skill-dialogs.jsx` (the add dialog and the delete confirmation) and
+ * L3 — `src/client/domains/installed/dialogs.tsx` (the add dialog and the delete confirmation) and
  * the page-level flow that drives them.
  *
  * Contract: docs/contracts/client.md §3.9.7 (the add dialog's three states, the delete
@@ -19,7 +19,7 @@ import test, { before } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { createStore } from '../../src/client/state.js';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
 import { collectElements } from '../helpers/dom-tree.mjs';
@@ -796,19 +796,23 @@ test('K134 800ms 慢速定时器：关闭并重开后新请求重新计时，旧
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test('K134 源码级：page.jsx 的 mount useEffect cleanup 清 addSlowTimer；checkVersions 依赖不含 updatingKey', async () => {
+test('K134 源码级：installed 控制器 dispose 清 addSlowTimer；updates 控制器用 in-flight 表与 updatingKey 跳过', async () => {
   const { readFile } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const root = join(import.meta.dirname, '..', '..');
-  const source = await readFile(join(root, 'src', 'client', 'page.jsx'), 'utf8');
-  // The hooks harness does not run effects; this pins the cleanup code in the mount effect.
-  const mount = /useEffect\(\(\) => \(\) => \{([\s\S]*?)\}, \[\]\);/.exec(source);
-  assert.ok(mount !== null, '找到组件挂载时注册的 cleanup useEffect');
-  assert.match(mount[1], /addSlowTimer/, '卸载 cleanup 里引用了 addSlowTimer');
-  assert.match(mount[1], /clearTimeout\(addSlowTimer\.current\)/, '卸载 cleanup 调用了 clearTimeout(addSlowTimer.current)');
-  assert.match(mount[1], /addSlowTimer\.current = null/, '卸载 cleanup 把 ref 置回 null');
-  assert.match(source, /\}, \[api, patchVersions\]\)/, 'checkVersions 的依赖数组是 [api, patchVersions]，不含 updatingKey');
-  assert.match(source, /updatingKeyRef\.current/, 'checkVersions 改读 updatingKeyRef.current');
+  const installed = await readFile(join(root, 'src', 'client', 'domains', 'installed', 'controller.ts'), 'utf8');
+  // The hooks harness does not run effects; this pins the cleanup code in the controller's dispose().
+  const disposeAt = installed.indexOf('function dispose()');
+  assert.notEqual(disposeAt, -1, '找到 installed 控制器的 dispose');
+  const disposeBody = installed.slice(disposeAt, installed.indexOf('\n  }', disposeAt));
+  assert.match(disposeBody, /addSlowTimer !== null/, 'dispose 里检查 addSlowTimer');
+  assert.match(disposeBody, /clearTimeout\(addSlowTimer\)/, 'dispose 调用了 clearTimeout(addSlowTimer)');
+  assert.match(disposeBody, /addSlowTimer = null/, 'dispose 把 addSlowTimer 置回 null');
+  const updates = await readFile(join(root, 'src', 'client', 'domains', 'updates', 'controller.ts'), 'utf8');
+  assert.match(updates, /const inFlight = new Map/, 'checkOne 用 in-flight 表去重');
+  assert.match(updates, /inFlight\.get\(target\.key\)/, 'checkOne 先查 in-flight 表');
+  assert.match(updates, /updatingKey !== null && updatingKey === target\.key/, '正在更新的行跳过版本检查');
+  assert.equal(/useCallback|useRef|updatingKeyRef/.test(updates), false, '控制器没有 React 依赖，不再需要 updatingKeyRef');
 });
 
 test('K147 多候选：列表可点、点一条只改写输入不提交、超 10 条补一句话', async () => {

@@ -9,7 +9,7 @@ import test from 'node:test';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { readSkillContent, scanUserSkills } from '../../lib/scan.js';
+import { readSkillCandidate, readSkillContent, scanUserSkills } from '../../lib/scan.js';
 import { FIXTURES, countBareLf, tempDir } from '../helpers/tree.mjs';
 
 /** Fixture tree helper. */
@@ -272,6 +272,26 @@ test('readSkillContent：恰好 200 条普通文件不算截断，201 条才置 
     const over = await readSkillContent(await make('over', 201));
     assert.equal(over.filesTruncated, true, '201 条 → 截断');
     assert.equal(over.files.length, 200, '只列 200 条');
+  } finally {
+    await cleanup();
+  }
+});
+
+
+test('readSkillCandidate：按安全技能名直查单个候选，坏名不触盘', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const skillDir = join(dir, 'solo');
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(join(skillDir, 'SKILL.md'), '---\nname: solo\ndescription: Solo skill.\n---\n\n# solo\n', 'utf8');
+    const found = await readSkillCandidate(dir, 'solo');
+    assert.equal(found?.dirName, 'solo', '直查到该目录的候选');
+    assert.equal(found?.declaredName, 'solo', '候选带着声明的名字');
+    assert.equal(found?.instructionPath, join(skillDir, 'SKILL.md'), '候选指向 SKILL.md');
+    assert.equal(await readSkillCandidate(dir, 'missing'), undefined, '不存在的目录 undefined');
+    for (const bad of ['Bad_Name', '../solo', 'a/b', '', 42, null]) {
+      assert.equal(await readSkillCandidate(dir, bad), undefined, `坏名 ${String(bad)} 不触盘`);
+    }
   } finally {
     await cleanup();
   }

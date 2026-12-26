@@ -24,7 +24,7 @@ import {
   IconSearchOutlineRegular,
   PluginArtworkDefault,
 } from './primitives.ts';
-import { avatarOf } from '../avatar.js';
+import { avatarOf } from '../shared/avatar.ts';
 import { cn } from '../styles.js';
 
 /** Sidebar width bounds and default (px). */

@@ -162,7 +162,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 **决定**：
 
-- 源码：`src/client/*.jsx|*.js` 与 `host-shell/*.ts|*.tsx`、`shared/*.css`，**普通 ESM**，纯逻辑模块（`model.js`、`styles.js`、`selectors.js` 等）**不含 JSX**，可被 node 直接 import；`.css` 由构建与测试加载器当文本导入并做原语类双写。
+- 源码：`src/client/app/*.ts(x)`、`domains/*/*.ts(x)`、`host-shell/*.ts|*.tsx`、`shared/*.ts(x)|*.css`，**普通 ESM**，纯逻辑模块（`domains/installed/model.ts`、`styles.js`、`app/selectors.ts` 等）**不含 JSX**，可被 node 直接 import；`.css` 由构建与测试加载器当文本导入并做原语类双写。
 - 产物：`client.js`（仓库根）—— `scripts/build-client.mjs` 用 esbuild 打成 **CJS 单文件**，再套上 `__ModuleLoader__.load` 外壳；**产物入库**（本插件靠 `link:` 安装，没有 install 步骤，不提交产物就没有可用的浏览器半部）。
 - 版本锁定与守卫：`esbuild@0.25.0`（与 `PROF/@michengai/dsh-skills-manager` 的 devDependency 同版本），并在 `scripts/check-client.mjs` 里做「重打一次 → 与已提交产物逐字节比对」，防止「改了源码忘了 build」。
 - 若 `npm install` 不可用（离线）：已提交的 `client.js` 仍可运行；`npm run build` 会失败并明确报错，不会静默产出半成品。
@@ -171,7 +171,7 @@ ctx.slots.inject('main', () => ctx.slots.register({
 
 ```js
 const result = await esbuild.build({
-  entryPoints: ['src/client/index.jsx'],
+  entryPoints: ['src/client/app/index.tsx'],
   bundle: true, format: 'cjs', platform: 'browser', target: 'es2022',
   jsx: 'automatic',
   external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client',
@@ -264,7 +264,7 @@ ledger.readAll() ─────────────────┘   （R5�
 4. 页签用宿主 `SegmentedTabs`（默认 md 档，不再传 `size="sm"`）并由 `host-shell/layout.css` 经构建期自动双写覆写成 36px 高、gap 22（≤767px gap 18）、隐藏宿主滑块、选中项 2px 下划线；窄窗 `@container plugin-page-bar (width < 600px)` 隐藏 `.skc_toolbarLabel`（含刷新计数）并把刷新 / 添加主按钮退成 32px 纯图标。
 5. darwin 安全区：`[data-platform=darwin]` 下页头 `padding-top/bottom: 8px`，`[data-sidebar-collapsed]` 的页头条左内距 `calc(var(--dsh-frame-leading-clearance, 0px) + 8px)`。
 
-实现分两处：`src/client/header.jsx`（`PageHeader` 包装）+ `src/client/host-shell/page-chrome.tsx`（`PageChrome`，纯 props，无 DOM 量测）与 `src/client/host-shell/layout.css` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/client/styles.test.mjs`。
+实现分两处：`src/client/app/header.tsx`（`PageHeader` 包装）+ `src/client/host-shell/page-chrome.tsx`（`PageChrome`，纯 props，无 DOM 量测）与 `src/client/host-shell/layout.css` 的 `.skc_pageBar` / `.skc_pageHead` / `.skc_pageTabList` 规则。旧规则（`data-natural` / `data-compact` / `data-measuring`、`--skc-header-*`、`--skc-part-*`、副标题 / ⓘ / 可见 `updatesNote`）一处不留，判据见 `test/client/styles.test.mjs`。
 
 ##### 1.5.3 用到的 primitives 导出（逐个核实存在）
 
@@ -283,7 +283,7 @@ ledger.readAll() ─────────────────┘   （R5�
 
 依据：`EX/dsh-client-ui-plugin-manager/lib/client.js`（SegmentedTabs / Switch / Button / Tooltip / StateDot / Toast 的真实调用点，见 §3.3 各条引注）；导出名在 `SHELL/index-B8miqkaN.js` 中存在（如 `IconSkillOutlineRegular`、`IconLinkOutlineRegular`、`StateDot`、`Toast`）。
 
-行图标（`.skc_iconTile`）的**技能位不取 primitives**：它是首字母头像（技能名首字母 + 按名字散列的粉彩色块），色板与散列在 `src/client/avatar.js`，刻度见 `docs/contracts/visual-row.md` A.5 / A.6。**插件位**（侧栏内置包条目与 `PluginDetail` / `InstalledDetail` Hero）没有图标时画宿主 primitives 给这个面的那张图形（`PluginArtworkDefault` 36），口径见 `docs/contracts/client.md` §3.9.2 第 7 条。
+行图标（`.skc_iconTile`）的**技能位不取 primitives**：它是首字母头像（技能名首字母 + 按名字散列的粉彩色块），色板与散列在 `src/client/shared/avatar.ts`，刻度见 `docs/contracts/visual-row.md` A.5 / A.6。**插件位**（侧栏内置包条目与 `PluginDetail` / `InstalledDetail` Hero）没有图标时画宿主 primitives 给这个面的那张图形（`PluginArtworkDefault` 36），口径见 `docs/contracts/client.md` §3.9.2 第 7 条。
 
 ## 验收
 

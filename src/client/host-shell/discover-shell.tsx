@@ -9,7 +9,7 @@ import { Component, useState } from 'react';
 import type { CSSProperties, ReactElement, ReactNode } from 'react';
 
 import { MarkdownText, Toast } from './primitives.ts';
-import { avatarOf } from '../avatar.js';
+import { avatarOf } from '../shared/avatar.ts';
 import { cn } from '../styles.js';
 
 /** Props of {@link MarkdownBoundary}. */

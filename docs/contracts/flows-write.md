@@ -2,7 +2,7 @@
 
 > 类型：契约
 > 读者：要跟一次「市场安装 / 覆盖安装 / 加本机目录或 GitHub / 卸载」的完整路径，或改失败回滚的人
-> 真源：`lib/market/install.js`、`lib/local/index.js`、`lib/routes.js` 与 `lib/routes/{context,wrapper,skills,market,local}.js` 的实际调用顺序
+> 真源：`lib/market/install.js`（+ `install-fetch.js` / `install-stage.js` / `install-swap.js`）、`lib/shared/write-lock.js`、`lib/local/index.js`、`lib/routes.js` 与 `lib/routes/{context,wrapper,skills,market,local}.js` 的实际调用顺序
 > 更新触发：改写侧调用顺序、阶段划分、失败回滚或确认弹窗时机时，同步改 §4.6–§4.9
 > 规模上限：300
 
@@ -67,7 +67,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor U as 用户
-    participant PG as page.jsx（检测 runner）
+    participant PG as updates/controller.ts（检测队列）
     participant API as SkillCenterApi
     participant DV as 路由 market/versions
     participant MV as 路由 market/update
@@ -106,7 +106,7 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     actor U as 用户
-    participant PG as page.jsx（addGroup + AddSkillDialog）
+    participant PG as installed/controller.ts + AddSkillDialog
     participant API as SkillCenterApi
     participant RT as 路由 add（#17）
     participant LS as local/index.js
@@ -149,7 +149,7 @@ sequenceDiagram
     autonumber
     actor U as 用户
     participant DV as InstalledDetail + DeleteConfirm
-    participant PG as page.jsx
+    participant PG as installed/controller.ts
     participant API as SkillCenterApi
     participant RT as 路由 remove（#18）
     participant LS as local/index.js

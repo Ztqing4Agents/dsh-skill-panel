@@ -33,6 +33,7 @@ export interface PanelShared {
   store: unknown;
   api: unknown;
   agent: AgentCreator;
+  runtime?: unknown;
 }
 
 /** Identity and component the overlay toast registration needs. */
@@ -158,7 +159,12 @@ export function registerPanel(ctx: HostCtx, seat: PanelSeat, shared: PanelShared
       name: 'main',
       key: seat.PANEL_ID,
       locale: seat.NS,
-      inject: () => ({ store: shared.store, api: shared.api, agent: shared.agent }),
+      inject: () => ({
+        store: shared.store,
+        api: shared.api,
+        agent: shared.agent,
+        ...(shared.runtime === undefined ? {} : { runtime: shared.runtime }),
+      }),
     }, seat.SkillsPage)),
   ];
 }

@@ -1,5 +1,5 @@
 /**
- * `src/client/state.js` — the page store that outlives the page.
+ * `src/client/app/runtime.ts` — the page store that outlives the page.
  *
  * Contract: docs/contracts/client.md §3.5 (state machine, store scope) and §3.9.3 (the
  * market sub-state's 33 actions; local favorites went away end to end in stage A, both
@@ -9,8 +9,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createStore } from '../../src/client/state.js';
-import { installViewOf } from '../../src/client/market-model.js';
+import { createStore } from '../../src/client/app/runtime.ts';
+import { installViewOf } from '../../src/client/domains/market/model.ts';
 
 /**
  * A payload with two rows, one of them already off.

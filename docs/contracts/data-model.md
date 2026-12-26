@@ -8,7 +8,7 @@
 
 编号 §3.1 / §3.2 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。证据记号 `EX/` `PROF/` `SHELL/` `HIDDER/` 的定义见 `docs/reference/host-plugin-page.md` §1。
 
-§3.2.5（`src/client/model.js`）见 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）见 `docs/contracts/routes.md`，§3.8（市场类型与归一化）见 `docs/contracts/market-data.md`，编号不变。
+§3.2.5（`src/client/domains/installed/model.ts`）见 `docs/contracts/client.md`，§3.2.6（`lib/local/rules.js`）见 `docs/contracts/routes.md`，§3.8（市场类型与归一化）见 `docs/contracts/market-data.md`，编号不变。
 
 ## 范围
 

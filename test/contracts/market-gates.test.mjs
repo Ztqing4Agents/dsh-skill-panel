@@ -276,7 +276,15 @@ test('K41 上游 origin 的边界：市场面只有一个 origin，浏览器半�
   //     （唯一出口）与 `upstream.js` 的 `REDIRECT_HOST`（COS 桶白名单，302 用）；
   //   · `normalize.js` **零 origin**，两个适配器只 import 那份 `ORIGIN`，不各写一份。
   const dir = join(ROOT, 'src', 'client');
-  const files = (await readdir(dir)).filter((name) => /\.(js|jsx)$/.test(name));
+  const files = [];
+  const walkClient = async (walkDir, prefix = '') => {
+    for (const entry of await readdir(walkDir, { withFileTypes: true })) {
+      const full = join(walkDir, entry.name);
+      if (entry.isDirectory()) await walkClient(full, `${prefix}${entry.name}/`);
+      else if (/\.(js|jsx|ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) files.push(`${prefix}${entry.name}`);
+    }
+  };
+  await walkClient(dir);
   assert.equal(files.length > 10, true, '确实扫到了客户端源码');
   const sources = new Map();
   for (const name of files) sources.set(name, codeOnly(await readFile(join(dir, name), 'utf8')));
@@ -348,10 +356,10 @@ test('K41 点击边界按页签划：市场页有 cardOpen 手段，已安装行
   const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
   const client = join(ROOT, 'src', 'client');
-  const card = code(await readFile(join(client, 'market-card.jsx'), 'utf8'));
-  const sidebar = code(await readFile(join(client, 'sidebar-list.jsx'), 'utf8'));
-  const controls = code(await readFile(join(client, 'detail-controls.jsx'), 'utf8'));
-  const detail = code(await readFile(join(client, 'market-detail.jsx'), 'utf8'));
+  const card = code(await readFile(join(client, 'domains', 'market', 'card.tsx'), 'utf8'));
+  const sidebar = code(await readFile(join(client, 'domains', 'installed', 'sidebar.tsx'), 'utf8'));
+  const controls = code(await readFile(join(client, 'domains', 'installed', 'detail.tsx'), 'utf8'));
+  const detail = code(await readFile(join(client, 'domains', 'market', 'detail.tsx'), 'utf8'));
   assert.match(card, /marketCardOpen/, '市场卡片用 cardOpen 作为整卡点击锚点');
   assert.equal(/<a[\s>]/.test(card), false, '市场卡片不是链接（实现手段只有 ::after 一层）');
   assert.equal(/<a[\s>]/.test(detail), false, '详情视图也没有链接');
@@ -384,7 +392,7 @@ test('K81 点击层级：一个动作位，其余都在点击层之下', async (
     assert.equal(/position: absolute/.test(ruleOf(selector)), false, `${selector} 不脱离文档流`);
   }
 
-  const card = await readFile(join(ROOT, 'src', 'client', 'market-card.jsx'), 'utf8');
+  const card = await readFile(join(ROOT, 'src', 'client', 'domains', 'market', 'card.tsx'), 'utf8');
   const code = card.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.equal(/<a[\s>]/.test(code), false, '卡片里没有 <a>（不是链接）');
   assert.equal(/role="button"/.test(code), false, '卡片本身不是按钮');
@@ -437,13 +445,13 @@ test('K181 收藏全链路下线：模块、路由、状态、文案与旧用例
   const libDir = join(ROOT, 'lib');
   const clientDir = join(ROOT, 'src', 'client');
 
-  /** Every .js/.jsx file under one directory, recursively. */
+  /** Every .js/.jsx/.ts/.tsx file under one directory, recursively. */
   const collect = async (dir, prefix = '') => {
     const out = [];
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) out.push(...await collect(full, `${prefix}${entry.name}/`));
-      else if (/\.(js|jsx)$/.test(entry.name)) out.push([`${prefix}${entry.name}`, await readFile(full, 'utf8')]);
+      else if (/\.(js|jsx|ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push([`${prefix}${entry.name}`, await readFile(full, 'utf8')]);
     }
     return out;
   };
@@ -493,14 +501,21 @@ test('K181 收藏全链路下线：模块、路由、状态、文案与旧用例
     assert.equal(typeof dict['market.metaSaves'], 'string', `${lang} 仍保留上游星标计数文案（market.metaSaves）`);
   }
 
-  // 5) State: no favorites fields, no dead actions/round tokens.
-  const stateText = strip(clientFiles.find(([name]) => name === 'state.js')[1]);
+  // 5) State: no favorites fields, no dead actions/round tokens. The composed store is
+  //    three slice stores behind app/runtime.ts; scan all three for the retired names.
+  const storeFiles = ['domains/installed/store.ts', 'domains/market/store.ts', 'domains/updates/store.ts'];
+  const storeTexts = storeFiles.map((name) => {
+    const found = clientFiles.find(([entryName]) => entryName === name);
+    assert.notEqual(found, undefined, `${name} 在扫描结果里`);
+    return strip(found[1]);
+  });
+  const stateText = storeTexts.join('\n');
   for (const gone of ['marketFavoritesLoaded', 'versionsReplace', 'refreshStage', 'checkStart', 'checkFinish']) {
-    assert.equal(stateText.includes(gone), false, `state.js 的代码里不再有 ${gone}`);
+    assert.equal(stateText.includes(gone), false, `三个 store 的代码里不再有 ${gone}`);
   }
-  assert.equal(/\bfavoritesOk\b/.test(stateText), false, 'state.js 的代码里不再有 favoritesOk');
-  assert.equal(/\bfavorites\b/.test(stateText), false, 'state.js 的代码里不再有 favorites 字段');
-  const { createStore } = await import('../../src/client/state.js');
+  assert.equal(/\bfavoritesOk\b/.test(stateText), false, '三个 store 的代码里不再有 favoritesOk');
+  assert.equal(/\bfavorites\b/.test(stateText), false, '三个 store 的代码里不再有 favorites 字段');
+  const { createStore } = await import('../../src/client/app/runtime.ts');
   const store = createStore();
   const snapshot = store.getSnapshot();
   assert.equal('favorites' in snapshot.market, false, 'initialMarket 不再有 favorites 字段');
@@ -617,13 +632,13 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，契约里没有�
   const libDir = join(ROOT, 'lib');
   const clientDir = join(ROOT, 'src', 'client');
 
-  /** Every .js/.jsx file under one directory, recursively. */
+  /** Every .js/.jsx/.ts/.tsx file under one directory, recursively. */
   const collect = async (dir, prefix = '') => {
     const out = [];
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
       if (entry.isDirectory()) out.push(...await collect(full, `${prefix}${entry.name}/`));
-      else if (/\.(js|jsx)$/.test(entry.name)) out.push([`${prefix}${entry.name}`, await readFile(full, 'utf8')]);
+      else if (/\.(js|jsx|ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push([`${prefix}${entry.name}`, await readFile(full, 'utf8')]);
     }
     return out;
   };
@@ -943,7 +958,7 @@ test('K115 体积门禁抬到 240000，locale 恰好 217 键（含 6 个 markdow
     ],
     'markdown.* 恰好 6 个键：宿主 MarkdownText 的 labels（代码卡三处 + 换行两处 + 脚注一处）',
   );
-  const markdownSource = await readFile(join(ROOT, 'src', 'client', 'markdown.jsx'), 'utf8');
+  const markdownSource = await readFile(join(ROOT, 'src', 'client', 'shared', 'markdown.tsx'), 'utf8');
   const used = [...markdownSource.matchAll(/t\('(markdown\.[a-zA-Z]+)'\)/g)].map((match) => match[1]);
   assert.deepEqual(
     [...new Set(used)].sort(),

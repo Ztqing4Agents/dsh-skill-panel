@@ -9,8 +9,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { useMenuScrollGuard } from '../../src/client/hooks.js';
-import { createStore } from '../../src/client/state.js';
+import { useMenuScrollGuard } from '../../src/client/shared/hooks.ts';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { dispatcherHolder, mountHooks } from '../helpers/hooks.mjs';
 import { loadClientModules } from '../helpers/ssr.mjs';
 
@@ -330,14 +330,12 @@ function emptyPayload() {
   ], counts: { total: 0, disabled: 0, excluded: 0 }, complete: true, diagnostics: [], cwd: '/work' };
 }
 
-/** Mount the real IconSync out of the real SkillsPage tree with effects enabled. */
+/** Mount the real SkillsPage; its bound runtime's market controller runs the headless icon loop. */
 async function mountIconSync(store, api) {
   const modules = await loadClientModules(['page']);
   const pageMounted = mountHooks(modules.page.SkillsPage, { store, api });
-  const tree = pageMounted.render();
-  const iconSync = findElement(tree, (element) => typeof element.type === 'function' && element.type.name === 'IconSync');
-  assert.ok(iconSync !== null, 'SkillsPage 的树里有真实的 IconSync 组件');
-  return mountEffectHooks(iconSync.type, iconSync.props);
+  pageMounted.render();
+  return { render: () => pageMounted.render(), unmount: () => {} };
 }
 
 test('IconSync 行为级：初始 market.items 为空，随后 items 带 iconUrl/displayName 到达 ⇒ 触发图标与标题播种', async () => {

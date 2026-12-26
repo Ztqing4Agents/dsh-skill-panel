@@ -12,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import { ROOT, readDictionary, translator } from '../helpers/ssr.mjs';
-import { reasonText } from '../../src/client/model.js';
+import { reasonText } from '../../src/client/domains/installed/model.ts';
 
 /** Keys that must exist in both dictionaries. */
 const REQUIRED_KEYS = ['meta.title', 'meta.description', 'panel.label', 'page.title', 'tabs.installed', 'tabs.market'];
@@ -96,7 +96,7 @@ function sources(dir, out = []) {
   for (const entry of entries) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) sources(full, out);
-    else if (/\.(js|jsx|mjs)$/.test(entry.name)) out.push(full);
+    else if (/\.(js|jsx|mjs|ts|tsx)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) out.push(full);
   }
   return out;
 }
@@ -315,9 +315,8 @@ test('detail.callName 已从两本字典移除，代码里也没有引用（区�
   assert.equal('detail.callName' in zh, false, 'zh 里没有 detail.callName');
   assert.equal('detail.callName' in en, false, 'en 里没有 detail.callName');
   assert.equal(zh['plugin.skills'], '包含的技能', '技能详情页与插件页共用 plugin.skills');
-  const files = ['src/client/installed-detail.jsx', 'src/client/plugin-detail.jsx'];
-  for (const file of files) {
-    const source = await readFile(join(ROOT, file), 'utf8');
-    assert.equal(source.includes('detail.callName'), false, `${file} 不引用 detail.callName`);
+  for (const file of sources(join(ROOT, 'src', 'client'))) {
+    const source = readFileSync(file, 'utf8');
+    assert.equal(source.includes('detail.callName'), false, `${relative(ROOT, file)} 不引用 detail.callName`);
   }
 });

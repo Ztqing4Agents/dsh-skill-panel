@@ -15,8 +15,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { iconCandidates, iconSeeds, iconUrlOf, marketKeyOf } from '../../src/client/market-model.js';
-import { createStore } from '../../src/client/state.js';
+import { iconCandidates, iconSeeds, iconUrlOf, marketKeyOf } from '../../src/client/domains/market/model.ts';
+import { createStore } from '../../src/client/app/runtime.ts';
 
 /** One normalised market item. */
 const item = (slug, extra = {}) => ({

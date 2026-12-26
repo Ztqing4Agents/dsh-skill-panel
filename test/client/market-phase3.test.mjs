@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { createStore } from '../../src/client/state.js';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { loadClientModules, zhTranslator, ROOT } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
 import { collectElements } from '../helpers/dom-tree.mjs';

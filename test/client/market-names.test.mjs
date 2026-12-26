@@ -12,8 +12,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { iconCandidates, marketKeyOf, nameFor, nameSeeds, rowTitleOf } from '../../src/client/market-model.js';
-import { createStore } from '../../src/client/state.js';
+import { iconCandidates, marketKeyOf, nameFor, nameSeeds, rowTitleOf } from '../../src/client/domains/market/model.ts';
+import { createStore } from '../../src/client/app/runtime.ts';
 
 /** An upstream identity for `dev-expert-pro`. */
 const UPSTREAM = { sourceId: 'skillhub', owner: 'indiv-integrator', slug: 'dev-expert-pro' };

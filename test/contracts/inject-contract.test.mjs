@@ -32,7 +32,7 @@ const CORE = new Set(['effect', 'on', 'emit', 'get', 'set', 'provide', 'logger',
 
 /** The two plugin halves, with the entry file that owns their `inject`. */
 const HALVES = [
-  { label: 'client', entry: join(ROOT, 'src', 'client', 'index.jsx'), dirs: [join(ROOT, 'src', 'client')] },
+  { label: 'client', entry: join(ROOT, 'src', 'client', 'app', 'index.tsx'), dirs: [join(ROOT, 'src', 'client')] },
   { label: 'host', entry: join(ROOT, 'index.js'), dirs: [join(ROOT, 'index.js'), join(ROOT, 'lib')] },
 ];
 
@@ -169,7 +169,7 @@ for (const half of HALVES) {
 }
 
 test('client 半部的 inject 正好是 slots + locale + uiWorkspace', () => {
-  const declared = declaredInject(textOf(join(ROOT, 'src', 'client', 'index.jsx')));
+  const declared = declaredInject(textOf(join(ROOT, 'src', 'client', 'app', 'index.tsx')));
   // `uiWorkspace` 只为添加菜单的第二项（让 Agent 创建技能）存在：读 ctx.uiWorkspace 之前
   // 必须在 inject 里，否则整页 web boot 失败（AGENTS.md 硬约束 11）。
   assert.deepEqual([...declared].sort(), ['locale', 'slots', 'uiWorkspace'], '声明 slots / locale / uiWorkspace');

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { avatarOf } from '../../src/client/avatar.js';
+import { avatarOf } from '../../src/client/shared/avatar.ts';
 import { injectStyles } from '../../src/client/styles.js';
 import { ROOT, loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { mountHooks } from '../helpers/hooks.mjs';
@@ -111,11 +111,9 @@ test('K70 插件位 artwork：无图标或失败画 PluginArtworkDefault 36，�
 
 test('K68 客户端源码里没有第二条上色/画图路径（视觉单元只有一个）', async () => {
   const tile = await readFile(join(ROOT, 'src', 'client', 'host-shell', 'discover-shell.tsx'), 'utf8');
-  const adapter = await readFile(join(ROOT, 'src', 'client', 'icon-tile.jsx'), 'utf8');
-  const card = await readFile(join(ROOT, 'src', 'client', 'market-card.jsx'), 'utf8');
-  assert.match(card, /import \{ tileElement, useIconState \} from '\.\/icon-tile\.jsx'/);
+  const card = await readFile(join(ROOT, 'src', 'client', 'domains', 'market', 'card.tsx'), 'utf8');
+  assert.match(card, /import \{[^}]*\btileElement\b[^}]*\buseIconState\b[^}]*\} from '\.\.\/\.\.\/host-shell\/discover-shell\.tsx'/);
   assert.equal(card.includes('avatarOf'), false, '市场卡不自画头像');
   assert.match(tile, /export function tileElement/);
   assert.match(tile, /export function IconTile/);
-  assert.match(adapter, /export \{ IconTile, tileElement, useIconState \} from '\.\/host-shell\/discover-shell\.tsx'/);
 });

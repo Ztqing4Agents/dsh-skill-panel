@@ -658,7 +658,7 @@ test('K112 detail 在表里，正常行 200：出参形状 + 已去 frontmatter 
     ], '出参是 SkillContent 的八个字段（本轮加 repoUrl）');
     // URL 由宿主拼：客户端不许造（硬约束 13），所以这里钉住「路由给、客户端只透传」。
     assert.equal(data.repoUrl, null, '没有 upstream 的行没有仓库地址（null 而不是空串）');
-    const detailSource = await readFile(join(ROOT, 'src', 'client', 'installed-detail.jsx'), 'utf8');
+    const detailSource = await readFile(join(ROOT, 'src', 'client', 'domains', 'installed', 'detail.tsx'), 'utf8');
     assert.equal(/https?:\/\//.test(detailSource), false, '客户端源码里零字面量 URL（仓库地址只从 data.repoUrl 取）');
     assert.match(detailSource, /href=\{repoUrl\}/, '链接只吃 safeExternalUrl 校验后的 repoUrl');
     assert.match(detailSource, /rel="noopener noreferrer"/, '外链带 noopener noreferrer');
@@ -1070,13 +1070,17 @@ test('结构化日志：E_INTERNAL 附 error 对象（market kind 的意外错�
 test('结构化日志：write kind（toggle）已知码 { route, code } 与未知错误 E_INTERNAL 附 error 两种形态', async () => {
   const mounted = await mountWithLog();
   try {
-    // Known code: stale path early-return is not logged; a thrown E_* code is.
+    // Known code: a validation failure now throws and logs exactly one structured line.
     const stale = await callRoute(mounted.byPath[ROUTES.toggle], {
       method: 'POST',
       body: JSON.stringify({ name: 'hand-made', path: '/nope/SKILL.md', enabled: false }),
     });
     assert.equal(stale.status, 409, '路径过期 409');
-    assert.equal(mounted.entries.length, 0, '早退的 409 不记日志');
+    assert.equal(stale.json.code, 'E_STALE_PATH', '码不变');
+    assert.equal(mounted.entries.length, 1, '校验抛错的 409 也恰好记一行');
+    assert.deepEqual(Object.keys(mounted.entries[0]).sort(), ['code', 'route'], '已知码的日志只有 route 与 code');
+    assert.equal(mounted.entries[0].route, 'toggle', 'route 名是 toggle');
+    assert.equal(mounted.entries[0].code, 'E_STALE_PATH', 'code 原样');
     // Unknown throw without a code → E_INTERNAL with error: a registry whose snapshot getter throws
     // (snapshotRegistry catches failures, so make the getter itself throw mid-call via a proxy).
     const mountedBroken = await mountWithLog({
@@ -1163,4 +1167,105 @@ test('结构化日志：lib/routes/** 没有裸 logger.warn(error)；所有 logg
   assert.equal(structured.length, 3, '两处在 logFailure（E_INTERNAL 与已知码），一处是 E_BACKFILL_WRITE');
   assert.match(source, /if \(code === 'E_INTERNAL'\) logger\.warn\(\{ route, code, error \}\);/);
   assert.match(source, /else logger\.warn\(\{ route, code \}\);/);
+});
+
+
+test('detail repoUrl：带 upstream 的 fixture 目录，两个来源给同一公共页 URL', async () => {
+  const mounted = await mount();
+  try {
+    for (const [dirName, sourceId] of [['up-skillhub', 'skillhub'], ['up-clawhub', 'clawhub']]) {
+      const dir = join(mounted.tree.skillsRoot, dirName);
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'SKILL.md'), skillFile({ name: dirName }));
+      await writeFile(join(dir, '_meta.json'), JSON.stringify({
+        schemaVersion: 2, source: sourceId, publisherId: 'user_x', ownerHandle: 'ake', slug: 'dev-god',
+        version: '1.0.0', name: dirName, installedAt: 1,
+      }));
+      const response = await detailOf(mounted, `?name=${dirName}`);
+      assert.equal(response.status, 200, `${sourceId} 目录 detail 200`);
+      assert.equal(response.json.data.repoUrl, 'https://skillhub.cn/skills/ake/dev-god', `${sourceId} 与另一来源同 URL`);
+    }
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('detail 直查：registry 低 rank 的 excluded 压过同名用户目录 ⇒ 404；高 rank 不压过目录', async () => {
+  const excludedRegistry = {
+    snapshot: async () => ({
+      complete: true,
+      skills: [{ name: 'shadow', provider: 'filesystem', source: 'project-dsh', description: 'Excluded.' }],
+    }),
+  };
+  const shadowed = await mount({ entries: { shadow: skillFile({ name: 'shadow' }) }, registry: excludedRegistry });
+  try {
+    const response = await detailOf(shadowed, '?name=shadow');
+    assert.equal(response.status, 404, 'excluded 同名 404');
+    assert.equal(response.json.code, 'E_NOT_FOUND', '码是 E_NOT_FOUND');
+  } finally {
+    await shadowed.close();
+  }
+  const highRegistry = {
+    snapshot: async () => ({
+      complete: true,
+      skills: [{ name: 'shadow', provider: 'filesystem', source: 'bundled', description: 'Bundled.' }],
+    }),
+  };
+  const scanned = await mount({
+    entries: { shadow: skillFile({ name: 'shadow', body: '# scanned body\n' }) },
+    registry: highRegistry,
+  });
+  try {
+    const response = await detailOf(scanned, '?name=shadow');
+    assert.equal(response.status, 200, '高 rank 不压过同名目录');
+    assert.equal(response.json.data.body.includes('# scanned body'), true, '读的是用户目录里的正文');
+  } finally {
+    await scanned.close();
+  }
+});
+
+test('QA 回归：detail 直查必须按「列表行的名字」（声明名）找到目录名不同的技能', async () => {
+  const mounted = await mount({ entries: { 'indiv-guipi--find-skills': skillFile({ name: 'find-skills', body: '# find\n' }) } });
+  try {
+    const list = await callRoute(mounted.byPath[ROUTES.list], { headers: LOOPBACK_HEADERS });
+    const names = list.json.data.groups.flatMap((group) => group.skills.map((row) => row.name));
+    assert.equal(names.includes('find-skills'), true, 'list 行名是声明名 find-skills（目录名 indiv-guipi--find-skills）');
+    const detail = await detailOf(mounted, '?name=find-skills');
+    assert.equal(detail.status, 200, 'detail 按列表行名可达（与整盘合并结果一致）');
+    assert.equal(detail.json.data.name, 'find-skills');
+    assert.equal(detail.json.data.path.endsWith('indiv-guipi--find-skills/SKILL.md'), true, '读到的是那个目录的 SKILL.md');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('QA 回归：detail 直查不把「目录名」当成列表里不存在的技能名返回 200', async () => {
+  const mounted = await mount({ entries: { 'dir-name': skillFile({ name: 'declared-other', body: '# body\n' }) } });
+  try {
+    const byDeclared = await detailOf(mounted, '?name=declared-other');
+    assert.equal(byDeclared.status, 200, '按声明名可达');
+    assert.equal(byDeclared.json.data.name, 'declared-other');
+    const byDir = await detailOf(mounted, '?name=dir-name');
+    assert.equal(byDir.status, 404, '目录名不在列表行里 ⇒ 404（与旧全盘扫描一致）');
+    assert.equal(byDir.json.code, 'E_NOT_FOUND');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('health 键集不变且复用 collect(cwd, { icons: false })（源码级）', async () => {
+  const mounted = await mount();
+  try {
+    const response = await callRoute(mounted.byPath[ROUTES.health], { headers: LOOPBACK_HEADERS });
+    assert.equal(response.status, 200, 'health 200');
+    assert.deepEqual(Object.keys(response.json.data).sort(), [
+      'complete', 'counts', 'dshHome', 'ledger', 'ok', 'providerToggles', 'skillsRoot', 'version',
+    ], 'health 出参键集不变');
+    const source = await readFile(join(ROOT, 'lib', 'routes', 'skills.js'), 'utf8');
+    const health = source.slice(source.indexOf("name: 'health'"), source.indexOf("name: 'detail'"));
+    assert.match(health, /collect\(cwd, \{ icons: false \}\)/, 'health 复用 collect 并跳过图标');
+    assert.equal(/scanUserSkills|mergeCatalog|snapshotRegistry/.test(health), false, 'health 不再自己拼四路读取');
+  } finally {
+    await mounted.close();
+  }
 });

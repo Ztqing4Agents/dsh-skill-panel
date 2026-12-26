@@ -76,7 +76,7 @@ export async function buildClient() {
   };
   const result = await esbuild.build({
     absWorkingDir: ROOT,
-    entryPoints: [join(ROOT, 'src', 'client', 'index.jsx')],
+    entryPoints: [join(ROOT, 'src', 'client', 'app', 'index.tsx')],
     bundle: true,
     format: 'cjs',
     platform: 'browser',

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { updateFailText } from '../../src/client/market-model.js';
+import { updateFailText } from '../../src/client/domains/market/model.ts';
 import { readDictionary, translator } from '../helpers/ssr.mjs';
 
 test('K178 更新失败：旧目录搬不走时是宿主的「无法移除 + 仍在使用」两段', async () => {

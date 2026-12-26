@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { createStore } from '../../src/client/state.js';
+import { createStore } from '../../src/client/app/runtime.ts';
 import { flattenDoubling, readClientCss } from '../helpers/skc-css.mjs';
 import { ROOT, loadClientModules, zhTranslator } from '../helpers/ssr.mjs';
 import { dispatcherHolder, mountHooks } from '../helpers/hooks.mjs';

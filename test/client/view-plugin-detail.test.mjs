@@ -1,5 +1,5 @@
 /**
- * L3 — `src/client/plugin-detail.jsx`: a builtin package's unified detail (hero, skill
+ * L3 — `src/client/domains/installed/detail.tsx`: a builtin package's unified detail (hero, skill
  * rows with host-shaped enable buttons, normal-flow metadata rail).
  */
 import assert from 'node:assert/strict';

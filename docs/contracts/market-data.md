@@ -98,7 +98,7 @@ pickRow(record, rows, {complete}): {owner, namespaceId, tier:'exact'|'unique'}|n
 3. `fromClawhubMirrorItem` **认不出身份就返回 `null`**（`upstream_owner_login` 缺且 `namespace.handle` 不是 `clawhub_<owner>`、或 `slug` 为空）：装不上的卡片不如不出现；`version` 过 `versionLike()`，像 id 的串一律 `null`。
 
 ```js
-// src/client/market-model.js —— 合并只在这里发生，纯函数、node 可直测
+// src/client/domains/market/model.ts —— 合并只在这里发生，纯函数、node 可直测
 marketKeyOf(item): string   // item.id，缺则 `${sourceId}:${owner}:${slug}`
 claimKeyOf(item): string    // `${sourceId}:${slug}`，与 Host 的 slugKeyOf 逐字相同；只用来查 claims 表，不含任何判定
 ledgerRecordFor(market, item): object|null   // `installed[marketKeyOf(item)]` 优先，其次 `claims[claimKeyOf(item)]`；顺序与 Host 同序

@@ -1,7 +1,7 @@
 # 宿主「插件」页（DSH 0.4.0-alpha.1）
 
 > 类型：参考
-> 读者：要复刻宿主页面形状的人——改 `src/client/styles.js`、`src/client/page.jsx` 或 `src/client/market-card.jsx` 等市场组件之前对照本节读数
+> 读者：要复刻宿主页面形状的人——改 `src/client/styles.js`、`src/client/app/page.tsx` 或 `src/client/domains/market/card.tsx` 等市场组件之前对照本节读数
 > 真源：宿主产物本身（`app.asar` 内的 `@deepseek-ai/dsh-client-ui-plugin-manager`、`@deepseek-ai/dsh-client-ui-plugin-market` 与 `@deepseek-ai/dsh-client-ui-primitives`）；本文只是 0.4.0-alpha.1 的采集副本
 > 更新触发：宿主升级后**默认整份重采**，不在旧表上打补丁；能用字节级 diff 证明某节形状未变时，只重采指针与读数并写明依据
 > 规模上限：600

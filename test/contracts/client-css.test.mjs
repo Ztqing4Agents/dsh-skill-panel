@@ -252,11 +252,11 @@ test('QA: 构建产物 client.js 内嵌 CSS 与同一变换结果一致（build 
   }
 });
 
-test('QA: host-shell 零业务依赖、无 t() 调用、无 UI 文案键字面量，index.jsx 保留 inject 字面量', () => {
+test('QA: host-shell 零业务依赖、无 t() 调用、无 UI 文案键字面量，app/index.tsx 保留 inject 字面量', () => {
   const shellDir = join(CLIENT, 'host-shell');
   const files = readdirSync(shellDir).filter((name) => /\.(?:ts|tsx)$/.test(name) && !name.endsWith('.d.ts'));
   assert.equal(files.length >= 6, true, 'host-shell 有壳模块');
-  const allowedImports = new Set(['react', './primitives.ts', './breakpoints.ts', '../styles.js', '../avatar.js', '@deepseek-ai/dsh-client-ui-primitives/client']);
+  const allowedImports = new Set(['react', './primitives.ts', './breakpoints.ts', '../styles.js', '../shared/avatar.ts', '@deepseek-ai/dsh-client-ui-primitives/client']);
   const dictionary = JSON.parse(readFileSync(join(ROOT, 'locale', 'zh.json'), 'utf8'));
   const uiKeys = new Set(Object.keys(dictionary).filter((key) => key !== 'meta'));
   for (const name of files) {
@@ -270,6 +270,6 @@ test('QA: host-shell 零业务依赖、无 t() 调用、无 UI 文案键字面�
       assert.equal(uiKeys.has(literal[2]), false, `${name} 不内嵌 UI 文案键 ${literal[2]}`);
     }
   }
-  const entry = readFileSync(join(CLIENT, 'index.jsx'), 'utf8');
+  const entry = readFileSync(join(CLIENT, 'app', 'index.tsx'), 'utf8');
   assert.match(entry, /export const inject = \['slots', 'locale', 'uiWorkspace'\];/, 'inject 保持字面量三件');
 });

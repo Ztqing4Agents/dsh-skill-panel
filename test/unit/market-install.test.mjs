@@ -937,7 +937,7 @@ test('K124 E_UPDATE_RESTORED / E_UPDATE_LOST 只做代码级断言（rename 失�
   // 限制：交换是两次 rename，注入「第二次 rename 失败」需要在两次调用之间改变文件系统
   // 权限/占用，node 没有 hook 点；用 chmod 会把两个 rename 一视同仁地弄挂。所以这三条
   // 只能钉「代码里确实这么接的」，行为由真机抽查（D16）之外的契约文本保证。
-  const source = await readFile(new URL('../../lib/market/install.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../lib/market/install-swap.js', import.meta.url), 'utf8');
   assert.match(source, /E_UPDATE_RESTORED/, '交换失败且回滚成功 ⇒ E_UPDATE_RESTORED');
   assert.match(source, /E_UPDATE_LOST/, '回滚也失败 ⇒ E_UPDATE_LOST');
   assert.equal(
@@ -962,7 +962,7 @@ test('K124 E_UPDATE_RESTORED / E_UPDATE_LOST 只做代码级断言（rename 失�
 test('K34 / K124 落位 rename 失败只回收空 claim 目录（源码级：rmdir 不递归、吞错、仍映射 E_ALREADY_INSTALLED）', async () => {
   // rename 在 mkdir(target) 与它之间没有注入点，rename 分支无法稳定做行为级注入；
   // 同 K124 的代码级断言：钉死 catch 里的清理动作与错误映射没有被改回递归 rm。
-  const source = await readFile(new URL('../../lib/market/install.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../lib/market/install-swap.js', import.meta.url), 'utf8');
   assert.match(source, /import \{[^}]*\brmdir\b[^}]*\} from 'node:fs\/promises'/, 'rmdir 已导入');
   const at = source.indexOf('await rename(temp, target);');
   assert.notEqual(at, -1, '找得到 installLocked 的落位 rename');
@@ -1208,9 +1208,9 @@ test('K172 保留键的回读闸是 writeMeta 的自检：值要逐字相等，�
 
     // ② 回读闸的存在与形状：代码级断言（负向分支注入不到，见上）。这跟本文件里
     // `K124 E_UPDATE_RESTORED / E_UPDATE_LOST 只做代码级断言（rename 失败注入不了）` 同一体例。
-    const sourceText = await readFile(new URL('../../lib/market/install.js', import.meta.url), 'utf8');
+    const sourceText = await readFile(new URL('../../lib/market/install-stage.js', import.meta.url), 'utf8');
     const guard = sourceText.slice(sourceText.indexOf('async function verifyStaged'));
-    const body = guard.slice(0, guard.indexOf('async function restoreBackup'));
+    const body = guard.slice(0, guard.indexOf('async function stagePackage'));
     assert.equal(body.includes('flattenMeta'), true, '读侧先拍平（`_skc` 只作兼容、不写回）');
     for (const field of ['source', 'publisherId', 'ownerHandle', 'slug', 'version', 'name']) {
       assert.equal(body.includes(`flat.${field} ===`), true, `逐字比 flat.${field}（平铺后读）`);

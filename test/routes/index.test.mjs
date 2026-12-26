@@ -196,3 +196,26 @@ test('没有 config 时回落到 $DSH_HOME，再回落到 ~/.dsh', async () => {
     await rm(home, { recursive: true, force: true });
   }
 });
+
+
+test('防重入守卫按 ctx 实例化：不同 ctx 各自挂载、同 ctx 幂等、dispose 后可重挂', () => {
+  const first = fakeContext();
+  const second = fakeContext();
+  try {
+    apply(first.ctx, {});
+    apply(second.ctx, {});
+    assert.equal(first.registrations.length, 15, '第一个 ctx 挂载十五条');
+    assert.equal(second.registrations.length, 15, '第二个 ctx 各自挂载十五条');
+    apply(first.ctx, {});
+    assert.equal(first.registrations.length, 15, '同一个 ctx 二次 apply 是空操作');
+    assert.equal(first.cleanups.length, 1, '二次 apply 没有新增 effect');
+    first.cleanups[0]();
+    assert.equal(first.registrations.length, 0, '第一个 ctx 清理后路由清空');
+    assert.equal(second.registrations.length, 15, '第二个 ctx 不受影响');
+    apply(first.ctx, {});
+    assert.equal(first.registrations.length, 15, '第一个 ctx dispose 后可以重挂');
+  } finally {
+    if (first.cleanups.length > 0) first.cleanups.at(-1)();
+    if (second.cleanups.length > 0) second.cleanups.at(-1)();
+  }
+});

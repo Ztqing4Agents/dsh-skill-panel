@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { iconBatch } from '../../src/client/market-model.js';
+import { iconBatch } from '../../src/client/domains/market/model.ts';
 
 /**
  * One market item.

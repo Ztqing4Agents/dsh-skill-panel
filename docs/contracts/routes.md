@@ -30,7 +30,7 @@ classifyAddSpec(spec: string): {kind:'path', path} | {kind:'github', owner, repo
 locateSkillDir(root: string, subdir: string|null): {dir: string}   // ① 给了 subdir ⇒ 只认 `<root>/<subdir>/SKILL.md`，**不再往下探测**（0 个 / 不合用 ⇒ `E_ADD_NOT_SKILL_DIR`）② 没给且 `<root>/SKILL.md` 存在 ⇒ 源目录 = root ③ 都没有 ⇒ 探测：深度 ≤4（根为第 1 层）、跳过 `.git`/`node_modules`/点开头、不跟随软链；恰好 1 个 ⇒ 它的所在目录（**不提示**）；0 个 ⇒ `E_ADD_NOT_SKILL_DIR`；≥2 个 ⇒ `E_ADD_AMBIGUOUS_SKILL`，`data:{candidates: 目录相对路径[]（去重、按字符串排序、≤10 条）, candidateTotal}`
 ```
 
-与 `src/client/model.js` 的 `deletable(row)`（`partition !== 'builtin'` ∧ `symlink !== true` ∧ `path !== null` ∧ `readonlyReason === null`）同属判据族，**无时钟、无网络、不写盘**：`classifyAddSpec` 连 I/O 都没有（纯，同步）；**`locateSkillDir` 是 `async` 且会读盘**（`lstat`/`readdir` 探测），「纯」在这里指**只读、不写、无时钟、无网络**，node 里用真目录或注入的假目录直测（见 `docs/contracts/decisions.md` 附录 T-13）。`shadowOf` 只读 `rankOf` 的那张表（**不改 `classifySkill` 的九级阶梯**），判据理由见 `docs/contracts/decisions.md` 附录 S-6。同族的编排入口 `createLocalSkills({skillsRoot, dshHome, store, withWriteLock, rescan, copy?})` 里 **`copy` 是可选依赖**（注入点 `planCopy` / `copyPlan` / `landSkill` / `tempDirOf`，缺省走 `lib/local/copy.js`）：它只用来把 S10 / S11 的失败点变成 node 里造得出来的输入，**注入不得改变守卫顺序（S0–S12）与错误码**，也不得绕过 `.skc-install-*` 的清理。
+与 `src/client/domains/installed/model.ts` 的 `deletable(row)`（`partition !== 'builtin'` ∧ `symlink !== true` ∧ `path !== null` ∧ `readonlyReason === null`）同属判据族，**无时钟、无网络、不写盘**：`classifyAddSpec` 连 I/O 都没有（纯，同步）；**`locateSkillDir` 是 `async` 且会读盘**（`lstat`/`readdir` 探测），「纯」在这里指**只读、不写、无时钟、无网络**，node 里用真目录或注入的假目录直测（见 `docs/contracts/decisions.md` 附录 T-13）。`shadowOf` 只读 `rankOf` 的那张表（**不改 `classifySkill` 的九级阶梯**），判据理由见 `docs/contracts/decisions.md` 附录 S-6。同族的编排入口 `createLocalSkills({skillsRoot, dshHome, store, withWriteLock, rescan, copy?})` 里 **`copy` 是可选依赖**（注入点 `planCopy` / `copyPlan` / `landSkill` / `tempDirOf`，缺省走 `lib/local/copy.js`）：它只用来把 S10 / S11 的失败点变成 node 里造得出来的输入，**注入不得改变守卫顺序（S0–S12）与错误码**，也不得绕过 `.skc-install-*` 的清理。
 
 ### 3.3 Host 路由清单
 
@@ -41,8 +41,8 @@ locateSkillDir(root: string, subdir: string|null): {dir: string}   // ① 给了
 | # | 方法 + 路径 | 入参 | 出参 `data` | 错误码 |
 | --- | --- | --- | --- | --- |
 | 1 | `GET /api/dsh-skill-panel/list` | 无（可选 `?cwd=`，仅用于项目级计数） | `ListPayload`（§3.3.1） | `403 E_FORBIDDEN`、`405 E_METHOD`、`500 E_INTERNAL` |
-| 2 | `POST /api/dsh-skill-panel/toggle` | `{name, path, enabled}` | `{name, enabled, modelInvocable, path}` | `403`、`405`、`400 E_BAD_REQUEST`、`400 E_BAD_NAME`、`400 E_BAD_PATH`、`404 E_NOT_FOUND`、`409 E_STALE_PATH`、`409 E_SYMLINK_READONLY`、`409 E_FILE_CHANGED`、`409 E_NOT_WRITABLE`、`500 E_WRITE_FAILED`、`500 E_VERIFY_FAILED` |
-| 3 | `POST /api/dsh-skill-panel/provider-toggle` | `{provider, name, enabled}` | `{provider, name, disabled}` | `403`、`405`、`400`、`400 E_BAD_NAME`、`404 E_NOT_FOUND`（该 (provider,name) 不再是内置行）、`500 E_WRITE_FAILED` |
+| 2 | `POST /api/dsh-skill-panel/toggle` | `{name, path, enabled}` | `{name, enabled, modelInvocable, path}` | `403`、`405`、`400 E_BAD_REQUEST`、`400 E_BAD_NAME`、`400 E_BAD_PATH`、`404 E_NOT_FOUND`、`409 E_STALE_PATH`、`409 E_SYMLINK_READONLY`、`409 E_FILE_CHANGED`、`409 E_NOT_WRITABLE`、`429 E_INSTALL_BUSY`、`500 E_WRITE_FAILED`、`500 E_VERIFY_FAILED` |
+| 3 | `POST /api/dsh-skill-panel/provider-toggle` | `{provider, name, enabled}` | `{provider, name, disabled}` | `403`、`405`、`400`、`400 E_BAD_NAME`、`404 E_NOT_FOUND`（该 (provider,name) 不再是内置行）、`429 E_INSTALL_BUSY`、`500 E_WRITE_FAILED` |
 | 4 | `GET /api/dsh-skill-panel/health` | 无 | `{ok, version, dshHome, skillsRoot, counts, ledger:{sources:string[]}, providerToggles:{readable:bool, disabled:int}, complete:bool}` | `403`、`405`、`500` |
 | 14 | `GET /api/dsh-skill-panel/detail` | `?name=<kebab>`（必填，`isSkillName` 校验；**只收 name，没有任何路径 / 目录参数**） | `SkillContent`（§3.3.3） | `403 E_FORBIDDEN`、`405 E_METHOD`、`400 E_BAD_NAME`、`404 E_NOT_FOUND`、`500 E_INTERNAL` |
 | 17 | `POST /api/dsh-skill-panel/add` | `{spec}`（`objectOnly`，≤ 64 KiB；**只有这一个字段**：没有 name、没有目录参数、没有文件清单。字段名是 `spec` 而不是 `path`——一个字段一个分类器，见 §3.3.4） | `{name, path, files, bytes, source, repo, ref, commit}`——`path` 是落位后的 `<skillsRoot>/<name>`，`files`/`bytes` 与 #9 同口径；`source` 是 `'local'`/`'github'`，后三个**非 git 形态恒 `null`**（形状统一，客户端不需要分支） | `403 E_FORBIDDEN`、`405 E_METHOD`、`400 E_BAD_REQUEST`、`400 E_BAD_PATH`、`404 E_ADD_NOT_FOUND`、`422 E_ADD_NOT_SKILL_DIR`、`422 E_SKILL_NAME_INVALID`、`422 E_PACKAGE_INVALID`、`409 E_ALREADY_INSTALLED`、`409 E_ADD_SHADOWED`、`429 E_INSTALL_BUSY`、`500 E_INSTALL_IO`（顺序见 §3.3.4） |
@@ -99,29 +99,34 @@ body 上限 **64 KiB**（`readBoundedJson(req, 65536)`；超过即 `400`，不 d
 
 ```js
 // 伪代码（≤10 行）
-const row = (await mergeCatalog(freshScan())).find(r => r.name === name)   // ① 按 name 重新解析
-if (!row) return fail(res, 404, 'E_NOT_FOUND')
-if (row.symlink) return fail(res, 409, 'E_SYMLINK_READONLY')              // ② 软链永不写（队长决策 2）
-if (row.path === null) return fail(res, 409, 'E_NOT_WRITABLE')
-if (row.path !== path) return fail(res, 409, 'E_STALE_PATH')              // ③ 同名但换路径 ⇒ 拒绝回退
-if (!isWithin(skillsRoot, row.path)) return fail(res, 409, 'E_NOT_WRITABLE') // ④ 纵深防御
+await withWriteLock(`local:${name}`, async () => {                       // ① 锁覆盖「查 → 写」整段
+  const row = findRow(await collect(panelCwd(undefined), { icons: false }), name) // ② 按 name 重新解析
+  if (!row) throw routeError('E_NOT_FOUND', …, null, 404)
+  if (row.symlink) throw routeError('E_SYMLINK_READONLY', …, null, 409)  // ③ 软链永不写（队长决策 2）
+  if (row.path === null) throw routeError('E_NOT_WRITABLE', …, null, 409)
+  if (row.path !== path) throw routeError('E_STALE_PATH', …, null, 409)  // ④ 同名但换路径 ⇒ 拒绝回退
+  if (!isWithin(skillsRoot, row.path)) throw routeError('E_NOT_WRITABLE', …, null, 409)
+  return writeDisableFlag(row.path, !enabled)
+})
 ```
 
 - **比较用严格字符串相等**（不做 `realpath`、不做大小写折叠）：客户端回传的就是我们刚发出的绝对路径；软链已在 ② 被拒，因此不存在「同一个文件两条路径」的歧义。
 - ①②③ 的顺序不可换：先确认「这条还在」，再拒软链，最后比对路径，任何一步先返回都能给出可区分的错误码（前端文案不同）；每次 `toggle` 都**重新扫描**（不查内存缓存）——这是「磁盘是唯一真源」的落地方式，也让「面板打开后有人手改了文件」变成 409 而不是静默改错文件。
+- **写锁**：请求体校验（名字文法、路径、布尔）在锁外；`withWriteLock('local:<name>')` 覆盖 `collect → 校验 → writeDisableFlag` 整段，同一 key 已在跑或全局在跑满 2 路时立即 `429 E_INSTALL_BUSY`，文件字节不变。这把锁与 `remove` / 市场 `update` / 迁移 / 身份回写共用同一张表（`lib/shared/write-lock.js`，`MAX_CONCURRENT_WRITES = 2`），`provider-toggle` 用固定 key `__provider_toggles__`（导出为 `PROVIDER_TOGGLES_LOCK_KEY`）同样整段串行。
 
 #### 3.3.3 `detail` 的读盘围栏与出参
 
 ```js
 if (!isSkillName(name)) return fail(res, 400, 'E_BAD_NAME')            // ① 请求里只有 name
-const row = (await mergeCatalog(freshScan())).find(r => r.name === name)
-if (!row) return fail(res, 404, 'E_NOT_FOUND')                        // ② 每次请求都重扫
+const row = await context.rowByName(name)                              // ② 按 name 直查（不扫全盘）
+if (!row) return fail(res, 404, 'E_NOT_FOUND')
 const file = row.symlink ? row.realPath : row.path                     // ③ 软链行读链路末端
 if (file === null) return ok({ ...blank, body: null, files: null })    // ④ 内置行不是错误
 const st = await lstat(file)                                           // ⑤ 末端仍是软链就不再跟随
 ```
 
-- **入参白名单**：只有 `name`。没有 `path` / `dir` / `cwd`；`name` 不在扫描结果里就没有第二次磁盘访问，请求也读不到 `skillsRoot` 之外的文件（软链目标除外——那是 `realPath` 解析出来的合法目标）。
+- **按 name 直查（`lib/routes/context.js` 的 `rowByName`）**：先读 registry snapshot（不扫盘），该 name 最小 rank 的 registry 行 `rank < 400` 时按 `mergeCatalog` 同一套 `classifySkill` + `buildRow` 裁决（`excluded` ⇒ 404，压过同名目录）；否则用 `readSkillCandidate(skillsRoot, name)` 直读目录名恰为 `name` 的候选（`isWithin` 且 `dirname === skillsRoot`），**仅当 `candidate.declaredName === name`**（列表行名是 frontmatter 声明名，目录名可以是 `<handle>--<slug>`）才经 `classifySkill` + `buildRow` 构造行；不满足即回退一次完整 `collect(cwd, { icons: false })` + `findRow(catalog, name)`，与列表同源的声明名 / 排除 / rank 裁决；仍未命中回退 registry 行；都没有 ⇒ 404。
+- **入参白名单**：只有 `name`。没有 `path` / `dir` / `cwd`；`name` 不在行结果里就没有第二次磁盘访问，请求也读不到 `skillsRoot` 之外的文件（软链目标除外——那是 `realPath` 解析出来的合法目标）。
 - **`lstat` 末端**：扫描层已经把软链目录解析成 `realPath`，这里再看一次是为了拦住「`SKILL.md` 自己也是软链」的那一层；仍是软链 ⇒ **不再跟随**，按「没有可读文件」返回（`body: null`、`size: null`），不是错误。
 - **`MAX_TEXT_BYTES = 262144`（256 KiB）**：超限只读前 256 KiB，`truncated: true`、`size` 仍是截断前的真实大小。真样本最长 39 618 B（`decisions.md` 附录 E-2），上限是护栏不是功能需要。
 - **frontmatter 只走读侧解析器**：正文 = `stripFrontmatter` 的结果，实现只在 `lib/frontmatter.js`；**不许**手写正则切 `---`。
@@ -153,6 +158,7 @@ const st = await lstat(file)                                           // ⑤ �
 宿主 `0.2.3` 起 `ctx.webServer.register` 的路由对象新增 `auth?: WebAuthenticationRule`（`WebAuthPolicy = 'anonymous' | 'required' | 'deny'`，也可以是「按请求返回策略」的函数），**缺省值是 `required`**：宿主会索要一个活着的 Peer，请求未带凭据时由鉴权层回 `401`（宿主里没有任何鉴权提供方时回 `503`）。十五条路由（本地面 7 个端点见上表，市场面 8 个端点见 `docs/contracts/market-routes.md` §3.7）因此逐条写 `auth: 'anonymous'`——把 `1.1.3` 的事实行为写下来，既不放宽也不收紧。
 
 - **不是放行，是把旧行为写清**：`anonymous` 只表示「本路由自己管授权」，宿主不再额外索要 Peer。真正的闸仍是两道，且都在业务代码之前：① `guard()` 的 loopback 围栏（`lib/loopback.js`：socket 回环、无转发头、`Host` 回环、`Sec-Fetch-Site` 非 `cross-site`、`Origin` 与 `Host` 同源），② 宿主自 `0.2.3` 起由 `dsh-client-connection` 注册的 `webserver/authorize` 监听器——它**先**判来源（`Host` 属本机／绑定地址／已声明可信，浏览器标记同源），来源不可信直接 `403`，**然后**才读这条策略。`anonymous` 拿到的仍是「来源可信 + 本机」这一层，不是「谁都行」。
+- **写路由的 Origin 纵深防御**：每条 `POST` 写路由都在 `route({mutating: true})` 里声明自己是写路由，`guard()` 在 loopback 围栏之后、方法判定之前追加一条：请求**带了** `Origin` 头且 `isLoopbackOrigin(origin)` 为 false（`null`、不可解析、非 localhost / 127/8 / [::1] 主机名）⇒ `403 E_FORBIDDEN`，零副作用；不带 `Origin` 的本机请求（curl、脚本）照常放行。`auth` 仍是 `anonymous`，这条不改访问策略，只是把跨站写再拦一次。
 - **旧宿主上该字段被忽略**：`0.2.2` 的 `WebRoute` 没有这个成员，多出来的属性不读也不校验，行为与 `1.1.3` 逐字相同。换代际前后接口的可达性没有变化，这条由 `scripts/test-compat.mjs` 的 H7 在隔离实例上按「无凭据请求逐条回 4xx／2xx 而不是 401／403／503」守着。
 - **为什么不写 `required`**：那会把「打开面板」变成「必须先拿到宿主 Peer」，本脚本与非浏览器消费者、隔离冒烟全要另配凭据；安全策略升级应当单独一轮做、单独配判据，不夹在宿主适配里。
 
@@ -218,7 +224,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 ### 8.1 响应格式与错误码
 
 - 信封：`{ code: string, data: T|null, message: string }`。
-- 失败日志统一走 `lib/routes/wrapper.js` 的 `logFailure`（由 `lib/routes/context.js` 注入到每条路由的包装）：已知码只记 `{ route, code }`，只有 `E_INTERNAL` 附 `error` 对象；`route` 是路由名（如 `list`、`detail`、`market/detail`），**永不**记请求参数或响应正文。
+- 失败日志统一走 `lib/routes/wrapper.js` 的 `respondFailure` → `logFailure`：**每次失败恰好一行**（含校验抛错的 4xx，不再有早退不记日志的分支）；已知码只记 `{ route, code }`，只有 `E_INTERNAL` 附 `error` 对象；`route` 是路由名（如 `list`、`detail`、`market/detail`），**永不**记请求参数或响应正文。所有失败都以 `throw routeError(code, message, detail, status)` 或带 `code` 的错误上抛，由统一 responder 查表定 status（`SHARED_STATUS` / `LOCAL_STATUS` / `MARKET_STATUS` / `WRITE_STATUS`）。
 - `code`：成功恒 `'OK'`；失败为 `E_*` 常量（下表）。`message` 是**给开发者看的英文短句**（日志/排查用），**界面文案由客户端按 `code` 取 i18n 键**，不直接显示 `message`（避免把英文丢给中文用户）。HTTP status 与 `code` 双写：status 给网关/调试，`code` 给客户端分支。
 
 | code | HTTP | 含义 | 前端表现 |
@@ -242,7 +248,7 @@ return concat(bom, block, body.subarray(block.end))   // 其余字节一个不�
 | `E_DELETE_IO` | 500 | #18 删目录失败（权限 / 被占用 / 磁盘），目录可能不完整 | 详情页 `.skc_reason` + 建议刷新 |
 | `E_INTERNAL` | 500 | 未预期异常（已 `logger.warn`） | 整页错误态 + 重试 |
 
-**写路由的状态码只有一张表**：#2 `toggle` 的失败码一律经 `lib/routes.js` 导出的冻结表 `WRITE_STATUS` 取值——`E_SYMLINK_READONLY`/`E_STALE_PATH`/`E_FILE_CHANGED`/`E_NOT_WRITABLE` 四个 409、`E_VERIFY_FAILED`/`E_WRITE_FAILED` 两个 500，表外的码兜底 500，状态只此一处真源（契约与用例读同一张表，不另抄数字）。其中 `E_FILE_CHANGED`/`E_VERIFY_FAILED`/`E_WRITE_FAILED` **不在 `asLocalError` 的已知集**（`LOCAL_STATUS`/`MARKET_STATUS`/`FACE_STATUS` 都不收它们，查表会落成 `500 E_INTERNAL`），所以它们只经 `statusOf` 出站：写盘层抛这三个码时，status 与信封里的 `code` 仍然成对，不会出现「409 配 `E_INTERNAL`」。
+**写路由的状态码只有一张表**：#2 `toggle` 的失败码一律经冻结表 `WRITE_STATUS` 取值——`E_SYMLINK_READONLY`/`E_STALE_PATH`/`E_FILE_CHANGED`/`E_NOT_WRITABLE` 四个 409、`E_VERIFY_FAILED`/`E_WRITE_FAILED` 两个 500，表外的码兜底 500，状态只此一处真源（契约与用例读同一张表，不另抄数字）。表定义在 `lib/shared/errors.js`，`lib/routes.js` 原样 re-export（`statusOf` 也仍从那里导出）；`RouteError` 构造时带 status（`routeError(code, message, detail, status)` 可显式覆盖），统一 responder 按 `SHARED_STATUS` / `LOCAL_STATUS` / `MARKET_STATUS` / `WRITE_STATUS` 四张表定 status。`E_FILE_CHANGED`/`E_VERIFY_FAILED`/`E_WRITE_FAILED` **不在 `asLocalError` 的已知集**（`LOCAL_STATUS`/`MARKET_STATUS`/`FACE_STATUS` 都不收它们，查表会落成 `500 E_INTERNAL`），所以它们只经 `WRITE_STATUS` 出站：写盘层抛这三个码时，status 与信封里的 `code` 仍然成对，不会出现「409 配 `E_INTERNAL`」。
 
 市场路由（§3.7）的错误码见 `docs/contracts/market-routes.md` §8.6：那组的语义是「上游不可用 / 包不合规」，与本节「本地写盘失败」分开，客户端按 `code` 取不同文案与不同的重试动作。#17/#18 复用 `docs/contracts/market-routes.md` §8.6 的 `E_ALREADY_INSTALLED` / `E_SKILL_NAME_INVALID` / `E_PACKAGE_INVALID` / `E_INSTALL_BUSY`。**#17 的 git 形态另加 7 码**（全部一句中英、**不带 `{reason}`**，界面永不出现英文系统信息，因此单列一段而不占上表的行）：`E_GIT_SPEC_INVALID` 400（认不出这个输入——裸 `o/r`、相对路径、无 scheme、`/blob/`、`tree` 以外的第 3 段、超 2048、40 位 sha、`#path:` 与 `tree` 同时给）、`E_GIT_NOT_SUPPORTED` 400（形态对但不在支持面——非 `github.com`、SSH、tarball、URL 带凭据）、`E_GIT_REPO_NOT_FOUND` 404（仓库 / 分支 / 标签不存在，或需要登录）、`E_GIT_UNREACHABLE` 502（连不上 / 代理 / 证书 / 磁盘 / 权限 / 其它一切兜底——**文案必须是宽句**）、`E_GIT_TIMEOUT` 504（克隆 60s 超时）、`E_GIT_MISSING` 500（本机没有 git）、`E_ADD_AMBIGUOUS_SKILL` 422（仓库里有多个 `SKILL.md`：`data.candidates` 是**目录相对路径**数组，去重排序后 ≤10 条，另给 `data.candidateTotal`、**`data.owner` 与 `data.repo`**（客户端靠后两个把输入改写成 `github:<o>/<r>#path:<sub>`））。`LOCAL_STATUS` 因此由 4 键变 **11 键**（`asLocalError` 的三级查表不变，见 `docs/contracts/decisions.md` 附录 S-11） / `E_INSTALL_IO` 五个码（词表只有一份，`statusOfMarketError()` 直接用），**四个新码只登记在本表**——`docs/contracts/market-routes.md` §8.6 的十九个单码行保持不变，市场码表与 `MARKET_STATUS` 逐条对应的判据因此不受影响。
 

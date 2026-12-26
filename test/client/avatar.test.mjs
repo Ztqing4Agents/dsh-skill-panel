@@ -1,5 +1,5 @@
 /**
- * `src/client/avatar.js` — the letter avatar's glyph and tile colour, as a pure function.
+ * `src/client/shared/avatar.ts` — the letter avatar's glyph and tile colour, as a pure function.
  *
  * The module is L1 in the sense of docs/contracts/acceptance.md 附录 D.1: no DOM, no I/O,
  * no clock, no randomness. This file therefore imports the source directly - no build,
@@ -31,7 +31,7 @@ import test from 'node:test';
 import { ROOT } from '../helpers/ssr.mjs';
 import { readClientCss } from '../helpers/skc-css.mjs';
 
-import { SKC_AVATAR_TONES, avatarOf } from '../../src/client/avatar.js';
+import { SKC_AVATAR_TONES, avatarOf } from '../../src/client/shared/avatar.ts';
 
 /**
  * The six tiles, copied value-for-value from skillhub.cn (visual.md A.5, decisions.md 附录 H).
@@ -292,8 +292,8 @@ test('没有随机源也没有时钟：抽掉 Math.random / Date.now / performan
 });
 
 test('两次独立加载模块：同一名字给出同一组颜色（跨会话稳定的代理）', async () => {
-  const first = await import('../../src/client/avatar.js');
-  const second = await import('../../src/client/avatar.js?independent-load');
+  const first = await import('../../src/client/shared/avatar.ts');
+  const second = await import('../../src/client/shared/avatar.ts?independent-load');
   assert.notEqual(first, second, 'query 串让 node 加载出第二个模块实例');
   for (const name of NAMES) {
     assert.deepEqual(second.avatarOf(name), first.avatarOf(name), `独立加载后 ${JSON.stringify(name)} 颜色不变`);
@@ -313,7 +313,7 @@ test('字符只取一个码点：中文、数字、标点、代理对都不会�
 });
 
 test('K59 六组色板不随主题走：字面量写死在模块里，样式只读两个自定义属性', async () => {
-  const moduleText = await readFile(join(ROOT, 'src', 'client', 'avatar.js'), 'utf8');
+  const moduleText = await readFile(join(ROOT, 'src', 'client', 'shared', 'avatar.ts'), 'utf8');
   const css = readClientCss(ROOT);
 
   // 1) 色板里不许出现任何主题令牌/媒体查询：一旦引用了 --dsw-*，深色下就会变成另一块瓦片。

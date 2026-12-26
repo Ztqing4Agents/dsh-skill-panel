@@ -1,5 +1,5 @@
 /**
- * `src/client/model.js` — the pure view-model, including the symlink rule.
+ * `src/client/domains/installed/model.ts` — the pure view-model, including the symlink rule.
  *
  * Contract: docs/contracts/client.md §3.2.5 and docs/contracts/flows.md §4.2; case ids K26 and the
  * "switchMode 对软链返回 null" half of the three-layer fence.
@@ -30,8 +30,8 @@ import {
   packageOf,
   toPluginBlocks,
   VERSION_TTL_MS,
-} from '../../src/client/model.js';
-import { iconBatch } from '../../src/client/market-model.js';
+} from '../../src/client/domains/installed/model.ts';
+import { iconBatch } from '../../src/client/domains/market/model.ts';
 import { readDictionary, translator } from '../helpers/ssr.mjs';
 
 /** The Chinese translator the panel is rendered with. */
@@ -472,7 +472,7 @@ test('K178 `publisherId` 一路不断链：`detectionTargets` 与 `iconBatch` �
   assert.equal(batch[0].key, 'clawhub:guipi888:find-skills', '缓存键公式没变（仍按 handle）');
 
   // ③ 出网的 URL 里带着这个参数。
-  const { SkillCenterApi } = await import('../../src/client/api.js');
+  const { SkillCenterApi } = await import('../../src/client/shared/api.ts');
   const urls = [];
   const api = new SkillCenterApi(async (url) => {
     urls.push(String(url));

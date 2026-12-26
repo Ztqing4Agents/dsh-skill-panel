@@ -1,5 +1,5 @@
 /**
- * `src/client/market-model.js` — every "what should the market tab draw" decision.
+ * `src/client/domains/market/model.ts` — every "what should the market tab draw" decision.
  *
  * Contract: docs/contracts/market-data.md §3.8.2 (`mergeBatches` interleave / yield /
  * dedupe / stable order, the pure-function inventory) and docs/contracts/market.md
@@ -42,8 +42,8 @@ import {
   statSegments,
   updateFailKeyOf,
   visibleCategories,
-} from '../../src/client/market-model.js';
-import { createStore } from '../../src/client/state.js';
+} from '../../src/client/domains/market/model.ts';
+import { createStore } from '../../src/client/app/runtime.ts';
 
 /**
  * One market item.

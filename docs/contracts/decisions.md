@@ -66,7 +66,7 @@
 
 | # | 现行口径 |
 | --- | --- |
-| J-1 | 来源标识用内联位图（`src/client/market-marks.jsx` 两段 `data:image/png;base64`，16×16、`title` 保留来源名），零网络、零新路由、不新增依赖。 |
+| J-1 | 来源标识用内联位图（`src/client/domains/market/marks.tsx` 两段 `data:image/png;base64`，16×16、`title` 保留来源名），零网络、零新路由、不新增依赖。 |
 | J-3 | 三段为下载 / 收藏 `stars` / 评分 `4 + min(1, score/100000)` 量化一位小数；`score <= 0` 时评分段不出现；`rating` 不进数据层。 |
 | J-4 | 三段独占一行（`repeat(3, minmax(0,72px))` 左对齐），安装按钮另起一行右对齐；按钮四态宽度变化不影响数字列 x。 |
 | J-5 | 缺段槽位占位、内容不出现（无图标/数字/破折号、`aria-hidden`）；三格全缺时整行不渲染。 |
@@ -190,7 +190,7 @@
 | # | 现行口径 |
 | --- | --- |
 | U-1 | 第二项复用宿主 Creator 草稿（`uiWorkspace.startSession(undefined, { clearPreviousDraft: false, agentPreset: 'cordis' })`），不自己造创建流程；不新建会话、不传自定义 preset、不改 `clearPreviousDraft`。 |
-| U-2 | `src/client/index.jsx` 的 `inject` 声明 `uiWorkspace`；两层降级：菜单打开前判 `ready = typeof uiWorkspace?.startSession === 'function'`（读本身抛错当作没有），点击时 `startSession` 抛错吞掉并返回 false；`ready` 为假时该行 `disabled`、副行 `add.createWithAgentOff`，两种都不抛错、不把整页转成错误态（`AGENTS.md` 硬约束 11）。 |
+| U-2 | `src/client/app/index.tsx` 的 `inject` 声明 `uiWorkspace`；两层降级：菜单打开前判 `ready = typeof uiWorkspace?.startSession === 'function'`（读本身抛错当作没有），点击时 `startSession` 抛错吞掉并返回 false；`ready` 为假时该行 `disabled`、副行 `add.createWithAgentOff`，两种都不抛错、不把整页转成错误态（`AGENTS.md` 硬约束 11）。 |
 
 ## 附录 V 官方列表投稿硬闸（awesome-dsh-plugin）
 

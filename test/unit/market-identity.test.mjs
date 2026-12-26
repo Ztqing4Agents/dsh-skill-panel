@@ -15,7 +15,7 @@ import test from 'node:test';
 
 import { identityKeyOf, pickRow, sameSkill, slugKeyOf, stableKeyOf } from '../../lib/market/identity.js';
 import { marketId, namespaceIdOf, publisherIdOf } from '../../lib/market/normalize.js';
-import { claimKeyOf, stableClaimKeyOf } from '../../src/client/market-model.js';
+import { claimKeyOf, stableClaimKeyOf } from '../../src/client/domains/market/model.ts';
 
 /** One upstream list row, SkillHub-shaped. */
 const row = (slug, extra = {}) => ({ slug, source: 'community', ...extra });

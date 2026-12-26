@@ -1,5 +1,5 @@
 /**
- * L3 — `src/client/index.jsx`: the three seats, the stylesheet, and the dictionary.
+ * L3 — `src/client/app/index.tsx`: the three seats, the stylesheet, and the dictionary.
  *
  * Contract: docs/contracts/client.md §3.5 (seats), §8.3 (the entry name lives only in
  * locale), AGENTS.md rule 3 (rename = a JSON edit, zero code change).
@@ -73,8 +73,9 @@ test('全局页用同一个 key 注册，并注入 store 与 api', () => {
   assert.equal(page.registration.key, 'dsh-skill-panel', 'main 槽的 key 与侧栏行 id 相同');
   assert.equal(page.registration.locale, 'dsh-skill-panel', '全局页声明命名空间（于是组件拿到 t）');
   const props = page.registration.inject();
-  assert.deepEqual(Object.keys(props).sort(), ['agent', 'api', 'store'],
-    '注入 store / api 与「让 Agent 创建技能」那个座位（agent）');
+  assert.deepEqual(Object.keys(props).sort(), ['agent', 'api', 'runtime', 'store'],
+    '注入 store / api / runtime 与「让 Agent 创建技能」那个座位（agent）');
+  assert.equal(typeof props.runtime.dispose, 'function', 'runtime 暴露 dispose');
   assert.equal(typeof props.store.getSnapshot, 'function', 'store 暴露 getSnapshot');
   assert.equal(typeof props.store.subscribe, 'function', 'store 暴露 subscribe');
   assert.equal(typeof props.api.list, 'function', 'api 有 list');

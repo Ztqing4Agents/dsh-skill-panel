@@ -17,7 +17,7 @@ import { ROUTES, makeRoutes } from '../../lib/routes.js';
 import { createInstaller } from '../../lib/market/install.js';
 import { backfillPublisherId } from '../../lib/market/backfill.js';
 import { createStore, storeFile } from '../../lib/market/store.js';
-import { stableClaimKeyOf } from '../../src/client/market-model.js';
+import { stableClaimKeyOf } from '../../src/client/domains/market/model.ts';
 import { LOOPBACK_HEADERS, callRoute } from '../helpers/http.mjs';
 import { ROOT } from '../helpers/ssr.mjs';
 import { ledgerOf, metaOf } from '../helpers/meta.mjs';
