@@ -105,6 +105,9 @@ export const MIN_INDICATOR_MS = 400;
 /** How long the add dialog's first busy label holds before it moves on to the clone. */
 const ADD_SLOW_MS = 800;
 
+/** How long a detail read waits before it shows the skeleton for a cold key. */
+export const DETAIL_SKELETON_DELAY_MS = 150;
+
 /** The add dialog at rest: one shape for opening it and for closing it again. */
 function idleAdd(open: boolean): AddState {
   return {
@@ -135,6 +138,20 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   let addSeq = 0;
   /** The 800 ms add timer currently owned by the dialog. */
   let addSlowTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The delayed skeleton timer owned by `loadDetail` (null when none is pending). */
+  let detailSkeletonTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Drop the pending skeleton timer, leaving the current detail generation untouched. */
+  const clearDetailSkeletonTimer = () => {
+    if (detailSkeletonTimer !== null) clearTimeout(detailSkeletonTimer);
+    detailSkeletonTimer = null;
+  };
+
+  /** Invalidate the current detail generation and cancel any skeleton it scheduled. */
+  const bumpDetailSeq = () => {
+    detailSeq += 1;
+    clearDetailSkeletonTimer();
+  };
 
   let view: InstalledView = {
     refreshing: false,
@@ -221,6 +238,10 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /**
    * Read one skill's detail text.
+   * A cold open already carries `detail.status === 'loading'` from `openDetail`, but the
+   * skeleton is published only after `DETAIL_SKELETON_DELAY_MS`, so a fast answer never
+   * flashes a frame of grey bars. A re-read of ready text (manual refresh / update) switches
+   * to loading immediately so the user sees the refresh.
    * @param {SkillRow} row - the row whose text to read.
    * @param {Promise<SkillContent | null>} [inFlight] - a request the prefetch already started.
    * @returns {Promise<void>}
@@ -228,15 +249,30 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   async function loadDetail(row: SkillRow, inFlight?: Promise<SkillContent | null>): Promise<void> {
     if (disposed) return;
     const key = rowKey(row);
-    const seq = detailSeq + 1;
-    detailSeq = seq;
-    store.actions.detailLoading(key);
+    bumpDetailSeq();
+    const seq = detailSeq;
+    // A cold `openDetail` already put `detail` into loading; publishing `detailLoading` at
+    // once would emit a skeleton frame. Any explicit `loadDetail` or retry (including a
+    // re-read of ready text) shows loading immediately.
+    const current = store.getSnapshot().detail;
+    const skeletonAlreadyShown = current?.key === key && current.status === 'loading';
+    if (skeletonAlreadyShown && typeof setTimeout === 'function') {
+      detailSkeletonTimer = setTimeout(() => {
+        detailSkeletonTimer = null;
+        if (disposed || detailSeq !== seq) return;
+        store.actions.detailLoading(key);
+      }, DETAIL_SKELETON_DELAY_MS);
+    } else {
+      store.actions.detailLoading(key);
+    }
     try {
       // `inFlight` lets the slow path reuse the request the prefetch already started.
       const data = await (inFlight === undefined ? api.skillDetail({ name: row.name }) : inFlight);
+      clearDetailSkeletonTimer();
       if (disposed || detailSeq !== seq) return;
       store.actions.detailReady(key, data ?? null);
     } catch (error: unknown) {
+      clearDetailSkeletonTimer();
       if (disposed || detailSeq !== seq) return;
       const err = (error ?? {}) as CodedError;
       store.actions.detailFailed(key, { code: err.code ?? 'E_UNKNOWN', message: err.message ?? '' });
@@ -253,13 +289,15 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     if (disposed) return;
     const { compact = false, body = null, pane = null } = els;
     const key = rowKey(row);
-    const snap = store.getSnapshot();
-    const sameReady = snap.detail?.key === key && snap.detail.status === 'ready';
-    if (!sameReady) detailSeq += 1;
+    bumpDetailSeq();
     if (store.getSnapshot().pluginDetail !== null) store.actions.closePlugin();
-    if (!sameReady) store.actions.openDetail(row);
+    store.actions.openDetail(row);
+    const detail = store.getSnapshot().detail;
     updates.ensure(row);
-    if (!sameReady) void loadDetail(row);
+    // `openDetail` promotes a cached ready text straight into `detail`; do not re-read it.
+    if (!(detail?.key === key && detail.status === 'ready')) {
+      void loadDetail(row);
+    }
     if (!compact) {
       if (body !== null && body !== undefined) body.scrollTop = 0;
       if (pane !== null && pane !== undefined) pane.scrollTop = 0;
@@ -277,7 +315,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    */
   function openPlugin(key: string, els: RowElements = {}) {
     const { compact = false, pane = null } = els;
-    detailSeq += 1;
+    bumpDetailSeq();
     if (store.getSnapshot().detail !== null) store.actions.closeDetail();
     store.actions.openPlugin(key);
     if (!compact) {
@@ -501,7 +539,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     try {
       await api.removeSkill({ name: row.name, path });
       if (disposed) return;
-      detailSeq += 1;
+      bumpDetailSeq();
       store.actions.closeDetail();
       store.actions.detailCacheClear();
       store.actions.fail(key, '');
@@ -557,7 +595,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /** Select one tab; a pending row open belongs to the page just left. @param {string} next - tab id. @returns {void} */
   function selectTab(next: string) {
-    detailSeq += 1;
+    bumpDetailSeq();
     store.actions.detailOriginSet(null);
     store.actions.setTab(next);
   }
@@ -579,12 +617,12 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
 
   /** Bump the detail generation so a late text answer is dropped. @returns {void} */
   function invalidateDetail() {
-    detailSeq += 1;
+    bumpDetailSeq();
   }
 
   /** Clear the selection (back from a detail or plugin page). @returns {void} */
   function clearSelection() {
-    detailSeq += 1;
+    bumpDetailSeq();
     if (store.getSnapshot().pluginDetail !== null) store.actions.closePlugin();
     else store.actions.closeDetail();
   }
@@ -603,7 +641,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
   function dispose() {
     if (disposed) return;
     disposed = true;
-    detailSeq += 1;
+    bumpDetailSeq();
     if (addSlowTimer !== null) clearTimeout(addSlowTimer);
     addSlowTimer = null;
     const pending = pendingReload;

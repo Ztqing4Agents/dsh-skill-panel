@@ -117,3 +117,50 @@ test('K68 客户端源码里没有第二条上色/画图路径（视觉单元只
   assert.match(tile, /export function tileElement/);
   assert.match(tile, /export function IconTile/);
 });
+
+test('同一个 iconUrl 加载成功后跨 IconTile 实例首帧直出图标（无探测图、无字母）', () => {
+  const url = 'https://example.invalid/warm-icon-first-frame.png';
+  const first = mountHooks(modules.iconTile.IconTile, { iconUrl: url, title: 'ui-design' });
+  const [probe, letter] = kidsOf(first.render());
+  assert.equal(probe.props.src, url, '首个实例首帧仍是探测图');
+  assert.equal(letter, 'U', '首个实例首帧仍是字母');
+  probe.props.onLoad();
+  assert.equal(kidsOf(first.render()).length, 1, '加载成功后只剩可见图');
+
+  const second = mountHooks(modules.iconTile.IconTile, { iconUrl: url, title: 'ui-design' });
+  const secondKids = kidsOf(second.render());
+  assert.equal(secondKids.length, 1, '第二个实例首帧只有一个可见 img');
+  assert.equal(secondKids[0].type, 'img');
+  assert.match(secondKids[0].props.className, /\bskc_marketIconImg\b/);
+  assert.equal(secondKids[0].props.src, url);
+  assert.equal(secondKids[0].props.style, undefined, '没有隐藏探测图');
+
+  const warmHtml = renderToStaticMarkup(createElement(modules.iconTile.IconTile, { iconUrl: url, title: 'ui-design' }));
+  assert.match(warmHtml, /class="skc_marketIconImg"/);
+  assert.ok(warmHtml.includes(`src="${url}"`));
+  assert.equal(warmHtml.includes('>U<'), false, '不先回落字母');
+  assert.equal(warmHtml.includes('display:none'), false, '不渲染隐藏探测图');
+});
+
+test('已加载成功 URL 的缓存有界（500）：第 501 个起最旧的 URL 回到首帧探测', () => {
+  const prefix = 'https://example.invalid/warm-icon-bound-';
+  for (let i = 0; i < 505; i += 1) {
+    const url = `${prefix}${i}.png`;
+    const mounted = mountHooks(modules.iconTile.IconTile, { iconUrl: url, title: 'ui-design' });
+    const [probe] = kidsOf(mounted.render());
+    probe.props.onLoad();
+  }
+  const oldest = `${prefix}0.png`;
+  const newest = `${prefix}504.png`;
+  const oldestKids = kidsOf(mountHooks(modules.iconTile.IconTile, { iconUrl: oldest, title: 'ui-design' }).render());
+  assert.equal(oldestKids.length, 2, '最旧的 URL 已被 Crown 逐出，回到探测图 + 字母');
+  assert.equal(oldestKids[0].props.src, oldest);
+  assert.equal(oldestKids[0].props.style.display, 'none');
+  assert.equal(oldestKids[1], 'U');
+
+  const fresh = mountHooks(modules.iconTile.IconTile, { iconUrl: newest, title: 'ui-design' });
+  const freshKids = kidsOf(fresh.render());
+  assert.equal(freshKids.length, 1, '最后一个加载成功的 URL 仍在缓存中，首帧直出可见图');
+  assert.match(freshKids[0].props.className, /\bskc_marketIconImg\b/);
+  assert.equal(freshKids[0].props.src, newest);
+});

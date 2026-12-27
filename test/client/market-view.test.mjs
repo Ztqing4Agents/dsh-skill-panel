@@ -960,6 +960,8 @@ test('K56 图标在 48 框内全幅铺满（object-fit: cover），列表与网�
 /* ------------------------------------------------------------------ K52 · MarketIcon */
 
 const ICON_URL = 'https://cdn.skillhub.cn/skill-icons/ake/dev-god.png';
+/** Isolated URL for the three-state test: never pre-warmed by earlier first-frame cases. */
+const SWITCH_URL = 'https://cdn.example.invalid/market-icon-switch-three-state.png';
 
 test('K52 ① iconUrl 有效：首帧是「隐藏探测图 + 字母」，onLoad 之后同帧换成可见图', () => {
   // R8：瓦片在图标下载期间**不许空**。结构变成
@@ -1043,15 +1045,17 @@ test('K52 ② iconUrl 为 null：回落首字母头像，没有 <img> 也没有�
 });
 
 test('K52 ③ 同一实例：onLoad 出图，换 URL 后 404 回落字母，换第三张仍能重新尝试', () => {
-  const mounted = mountHooks(card.MarketIcon, { item: { iconUrl: ICON_URL }, title: 'Dev God' });
+  const mounted = mountHooks(card.MarketIcon, { item: { iconUrl: SWITCH_URL }, title: 'Dev God' });
 
   const first = mounted.render();
   const [probe, letter] = first.props.children;
   assert.equal(letter, 'D', '首帧字母在（不空）');
+  assert.equal(probe.props.src, SWITCH_URL, '首帧探测的是这条用例独有的 URL');
   probe.props.onLoad();
   const loaded = mounted.render();
   const shown = [loaded.props.children].flat().find((child) => child !== null && typeof child === 'object' && child.type === 'img');
   assert.match(shown.props.className, /\bskc_marketIconImg\b/, 'onLoad 之后是可见图');
+  assert.equal(shown.props.src, SWITCH_URL, 'onLoad 之后显示的仍是同一 URL');
 
   // 同一实例换到另一张图：探测 → 失败 → 只剩字母（字母从头到尾都在，不会出现空瓦片）
   const other = 'https://cdn.skillhub.cn/skill-icons/other/next.png';
@@ -1090,7 +1094,10 @@ test('K52 ③ 同一实例：onLoad 出图，换 URL 后 404 回落字母，换�
 
 test('K52 三态在卡片/详情/确认弹窗里都走同一个组件（同一张图不会一处有一处没有）', () => {
   const withIcon = item();
-  withIcon.iconUrl = ICON_URL;
+  // Fresh URL: K52 ①/onLoad warmed ICON_URL in the session-wide icon cache, so an SSR
+  // first frame with that URL would now be a visible image instead of a probe + letter.
+  const ssrUrl = 'https://cdn.example.invalid/market-icon-three-views.png';
+  withIcon.iconUrl = ssrUrl;
   const cardHtml = renderMarket((store) => {
     store.actions.marketPageAppended({
       pages: [{ sourceId: 'skillhub', page: { items: [withIcon], next: null } }],
@@ -1099,14 +1106,14 @@ test('K52 三态在卡片/详情/确认弹窗里都走同一个组件（同一�
   });
   // SSR 不会触发 onload，所以三处都是「隐藏探测图 + 字母」形态；可见图形态由 K52 ①/K70
   // 用 hooks harness 驱动 onLoad 后再断言。这里要的是「三处用的是同一个视觉单元」。
-  const probeForm = (html) => html.includes(`src="${ICON_URL}"`) && /style="display:none"|style="display: none"/.test(html) && html.includes('>D<');
+  const probeForm = (html) => html.includes(`src="${ssrUrl}"`) && /style="display:none"|style="display: none"/.test(html) && html.includes('>D<');
   assert.equal(probeForm(cardHtml), true, '卡片上是探测图 + 字母');
 
   const detailHtml = renderMarket((store) => {
     store.actions.marketDetailOpen(withIcon);
     store.actions.marketDetailReady({
       item: withIcon,
-      iconUrl: ICON_URL,
+      iconUrl: ssrUrl,
       overview: 'x',
       declaredName: 'dev-god',
       nameValid: true,

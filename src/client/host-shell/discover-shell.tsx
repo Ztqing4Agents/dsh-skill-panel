@@ -12,6 +12,34 @@ import { MarkdownText, Toast } from './primitives.ts';
 import { avatarOf } from '../shared/avatar.ts';
 import { cn } from '../styles.ts';
 
+/** Maximum number of icon URLs remembered across tiles in one session. */
+const MAX_LOADED_ICONS = 500;
+/** URLs already decoded by any tile; lets a later tile show the icon on its first frame. */
+const LOADED_ICONS = new Set<string>();
+
+/**
+ * Record one successfully decoded icon URL, evicting the oldest entry at the cap.
+ * @param url - the decoded icon URL.
+ * @returns {void}
+ */
+function markLoadedIcon(url: string): void {
+  if (LOADED_ICONS.has(url)) return;
+  if (LOADED_ICONS.size >= MAX_LOADED_ICONS) {
+    const oldest = LOADED_ICONS.values().next().value;
+    if (oldest !== undefined) LOADED_ICONS.delete(oldest);
+  }
+  LOADED_ICONS.add(url);
+}
+
+/**
+ * Whether this URL has already been decoded by a tile in this session.
+ * @param url - the icon URL, or null.
+ * @returns {boolean} true when the icon can be drawn without a probe frame.
+ */
+function isKnownLoadedIcon(url: string | null): boolean {
+  return url !== null && LOADED_ICONS.has(url);
+}
+
 /** Props of {@link MarkdownBoundary}. */
 export interface MarkdownBoundaryProps {
   text?: string;
@@ -208,6 +236,7 @@ export function tileElement(
  * `showIcon` only becomes true once the image has actually loaded, so the letter is never
  * removed in favour of an empty box; `probe` is the URL that still needs loading, which
  * the caller renders as a hidden eager image.
+ * A URL already decoded by another tile starts ready, avoiding a letter flash on switch.
  * @param iconUrl - the URL this render would draw.
  * @returns whether to draw the image, what to probe (or null), and the two handlers.
  */
@@ -216,10 +245,14 @@ export function useIconState(iconUrl: string | null | undefined): IconTileState 
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const url = typeof iconUrl === 'string' && iconUrl !== '' ? iconUrl : null;
   const usable = url !== null && failedUrl !== url;
+  const knownLoaded = isKnownLoadedIcon(url);
   return {
-    showIcon: usable && loadedUrl === url,
-    probe: usable && loadedUrl !== url ? url : null,
-    onLoad: () => setLoadedUrl(url),
+    showIcon: usable && (knownLoaded || loadedUrl === url),
+    probe: usable && !knownLoaded && loadedUrl !== url ? url : null,
+    onLoad: () => {
+      if (url !== null) markLoadedIcon(url);
+      setLoadedUrl(url);
+    },
     onError: () => setFailedUrl(url),
   };
 }

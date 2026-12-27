@@ -190,7 +190,7 @@ export function InstalledDetail({
     document = <p className={cn('detailNoBody')}>{t('detail.noBody')}</p>;
   } else {
     document = (
-      <MarkdownBoundary key={body} text={body} fallback={<p className={cn('detailBody')}>{body}</p>}>
+      <MarkdownBoundary text={body} fallback={<p className={cn('detailBody')}>{body}</p>}>
         <DetailDocument
           state={detailDocumentState({ status: 'ready', markdown: body })}
           labels={documentLabels}

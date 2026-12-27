@@ -142,10 +142,18 @@ test('K113 正文非空：DetailDocument 里走 MarkdownText，外层保留 Mark
 test('K113 渲染器抛错：MarkdownBoundary 兜底为同文本段落；换 text 复位', () => {
   const { MarkdownBoundary } = modules.markdown;
   assert.deepEqual(MarkdownBoundary.getDerivedStateFromError(), { failed: true });
-  const found = new MarkdownBoundary({ fallback: 'FALLBACK', children: 'BODY' });
+  const props = { text: 'A', fallback: 'FALLBACK', children: 'BODY' };
+  const found = new MarkdownBoundary(props);
+  found.props = props; // 手工构造不经 React，componentDidUpdate 会读 this.props.text
+  let updates = 0;
+  found.setState = () => { updates += 1; };
   assert.equal(found.render(), 'BODY');
   found.state = { failed: true };
   assert.equal(found.render(), 'FALLBACK');
+  found.componentDidUpdate({ text: 'A' });
+  assert.equal(updates, 0, '同 text 不复位');
+  found.componentDidUpdate({ text: 'B' });
+  assert.equal(updates, 1, '换 text 复位 failed，组件实例可复用');
 });
 
 /* ------------------------------------------------- K112 · truncation */
