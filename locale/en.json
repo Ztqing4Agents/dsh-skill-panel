@@ -25,7 +25,7 @@
   "footer.excluded": "{count} more skills live in project-level or other directories and are not shown in this version",
   "market.sectionLabel": "Discover",
   "market.searchLabel": "Search skills",
-  "market.searchPlaceholder": "Search skills...",
+  "market.searchPlaceholder": "Search skills",
   "market.clearSearch": "Clear search",
   "market.refresh": "Refresh",
   "market.sourceLabel": "Source",

@@ -1,7 +1,7 @@
 /**
- * The market toolbar: source menu, search box, sort menu, manual refresh, list/grid switch
- * and category chips. The order follows the host 0.4 Discover toolbar; the view switch is
- * the local list/grid addition, kept on the right edge.
+ * The market toolbar: source menu, search box, sort menu, list/grid switch, manual refresh,
+ * and category chips. The order follows the host 0.4 Discover toolbar, with the local
+ * list/grid view switch seated just before the trailing refresh button.
  *
  * The search box is debounced here, not in the store: the store holds the text and the
  * committed keyword, and this component owns the one timer that bridges them (the host
@@ -87,13 +87,16 @@ const CAN_PORTAL = typeof document !== 'undefined';
 /** The scroll container the page owns; only read and written when a menu opens or closes. */
 const SCROLL_BODY = '[data-skc-body]';
 
-/** A 14x14 four-cell icon matching the line weight of the host's list icon. */
+/** A four-cell icon aligned with the host's regular stroke (1px, round caps/joins) and 16x16 grid. */
 const GRID_ICON = (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-    <rect x="1.6" y="1.6" width="4.4" height="4.4" rx="1" />
-    <rect x="8" y="1.6" width="4.4" height="4.4" rx="1" />
-    <rect x="1.6" y="8" width="4.4" height="4.4" rx="1" />
-    <rect x="8" y="8" width="4.4" height="4.4" rx="1" />
+  <svg
+    width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+    strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+  >
+    <rect x="2.5" y="2.5" width="4" height="4" rx="1" />
+    <rect x="9.5" y="2.5" width="4" height="4" rx="1" />
+    <rect x="2.5" y="9.5" width="4" height="4" rx="1" />
+    <rect x="9.5" y="9.5" width="4" height="4" rx="1" />
   </svg>
 );
 
@@ -303,18 +306,6 @@ export function MarketFilters({
           onToggle={onToggle}
           onSelect={onSelect}
         />
-        <Tooltip label={t('market.refresh')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={t('market.refresh')}
-            disabled={refreshing === true}
-            onClick={() => onRefresh?.()}
-            icon={refreshing === true
-              ? <StateDot state="ongoing" size={13} />
-              : <IconRefreshOutlineRegular size={14} />}
-          />
-        </Tooltip>
         <span className={cn('marketViewSwitch')}>
           <Tooltip label={t('market.viewList')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
             <Button
@@ -339,6 +330,18 @@ export function MarketFilters({
             />
           </Tooltip>
         </span>
+        <Tooltip label={t('market.refresh')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t('market.refresh')}
+            disabled={refreshing === true}
+            onClick={() => onRefresh?.()}
+            icon={refreshing === true
+              ? <StateDot state="ongoing" size={13} />
+              : <IconRefreshOutlineRegular size={14} />}
+          />
+        </Tooltip>
       </div>
       {chips.visible ? (
         <div className={cn('marketChips')} role="group" aria-label={t('market.categoriesLabel')}>

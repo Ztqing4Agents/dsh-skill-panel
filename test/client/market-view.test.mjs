@@ -608,7 +608,7 @@ test('K38 工具栏：搜索框、来源与排序菜单、分类 chips；ClawHub
     store.actions.marketLocale('zh');
   });
   assert.ok(skillhub.includes('class="skc_marketToolbar"'), '有工具栏');
-  assert.ok(skillhub.includes('placeholder="搜索技能…"'), '有搜索框');
+  assert.ok(skillhub.includes('placeholder="搜索技能"'), '有搜索框');
   assert.ok(skillhub.includes('aria-label="来源"'), '有来源菜单');
   assert.ok(skillhub.includes('aria-label="排序"'), '有排序菜单');
   assert.ok(skillhub.includes('class="skc_marketChips"'), '有分类 chips 行');
@@ -1413,11 +1413,14 @@ test('K100 工具栏恒为三个子元素：加载更多提示挪到列表底部
     store.actions.marketPageStart();
   });
 
-  // Three children: the search field, the source menu, the sort menu. A fourth (the old
-  // status dot) narrowed the search box by 21px for the duration of every page load.
+  // Five children in host 0.4 order: source menu, search field, sort menu, view switch,
+  // and the trailing refresh button. No status dot in the toolbar (a fourth child once
+  // narrowed the search box by 21px for the duration of every page load).
   const toolbar = toolbarOf(loading);
-  assert.equal(matches(toolbar, /<(span|button) class="[^"]*skc_market(SearchField|Select)[^"]*"/g).length, 3,
-    '工具栏恰好三个子元素（搜索框 + 两个菜单）');
+  assert.equal(matches(toolbar, /<(span|button) class="[^"]*skc_market(SearchField|Select|ViewSwitch)[^"]*"/g).length, 4,
+    '工具栏前四个子元素（来源、搜索框、排序、视图切换）');
+  assert.equal(matches(toolbar, /<button type="button" aria-label="刷新"/g).length, 1, '刷新是工具栏第五个、最右端子元素');
+  assert.ok(toolbar.indexOf('class="skc_marketViewSwitch"') < toolbar.indexOf('aria-label="刷新"'), '视图切换在刷新之前');
   assert.equal(toolbar.includes('skc_statusWithDot'), false, '工具栏里没有状态圆点');
   assert.equal(toolbar.includes('skc_marketLoadMore'), false, '加载提示不在工具栏里');
   assert.equal(toolbarOf(idle), toolbar, '加载态与空闲态的工具栏逐字相同（搜索框不再忽宽忽窄）');

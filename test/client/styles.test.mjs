@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { primitiveClassNames, primitiveSelectorDoublingViolations, ruleBlocks, specificityOf, subjectCompounds } from '../helpers/skc-css.mjs';
@@ -165,7 +166,10 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.match(ruleBody(css, '.skc_tabPanel'), /max-width:\s*var\(--skc-host-market-outer-max\); margin:\s*0 auto; box-sizing:\s*border-box; padding:\s*20px 20px 48px/);
   assert.match(ruleBody(css, '.skc_tabPanel > *'), /max-width:\s*var\(--skc-host-page-content-max\)/);
   assert.equal(/margin-left:\s*-8px/.test(ruleBody(css, '.skc_marketSelect')), false, '排序下拉不带负左边距');
+  assert.equal(/font-weight:\s*500/.test(ruleBody(css, '.skc_marketSelect')), false, '排序下拉不再自带 font-weight:500');
+  assert.match(ruleBody(css, '.skc_marketSourceSelect'), /font-weight:\s*500/, '来源下拉独享 font-weight:500');
   assert.match(ruleBody(css, '.skc_marketSourceSelect'), /margin-left:\s*-8px/);
+  assert.match(ruleBody(css, '.skc_marketToolbar'), /gap:\s*8px/, '工具栏控件间距 8px');
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /border:\s*\.5px solid var\(--dsw-alias-settings-card-stroke, var\(--dsw-alias-border-l3\)\)/);
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /background:\s*var\(--dsw-alias-settings-card-fill, transparent\)/);
   assert.match(ruleBody(css, '.skc_detailVersionCard'), /border-radius:\s*var\(--dsw-radius-xl\); padding:\s*12px 16px/);
@@ -323,6 +327,39 @@ test('K136 工作区双栏、侧栏宽度/搜索/行/详情列的阶段2刻度�
   const facts = ruleBody(css, '.skc_detailFacts');
   assert.equal(/border/.test(facts), false, '事实表无分割线');
   assert.match(ruleBody(css, '.skc_detailFacts code'), /font-family:\s*var\(--dsh-font-mono, ui-monospace/);
+});
+
+test('0.4 Discover 工具栏刻度：8px gap、来源字重、32px Input 圆角、视图切换轻槽与激活 token', () => {
+  const css = capturedCss();
+  assert.match(ruleBody(css, '.skc_marketToolbar'), /gap:\s*8px/, '工具栏控件间距 8px');
+  assert.equal(/font-weight:/.test(ruleBody(css, '.skc_marketSelect')), false, '排序下拉不带字重覆盖（宿主 Button 默认）');
+  const source = ruleBody(css, '.skc_marketSourceSelect');
+  assert.match(source, /font-weight:\s*500/, '来源下拉加粗');
+  assert.match(source, /margin-left:\s*-8px/, '来源下拉负边距与宿主页头对齐');
+
+  // 搜索框 32px 高（宿主 Input primitive 同值）；圆角由宿主 Input.module.css 的
+  // var(--dsw-radius-md) 提供，面板规则只管几何，不重复写圆角。
+  const search = ruleBody(css, '.skc_marketSearch');
+  assert.match(search, /height:\s*32px/, '搜索框高度 32px（宿主 Input 同值）');
+  assert.match(search, /box-sizing:\s*border-box/);
+  assert.match(search, /padding-right:\s*32px/, '× 的让位不变');
+  assert.match(ruleBody(css, '.skc_marketSearch input'), /height:\s*100%/);
+  const hostInputCss = readFileSync(join(ROOT, 'node_modules', '@deepseek-ai', 'dsh-client-ui-primitives', 'src', 'client', 'Input.module.css'), 'utf8');
+  assert.match(hostInputCss, /height:\s*32px/, '宿主 Input 高度 32px');
+  assert.match(hostInputCss, /border-radius:\s*var\(--dsw-radius-md\)/, '宿主 Input 圆角取 --dsw-radius-md');
+
+  // 视图切换：2px 内边距、细边框、轻底轨、无 margin-left:auto（刷新回到最右端）。
+  const sw = ruleBody(css, '.skc_marketViewSwitch');
+  assert.equal(/margin-left:\s*auto/.test(sw), false, '视图切换不再抢占最右端');
+  assert.match(sw, /padding:\s*2px/, '2px 内边距');
+  assert.match(sw, /border:\s*\.5px solid var\(--dsw-alias-border-l2\)/, '细边框 l2');
+  assert.match(sw, /border-radius:\s*var\(--dsw-radius-md\)/, '圆角与宿主 Input 一致');
+  assert.match(sw, /background:\s*var\(--dsw-alias-interactive-bg-hover\)/, '轨道用 hover 轻底');
+  assert.match(ruleBody(css, '.skc_marketViewButton'), /color:\s*var\(--dsw-alias-label-secondary\)/, '非激活项次级标签色');
+  const active = ruleBody(css, ".skc_marketViewButton[aria-pressed='true']");
+  assert.match(active, /background:\s*var\(--dsw-alias-bg-layer-1\)/, '激活项托起底色');
+  assert.match(active, /color:\s*var\(--dsw-alias-label-primary\)/, '激活项主标签色');
+  assert.match(active, /box-shadow:\s*var\(--dsw-elevation-soft\)/, '激活项轻托起');
 });
 
 test('A.3 窄窗（<600px）：@container plugin-page-bar 隐藏 toolbarLabel（含刷新计数），按钮退成 32px 纯图标', () => {

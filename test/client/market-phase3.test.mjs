@@ -197,6 +197,28 @@ test('default view is list; stored grid switches layout; toolbar toggles and per
   assert.ok(listHtml.includes('aria-label="列表视图"') && listHtml.includes('aria-label="网格视图"'), 'both view controls have labels');
   assert.match(listHtml, /aria-label="列表视图"[^>]*aria-pressed="true"/, 'list is pressed by default');
   assert.ok(listHtml.includes('aria-label="刷新"'), 'refresh button is in the market toolbar');
+  // 0.4 Discover order: sort → view switch → refresh (refresh is the rightmost control).
+  const toolbarAt = listHtml.indexOf('class="skc_marketToolbar"');
+  const toolbar = listHtml.slice(toolbarAt, listHtml.indexOf('</div>', toolbarAt) + 6);
+  const sortAt = toolbar.indexOf('aria-label="排序"');
+  const switchAt = toolbar.indexOf('class="skc_marketViewSwitch"');
+  const refreshAt = toolbar.indexOf('aria-label="刷新"');
+  assert.ok(sortAt < switchAt && switchAt < refreshAt, '工具栏顺序：排序 → 视图切换 → 刷新（刷新在末位）');
+  // GRID_ICON matches the host's flat-list-outline: 14×14 rendered, 16×16 viewBox,
+  // stroke-width 1 (ICON_REGULAR_STROKE), round caps/joins, grid cells at 2.5/9.5.
+  const gridButtonAt = toolbar.indexOf('aria-label="网格视图"');
+  const gridTag = toolbar.slice(toolbar.lastIndexOf('<button', gridButtonAt), toolbar.indexOf('</button>', gridButtonAt) + 9);
+  const gridSvg = gridTag.slice(gridTag.indexOf('<svg'), gridTag.indexOf('</svg>') + 6);
+  assert.match(gridSvg, /width="14" height="14"/, '网格图标与列表图标同为 14×14');
+  assert.match(gridSvg, /viewBox="0 0 16 16"/, '网格图标 viewBox 与宿主 flat-list-outline 同为 16×16');
+  assert.match(gridSvg, /stroke-width="1"/, '网格图标 stroke-width=1（ICON_REGULAR_STROKE）');
+  assert.match(gridSvg, /stroke-linecap="round" stroke-linejoin="round"/, '圆头圆角');
+  assert.equal((gridSvg.match(/x="2\.5" y="(2\.5|9\.5)"/g) ?? []).length, 2, '格位 2.5');
+  assert.equal((gridSvg.match(/x="9\.5" y="(2\.5|9\.5)"/g) ?? []).length, 2, '格位 9.5');
+  const listButtonAt = toolbar.indexOf('aria-label="列表视图"');
+  const listTag = toolbar.slice(toolbar.lastIndexOf('<button', listButtonAt), toolbar.indexOf('</button>', listButtonAt) + 9);
+  const listSvg = listTag.slice(listTag.indexOf('<svg'), listTag.indexOf('</svg>') + 6);
+  assert.match(listSvg, /width="14" height="14"/, '列表图标同为 14×14 宿主原语');
 
   const gridHtml = renderWithStorage(store, 'grid', () => renderToStaticMarkup(createElement(modules.panel.MarketPanel, {
     store, api: API, t,
@@ -455,7 +477,9 @@ test('market phase 3 style ticks: 1000px tab panel, list/grid rules, 48 icon + 3
   assert.match(ruleOf('.skc_marketCardOpen::after'), /inset: 0/, 'click layer fills row');
   assert.match(ruleOf('.skc_marketCardOpen::after'), /border-radius: var\(--dsw-radius-xl\)/, 'click layer radius 20');
   assert.match(ruleOf('.skc_marketCardEnd'), /z-index: 1/, 'action remains above click layer');
-  assert.match(ruleOf(".skc_marketViewButton[aria-pressed='true']"), /aria-pressed='true'/, 'active view switch token');
+  assert.match(ruleOf(".skc_marketViewButton[aria-pressed='true']"), /background: var\(--dsw-alias-bg-layer-1\); color: var\(--dsw-alias-label-primary\)/, 'active view switch token');
+  assert.match(ruleOf('.skc_marketViewSwitch'), /padding: 2px/, 'view switch track padding');
+  assert.match(ruleOf('.skc_marketViewButton'), /color: var\(--dsw-alias-label-secondary\)/, 'inactive view switch token');
   assert.match(ruleOf('.skc_marketDetailDocument') + ruleOf(".skc_marketDetailDocument [data-detail-document] [role='region']"), /overflow: visible/, 'market detail flattens inner document scroll');
   const back = ruleOf('.skc_detailBack');
   assert.match(back, /font-size: 12\.5px/, 'detail back affordance tick');

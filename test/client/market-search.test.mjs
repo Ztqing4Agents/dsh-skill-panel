@@ -105,10 +105,34 @@ test('K99 结构：× 在搜索框容器内，不再是工具栏上的独立按�
   assert.equal(input > field, true, '搜索框在容器里');
   assert.equal(clear > input, true, '清除按钮在搜索框之后、同一个容器里（DOM 顺序：输入框 → ×）');
   assert.equal(fieldEnd > clear, true, '按钮在容器闭合之前（不是容器的兄弟）');
-  // 0.4 Discover order: the market/source menu precedes search; × stays inside the field.
+  // 0.4 Discover order: source → search → sort → view switch → refresh (last, rightmost).
   const toolbar = html.slice(html.indexOf('skc_marketToolbar'), field);
   assert.ok(toolbar.includes('skc_marketSelect'), '来源菜单位于搜索框之前（0.4 Discover 工具条顺序）');
   assert.equal(toolbar.includes('skc_marketClear'), false, '× 不在搜索框外');
+});
+
+test('0.4 Discover 工具栏顺序：来源 → 搜索 → 排序 → 视图切换 → 刷新（末位）', async () => {
+  const { html } = await render(withText);
+  const toolbarAt = html.indexOf('class="skc_marketToolbar"');
+  assert.ok(toolbarAt >= 0, '工具栏存在');
+  const toolbar = html.slice(toolbarAt, html.indexOf('</div>', toolbarAt) + 6);
+
+  const at = (needle) => {
+    const index = toolbar.indexOf(needle);
+    assert.ok(index > 0, `工具栏里有 ${needle}`);
+    return index;
+  };
+  const source = at('aria-label="来源"');
+  const search = at('class="skc_marketSearchField"');
+  const sort = at('aria-label="排序"');
+  const viewSwitch = at('class="skc_marketViewSwitch"');
+  const refresh = at('aria-label="刷新"');
+  assert.ok(source < search, '来源在搜索框之前');
+  assert.ok(search < sort, '搜索框在排序之前');
+  assert.ok(sort < viewSwitch, '排序在视图切换之前');
+  assert.ok(viewSwitch < refresh, '视图切换在刷新之前');
+  assert.equal(toolbar.lastIndexOf('aria-label="刷新"'), refresh, '刷新按钮回到工具栏最右端（末位）');
+  assert.equal(toolbar.includes('class="skc_marketViewSwitch"', refresh), false, '视图切换不在刷新之后');
 });
 
 test('K99 × 只在有文字时渲染，且带可读的名字', async () => {
