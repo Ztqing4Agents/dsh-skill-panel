@@ -352,10 +352,17 @@ test('0.4 Discover 工具栏刻度：8px gap、来源字重、32px Input 圆角�
   const sw = ruleBody(css, '.skc_marketViewSwitch');
   assert.equal(/margin-left:\s*auto/.test(sw), false, '视图切换不再抢占最右端');
   assert.match(sw, /padding:\s*2px/, '2px 内边距');
+  assert.match(sw, /height:\s*32px/, '外槽与 32px 搜索框严格等高');
+  assert.match(sw, /box-sizing:\s*border-box/, '外槽 border-box 不撑高');
   assert.match(sw, /border:\s*\.5px solid var\(--dsw-alias-border-l2\)/, '细边框 l2');
   assert.match(sw, /border-radius:\s*var\(--dsw-radius-md\)/, '圆角与宿主 Input 一致');
   assert.match(sw, /background:\s*var\(--dsw-alias-interactive-bg-hover\)/, '轨道用 hover 轻底');
-  assert.match(ruleBody(css, '.skc_marketViewButton'), /color:\s*var\(--dsw-alias-label-secondary\)/, '非激活项次级标签色');
+  const button = ruleBody(css, '.skc_marketViewButton');
+  assert.match(button, /height:\s*100%/, '按钮填满外槽可用高度');
+  assert.match(button, /min-height:\s*0/, '按钮不受宿主 sm 28px 下限撑破外槽');
+  assert.match(button, /padding:\s*0/, '按钮零内边距，图标居中');
+  assert.match(button, /border-radius:\s*var\(--dsw-radius-sm\)/, '内圆角比外槽小一档且同心');
+  assert.match(button, /color:\s*var\(--dsw-alias-label-secondary\)/, '非激活项次级标签色');
   const active = ruleBody(css, ".skc_marketViewButton[aria-pressed='true']");
   assert.match(active, /background:\s*var\(--dsw-alias-bg-layer-1\)/, '激活项托起底色');
   assert.match(active, /color:\s*var\(--dsw-alias-label-primary\)/, '激活项主标签色');
