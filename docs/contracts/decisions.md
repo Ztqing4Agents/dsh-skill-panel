@@ -151,7 +151,7 @@
 | S-5 | 卸载成功不发 toast：`closeDetail()` + 一次 `load('refresh')` + `marketInstalledStale()`，notice 不新增第四种 kind；添加成功复用 `install-ok`。 |
 | S-6 | 影子判据 = 重扫后存在 `rank < rankOf('user-dsh')`（400）的同名注册表行；覆盖 runtime 与 `excluded` 档，不拦 `bundled(600)` 与 `user-dsh(400)`；落点 `shadowOf(summaries, name)`，409 `E_ADD_SHADOWED`。 |
 | S-7 | 自有台账不记 `source:'local'` 记录；`lib/ledger.js` 的 `own-record` 忽略 `source === 'local'`（保留 github、市场源、无 source 旧记录与旧 `skills{}` map）；`market/installed` 跳过 `local`/`github` 记录。目录自带 `_meta.json` / `_skillhub_meta.json` 者仍按 R6/R7 落 `installed`（边界见 K184）。 |
-| S-8 | 所有写复用市场安装那一张锁表、无第二套互斥：`install` 用 `source:owner:slug`；`update` / 本地 add·remove / `backfill` / `migrate` 用目录键 `local:<name>`，同一目录互斥；`E_INSTALL_BUSY` 文案为「正在被处理」。 |
+| S-8 | 所有写复用市场安装那一张锁表、无第二套互斥：`install` 用 `source:owner:slug`；`update` / 本地 add·remove / `backfill` 用目录键 `local:<name>`，同一目录互斥；`E_INSTALL_BUSY` 文案为「正在被处理」。 |
 | S-9 | 卸载成功后市场卡片已安装标记用 `marketInstalledStale()` 置回 `installedReady`，不用 `installedDirty`（避免两个字段各触发一次重扫）。 |
 | S-10 | `＋ 添加技能 ⌄` 可用：主按钮开弹窗、chevron 开「让 Agent 创建技能」菜单项；原生 tooltip 与 `add.comingSoon` 键已退役。 |
 | S-11 | `asLocalError` 沿用既有面码 HTTP 状态：三级查表 `LOCAL_STATUS`（四键）→ `MARKET_STATUS` → `FACE_STATUS`（§8.1）→ 兜底 `E_INTERNAL`；`isKnownCode()` 三表都认。 |
