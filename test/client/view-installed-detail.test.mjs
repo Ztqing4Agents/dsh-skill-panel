@@ -58,7 +58,13 @@ function props(setup = {}) {
   const target = setup.row === undefined ? row() : setup.row;
   const status = setup.status ?? 'ready';
   return {
-    detail: { key: target === null ? '' : `${target.provider}#${target.name}`, status, data: status === 'ready' ? (setup.data ?? content()) : null, code: status === 'error' ? 'E_INTERNAL' : null },
+    detail: {
+      key: target === null ? '' : `${target.provider}#${target.name}`,
+      status,
+      data: status === 'ready' ? (setup.data ?? content()) : null,
+      code: status === 'error' ? 'E_INTERNAL' : null,
+      ...(setup.showSkeleton === undefined ? {} : { showSkeleton: setup.showSkeleton }),
+    },
     row: target,
     rows: setup.rows ?? new Map(),
     t,
@@ -101,6 +107,24 @@ test('K113 loading：DetailDocument 骨架（status，aria-label=正在读取技
   assert.ok(html.includes('正在读取技能正文…'));
   assert.equal(html.includes('data-stub-markdown'), false);
   assert.equal(html.includes('>重试<'), false);
+});
+
+test('K113 loading / showSkeleton=false：冷开静默窗口无骨架、无 data-detail-document', () => {
+  const html = render({ status: 'loading', showSkeleton: false });
+  assert.equal(html.includes('skc_detailDocumentLoading'), false);
+  assert.equal(html.includes('data-detail-document'), false);
+  assert.equal(html.includes('role="status"'), false);
+  assert.equal(html.includes('data-stub-markdown'), false);
+});
+
+test('K113 loading / showSkeleton=true：显式发布骨架（与缺省 undefined 同形）', () => {
+  const shown = render({ status: 'loading', showSkeleton: true });
+  const implicit = render({ status: 'loading' });
+  assert.ok(shown.includes('class="skc_detailDocumentLoading"'));
+  assert.ok(shown.includes('data-detail-document'));
+  assert.ok(shown.includes('正在读取技能正文…'));
+  assert.equal(shown.includes('skc_detailDocumentLoading'), implicit.includes('skc_detailDocumentLoading'));
+  assert.equal(shown.includes('data-detail-document'), implicit.includes('data-detail-document'));
 });
 
 test('K113 error：FailureNotice（role=alert）+ 重试按钮；点重试触发 onRetry', () => {

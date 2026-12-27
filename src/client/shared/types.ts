@@ -105,6 +105,8 @@ export interface DetailData {
   status: 'idle' | 'loading' | 'ready' | 'error';
   data: SkillContent | null;
   code: string | null;
+  /** False during the silent cold-open wait before the delayed skeleton is published. */
+  showSkeleton?: boolean;
 }
 
 /** Per-row write state, keyed by `provider#name`. */

@@ -77,6 +77,22 @@ function traceSkeletonWrites(store) {
   return writes;
 }
 
+/**
+ * Collect every `detail` snapshot published while the view is loading.
+ * Used to check that the silent cold-open window never carries `showSkeleton: true`.
+ */
+function traceLoadingDetails(store) {
+  const seen = [];
+  let last = store.getSnapshot().detail;
+  const record = () => {
+    const detail = store.getSnapshot().detail;
+    if (detail !== last && detail?.status === 'loading') seen.push(detail);
+    last = detail;
+  };
+  store.subscribe(record);
+  return seen;
+}
+
 /** Wait for a controllable `api.skillDetail` call to be issued. */
 const settleCall = () => new Promise((resolve) => { setImmediate(resolve); });
 
@@ -186,22 +202,27 @@ test('热切换回已缓存技能：不发第二次请求，切回后不出现 l
   const snap = rt.store.getSnapshot();
   assert.equal(snap.detail.key, `${alpha.provider}#${alpha.name}`);
   assert.equal(snap.detail.status, 'ready', 'detail 直接是 ready');
+  assert.equal(snap.detail.showSkeleton, undefined, '缓存命中不带 showSkeleton');
   assert.equal(snap.detail.data.body, '# alpha body', '正文仍是 alpha 的正文');
   assert.equal(writes.length, writesBefore, `切回 alpha 不触发 detailLoading 写入：${writes.length}`);
 
   rt.installed.retryDetail(alpha);
   assert.deepEqual(calls, ['alpha', 'beta', 'alpha'], '手动 retry 仍然重读');
   assert.equal(rt.store.getSnapshot().detail.status, 'loading', '重读进入 loading');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, true, '显式重读立即亮骨架');
   pendingBySlug.get('alpha').resolve({ name: 'alpha', body: '# alpha refreshed' });
   await settleCall();
   assert.equal(rt.store.getSnapshot().detail.status, 'ready');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, undefined, 'ready 清除 showSkeleton');
   assert.equal(rt.store.getSnapshot().detail.data.body, '# alpha refreshed');
 
   rt.installed.loadDetail(alpha);
   assert.deepEqual(calls, ['alpha', 'beta', 'alpha', 'alpha'], '直接调 loadDetail 仍会发请求');
   assert.equal(rt.store.getSnapshot().detail.status, 'loading');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, true, '直接 loadDetail 立即亮骨架');
   pendingBySlug.get('alpha').resolve({ name: 'alpha', body: '# alpha reloaded' });
   await settleCall();
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, undefined, '重读结束清除 showSkeleton');
   assert.equal(rt.store.getSnapshot().detail.data.body, '# alpha reloaded');
   rt.dispose();
 });
@@ -215,14 +236,18 @@ test('冷切换快响应：骨架延迟窗口内 settle 全程不发布 skeleton
   const alpha = row();
   rt.store.actions.ready(payload([alpha]));
   const writes = traceSkeletonWrites(rt.store);
+  const loading = traceLoadingDetails(rt.store);
 
   rt.installed.openRow(alpha);
   assert.equal(rt.store.getSnapshot().detail.status, 'loading', '冷开首帧是 openDetail 的既有 loading 态');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, false, '冷开首帧静默等待，不出骨架');
   t.mock.timers.tick(DETAIL_SKELETON_DELAY_MS - 1);
   assert.equal(writes.length, 0, `149ms 内未发布 skeleton：${writes.length} 次`);
+  assert.equal(loading.some((detail) => detail.showSkeleton === true), false, '149ms 内 showSkeleton 从未变 true');
   resolveDetail({ name: 'alpha', body: '# fast' });
   await settleCall();
   assert.equal(rt.store.getSnapshot().detail.status, 'ready');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, undefined, 'ready 清除 showSkeleton');
   assert.equal(rt.store.getSnapshot().detail.data.body, '# fast');
   assert.equal(writes.length, 0, `快响应没有 skeleton 写入：${writes.length} 次`);
   t.mock.timers.tick(DETAIL_SKELETON_DELAY_MS);
@@ -242,13 +267,18 @@ test('冷切换慢响应：到 DELAY_MS 才发布 skeleton，resolve 后恢复 r
 
   rt.installed.openRow(alpha);
   assert.equal(rt.store.getSnapshot().detail.status, 'loading', '冷开首帧是既有 loading 态');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, false, '冷开首帧静默等待');
   t.mock.timers.tick(DETAIL_SKELETON_DELAY_MS - 1);
   assert.equal(writes.length, 0, '阈值前一毫秒没有 skeleton 写入');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, false, '149ms 时仍不出骨架');
   t.mock.timers.tick(1);
   assert.equal(writes.length, 1, '到阈值才发布一次 skeleton');
+  assert.equal(writes[0].showSkeleton, true, '150ms 时 showSkeleton 为 true');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, true, '150ms 时 detail.showSkeleton === true');
   resolveDetail({ name: 'alpha', body: '# slow' });
   await settleCall();
   assert.equal(rt.store.getSnapshot().detail.status, 'ready');
+  assert.equal(rt.store.getSnapshot().detail.showSkeleton, undefined, 'resolve 后清除 showSkeleton');
   assert.equal(rt.store.getSnapshot().detail.data.body, '# slow');
   assert.equal(writes.length, 1, '骨架之后直接 ready，只有一次 skeleton 写入');
   rt.dispose();

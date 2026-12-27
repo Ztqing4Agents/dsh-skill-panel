@@ -233,6 +233,8 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
      * Show one skill's detail view. The list is left exactly as it is: the facts come from
      * the row the page still holds, and only the text is fetched.
      * A ready text in `detailCache` opens straight into its final state; no second read.
+     * A cold open suppresses the skeleton until `detailLoading` publishes it after the
+     * delay, so a fast answer never flashes grey bars.
      * @param {SkillRow} row - the row that was opened.
      * @param {SkillContent | { error?: { code?: string | null } } | null} [data] - prefetched text (or `{error}`), when the page already has it.
      * @returns {void}
@@ -246,7 +248,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
       }
       const isError = data !== null && data !== undefined && 'error' in data && data.error !== undefined;
       const text: DetailData = data === undefined
-        ? { key, status: 'loading', data: null, code: null }
+        ? { key, status: 'loading', showSkeleton: false, data: null, code: null }
         : (isError
           ? { key, status: 'error', data: null, code: (data as { error?: { code?: string | null } }).error?.code ?? null }
           : { key, status: 'ready', data: (data ?? null) as SkillContent | null, code: null });
@@ -300,7 +302,7 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
      */
     detailLoading: (key: string) => {
       if (state.detail === null || state.detail.key !== key) return;
-      set({ detail: { ...state.detail, status: 'loading', data: null, code: null } });
+      set({ detail: { ...state.detail, status: 'loading', showSkeleton: true, data: null, code: null } });
     },
     /**
      * The text route answered.
@@ -313,7 +315,8 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
       const cache = data === null || data === undefined
         ? state.detailCache
         : { ...state.detailCache, [key]: data };
-      set({ detail: { ...state.detail, status: 'ready', data: data ?? null, code: null }, detailCache: cache });
+      const { showSkeleton: _ignore, ...rest } = state.detail;
+      set({ detail: { ...rest, status: 'ready', data: data ?? null, code: null }, detailCache: cache });
     },
     /**
      * The text route failed. The page keeps the facts and offers a retry.
@@ -323,7 +326,8 @@ export function createInstalledStore({ nextSeq, onChange = () => {} }: Installed
      */
     detailFailed: (key: string, error: { code?: string | null; message?: string | null } | null | undefined) => {
       if (state.detail === null || state.detail.key !== key) return;
-      set({ detail: { ...state.detail, status: 'error', data: null, code: error?.code ?? null } });
+      const { showSkeleton: _ignore, ...rest } = state.detail;
+      set({ detail: { ...rest, status: 'error', data: null, code: error?.code ?? null } });
     },
     /**
      * Close the skill detail. With a plugin page underneath, that page is where the user came

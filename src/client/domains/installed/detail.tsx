@@ -177,7 +177,7 @@ export function InstalledDetail({
       />
     );
   } else if (status === 'loading') {
-    document = (
+    document = detail?.showSkeleton === false ? null : (
       <div className={cn('detailDocumentLoading')}>
         <DetailDocument
           state={detailDocumentState({ status: 'loading' })}

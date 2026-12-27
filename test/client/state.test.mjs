@@ -540,7 +540,7 @@ test('K111 openDetail：只挂详情态，payload 与市场子状态一字不动
   store.actions.openDetail(target);
 
   const after = store.getSnapshot();
-  assert.deepEqual(after.detail, { key: 'filesystem#ui-design', status: 'loading', data: null, code: null }, '详情是 loading 三态之一，键是 provider#name');
+  assert.deepEqual(after.detail, { key: 'filesystem#ui-design', status: 'loading', showSkeleton: false, data: null, code: null }, '详情是 loading 三态之一，冷开静默等待骨架，键是 provider#name');
   assert.equal(after.payload, before.payload, 'payload 引用不变（打开详情不重拉 list）');
   assert.equal(after.market, before.market, '市场子状态引用不变');
   assert.equal(after.status, before.status, '列表的加载状态也不动');
