@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-27
+
+### Fixed
+
+- **已安装技能切换防闪屏**：热切命中会话详情缓存时直接展示已就绪正文，不再重发请求或回落骨架；冷切在 150ms 内完成时静默等待，不闪 1 帧灰骨架，超时后才显示骨架，并防止切换或释放后的迟到响应串台。
+- **切换技能图标闪字母**：同一图标 URL 成功加载后进入会话内有界缓存（上限 500、FIFO 淘汰），后续详情页实例首帧直接显示图标，不再先回落首字母；`MarkdownBoundary` 去掉按正文重挂载的 `key`，切换技能时复用实例。
+
+### Changed
+
+- **「发现」页工具栏对齐宿主 `0.4.0-rc.1`**：来源菜单保留 500 字重与 `-8px` 左缘对齐，排序与刷新按钮回归宿主默认字重；搜索占位符去掉省略号；控件顺序调整为「来源 → 搜索 → 排序 → 视图切换 → 刷新」，刷新回到最右端；视图切换改为与 32px 搜索框等高的 2 段轻槽并采用同心小一档内圆角，网格图标线宽与留白对齐宿主 regular 图标。
+- **文档体系按 `dev-docs-standards v1.4.0` 收口**：统一单轨文档门禁，清理陈旧自测与旧规范副本，契约文档与看板口径对齐。
+
 ## [2.0.0] - 2026-12-26
 
 ### Added
@@ -225,7 +237,8 @@
 - **字节保真写入**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 的 `disable-model-invocation` 字段，完整保留原有换行符（CRLF/LF）、BOM 与行序。
 - **软链只读保护与边界提示**：符号链接引入的技能标记为「软链·只读」并禁用写操作；页脚统计并提示位于项目级或其他未扫描目录中的技能数量。
 
-[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.1...v1.2.2
