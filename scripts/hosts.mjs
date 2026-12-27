@@ -33,12 +33,12 @@ export const supportedHosts = Object.freeze([
 ]);
 
 /**
- * `engines.dsh` 与七条宿主 peer 共用的唯一字符串（`AGENTS.md` 硬约束 18）。
+ * `engines.dsh` 与七条宿主 peer 共用的唯一字符串（`AGENTS.md` 硬约束 8）。
  *
  * 换代际不止改这一个常量：`supportedHosts` / `peerRange` / `developmentHost` 三处同轮改完之后，
- * 还要在 CHANGELOG 写「旧宿主请装哪个版本」。Z-14 已废止：不再对旧代际版本跑 `npm deprecate`，
+ * 还要在 CHANGELOG 写「旧宿主请装哪个版本」。换代不再对旧代际版本跑 `npm deprecate`，
  * 代际隔离由 `engines.dsh` / `peerDependencies` 硬闸与 README / CHANGELOG / Release 的旧宿主指引承担
- * （见 `docs/contracts/host-support.md` §12）。
+ * （见 `docs/contracts/host-support.md` 「换代纪律」）。
  */
 export const peerRange = '>=0.4.0-0 <0.5.0-0';
 

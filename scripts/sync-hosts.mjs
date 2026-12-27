@@ -36,7 +36,7 @@ const COMPAT_LINE = /^- \*\*DSH\*\*[:：][ \t]*`([^`]+)`[ \t]*$/;
 const BADGE = () => /!\[DSH\]\(https:\/\/img\.shields\.io\/badge\/DSH-([^)\s]*)\)/g;
 
 /**
- * 要同步的两条 README，条目数必须相等（`docs/contracts/decisions.md` 附录 W-2）。
+ * 要同步的两条 README，条目数必须相等（见 `docs/contracts/host-support.md`「发布契约与发版门禁」）。
  * 这条由提交前自检与评审保证，本脚本不校验条目数——它只管徽标与可选兼容行。
  */
 const READMES = ['README.md', 'README.en.md'];

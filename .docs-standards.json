@@ -1,6 +1,7 @@
 {
   "whitelist": ["README.md", "README.en.md", "AGENTS.md", "CHANGELOG.md", "docs/**"],
-  "exclude": ["test/fixtures/**", "node_modules/**", ".agents/**", "docs/releases/**"],
+  "exclude": ["test/fixtures/**", "node_modules/**", ".agents/**"],
   "idPrefixes": ["U", "M", "V", "D"],
-  "descriptionSource": "package.json"
+  "descriptionSource": "package.json",
+  "limits": { "agents": 80, "agentsBytes": 5120 }
 }

@@ -1,8 +1,8 @@
 /**
  * `lib/market/errors.js` — one `E_*` code per failure, each pinned to one HTTP status.
  *
- * Contract: docs/contracts/market-routes.md §8.6 (the full market code table) and §8.1 (the
- * envelope). Case id K30.
+ * Contract: docs/contracts/routes.md（市场错误码分组）points to MARKET_STATUS, the
+ * machine-readable source of truth. Case id K30.
  *
  * The interesting assertion is the cross-check at the end: the table in the contract
  * and the table in the code are compared entry by entry, so a code that is added to
@@ -24,7 +24,7 @@ import {
 } from '../../lib/market/errors.js';
 import { ROOT } from '../helpers/ssr.mjs';
 
-/** The status each code must map to, transcribed from market-routes.md §8.6. */
+/** The status each code must map to, independently expected for MARKET_STATUS. */
 const EXPECTED = {
   E_BAD_QUERY: 400,
   E_BAD_REQUEST: 400,
@@ -101,17 +101,17 @@ test('K30 未知 / 缺 code 的异常不会把 undefined 当状态发出去', ()
   assert.equal(isMarketError(new Error('x')), false, '普通 Error 不是 MarketError');
 });
 
-test('K30 契约文本与代码同源：market-routes.md §8.6 的表格行逐条对得上', async () => {
-  const text = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
-  const section = text.slice(text.indexOf('## 8.6'));
-  assert.notEqual(section, '', 'market-routes.md 里有 §8.6 一节');
-  const rows = [...section.matchAll(/^\| `(E_[A-Z_]+)` \| (\d{3}) \|/gm)]
-    .map((match) => [match[1], Number(match[2])]);
-  assert.equal(rows.length >= 19, true, `§8.6 的表格至少十九行（实际 ${rows.length} 行）`);
-  const documented = Object.fromEntries(rows);
-  for (const [code, status] of Object.entries(documented)) {
-    assert.equal(MARKET_STATUS[code], status, `契约里的 ${code} ⇒ ${status} 与代码一致`);
+test('K30 契约真源与代码同源：routes.md 指向 MARKET_STATUS，逐条状态一致', async () => {
+  const text = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
+  const section = text.slice(text.indexOf('### 市场错误码'));
+  assert.notEqual(section, '', 'routes.md 里有市场错误码分组');
+  assert.match(section, /lib\/market\/errors\.js/, '指向源码真源文件');
+  assert.match(section, /MARKET_STATUS/, '指向源码真源表');
+  assert.equal(Object.keys(MARKET_STATUS).length, Object.keys(EXPECTED).length, 'MARKET_STATUS 码数与独立期望一致');
+  for (const [code, status] of Object.entries(EXPECTED)) {
+    assert.equal(MARKET_STATUS[code], status, `源码里的 ${code} ⇒ ${status} 与独立期望一致`);
+    assert.equal(statusOfMarketError(marketError(code, 'x')), status, `statusOfMarketError 回显 ${code} ⇒ ${status}`);
   }
-  const undocumented = Object.keys(MARKET_STATUS).filter((code) => documented[code] === undefined);
-  assert.deepEqual(undocumented, [], '代码里没有契约未登记的失败码');
+  const undocumented = Object.keys(MARKET_STATUS).filter((code) => EXPECTED[code] === undefined);
+  assert.deepEqual(undocumented, [], '代码里没有期望表未登记的失败码');
 });

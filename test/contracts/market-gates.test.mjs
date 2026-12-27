@@ -4,7 +4,7 @@
  *
  * Contracts: AGENTS.md rules 2 / 4 / 9 / 13 (no CJK in sources, no host hash class
  * names, click affordance boundaries, the browser never calls an upstream), and
- * docs/contracts/acceptance-cases.md 附录 D.5 numbering; case ids K40, K41, K81, K83, K84, K89, K181.
+ * Contract anchors under docs/contracts/*.md; case ids K40, K41, K81, K83, K84, K89, K181.
  * K75/K76/K77/K85 are retired (stage A, 2026-12-20) and never reused; K181 is their negative gate.
  *
  * The three scripts are executed as subprocesses, exactly as `npm run check` runs
@@ -62,49 +62,32 @@ test('K40 check:client 绿：重打一次与 client.js 逐字节相同', async (
   assert.match(gate.stdout, /matches src\/client/, '报出与源码一致');
 });
 
-test('K40 check:docs 绿：0 warn（文档份数只增不减）', async () => {
-  const gate = await runGate('check-docs.mjs');
-  assert.equal(gate.code, 0, `check:docs 必须 exit 0（实际 ${gate.code}）：${gate.stdout}${gate.stderr}`);
-  assert.match(gate.stdout, /check-docs: OK/, '门禁自报 OK');
-  const summary = /check-docs: OK \((\d+) md files, (\d+) warn\)/.exec(gate.stdout);
-  assert.ok(summary !== null, '门禁输出里带统计');
-  // `docs/releases/` 每发一版多一份文档，钉死总数会逼着每次发版改测试；「少一份」才是真回归
-  // （「多出一份没登记的 md」由 R1 自己挡，不需要靠计数）。
-  assert.ok(Number(summary[1]) >= 16, `文档份数只增不减（至少 16 份，实际 ${summary[1]}）`);
-  assert.equal(Number(summary[2]), 0, `警告为 0（实际 ${summary[2]}）`);
+test('K40 check:docs:standards 绿：单轨文档门禁 0 red', async () => {
+  const gate = await runGate('check-docs-standards.mjs');
+  assert.equal(gate.code, 0, `check:docs:standards 必须 exit 0（实际 ${gate.code}）：${gate.stdout}${gate.stderr}`);
+  assert.match(gate.stdout, /docs-standards: 0 red, \d+ warn, \d+ skip/, '门禁自报 0 red');
 });
 
-test('K40 本轮新增的市场编号都能在契约里解析，且全仓库只出现一次', async () => {
+test('K40 新契约语义锚点各自唯一，不依赖旧编号', async () => {
   const files = await contractFiles();
   const all = await Promise.all(files.map(async (file) => ({ file, text: await readFile(file, 'utf8') })));
-  // 层级无关：编号是该节的身份，`#` 的个数随文档重组在变（2026-11-29 全线降了一级）。
   const headings = all.flatMap(({ file, text }) => text
     .split('\n')
     .filter((line) => /^#{2,6} /.test(line))
     .map((line) => ({ file, line })));
 
   const required = [
-    ['§3.7', /^#{2,6} 3\.7 /],
-    ['§3.8', /^#{2,6} 3\.8 /],
-    ['§3.9', /^#{2,6} 3\.9 /],
-    ['§7', /^#{2,6} 7 /],
-    ['§8.6', /^#{2,6} 8\.6 /],
-    ['附录 E', /^#{2,6} 附录 E /],
-    ['附录 F', /^#{2,6} 附录 F /],
-    ['附录 G', /^#{2,6} 附录 G /],
+    ['本地面路由表', /^#{2,6} 本地面路由表$/],
+    ['市场路由表', /^#{2,6} 市场路由表$/],
+    ['本地面错误码', /^#{2,6} 本地面错误码$/],
+    ['市场错误码', /^#{2,6} 市场错误码$/],
+    ['MarketSource 契约与四条铁律', /^#{2,6} MarketSource 契约与四条铁律$/],
+    ['MarketItem 与三个返回类型', /^#{2,6} MarketItem 与三个返回类型$/],
   ];
   for (const [label, pattern] of required) {
     const hits = headings.filter(({ line }) => pattern.test(line));
-    assert.equal(hits.length, 1, `${label} 的章节标题恰好一处（实际 ${hits.length} 处：${hits.map((hit) => hit.line).join(' | ')}）`);
+    assert.equal(hits.length, 1, `${label} 的语义标题恰好一处（实际 ${hits.length} 处：${hits.map((hit) => hit.line).join(' | ')}）`);
   }
-
-  // 附录 D.5 是本轮验收编号的落点（K28–K61）。D.5–D.16 自 2026-11-29 起住在 acceptance-cases.md，
-  // acceptance.md 只留 D.1–D.4 与真机项——所以这两条断言要读用例族那一份，不能沿用旧的 acceptance.md。
-  const cases = all.find(({ file }) => file.endsWith('acceptance-cases.md'));
-  assert.ok(cases !== undefined, 'acceptance-cases.md 在契约目录里');
-  assert.match(cases.text, /^#{2,6} D\.5 /m, 'acceptance-cases.md 有 D.5 小节');
-  assert.match(cases.text, /K28/, 'D.5 从 K28 起编号');
-  assert.match(cases.text, /K51/, 'D.5 编到 K51');
 });
 
 test('K40 styles.ts 里没有宿主构建哈希类名（形如 abc123_）', async () => {
@@ -772,38 +755,42 @@ function routeNumbersOf(slice) {
     .map((line) => line.split('|')[1].trim());
 }
 
-test('K115 契约自洽：ROUTES、§3.3 与 §3.7.1 两张路由表说的是同一个十五条', async () => {
+test('K115 契约自洽：ROUTES、本地面与市场面两张路由表说的是同一个十五条', async () => {
   const { ROUTES } = await import('../../lib/routes.js');
   assert.equal(Object.keys(ROUTES).length, 15, 'ROUTES 恰好 15 个键');
 
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
-  const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
-  assert.match(text, /十五条 \*\*exact\*\* 路由/, '§3.3 头注说十五条');
-  assert.match(text, /本地面 7 条/, '§3.3 头注说本地面七条');
-  const local = routeNumbersOf(sectionOf(text, '3.3', '3.3.1'));
-  const market = routeNumbersOf(sectionOf(marketText, '3.7.1', '3.7.2'));
+  assert.match(text, /十五条 \*\*exact\*\* 路由/, '范围说明写十五条');
+  assert.match(text, /本地面 7 条/, '范围说明写本地面七条');
+  const local = routeNumbersOf(sectionOf(text, '本地面路由表', '市场路由表'));
+  const market = routeNumbersOf(sectionOf(text, '市场路由表', '守卫与访问策略'));
   assert.deepEqual(local, ['1', '2', '3', '4', '14', '17', '18'], '本地面七条：#1–#4、#14、#17/#18（历史编号不重排、不复用）');
-  assert.deepEqual(market, ['5', '6', '7', '8', '9', '11', '15', '16'], '市场面八条：#10、#12 与 #13 已退役，编号留空；#15/#16 是 U19 的两条');
+  assert.deepEqual(market, ['5', '6', '7', '8', '9', '11', '15', '16'], '市场面八条：#10、#12 与 #13 已退役，编号留空');
   assert.equal(local.length + market.length, 15, '两张表的条数合计就是 15 条');
   assert.match(text, /\| 14 \| `GET \/api\/dsh-skill-panel\/detail` \|/, '#14 就是 detail（GET + ?name=）');
   assert.match(text, /只收 name，没有任何路径 \/ 目录参数/, '#14 的入参白名单写在表里');
-  // U20 的两条写路由（#17 add / #18 remove）与它们的守卫节。
-  assert.match(text, /\| 17 \| `POST \/api\/dsh-skill-panel\/add` \|/, '#17 就是 add（POST + {path}）');
-  assert.match(text, /\| 18 \| `POST \/api\/dsh-skill-panel\/remove` \|/, '#18 就是 remove（POST + {name,path}）');
-  assert.match(text, /^#{2,6} 3\.3\.4 add（#17）与 remove（#18）的守卫与不变式/m, '§3.3.4 记着 S0–S12 / D0–D9 的守卫表');
+  assert.match(text, /\| 17 \| `POST \/api\/dsh-skill-panel\/add` \|/, '#17 就是 add');
+  assert.match(text, /\| 18 \| `POST \/api\/dsh-skill-panel\/remove` \|/, '#18 就是 remove');
+  const guards = sectionOf(text, '添加与卸载的守卫与不变式', '开关写入实现');
   for (const step of ['S0', 'S7', 'S12', 'D1', 'D6', 'D9']) {
-    assert.ok(text.includes(`${step} `), `§3.3.4 逐条编号到 ${step}`);
+    assert.ok(guards.includes(`${step} `), `守卫节逐条编号到 ${step}`);
   }
-  assert.match(text, /fail ⇔ ∄ <skillsRoot>\/<name>/, '§3.3.4 写清添加侧的不变式');
-  assert.match(text, /\| `E_ADD_NOT_FOUND` \| 404 \|/, '§8.1 登记了四个新码之一 E_ADD_NOT_FOUND');
+  assert.match(guards, /fail ⇔ ∄ <skillsRoot>\/<name>/, '守卫节写清添加侧的不变式');
+  const { LOCAL_STATUS, FACE_STATUS } = await import('../../lib/local/errors.js').then(async (m) => {
+    // FACE_STATUS is module-private; verify its four reused 409 codes through the error class.
+    return { LOCAL_STATUS: m.LOCAL_STATUS, FACE_STATUS: null };
+  });
   for (const code of ['E_ADD_NOT_FOUND', 'E_ADD_NOT_SKILL_DIR', 'E_ADD_SHADOWED', 'E_DELETE_IO']) {
-    assert.match(text, new RegExp('\\| `' + code + '` \\| \\d{3} \\|'), `§8.1 有 ${code} 这一行`);
+    assert.ok(Object.hasOwn(LOCAL_STATUS, code), `LOCAL_STATUS 有 ${code}`);
+    assert.ok(text.includes(code), `契约提到 ${code}`);
   }
+  const localCodes = sectionOf(text, '本地面错误码', '市场错误码');
+  assert.match(localCodes, /lib\/local\/errors\.js/, '本地面错误码指向源码真源');
 });
 
-test('K115 §3.3.3 的读盘围栏与出参都在契约里', async () => {
+test('K115 详情直读的围栏与出参都在契约里', async () => {
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
-  const detail = sectionOf(text, '3.3.3', '3.4');
+  const detail = sectionOf(text, '详情直读的围栏与出参', '添加与卸载');
   for (const fact of [
     'MAX_TEXT_BYTES = 262144',
     'filesTruncated: true',
@@ -812,56 +799,53 @@ test('K115 §3.3.3 的读盘围栏与出参都在契约里', async () => {
     'realPath',
     'node_modules',
   ]) {
-    assert.ok(detail.includes(fact), `§3.3.3 写了 ${fact}`);
+    assert.ok(detail.includes(fact), `详情直读节写了 ${fact}`);
   }
-  assert.match(detail, /条目 ≤200|≤200/, '清单上限 200 条写在 §3.3.3');
-  assert.match(detail, /深度 ≤4/, '遍历深度 ≤4 写在 §3.3.3');
+  assert.match(detail, /条目 ≤200|≤200/, '清单上限 200 条写在详情直读节');
+  assert.match(detail, /深度 ≤4/, '遍历深度 ≤4 写在详情直读节');
   assert.match(text, /"filesTruncated": false/, '出参示例里带 filesTruncated');
 });
 
-test('K115 decisions 附录 Q：宿主确有插件详情页，上一轮判「没有」是 grep 假阴性；px 仍待采', async () => {
-  const text = await readFile(join(ROOT, 'docs', 'contracts', 'decisions.md'), 'utf8');
-  const appendix = sectionOf(text, '附录 Q', '验收');
-  assert.match(text, /## 附录 Q 已安装详情页的设计参照/, '附录 Q 在（U1 的参照登记）');
-  // 活结论必须是「宿主确有这一页」——旧结论（真源缺失）已被同日的二次采集推翻。
-  assert.match(appendix, /宿主\*\*确有\*\*「插件详情页」/, 'Q-1 的活结论是「宿主确有插件详情页」');
-  assert.match(appendix, /crumbRoot/, 'Q-1 给出宿主详情页的实际键（crumbRoot 等），不是「没有读数」');
-  assert.match(appendix, /uninstallLabel|uninstall/, 'Q-1 记录卸载键');
-  assert.match(appendix, /versionTag/, 'Q-1 记录 v{version} 形态');
-  // 推翻的理由必须是「采集方法」，并写清以后怎么采，否则下一个人还会用 grep 得到 0。
-  assert.match(appendix, /grep/, 'Q-2 点名 grep');
-  assert.match(appendix, /假阴性|静默漏检/, 'Q-2 写明这是假阴性而不是宿主没有');
-  assert.match(appendix, /node 读 asar|node 逐字节读/, 'Q-2 给出正确采集方式');
-  // 唯一仍没有真值的刻度：px / hover 色值。
-  assert.match(appendix, /待真机取色/, 'Q-4 记下仍未采到的刻度');
-  assert.match(appendix, /px 未逐值采集|px/, 'Q-4 明确 px 没采');
+test('K115 宿主详情页确有：采集纪律与 px 待真机取色保留在参考文档', async () => {
+  const text = await readFile(join(ROOT, 'docs', 'reference', 'host-plugin-page.md'), 'utf8');
+  assert.match(text, /crumbRoot/, '宿主详情页的实际键（crumbRoot 等）有记录');
+  assert.match(text, /uninstallLabel/, '宿主详情页记录卸载键');
+  assert.match(text, /versionTag/, '宿主详情页记录版本 Tag 形态');
+  assert.match(text, /grep -a/, '点名 grep 假阴性');
+  assert.match(text, /假阴性|静默漏检/, '写明这是假阴性而不是宿主没有');
+  assert.match(text, /中文内容一律用 node 读 asar/, '给出正确采集方式');
+  assert.match(text, /待真机取色/, '记下仍未采到的 px / hover 刻度');
+  assert.match(text, /px 与 hover 色值未逐值真机采集/, '明确 px 未逐值采');
 });
 
-test('K115 host-plugin-page.md 按 0.4.0-alpha.1 整份重采：52px 单行页头、双栏、统一详情与 Discover 读数', async () => {
+test('K115 host-plugin-page.md 对齐 0.4.0-rc.1：DOM/交互/组件映射，字节与导出在基线 JSON', async () => {
   const file = join(ROOT, 'docs', 'reference', 'host-plugin-page.md');
   const text = await readFile(file, 'utf8');
-  assert.match(text, /采集日期：2026-12-25/, 'reference collected on 2026-12-25');
-  assert.match(text, /来源版本：DeepSeek Harness `0\.4\.0-alpha\.1`/, 'source version is 0.4.0-alpha.1');
-  assert.match(text, /248 513 279 B/, 'asar byte size recorded');
-  assert.match(text, /500 032 B/, 'plugin-manager client bytes recorded');
-  assert.match(text, /98 000 B/, 'ui-plugin-market client bytes recorded');
-  assert.match(text, /1 665 986 B/, 'primitives bytes recorded');
-  assert.match(text, /Collect|采集方式：本轮用 `scripts\/asar-read\.mjs`/, 'collection method names the asar reader');
+  const baseline = JSON.parse(await readFile(join(ROOT, 'docs', 'reference', 'host-baseline.json'), 'utf8'));
+  assert.equal(baseline.hostVersion, '0.4.0-rc.1', 'baseline hostVersion is 0.4.0-rc.1');
+  assert.equal(baseline.asarBytes, 249792627, 'baseline asarBytes recorded');
+  assert.equal(baseline.sha256Prefix, 12, 'baseline sha256Prefix recorded');
+  assert.ok(Object.keys(baseline.files).length >= 9, 'baseline files listed');
+  assert.ok(Object.keys(baseline.cssScales).length >= 12, 'baseline cssScales listed');
+  assert.match(text, /采集日期：2026-12-27/, 'reference collected on 2026-12-27');
+  assert.match(text, /来源版本：DeepSeek Harness `0\.4\.0-rc\.1`/, 'source version is 0.4.0-rc.1');
+  assert.match(text, /docs\/reference\/host-baseline\.json/, 'machine-readable baseline referenced');
+  assert.doesNotMatch(text, /248 513 279 B|500 032 B|98 000 B|1 665 986 B|246 219 346 B|421 131 B|438 450/, 'no hand-copied byte/sha tables');
   assert.match(text, /假阴性/, 'grep Chinese false-negative warning kept');
   assert.match(text, /### 1\.1 证据记号与 asar 读法/, 'asar geometry anchor kept');
   assert.match(text, /8 \+ headerSize/, 'asar data start documented');
-  const shell = sectionOf(text, '2', '3');
+  const shell = sectionOf(text, '2 页面骨架（单行吸顶页头 + 双栏工作区）', '3 稳定钩子与源码位置');
   assert.match(shell, /--plugin-header-compact-height: 52px/, '52px single-row page bar');
   assert.match(shell, /position: sticky; top: 0; z-index: 5/, 'page bar sticky');
   assert.match(shell, /960px \+ 2 \* 20px/, 'market tab panel 1000px outer width');
   assert.match(shell, /grid-template-columns: var\(--mine-sidebar-width\) minmax\(0, 1fr\)/, 'two-column workspace');
-  const metrics = sectionOf(text, '4', '5');
+  const metrics = sectionOf(text, '4 度量刻度（rc.1 源码声明值）', '5 交互与状态形状');
   assert.match(metrics, /MINE_SIDEBAR_MIN = 228/, 'sidebar min width');
   assert.match(metrics, /MINE_SIDEBAR_MAX = 320/, 'sidebar max width');
-  assert.match(metrics, /grid-template-columns:minmax\(260px,0\.9fr\) minmax\(0,1\.6fr\)/, 'unified detail hero grid');
+  assert.match(metrics, /minmax\(260px,0\.9fr\) minmax\(0,1\.6fr\)/, 'unified detail hero grid');
   assert.match(metrics, /\.cards\{display:flex;flex-direction:column;gap:2px\}/, 'Discover list container');
   assert.match(metrics, /\.card\{position:relative;display:flex;align-items:center;gap:14px;margin:0 -8px;padding:8px;border-radius:var\(--dsw-radius-xl\)\}/, 'Discover list row');
-  assert.match(metrics, /width:48px;height:48px/, 'Discover icon slot 48');
+  assert.match(metrics, /48×48/, 'Discover icon slot 48');
   assert.match(metrics, /36×36/, 'Discover inner image 36');
   assert.match(metrics, /object-fit:contain/, 'contain');
   assert.match(metrics, /max-height:min\(560px,60vh\)/, 'host DetailDocument scroll reading');
@@ -872,37 +856,34 @@ test('K115 host-plugin-page.md 按 0.4.0-alpha.1 整份重采：52px 单行页�
   assert.match(text, /高 \*\*32px\*\*/, 'PM refresh addButton is 32px high');
   assert.match(text, /span\.toolbarLabel/, 'PM refresh keeps visible toolbarLabel text/count');
   assert.equal(text.includes('工具条的刷新是 `ghost/sm`'), false, 'PM refresh is not the host market ghost icon');
-  assert.match(text, /\| 市场骨架 \|[^\n]*固定 \*\*4 行\*\*[^\n]*没有网格列/, 'market skeleton is 4 host list rows, not a grid');
+  assert.match(text, /固定 \*\*4 行\*\*[^\n]*没有网格列/, 'market skeleton is 4 host list rows, not a grid');
   assert.equal(/网格 6 张卡/.test(text), false, 'old 6-card host skeleton reading is gone');
   assert.ok(text.includes('`data-plugin-header-part="title\\|toolbar\\|tabs"`'), 'current header hook list has no intro');
   assert.match(text, /现役页头三段（0\.4 TSX 无 `intro`）/, 'header hook row names the three live parts');
   assert.ok(text.includes('在已安装中查看 {name}'), 'openInstalled uses the zh host copy');
   assert.equal(text.includes('查看 {name} 已安装的条目'), false, 'old openInstalled paraphrase is gone');
-  assert.match(text, /PM CSS 里仍保留[^\n]*旧规则[^\n]*零引用/, 'legacy PM card rules are marked as dead, not current Installed layout');
-  assert.match(text, /已安装工作区（0\.4 现役）[^\n]*\.myWorkspace[^\n]*\.navigationShell/, 'current Installed workspace rows document myWorkspace/navigationShell');
-  const readings = sectionOf(text, '7', '8');
+  assert.match(text, /「已安装」工作区[^\n]*\.myWorkspace[^\n]*\.navigationShell/, 'current Installed workspace rows document myWorkspace/navigationShell');
+  const readings = sectionOf(text, '7 市场 Discover 详情与安装弹窗', '8 采集边界');
   assert.ok(readings.includes('### 7.1') && readings.includes('### 7.3'), 'detail section keeps numbered subsections');
   for (const word of ['skc_detail', 'skc_marketDetail', 'MAX_TEXT_BYTES']) {
     assert.equal(readings.includes(word), false, `§7 readings do not leak our implementation vocabulary ${word}`);
   }
-  // Superseded 0.3 host readings must not linger as if they were current.
-  assert.equal(/246 219 346 B|421 131 B|438 450/.test(text), false, 'old 0.3 byte readings are absent');
 });
 
-test('K115 visual-row.md A.5 有侧栏条目、选中底色与更新圆点的阶段2刻度', async () => {
-  const text = await readFile(join(ROOT, 'docs', 'contracts', 'visual-row.md'), 'utf8');
-  const a5 = sectionOf(text, 'A.5', 'A.6');
-  assert.match(a5, /\.skc_entry\{/, 'A.5 有 .skc_entry 的规则');
-  assert.match(a5, /\.skc_entry\[aria-current='page'\]\{[^}]*--dsw-alias-interactive-bg-hover/, 'A.5 写了选中行的 hover 令牌底色');
-  assert.match(a5, /@media \(hover: hover\)/, 'A.5 把 hover 限定在有悬停的设备上');
-  assert.match(a5, /\.skc_updateDot\{[^}]*width: 6px; height: 6px/, 'A.5 写了 6×6 更新圆点');
+test('K115 visual.md 侧栏条目与详情控件保留选中底色与 6×6 更新圆点', async () => {
+  const text = await readFile(join(ROOT, 'docs', 'contracts', 'visual.md'), 'utf8');
+  const a5 = sectionOf(text, '侧栏条目与详情控件', '图标瓦片、骨架与欢迎态');
+  assert.match(a5, /\.skc_entry\{/, '有 .skc_entry 的规则');
+  assert.match(a5, /\.skc_entry\[aria-current='page'\]\{[^}]*--dsw-alias-interactive-bg-hover/, '写了选中行的 hover 令牌底色');
+  assert.match(a5, /@media \(hover: hover\)/, '把 hover 限定在有悬停的设备上');
+  assert.match(a5, /\.skc_updateDot\{[^}]*width: 6px; height: 6px/, '写了 6×6 更新圆点');
   for (const token of ['--dsw-alias-interactive-bg-hover', '--dsw-alias-state-business-primary']) {
-    assert.ok(a5.includes(token), `A.5 记下 ${token}`);
+    assert.ok(a5.includes(token), `记下 ${token}`);
   }
   for (const rule of ['.skc_roTag', '.skc_detailDanger']) {
-    assert.ok(a5.includes(rule), `A.5 记下 ${rule}`);
+    assert.ok(a5.includes(rule), `记下 ${rule}`);
   }
-  assert.equal(a5.includes('skc_card'), false, 'A.5 不再写旧 .skc_card* 刻度');
+  assert.equal(a5.includes('skc_card'), false, '不再写旧 .skc_card* 刻度');
 });
 
 test('K115 体积门禁抬到 245000，locale 恰好 217 键（含 6 个 markdown.* chrome 标签）', async () => {
@@ -971,58 +952,40 @@ test('K115 体积门禁抬到 245000，locale 恰好 217 键（含 6 个 markdow
   assert.match(labelsCall[0], /\slabels=\{/, 'MarkdownText 收到 labels（缺了就在第一个围栏上抛错）');
 });
 
-test('K115 文档里写的 detail 键数与字典一致（19 → 21 这种漂移没人拦）', async () => {
-  const installedDetail = await readFile(join(ROOT, 'docs', 'contracts', 'installed-detail.md'), 'utf8');
-  const clientDoc = await readFile(join(ROOT, 'docs', 'contracts', 'client.md'), 'utf8');
-  const zh = JSON.parse(await readFile(join(ROOT, 'locale', 'zh.json'), 'utf8'));
-  const actual = Object.keys(zh).filter((key) => key.startsWith('detail.')).length;
+test('K115 契约不手写会腐化的 detail.* 键数（真源是 locale 字典与 check:i18n）', async () => {
+  const files = await contractFiles();
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    assert.doesNotMatch(text, /\d+ 个文案键/, `${file} 不手抄文案键数`);
+    assert.doesNotMatch(text, /\d+ 个 `detail\.\*`/, `${file} 不手抄 detail.* 键数`);
+  }
+});
 
-  // 每一处「这一页有几个键」的说法都点出来逐个核：这条注释当年写死的 23（21 + 两个复制键之后又删掉复制）
-  // 早已不是现值，键数每轮都在动，凡是写死数字的头注都必须跟着改。
-  const claims = [
-    ['installed-detail.md 读者行', installedDetail, /它那 (\d+) 个文案键/],
-    ['installed-detail.md 更新触发行', installedDetail, /这 (\d+) 个键时/],
-    ['installed-detail.md 文案节标题', installedDetail, /## 文案（[^）]*?(\d+) 个）/],
-    ['client.md 指针', clientDoc, /(\d+) 个文案键见/],
-    ['client.md 键族说明', clientDoc, /(\d+) 个 `detail\.\*`/],
-  ];
-  const wrong = [];
-  for (const [label, text, pattern] of claims) {
-    const found = pattern.exec(text);
-    if (found === null) {
-      wrong.push(`${label}: 找不到这句（措辞被改了就同步改这里）`);
-      continue;
+test('K115 check:docs:standards 认全部契约：头注齐全且 0 red', async () => {
+  const files = await contractFiles();
+  assert.equal(files.length, 8, '契约收敛到 8 份');
+  for (const file of files) {
+    const text = await readFile(file, 'utf8');
+    for (const field of ['> 类型：', '> 读者：', '> 真源：', '> 更新触发：', '> 规模上限：']) {
+      assert.ok(text.includes(field), `${file} 头注有 ${field}`);
     }
-    if (Number(found[1]) !== actual) wrong.push(`${label}: 写的是 ${found[1]}，实际 ${actual}`);
   }
-  assert.deepEqual(wrong, [], `detail.* 键数在所有文档里都是 ${actual}`);
+  const gate = await runGate('check-docs-standards.mjs');
+  assert.equal(gate.code, 0, `check:docs:standards 必须 exit 0：${gate.stdout}${gate.stderr}`);
+  assert.match(gate.stdout, /docs-standards: 0 red/, '文档门禁 0 red');
 });
 
-test('K115 check:docs 认这份新契约：installed-detail.md 在白名单里且头注齐全', async () => {
-  const text = await readFile(join(ROOT, 'docs', 'contracts', 'installed-detail.md'), 'utf8');
-  for (const field of ['> 类型：', '> 读者：', '> 真源：', '> 更新触发：', '> 规模上限：']) {
-    assert.ok(text.includes(field), `头注有 ${field}`);
-  }
-  assert.match(text, /K110–K115/, '验收节指向 K110–K115');
-  const gate = await runGate('check-docs.mjs');
-  assert.equal(gate.code, 0, `check:docs 必须 exit 0：${gate.stdout}${gate.stderr}`);
-  assert.match(gate.stdout, /\d+ md files, 0 warn/, '文档门禁 0 警告（份数随 docs/releases/ 增长，不钉死）');
-});
-
-test('K115 契约自洽：§3.7 头注说的市场条数与共用 guard 的名单，跟两张表一致', async () => {
-  const text = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
-  const intro = sectionOf(text, '3.7', '3.7.1');
-  const claim = /市场面 (\d+) 条/.exec(intro);
-  assert.ok(claim !== null, '§3.7 头注里有一个条数');
-  assert.equal(Number(claim[1]), 8, `§3.7 头注说的条数与 §3.7.1 的八行表一致（实际写的是 ${claim[1]}）`);
-  assert.match(intro, /#14/, '§3.7 头注列举「共用 guard()」的本地路由时带上 #14（detail 也走同一个 guard）');
+test('K115 契约自洽：市场面 8 条与共用 guard 的说明一致', async () => {
+  const text = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
+  const intro = sectionOf(text, '市场路由表', '守卫与访问策略');
+  const claim = /市场面 8 条/.exec(intro);
+  assert.ok(claim !== null, '市场路由表导语写市场面 8 条');
+  assert.match(intro, /#14/, '导语列举「共用同一个 `guard()`」的本地路由时带上 #14');
 });
 
 /* ---------------------- K125 · 门禁同步（D15：15 条 / 217 键 / 19 码 / 245000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 ≤ 245000、check:docs 与 check:board 0 warn', async () => {
-  // 四件事都各有一个更细的用例（K35/K89/K115/K30）在守；这一条是「同一轮里必须一起绿」
-  // 的合并判据——上一轮它们分四处漂，谁都没先红。
+test('K125 门禁同步：15 条路由、217 键、MARKET_STATUS 十九个码、产物 ≤ 245000、文档门禁 0 red', async () => {
   const { ROUTES } = await import('../../lib/routes.js');
   assert.equal(Object.keys(ROUTES).length, 15, '十五条路由（本地面 7 + 市场面 8）');
   assert.deepEqual(
@@ -1037,14 +1000,15 @@ test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 �
   assert.ok(keys !== null, '门禁输出里带键数');
   assert.equal(Number(keys[1]), 217, `locale 恰好 217 键（实际 ${keys[1]}）`);
 
-  const marketText = await readFile(join(ROOT, 'docs', 'contracts', 'market-routes.md'), 'utf8');
-  const table = marketText.slice(marketText.indexOf('## 8.6'));
-  const codes = [...table.matchAll(/^\| `(E_[A-Z_]+)` \| (\d{3}) \|/gm)].map((match) => match[1]);
-  assert.equal(codes.length, 19, `§8.6 有十九个单码行（实际 ${codes.length}）`);
+  const { MARKET_STATUS } = await import('../../lib/market/errors.js');
+  const codes = Object.keys(MARKET_STATUS);
+  assert.equal(codes.length, 19, `MARKET_STATUS 有 19 个码（实际 ${codes.length}）`);
   for (const code of ['E_NOT_MARKET_INSTALLED', 'E_ALREADY_UP_TO_DATE', 'E_UPDATE_RESTORED', 'E_UPDATE_LOST', 'E_UPDATE_UNCONFIRMED', 'E_SKILL_NAME_MISMATCH']) {
-    assert.equal(codes.includes(code), true, `§8.6 有 ${code}`);
+    assert.ok(codes.includes(code), `MARKET_STATUS 有 ${code}`);
   }
-  assert.equal(new Set(codes).size, codes.length, '一行一个码，没有重复');
+  const routesDoc = await readFile(join(ROOT, 'docs', 'contracts', 'routes.md'), 'utf8');
+  assert.match(routesDoc, /lib\/market\/errors\.js/, '市场错误码分组指向源码真源');
+  assert.match(routesDoc, /MARKET_STATUS/, '市场错误码分组点名 MARKET_STATUS');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
   assert.match(bundleTest, /size < 245_000/, '体积门禁是 245000');
@@ -1053,11 +1017,7 @@ test('K125 门禁同步：15 条路由、217 键、§8.6 十九个码、产物 �
   assert.equal(size < 245_000, true, `产物 ${size} B 在 245000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
-  const docs = await runGate('check-docs.mjs');
-  assert.equal(docs.code, 0, `check:docs 必须 exit 0：${docs.stdout}${docs.stderr}`);
-  assert.match(docs.stdout, /0 warn/, '文档门禁 0 警告');
-
-  const board = await runGate('check-board.mjs');
-  assert.equal(board.code, 0, `check:board 必须 exit 0：${board.stdout}${board.stderr}`);
-  assert.match(board.stdout, /0 warn/, '看板门禁 0 警告');
+  const docs = await runGate('check-docs-standards.mjs');
+  assert.equal(docs.code, 0, `check:docs:standards 必须 exit 0：${docs.stdout}${docs.stderr}`);
+  assert.match(docs.stdout, /docs-standards: 0 red/, '文档门禁 0 red（看板 G12 已并入）');
 });

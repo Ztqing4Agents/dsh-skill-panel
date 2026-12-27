@@ -136,7 +136,7 @@ const FIXTURE_VERSION = '1.0.0';
 /** H6 要读的 shell 产物所在的 asar 目录（`index-<hash>.js` 是 shell 本体）。 */
 const SHELL_DIR = 'dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/';
 
-/** H8 要读的包目录（`EX/` 记号的字面形态，见 `docs/reference/host-plugin-page.md` §1.1）。 */
+/** H8 要读的包目录（`EX/` 记号的字面形态，见 `docs/reference/host-plugin-page.md`「证据记号与 asar 读法」）。 */
 const EX_DIR = 'dsh/node_modules/@deepseek-ai/';
 
 /**

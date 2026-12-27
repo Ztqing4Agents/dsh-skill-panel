@@ -1,241 +1,79 @@
-# 调用流程（读侧）与未定事项
+# 调用流程：读侧与写侧
 
 > 类型：契约
-> 读者：要跟一次「打开面板 / 点开关 / 启动初始化 / 市场浏览」的完整路径，或要判断哪些行为还没定的人
-> 真源：`lib/routes.js`（装配入口）+ `lib/routes/{context,wrapper,skills,market,local}.js` + `lib/scan.js` + `src/client/app/runtime.ts`（合并 store / runtime）与 `src/client/app/coordinator.ts`（跨切片联动）的实际调用顺序
-> 更新触发：改读侧调用顺序、缓存策略、初始化时机，或某个未定事项有了结论时，同步改 §4 / §5；写侧在 `docs/contracts/flows-write.md`
+> 读者：要跟一次读/写完整调用顺序、副作用与失败跳转的人
+> 真源：`lib/routes.js`、`lib/routes/{wrapper,context,skills,market,local}.js`、`lib/scan.js`、`lib/market/install*.js`、`lib/local/index.js`、`src/client/app/runtime.ts`、`src/client/app/coordinator.ts`
+> 更新触发：改读/写侧调用顺序、缓存与初始化时机或失败处理路径时同步改本文件
 > 规模上限：300
-
-编号 §4 / §5 保持原值（原件见 `git show a8141eb:docs/system_design.md`）。2026-11-29 拆分：§4.6–§4.9（安装、更新、添加、卸载）迁入 `docs/contracts/flows-write.md`，编号不变。
 
 ## 范围
 
-读侧流程：打开/刷新（§4.1）、开关（§4.2）、Host 半部初始化（§4.4）、市场浏览与跨源搜索（§4.5），以及尚未定型的 §5。
+读侧与写侧的步骤顺序、谁调谁、副作用与失败跳转。入参白名单、错误码与阶段细节不在此复抄，按 [routes.md](routes.md)、[market.md](market.md)、[data-model.md](data-model.md) 与 [client.md](client.md) 的对应标题查阅。
 
-不覆盖：写侧四段路径（`docs/contracts/flows-write.md` §4.6–§4.9）。
+## 读侧流程
 
-## 条款
+### 打开与刷新
 
-### 4 调用流程
+1. 用户点侧栏「技能」→ `selectPanel('dsh-skill-panel')` → `renderSlot('main')` 挂载 `SkillsPage`。
+2. `PageStore.actions.loading()` 上屏骨架 → `SkillCenterApi.list()` 发 `GET api/dsh-skill-panel/list`。
+3. `guard()` 先做 loopback 围栏（不过即 `403 E_FORBIDDEN`），再进 `createSkillsRoutes`。
+4. 路由并行收集三份事实：`scanUserSkills`（自扫描，含 `symlink`/`realPath`/frontmatter）、`readLedger`（四台账只读，损坏降级留 diagnostics）、`snapshotRegistry(ctx.skills, cwd)`（附 rank）。
+5. `mergeCatalog` 先按 name 取 rank 最小者，再 `classifySkill` 判级、`buildGroups` 分三区；返回 `200 {code:'OK', data:ListPayload}`。
+6. 成功 `actions.ready(payload)` 渲染三分区 + 计数 + 页脚；首次失败且无缓存 `actions.failed(err)` 原位错误态 + 重试；刷新失败但已有缓存 `actions.refreshFailed(err)` 保留 payload + 刷新失败 toast。
+7. 手动刷新是原子轮次：列表重读 → 逐版检查 → 400ms 下限，进行中再点 early return；进度只由该轮写。
 
-#### 4.1 打开/刷新（list）
+### 开关
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as 用户
-    participant SH as Shell(SidebarRow/Layout)
-    participant PG as SkillsPage
-    participant ST as PageStore
-    participant API as SkillCenterApi
-    participant RT as RouteTable
-    participant SC as SkillScanner
-    participant LG as InstallLedger
-    participant RG as RegistryReader
-    participant CL as Classifier
+1. 用户点开关 → `onToggle(row, !row.enabled)` → `actions.pending(identityKey)`（不做乐观 UI，开关 disabled + `StateDot ongoing`）。
+2. `POST api/dsh-skill-panel/toggle` → `guard()` loopback + `mutating` Origin 校验 → `withWriteLock('local:<name>')`（锁忙 `429 E_INSTALL_BUSY`）。
+3. 锁内重新扫描（磁盘是唯一真源）：行不存在 `404 E_NOT_FOUND` → 软链 `409 E_SYMLINK_READONLY` → `row.path !== path` `409 E_STALE_PATH` → `isWithin` 不通过 `409 E_NOT_WRITABLE`。
+4. 身份通过：`setDisableModelInvocation` 算 `next` → `writeDisableFlag` 指纹（size/mtimeMs/ino/dev）→ 临时文件 `wx` + `fsync` + `rename` → 回读逐字节校验；校验失败回滚原字节报 `500 E_VERIFY_FAILED`。
+5. 成功 `actions.commit` 写 `payload.enabled`；失败 `actions.fail` 开关回弹 + 行内 `.skc_reason`。
+6. 内置行走 `POST provider-toggle`：固定写锁 `__provider_toggles__` → 重扫断言仍是 `builtin`/`provider-store` → 写 `$DSH_HOME/dsh-skill-panel/provider-toggles.json`，不碰任何技能文件。软链行前端根本不发请求，服务端拒绝是双保险。
 
-    U->>SH: 点击侧栏「技能」
-    SH->>SH: selectPanel('dsh-skill-panel')
-    SH->>PG: renderSlot('main', {entryKey:'dsh-skill-panel'})
-    PG->>ST: getSnapshot()
-    ST-->>PG: status='idle', payload=undefined
-    PG->>ST: actions.loading()
-    PG-->>U: 骨架（区标题占位 + 4 行）
-    PG->>API: list()
-    API->>RT: GET api/dsh-skill-panel/list
-    RT->>RT: isLoopbackRequest(req)  → false 则 403 E_FORBIDDEN
-    RT->>SC: scanUserSkills($DSH_HOME/skills)
-    SC-->>RT: ScanCandidate[]（含 symlink / realPath / frontmatter）
-    RT->>LG: readLedger(dshHome, skillsRoot)
-    LG-->>RT: LedgerFacts（缺失/损坏 → 空 + diagnostics）
-    RT->>RG: snapshotRegistry(ctx.skills, cwd)
-    RG-->>RT: {summaries(附 rank), complete}
-    RT->>CL: mergeCatalog({scanned, registry, ledger})
-    CL-->>RT: {groups, excluded, diagnostics}
-    RT-->>API: 200 {code:'OK', data:ListPayload}
-    API-->>PG: ListPayload
-    PG->>ST: actions.ready(payload)
-    PG-->>U: 三分区（内置 → 本地 → 已安装）+ 计数 + 页脚
-    alt 读取失败且无缓存
-        RT-->>API: 500 {code:'E_INTERNAL'}
-        API-->>PG: ApiError
-        PG->>ST: actions.failed(err)
-        PG-->>U: 原位错误（StateDot error + 文案 + 重试）
-    else 刷新失败但已有缓存
-        PG->>ST: actions.refreshFailed(err)  // 保留 payload
-        PG-->>U: 列表不变 + ToastHost 弹「刷新失败，请重试」
-    end
-```
+### Host 初始化
 
-#### 4.2 开关（本地 / 已安装真目录 / 内置 provider / 软链拒绝）
+`index.js` 的 `apply(ctx)` 用 `WeakSet<ctx>` 守重入；装配 `ctx.webServer.register` 全部 15 条 exact 路由（返回 disposer），注入 `slots`/`locale`/`uiWorkspace` 与 `ctx.effect` 释放；`makeRoutes` 按 `skills → market → local` 顺序装配并共享同一路由上下文。`ClientPlugin.apply` 依次注册字典、注入样式、挂侧栏行 / 主区 / overlay；`createAppRuntime()` 每 apply 建一套 store，`dispose()` 收尾。
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as 用户
-    participant SW as EnableSwitch
-    participant PG as SkillsPage
-    participant ST as PageStore
-    participant API as SkillCenterApi
-    participant RT as RouteTable
-    participant SC as SkillScanner
-    participant FM as FrontmatterCodec
-    participant AW as AtomicWriter
-    participant FS as SKILL.md
+### 市场浏览与跨源搜索
 
-    U->>SW: 点击开关
-    SW->>PG: onToggle(row, !row.enabled)
-    PG->>ST: actions.pending(identityKey)   // 不做乐观 UI
-    PG-->>U: 开关 disabled + StateDot(ongoing) + aria-live 播报
-    PG->>API: toggle({name, path, enabled})
-    API->>RT: POST api/dsh-skill-panel/toggle
-    RT->>RT: guard → loopback 围栏 → Origin 校验（写路由）→ 403 E_FORBIDDEN
-    RT->>RT: withWriteLock('local:<name>') → 锁忙 429 E_INSTALL_BUSY
-    RT->>SC: 重新扫描（磁盘是唯一真源；在锁内）
-    SC-->>RT: row' | undefined
-    alt row' 不存在
-        RT-->>API: 404 E_NOT_FOUND
-    else row'.symlink === true
-        RT-->>API: 409 E_SYMLINK_READONLY（不写任何字节）
-    else row'.path !== path
-        RT-->>API: 409 E_STALE_PATH（拒绝同名回退）
-    else 身份通过
-        RT->>FM: setDisableModelInvocation(bytes, !enabled)
-        FM-->>RT: {next, changed}
-        RT->>AW: writeDisableFlag(row'.path, !enabled, fingerprint)
-        AW->>FS: lstat / read / fstat
-        AW->>FS: 写 tmp → fsync → 指纹复核 → rename
-        AW->>FS: 回读逐字节校验
-        alt 校验失败
-            AW->>FS: 回滚原字节
-            AW-->>RT: E_VERIFY_FAILED
-            RT-->>API: 500 E_VERIFY_FAILED
-        else 成功
-            AW-->>RT: {path, disableModelInvocation}
-            RT-->>API: 200 {code:'OK', data:{name, enabled, modelInvocable, path}}
-        end
-    end
-    alt 成功
-        API-->>PG: ToggleResult
-        PG->>ST: actions.commit(identityKey, enabled)
-        PG-->>U: 开关新状态（下一次 list 亦一致）
-    else 失败
-        API-->>PG: ApiError{code}
-        PG->>ST: actions.fail(identityKey, code)
-        PG-->>U: 开关回弹 + 行内 .skc_reason（按 code 取 i18n 文案）
-    end
-```
+1. `market/bootstrap?source=<scope>` 取分类表与该 scope 的计数（10 分钟缓存，只算被问那一档）。
+2. `market/list` 按 scope/keyword/category/sort/cursor 走 `parseQuery` 白名单 → `market/list` 适配器 → `lib/market/upstream.js` 唯一出口 → `normalize.js` 兜底 → 返回 `SourcePage`。
+3. 列表自带 `iconUrl` 直接渲染；已安装行由 `syncIcons` 收进下一批 `POST market/icons`，按 `source` 分组并行、按 items 原序出 `{icons, names}`。
+4. `market/detail` 按 `detail` 端点 + `/files` + `/file?path=SKILL.md` 读概览与清单（短稿优先、回落译本/原文/summary）；`market/versions` 不缓存、解析后按 `local:<name>` 锁只填空 `publisherId`。
+5. 任何筛选变化清游标与 items；`updated` 排序页内 `sortByUpdatedDesc` 只把 `null` 时间挪页尾，不跨页归并。
 
-- **内置行（provider 开关）**：`POST provider-toggle` → 归一化 `(provider,name)` → 持固定写锁 key `__provider_toggles__`（`PROVIDER_TOGGLES_LOCK_KEY`，锁忙 `429 E_INSTALL_BUSY`）→ 重新 `collect` 断言该身份仍是 `partition:'builtin'` 且 `readonlyReason:'provider-store'` → 写自有存储 → 返回 `{disabled}`。**没有路径可校验，也没有文件被碰**。
-- **软链行**：客户端**根本不发请求**（`row.writable === false` ⇒ 不渲染 `EnableSwitch`，渲染 `ReadonlyTag`）；服务端仍保留拒绝（双保险），错误码 `E_SYMLINK_READONLY`，前端文案 `error.E_SYMLINK_READONLY`。
+## 写侧流程
 
-#### 4.4 初始化（Host 半部）
+### 市场安装
 
-```mermaid
-sequenceDiagram
-    participant L as cordis Loader
-    participant H as HostPlugin(index.js)
-    participant WS as ctx.webServer
-    L->>H: apply(ctx, config)
-    H->>H: dshHome = config.dshHome ?? $DSH_HOME ?? ~/.dsh
-    H->>H: skillsRoot = dshHome/skills
-    H->>H: makeRoutes(ctx, {dshHome, skillsRoot, registry: ctx.skills, sessions: ctx.sessions})
-    H->>WS: ctx.effect(() => routes.map(r => ctx.webServer.register(r)))
-    WS-->>H: disposer[]
-    Note over H,WS: 重复注册同路径会 throw（宿主契约），故 apply 必须幂等
-```
+1. 用户点「安装」→ 确认弹窗 → `POST market/install`（body 只有 `{source, owner, slug, version}`）。
+2. `guard()` + 参数白名单 + `source` 在注册表 → `install()` 持市场身份锁 `source:owner:slug`（全局满 2 立即 `429 E_INSTALL_BUSY`）。
+3. `plan()` 定版本与清单 → `fetchFile` 只下 `SKILL.md` 比 `size`/`sha256` → `parseFrontmatter.name` 过 `isSkillName` → I6 冲突检查 → `.skc-install-*` 临时目录。
+4. 4 路并发写其余文件（逐文件 `isSafeRelativePath` + `wx` + `fsync`）→ 写 `_meta.json` v2 八键 → `mkdir` 占位 + `rename` 落位 → 回读断言 → 写自有台账。
+5. 成功卡片转「已安装」、「我的」标脏；任一步失败 `finally` 必删临时目录、不写台账（唯一例外：台账写失败保留目录报 `500 E_INSTALL_IO`）。阶段与失败码见 [market.md](market.md) 的「安装阶段与失败码」。
 
-单实例守卫：`apply` 里若检测到同名路由已存在（重复加载同一包），第二次注册会抛错并打断启动 —— 因此 `index.js` 用模块级 `WeakSet<ctx>` 记已挂载的上下文：同一 ctx 再次 `apply` 是 no-op，不同 ctx 可各自挂载，effect cleanup 时删除该 ctx 以便 dispose 后重挂（`PROF/@linxin666/dsh-client-ui-skill-explorer/lib/index.js` 的 `mountOnce(...)` 是同一目的的更完整实现）。
+### 更新检测与覆盖安装
 
-#### 4.5 市场浏览与跨源搜索
+1. 检测对象 `detectionTargets` 按 identity 去重，只取 `installed` 中 `upstream !== null`、`symlink !== true`、`version` 非空的行。桌面侧栏自动检查按会话内 5 分钟 TTL 与在飞去重；手动刷新与「重新检查」强制重查。
+2. `checkVersions` 缓存 `{phase:'checking'}` → `{phase:'done', list, checkedAt, installed}`；候选只与 `row.version` 比相等，不排序、不筛预发布；失败在 TTL 内也是答案，一行失败不影响其余行。
+3. available 且非软链时点更新 → `UpdateConfirm` → `POST market/update`（不带身份字段，body 只带 `{source, owner, slug, version, name, path}`）。
+4. 路由层 P0–P7 顺序校验（重扫、软链、路径、越界、source/slug 逐字相等、版本相等、目录键 `local:<name>` 写锁）→ `update(ref, target)` 的 U1–U10（预取声明名、暂存、元数据、启用状态搬运、交换前回读、两次 rename 原子交换、落位回读、台账、清理备份）。
+5. 成功写回版本与 checks；动手前失败 `E_INSTALL_IO` 或上游码；动过后三码区分 `E_UPDATE_RESTORED`、`E_UPDATE_LOST`、`E_UPDATE_UNCONFIRMED`。备份不自动回灌。
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor U as 用户
-    participant MP as MarketPanel
-    participant ST as store.market
-    participant API as SkillCenterApi
-    participant RT as 路由 market/bootstrap|list
-    participant SRC as sources 适配器
-    participant IO as upstream(io)
-    participant NH as normalize.js
-    participant MM as domains/market/model.ts
+### 添加技能
 
-    U->>MP: 切到「发现」页签
-    MP->>ST: 记 boot=loading
-    MP->>API: marketBootstrap()
-    API->>RT: GET market/bootstrap
-    RT->>SRC: skillhub.categories(io)（10min 缓存，6s 超时）
-    alt 分类读不到
-        SRC-->>RT: {items:[], ok:false}
-        Note over RT: 仍 200：categoriesOk:false，列表照常
-    end
-    RT-->>API: 200 {sources[], categories[], categoriesOk, total, countsOk}
-    API-->>MP: descriptors → 来源筛选项由数据渲染
+1. 添加弹窗提交一条 `spec` → `POST add`（`{spec}`，≤64 KiB）→ `classifyAddSpec` 分本机路径或 GitHub 形态。
+2. path 形态走 S0–S12：路径展开与 `lstat` → 目录与 `SKILL.md` 检查 → 声明名 `isSkillName` → 同名与影子拒 → 写锁 → 源目录清点 → 临时目录复制 → `rename` 落位 → 回读断言；不写台账。
+3. GitHub 形态走 G0–G5 再并入 S5–S12：自建 env 浅克隆到 `.skc-clone-*` → `locateSkillDir` 定位 → 并入公共落位段并由 S12 写自有台账；`finally` 必删 `.skc-clone-*` 与 `.skc-install-*`。
+4. 成功 `addApplied` + `load('refresh')`，不自动切页签或开详情；失败回 idle、显示 `error.E_*` 且保留输入。守卫与不变式见 [routes.md](routes.md) 的「添加与卸载的守卫与不变式」。
 
-    MP->>ST: 记 filters（source=skillhub, sort=recommended）
-    MP->>API: marketList({source:'skillhub',…})（一次只看一个来源：切换菜单才换源）
-    API->>RT: GET market/list?source=…&sort=…&limit=12(&cursor)
-    RT->>SRC: search(q) 当 keyword 非空，否则 list(q)
-    SRC->>IO: getJson(白名单过的 URL)
-    IO-->>SRC: JSON（超时 10s / 体积上限）
-    SRC->>NH: 原始条目 → MarketItem
-    NH-->>SRC: items（缺 = null）
-    SRC-->>RT: {items, next, total}
-    RT-->>API: 200 {sourceId, sort, keyword, category, items, next, total}
-    API-->>MP: 单源一页
-    MP->>MM: mergeBatches([{sourceId,items}…], {existing})
-    MM-->>MP: 按源拼接 / 去重后的列表
-    MP-->>U: 首屏骨架 → 卡片网格（先画字母头像，不等图标）
+### 卸载技能
 
-    opt 页面上有缺图标的条目（两个页签共用一条循环，非阻塞）
-        MP->>ST: iconSeeds(market) 先播种：列表里 iconUrl 非空、图标缓存还没有该键的条目<br/>（marketIconsSeeded，不写 iconsTried）
-        MP->>ST: nameSeeds(market) 同步播种标题：列表 displayName 非空、names 还没有该键<br/>（marketNamesSeeded，同样不写 iconsTried）；两者任一非空 ⇒ 播完 return，等下一轮
-        Note over MP: 播种是本地动作，写完缓存会再触发一轮 effect，那一轮才走网络<br/>所以「从市场装 SkillHub 技能 → 切已安装」是 0 次请求
-        Note over MP: 候选 = iconBatch(payload, market)：市场半边是 ClawHub 无图条目，<br/>已安装半边是 row.upstream 有身份却还没问过的行；坏 owner/slug 跳过；每源 ≤12、总 ≤24
-        alt 「我的」页签（默认页签，市场面板根本没挂）
-            MP->>API: marketIcons({items:[{source,owner,slug}…]})
-            API->>RT: POST market/icons（混源，Host 分组分发）
-            RT-->>API: { icons: { "source:owner:slug": url|null }, names: { …: title|null } }
-            API-->>MP: 每个身份的 url 与上游标题（各自可为 null）
-            MP->>ST: marketIconsReady（null 也记 iconsTried）+ marketNamesReady（null 忽略）
-            MP-->>U: 已安装行的字母瓦片换成市场那张图；拿不到就保持字母
-        end
-        MP->>API: marketIcons({source:'clawhub', items:[{owner,slug}…]}) ≤24 条
-        API->>RT: POST market/icons
-        RT-->>API: { icons: { "clawhub:owner:slug": url|null } }
-        API-->>MP: 每个 id 的 url 或 null
-        MP->>ST: marketIconsReady（null 也记进 iconsTried，同一 id 只问一次）
-        MP-->>U: 有图的卡片把字母换成图；没图的保持字母（失败静默，不弹错）
-    end
-
-    alt 该请求 rejected（503/502/504）
-        MP->>ST: marketListFailed
-        MP-->>U: 整页错误态 + 重试（不显示空态：空 ≠ 失败；单源没有「部分源失败」中间态）
-    end
-
-    U->>MP: 输入关键词（250ms 防抖）/ 回车（立即）/ 清空（立即）
-    MP->>ST: keyword 变化 → 清分页
-    Note over MP,ST: 请求中保留旧 items —— 刷新、搜索、切筛选都一样，不换骨架
-
-    U->>MP: 触底（距底 200px）
-    MP->>API: 当前源 cursor !== null 才发一次（cursor 原样回传）
-    Note over MP: next === null 即到底，显示「没有更多了」
-```
-
-四条分支与两条失败分支的判据：切来源 / 切分类 / 切排序 / 换关键词 ⇒ 都清 `pages/cursors/exhausted/detail` 并重拉第一页，且都**保留 `items`**（旧列表直出、不换骨架），`scrollTop` 按 `docs/contracts/client.md` §3.9.1 的落点复位到 **0**（筛选一变就是新查询，不保留原位置；**页头刷新随 U20 撤除，市场页没有这个驱动**，别照着别的页签把入口补回来）；答案落地时整表替换（首屏重取不带 `existing`）；**首屏失败按有没有可回填的快照分两支**（快照按 `source|category|sort|keyword` 存、会话内 LRU 8，见 `docs/contracts/client.md` §3.9.1）：本查询**没有**可回填的快照（从未成功过，或上次成功是空列表）⇒ 整页错误态 + 重试；本查询**有非空快照** ⇒ 保留上次的结果、列表上方只加一行「刷新失败，请重试」的陈旧行，卡片不换骨架也不回顶部；追加失败 ⇒ 已有卡片留着，尾部给「重试」（`market/list` 用 HTTP 状态码表达失败，见 `docs/contracts/market-routes.md` §3.7.2）。市场一次只看一个来源，所以没有「部分源失败」这一支。
-
-### 5 待明确事项
-
-> 详细取舍与验证方法见 `docs/contracts/decisions.md` 的「待明确 / 假设」一节。这里只列**影响实现顺序**的三项。
-
-| # | 事项 | 现行采用 | 影响 |
-| --- | --- | --- | --- |
-| D1 | `SkillSummary` 不暴露 `rank` | 用 `source`/`provider` 反推（1.4.3），第三方 provider 一律按 600 | 只有当某个 provider 自报 rank ≠ 600 时，同名裁决可能与模型实际拿到的不一致；验证方法见文末 A1/A2 |
-| D2 | PRD 两句「rank 小者胜」与「内置永远胜出」在 bundled(600) vs user(400) 时互斥 | 取 **rank 小者胜**，理由见 `docs/contracts/decisions.md` Q-B | 若用户坚持「内置永远显示为内置」，需要在 `mergeCatalog` 里加一条覆盖规则，改动 1 个函数 |
-| D3 | 页头停靠用「克隆量测 + 插值」在真机上是否稳定 | 照 port 宿主实现 | 若抖动，降级阶梯：① 去掉逐部件插值，只保留 sticky + `data-compact` 的 padding/分隔线切换；② 再不行退回纯 `position:sticky` + 静态 28px。每一级都要在真机对着宿主插件页比对后再决定 |
+1. 详情页头 `.skc_detailActions` 第二位且 `deletable(row)` 为真时点卸载 → `DeleteConfirm`（显示技能目录）→ 先关弹窗再 `POST remove`（`{name, path}`）。
+2. D0–D9：body 对象 → `isSkillName` → 重扫定位行 → 软链 `409 E_SYMLINK_READONLY` → `row.path === null` 或没带 `path` `409 E_NOT_WRITABLE` → `row.path !== path` `409 E_STALE_PATH` → 目录是技能根直接子目录且非软链 → 共用写锁 → 递归删目录 → 清台账同名一条（失败仍是 `200`、`data.ledger:'kept'`）。
+3. 先删目录后清台账：目录删不掉时台账未动；成功 `closeDetail()` + `load('refresh')` + `marketInstalledStale()`、无成功 toast、`detailSeqRef++` 退欢迎态；失败留详情 `.skc_reason`，`E_STALE_PATH` 重扫。
 
 ## 验收
 
-`test/client/api.test.mjs`（请求形状）、`test/routes/routes.test.mjs`（真实落盘到临时目录）、`test/client/state.test.mjs`（pending → commit / fail）、`test/routes/index.test.mjs`（初始化与 `ctx.effect` 释放）。
+`npm run check`、`npm test`；`test/routes/**` 与 `test/unit/market-install.test.mjs`、`test/unit/market-concurrency.test.mjs` 守各写路径的锁、顺序、回滚与失败码，真机分层见 [architecture.md](architecture.md) 的「测试与验收分层」。

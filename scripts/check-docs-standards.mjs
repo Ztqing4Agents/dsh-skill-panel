@@ -1,34 +1,28 @@
 #!/usr/bin/env node
-/*
- * ⚠ 原样副本：不要在本仓改它的判据。
- *
- * 来源：dev-docs-standards 规范自带的文档门禁（G1–G14），`<skill>/scripts/check-docs.mjs`；
- * 取用时上游那份的 sha256 = bf33949d36b9a0c775db082f4710f847e06fe96a6cf0606b9d681990946f38db（135903 B）。
- * 升级方式＝从新版规范里**整份重新复制覆盖**，本文件只允许改这段说明。
- * 本仓的特殊约定（豁免清单 / 白名单 / 行数阈值）一律写仓库根的 `.docs-standards.json`，不写进判据。
- * 这一份是标准门禁第二意见，已并入 `npm run check`（G14 清零后启用），也可单独跑 `npm run check:docs:standards`。
- */
 /**
  * check-docs.mjs —— dev-docs-standards 的文档门禁参考实现（G1–G14）。
  *
- * 零第三方依赖：只用 Node 18+ 内置模块（node:fs / node:path / node:os /
- * node:child_process），ESM 单文件可执行。
+ * 零第三方依赖：只用 Node 18+ 内置模块（node:fs / node:path /
+ * node:child_process），纯 ESM。运行时只在本文件；自测夹具与用例拆到同目录的
+ * `check-docs.selftest.mjs`，由 `--selftest` 动态加载（业务仓只 vendored 本文件时
+ * 需一并复制自测文件，否则 --selftest 会提示并退出 1）。
  *
  * CLI：
  *   node scripts/check-docs.mjs [--root <dir>] [--json] [--selftest] [--help]
  *
  *   --root <dir>   被检查的仓库根，默认 process.cwd()
  *   --json         输出 { red, warn, skip } 三个数组，元素为 {file,line,gate,message}
- *   --selftest     只跑内置自测（在 os.tmpdir() 建临时夹具），不检查任何真实仓库
+ *   --selftest     动态加载同目录 check-docs.selftest.mjs 跑内置自测（在 os.tmpdir()
+ *                  建临时夹具），不检查任何真实仓库
  *   --help         打印用法
  *
  * 退出码：有任何 red → 1；否则 0。参数错误 → 2。
  *
- * 文件分五段：常量 / 解析 / 各闸 / 报告 / 自测。改门禁时先看 LIMITS 与 GATES。
+ * 本文件分四段：常量 / 解析 / 各闸 / 报告；自测在 check-docs.selftest.mjs。
+ * 改门禁时先看 LIMITS 与 GATES。
  */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -40,12 +34,16 @@ import { fileURLToPath } from 'node:url';
 /**
  * 所有「数字型判据」的唯一出处（文档里「阈值集中在 LIMITS」即指本节）。
  *
- * 前五项可被仓库根 `.docs-standards.json` 的 `limits` 覆盖；
+ * 行数阈值（agents / readme / boardTodo / boardTotal / boardDoneWindow）、
+ * 字节阈值（agentsBytes / contractBytes / specBytes / referenceBytes）与单行长度阈值
+ * （maxLineLength）可被仓库根 `.docs-standards.json` 的 `limits` 覆盖（非法值忽略、回退默认）；
  * `headerCap` 与 `referenceStaleDays` 是规范本身的固定档位，不可配置。
  */
 const LIMITS = Object.freeze({
   /** AGENTS.md 行数上限（G10，warn）。 */
   agents: 100,
+  /** AGENTS.md 字节数上限，UTF-8（G10，warn）。 */
+  agentsBytes: 6144,
   /** README.md 行数上限（G13，warn）。 */
   readme: 120,
   /** 看板待办表行数上限（G12，warn）。 */
@@ -54,6 +52,14 @@ const LIMITS = Object.freeze({
   boardTotal: 70,
   /** 看板活跃「已完成」表保留窗口，超出该归档（G12，warn）。 */
   boardDoneWindow: 12,
+  /** 契约字节数上限，UTF-8（G11，warn）；对应 limits.contractBytes。 */
+  contractBytes: 15360,
+  /** 规范字节数上限，UTF-8（G11，warn）；对应 limits.specBytes。 */
+  specBytes: 20480,
+  /** 参考字节数上限，UTF-8（G11，warn）；对应 limits.referenceBytes。 */
+  referenceBytes: 30720,
+  /** 正文/表格单行长度上限（Unicode 码点，剥围栏与纯 URL 后计；G10/G11，warn）。 */
+  maxLineLength: 400,
   /** 头注 `规模上限:` 的合法取值，按 `类型:` 分档（G3 判红 / G11 判超限，warn）。 */
   headerCap: Object.freeze({ 契约: 300, 规范: 400, 参考: 600 }),
   /** 参考类 `采集日期` 的保鲜天数，超过只告警（G5，warn）。 */
@@ -91,8 +97,14 @@ const ENUMS = Object.freeze({
   headerRequired: Object.freeze(['读者', '真源', '更新触发', '规模上限']),
   /** G2：参考类额外必填键。 */
   headerReferenceRequired: Object.freeze(['采集日期', '来源版本']),
-  /** G4：契约类必填章节。 */
-  contractSections: Object.freeze(['范围', '条款', '验收']),
+  /** G4：契约「范围说明」的二级标题前缀（`## 范围`）；否则要看首个 `##` 前的导语正文。 */
+  contractScopePrefix: '范围',
+  /** G4：契约「验收/验证入口」的二级标题前缀（`## 验收…` 或 `## 验证…`）。 */
+  contractVerifyHeadingPrefixes: Object.freeze(['验收', '验证']),
+  /** G4：`真源:` 头注里可证明「可执行验证」的命令名（行内代码开头，或后接 ASCII 参数）。 */
+  contractVerifyCommands: Object.freeze(['npm', 'npx', 'pnpm', 'yarn', 'node', 'pytest', 'vitest', 'curl']),
+  /** G4：`真源:` 里可证明「可执行验证」的校验/测试脚本文件名主干关键词（需搭配脚本扩展名）。 */
+  contractVerifyScriptKeywords: Object.freeze(['verify', 'validate', 'check', 'test', 'spec', 'selftest', 'lint', 'audit', 'gate']),
   /** G12：待办 / 挂起表表头（列名固定，顺序固定）。 */
   boardTodoHeader: Object.freeze(['ID', 'P', '事项', '状态', '下一步', '依据', '最后动']),
   /** G12：已完成表表头（归档区沿用同一套）。 */
@@ -127,6 +139,16 @@ const CONFIG_NAME = '.docs-standards.json';
 const WORK_DIR = '.agents/work';
 const BOARD_REL = `${WORK_DIR}/BOARD.md`;
 const BOARD_ARCHIVE_REL = `${WORK_DIR}/BOARD-archive.md`;
+
+/**
+ * G11 字节阈值的配置键：按头注 `类型:` 取对应档位（`limits` 里的键名）。
+ * 类型未知（无头注 / 非法取值）时不做字节判定，交给 G2 判红。
+ */
+const BYTE_LIMIT_KEYS = Object.freeze({
+  契约: 'contractBytes',
+  规范: 'specBytes',
+  参考: 'referenceBytes',
+});
 
 /* ============================================================================
  * 二、解析
@@ -172,7 +194,8 @@ function usage() {
     '',
     '  --root <dir>   被检查的仓库根，默认当前目录',
     '  --json         机器可读输出 {red,warn,skip}',
-    '  --selftest     只跑内置自测（临时夹具仓库），不检查真实仓库',
+    '  --selftest     动态加载同目录 check-docs.selftest.mjs 跑内置自测（临时夹具仓库），不检查真实仓库；',
+    '                 仅 vendored 本文件而未带自测文件时提示并退出 1',
     '  --help         打印本用法（含闸清单）',
     '',
     `闸清单: ${Object.keys(GATES).join(' ')}`,
@@ -182,6 +205,7 @@ function usage() {
     '输出契约: <相对路径>:<行号> G<n> <red|warn> <一句话原因>',
     '          docs-standards: <red> red, <warn> warn, <skip> skip',
     '退出码:   有 red → 1，否则 0；参数错误 → 2',
+    '文件组成: check-docs.mjs（运行时门禁）+ check-docs.selftest.mjs（--selftest 夹具与用例，需同目录）',
   ].join('\n');
 }
 
@@ -255,10 +279,15 @@ function loadConfig(root) {
     idPrefixes: [...DEFAULT_CONFIG.idPrefixes],
     limits: {
       agents: LIMITS.agents,
+      agentsBytes: LIMITS.agentsBytes,
       readme: LIMITS.readme,
       boardTodo: LIMITS.boardTodo,
       boardTotal: LIMITS.boardTotal,
       boardDoneWindow: LIMITS.boardDoneWindow,
+      contractBytes: LIMITS.contractBytes,
+      specBytes: LIMITS.specBytes,
+      referenceBytes: LIMITS.referenceBytes,
+      maxLineLength: LIMITS.maxLineLength,
     },
     descriptionSource: DEFAULT_CONFIG.descriptionSource,
   };
@@ -306,7 +335,12 @@ function loadConfig(root) {
   if (raw.limits && typeof raw.limits === 'object' && !Array.isArray(raw.limits)) {
     for (const key of Object.keys(info.limits)) {
       const value = raw.limits[key];
-      if (Number.isFinite(value) && value > 0) info.limits[key] = Math.floor(value);
+      // 只接受正的有限数字：字符串（哪怕是 "20"）、0 / 负数、null、布尔、NaN、Infinity 一律忽略，
+      // 回退到已写入 info.limits 的内置默认值；向下取整后仍须 > 0（0.5 这类小数不会变成 0 的极限值）。
+      if (Number.isFinite(value) && value > 0) {
+        const floored = Math.floor(value);
+        if (floored > 0) info.limits[key] = floored;
+      }
     }
   }
   if (Array.isArray(raw.disabledGates)) {
@@ -515,6 +549,8 @@ function getDoc(ctx, rel) {
   const lines = normalized.split('\n');
   const trailingNewline = lines.length > 1 && lines[lines.length - 1] === '';
   const lineCount = trailingNewline ? lines.length - 1 : lines.length;
+  // 体量按 UTF-8 字节计（G10/G11 的字节阈值）：与磁盘上的磁盘占用无关，只看内容本身。
+  const byteLength = Buffer.byteLength(normalized, 'utf8');
   const masked = maskFences(lines);
   const headerNote = parseHeaderNote(lines);
   const rawType = headerNote.has('类型') ? headerNote.get('类型').value : null;
@@ -529,6 +565,7 @@ function getDoc(ctx, rel) {
     lines,
     masked,
     lineCount,
+    byteLength,
     headings: parseHeadings(masked),
     headerNote,
     rawType,
@@ -1006,8 +1043,107 @@ function gateG3(ctx) {
   }
 }
 
+/** 脚本类扩展名（G4 判断「真源」里的校验/测试脚本路径用）。 */
+const VERIFICATION_SCRIPT_EXT = 'mjs|cjs|js|jsx|ts|tsx|mts|cts|sh|bash|zsh|py|rb|go|ps1|bat|cmd';
+/** 以脚本扩展名结尾的文件名（不区分大小写）。 */
+const VERIFICATION_SCRIPT_RE = new RegExp(`\\.(?:${VERIFICATION_SCRIPT_EXT})$`, 'i');
+/** 去掉扩展名后的文件名主干里，校验/测试关键词要出现在边界（开头或 `-_.` 之后）。 */
+const VERIFICATION_STEM_RE = new RegExp(
+  `(?:^|[-_.])(?:${ENUMS.contractVerifyScriptKeywords.join('|')})(?:$|[-_.])`,
+  'i',
+);
+/** 测试目录名（路径的目录段）。 */
+const TEST_DIR_NAMES = Object.freeze(['test', 'tests', '__tests__']);
+
 /**
- * G4 必填章节：契约必须有 范围 / 条款 / 验收 三节；规范至少要有一个含「验收」的 `##` 章节。
+ * G4「验收/验证入口」判据之一：`真源:` 头注值里是否真的指向可执行验证。
+ *
+ * 命中任一条即可：
+ * 1. **命令**：`npm / npx / pnpm / yarn / node / pytest / vitest / curl`（小写）后接参数。
+ *    - 行内代码里的命令（`` `npm test` ``、`` `$ node scripts/check-docs.mjs --root .` ``，
+ *      允许 `&&` / `||` / `;` / `|` 串联多段，逐段判）；
+ *    - 裸文本里的命令须后接一个「像参数」的 token（flag `-x` / 路径 `./a` / ASCII 子命令 `test`），
+ *      避免把中文散文里的「node 版本」「npm 安装」误当命令。
+ * 2. **测试文件 / 校验脚本路径**（反引号内外均可）：
+ *    - 以脚本扩展名结尾，且去掉扩展名后的文件名主干在边界处含关键词
+ *      `verify / validate / check / test / spec / selftest / lint / audit / gate`
+ *      （如 `scripts/check-docs.mjs`、`demo.test.js`、`test_demo.py`、`verify.sh`）；
+ *    - 或路径的目录段含 `test` / `tests` / `__tests__`（如 `tests/unit.mjs`、`src/__tests__/a.js`）。
+ * 含占位符（`<` `{` `*` `…`）的示例路径不算；只提文档、符号名（如 `` `demo.js` 里的 `demo()` ``）不算。
+ * @param {string} rawValue `真源:` 头注的值
+ * @returns {boolean}
+ */
+function truthHasExecutableVerification(rawValue) {
+  const value = String(rawValue || '');
+  if (value.trim() === '') return false;
+
+  // 1) 命令
+  const commands = ENUMS.contractVerifyCommands.join('|');
+  const inlineCommandRe = new RegExp(`^(?:\\$\\s*)?(?:${commands})\\s+\\S`);
+  const spanRe = /`([^`]+)`/g;
+  let match;
+  while ((match = spanRe.exec(value)) !== null) {
+    for (const part of match[1].split(/\s*(?:&&|\|\||;|\|)\s*/)) {
+      if (inlineCommandRe.test(part.trim())) return true;
+    }
+  }
+  // 裸文本：先抹掉行内代码，避免把已判过的或符号名当命令
+  const plain = value.replace(/`[^`]*`/g, ' ');
+  const plainCommandRe = new RegExp(`(?:^|[\\s（(、，,；;：:])(?:${commands})\\s+([^\\s，。；;）)】]+)`, 'g');
+  while ((match = plainCommandRe.exec(plain)) !== null) {
+    if (/^(?:-{1,2}[\w-]+|[@\w][\w./@:@-]*)$/.test(match[1])) return true;
+  }
+
+  // 2) 测试文件 / 校验脚本路径
+  const tokens = value.split(/[`\s、，,；;：（()）\[\]【】"'<>]+/);
+  for (const rawToken of tokens) {
+    const token = rawToken.replace(/[。.!！?？:：]+$/u, '').replace(/\\/g, '/');
+    if (!token || /[<>{}*…]/.test(token)) continue; // 占位示例（`scripts/check-*.mjs`）不算
+    if (!VERIFICATION_SCRIPT_RE.test(token)) continue;
+    const segments = token.split('/').filter(Boolean);
+    const base = segments[segments.length - 1];
+    const stem = base.replace(VERIFICATION_SCRIPT_RE, '');
+    if (VERIFICATION_STEM_RE.test(stem)) return true;
+    if (segments.slice(0, -1).some((seg) => TEST_DIR_NAMES.includes(seg.toLowerCase()))) return true;
+  }
+  return false;
+}
+
+/**
+ * G4「范围说明」判据之一：头注与 `#` 标题之后、第一个 `##` 之前是否有非空导语。
+ *
+ * 计入导语：围栏代码块与 HTML 注释之外、不是标题、不是 `>` 头注引用行的第一个非空行。
+ * 不算导语：YAML frontmatter、`#` 标题、`>` 头注/引用块、`###` 及更深的子标题、空行、HTML 注释。
+ * @param {object} doc
+ * @returns {boolean}
+ */
+function contractHasLeadParagraph(doc) {
+  const lines = proseLines(doc);
+  let index = 0;
+  if (lines.length > 0 && lines[0].trim() === '---') {
+    let cursor = 1;
+    while (cursor < lines.length && lines[cursor].trim() !== '---') cursor += 1;
+    if (cursor < lines.length) index = cursor + 1;
+  }
+  for (; index < lines.length; index += 1) {
+    const trimmed = lines[index].trim();
+    if (trimmed === '') continue;
+    if (/^#{1,2}\s/.test(trimmed) && !/^#\s/.test(trimmed)) return false; // 遇到第一个 `##`：导语窗口结束
+    if (/^#{1,6}\s/.test(trimmed)) continue; // `#` 标题 / 子标题
+    if (trimmed.startsWith('>')) continue; // 头注引用块不是导语
+    return true;
+  }
+  return false;
+}
+
+/**
+ * G4 必填章节：
+ * - 契约：`##` 章节可按领域自由划分（不再强制 `## 条款`），但必须同时具备：
+ *   1) 范围说明：存在以「范围」开头的 `##` 章节，或头注/`#` 标题之后、第一个 `##` 之前有非空导语；
+ *   2) 验收/验证入口：存在以「验收」或「验证」开头的 `##` 章节，或 `真源:` 头注指向可执行验证
+ *      （判据见 truthHasExecutableVerification）。
+ * - 规范：至少一个含「验收」的 `##` 章节。
+ * - 参考：不强制章节。
  * @param {object} ctx
  */
 function gateG4(ctx) {
@@ -1017,11 +1153,30 @@ function gateG4(ctx) {
     if (doc.missing || !doc.type) continue;
 
     if (doc.type === '契约') {
-      for (const section of ENUMS.contractSections) {
-        const found = doc.headings.some(
-          (h) => h.level === 2 && (h.text === section || h.text.startsWith(`${section} `) || h.text.startsWith(`${section}　`)),
+      const level2 = doc.headings.filter((h) => h.level === 2);
+      const hasScopeHeading = level2.some((h) => h.text.startsWith(ENUMS.contractScopePrefix));
+      if (!hasScopeHeading && !contractHasLeadParagraph(doc)) {
+        report.add(
+          'G4',
+          'red',
+          rel,
+          1,
+          '契约缺范围说明：既没有「## 范围」章节，也没有头注之后、第一个 ## 之前的非空导语',
         );
-        if (!found) report.add('G4', 'red', rel, 1, `契约缺必填章节：## ${section}`);
+      }
+      const hasVerifyHeading = level2.some(
+        (h) => ENUMS.contractVerifyHeadingPrefixes.some((prefix) => h.text.startsWith(prefix)),
+      );
+      const truthEntry = doc.headerNote.get('真源');
+      const hasTruthEntry = Boolean(truthEntry && truthHasExecutableVerification(truthEntry.value));
+      if (!hasVerifyHeading && !hasTruthEntry) {
+        report.add(
+          'G4',
+          'red',
+          rel,
+          1,
+          '契约缺验收/验证入口：需「## 验收」或「## 验证」章节，或「真源:」头注指向可重跑命令、测试文件或校验脚本',
+        );
       }
       continue;
     }
@@ -1508,7 +1663,57 @@ function gateG9(ctx) {
 }
 
 /**
- * G10 AGENTS 体量：行数 > LIMITS.agents → warn（超了说明有人在塞契约内容）。
+ * 剥掉「纯 URL」后再计单行长度（反压行判据，G10/G11 共用）。
+ *
+ * - 输入必须是已经过 `maskFences` 的正文行（围栏代码块已清空、行号 1:1 保留）；
+ *   调用方用 `proseLines(doc)` 取行（已在 masked 基础上清空 HTML 注释）。
+ * - `https?://\S+` 整段去掉（或替换为占位）：纯 URL 行、只含 URL 的验证列剥完为空/极短，不会误报；
+ * - 但只剥 URL 本身，正文与 Markdown 链接的**文字**、表格其余单元格照常计长——
+ *   `[很长很长的链接文字](https://…)` 里的中文长文不会被豁免。
+ * - 长度按 Unicode 码点计（`[...text].length`），CJK 与 emoji 各算 1 个字符。
+ * @param {string} line
+ * @returns {number}
+ */
+function visibleLineLength(line) {
+  const stripped = String(line).replace(/https?:\/\/\S+/gi, ' ');
+  return [...stripped].length;
+}
+
+/**
+ * 逐行找「疑似压行绕门禁」的超长正文/表格行：单行可读字符数 > maxLen 就告警（warn，逐行带行号）。
+ * 只查正文/表格（围栏代码块与 HTML 注释已清空），纯 URL 不参与计长。
+ * @param {object} ctx
+ * @param {object} report
+ * @param {'G10'|'G11'} gate
+ * @param {object} doc
+ * @param {string} rel 报错里的文件路径
+ * @returns {number} 命中条数
+ */
+function reportLongLines(ctx, report, gate, doc, rel) {
+  const maxLen = ctx.config.limits.maxLineLength;
+  const lines = proseLines(doc);
+  let hits = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i]) continue;
+    const length = visibleLineLength(lines[i]);
+    if (length <= maxLen) continue;
+    hits += 1;
+    report.add(
+      gate,
+      'warn',
+      rel,
+      i + 1,
+      `${rel} 单行长度 ${length} 字符 > 反压行上限 ${maxLen} 字符（剥离围栏代码块与纯 URL 后按码点计，疑似压行绕门禁，请拆行）`,
+    );
+  }
+  return hits;
+}
+
+/**
+ * G10 AGENTS 体量（warn，三项独立判定，可同时命中）：
+ * 1. 行数 > limits.agents；
+ * 2. UTF-8 字节数 > limits.agentsBytes；
+ * 3. 正文/表格单行长度 > limits.maxLineLength（剥围栏代码块、HTML 注释与纯 URL 后按码点计，逐行告警）。
  * @param {object} ctx
  */
 function gateG10(ctx) {
@@ -1522,10 +1727,24 @@ function gateG10(ctx) {
   if (doc.lineCount > ctx.config.limits.agents) {
     report.add('G10', 'warn', agentFile, 1, `${agentFile} ${doc.lineCount} 行 > 上限 ${ctx.config.limits.agents} 行（该把内容拆到契约了）`);
   }
+  if (doc.byteLength > ctx.config.limits.agentsBytes) {
+    report.add(
+      'G10',
+      'warn',
+      agentFile,
+      1,
+      `${agentFile} ${doc.byteLength} 字节（UTF-8）> 字节上限 ${ctx.config.limits.agentsBytes} 字节（该把内容拆到契约了）`,
+    );
+  }
+  reportLongLines(ctx, report, 'G10', doc, agentFile);
 }
 
 /**
- * G11 文档体量：带 `规模上限:` 的文件行数超过它声明的档位 → warn。
+ * G11 文档体量（warn，三项独立判定，可同时命中）：带 `规模上限:` 的文件
+ * 1. 行数超过头注声明的档位（语义不变）；
+ * 2. 按头注 `类型:` 取字节上限（契约 contractBytes / 规范 specBytes / 参考 referenceBytes），
+ *    UTF-8 字节数超限 → warn；类型未知时不做字节判定（G2 判红）；
+ * 3. 正文/表格单行长度 > limits.maxLineLength（同 G10 口径，逐行告警）。
  * @param {object} ctx
  */
 function gateG11(ctx) {
@@ -1537,10 +1756,23 @@ function gateG11(ctx) {
     if (!entry) continue;
     const digits = entry.value.replace(/[^\d]/g, '');
     const cap = digits === '' ? (doc.type ? LIMITS.headerCap[doc.type] : null) : Number(digits);
-    if (!cap) continue;
-    if (doc.lineCount > cap) {
+    if (cap && doc.lineCount > cap) {
       report.add('G11', 'warn', rel, entry.line, `${rel} ${doc.lineCount} 行 > 声明的规模上限 ${cap} 行`);
     }
+
+    const byteKey = doc.type ? BYTE_LIMIT_KEYS[doc.type] : null;
+    const byteLimit = byteKey ? ctx.config.limits[byteKey] : null;
+    if (byteKey && doc.byteLength > byteLimit) {
+      report.add(
+        'G11',
+        'warn',
+        rel,
+        1,
+        `${rel} ${doc.byteLength} 字节（UTF-8）> ${doc.type}字节上限 ${byteLimit} 字节`,
+      );
+    }
+
+    reportLongLines(ctx, report, 'G11', doc, rel);
   }
 }
 
@@ -2394,11 +2626,12 @@ function formatJson(report) {
 }
 
 /**
- * CLI 入口。
+ * CLI 入口。`--selftest` 需要动态加载自测模块，所以整个入口是 async：
+ * 所有分支都 resolve 成数字退出码（参数错 2 / 自测失败或自测文件缺失 1 / 正常 0 或 1）。
  * @param {string[]} argv
- * @returns {number} 退出码
+ * @returns {Promise<number>} 退出码
  */
-function main(argv) {
+async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);
@@ -2411,7 +2644,7 @@ function main(argv) {
     return 0;
   }
   if (opts.selftest) {
-    return runSelftest();
+    return await runSelftest();
   }
 
   let report;
@@ -2425,1186 +2658,34 @@ function main(argv) {
   return report.red.length > 0 ? 1 : 0;
 }
 
-/* ============================================================================
- * 五、自测（--selftest）
- * ==========================================================================*/
-
-/** 干净仓库夹具：必须全绿（0 red / 0 warn）。 */
-function cleanFixtureFiles() {
-  return {
-    [CONFIG_NAME]: `${JSON.stringify({
-      whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-      idPrefixes: ['U', 'M', 'V', 'D'],
-      limits: {
-        agents: 100, readme: 120, boardTodo: 12, boardTotal: 70, boardDoneWindow: 12,
-      },
-      descriptionSource: 'package.json',
-    }, null, 2)}\n`,
-    'package.json': `${JSON.stringify({ name: 'demo', description: '一个用于自测的最小示例项目。' }, null, 2)}\n`,
-    'README.md': [
-      '# demo',
-      '',
-      '一个用于自测的最小示例项目。',
-      '',
-      '## 用法',
-      '',
-      '跑 `node scripts/check-docs.mjs` 即可。',
-      '',
-    ].join('\n'),
-    'AGENTS.md': [
-      '# AGENTS',
-      '',
-      '开工先读 `spec.md`，再动手。',
-      '',
-      '## 硬约束',
-      '',
-      '1. **只看契约**：写代码前先读 `spec.md`。',
-      '',
-    ].join('\n'),
-    'CHANGELOG.md': [
-      '# CHANGELOG',
-      '',
-      '## [Unreleased]',
-      '',
-      '### Added',
-      '',
-      '- 初版门禁脚本。',
-      '',
-      '## [1.0.0] - 2026-01-02',
-      '',
-      '### Added',
-      '',
-      '- 首个版本。',
-      '',
-    ].join('\n'),
-    'spec.md': [
-      '# 演示契约',
-      '',
-      '> 类型：契约',
-      '> 读者：开工前要改这个模块的人',
-      '> 真源：`demo.js` 里的 `demo()`',
-      '> 更新触发：改了导出函数签名',
-      '> 规模上限：300',
-      '',
-      '## 范围',
-      '',
-      '只覆盖演示模块，编号见 §1.2。',
-      '',
-      '## 1 结构',
-      '',
-      '### 1.2 导出',
-      '',
-      '`demo()` 返回 1。',
-      '',
-      '## 条款',
-      '',
-      '`demo()` 恒返回 1（锚点：`demo()`）。',
-      '',
-      '## 验收',
-      '',
-      '- `node -e "console.log(require(\'./demo.js\')())"` 输出 1。',
-      '',
-    ].join('\n'),
-  };
-}
-
-/** 一份结构完整的看板（两表齐全、分隔行齐全）。 */
-function boardFixture({
-  todoRows = ['| U1 | P1 | 改门禁 | 待开始 | 打开 `scripts/check-docs.mjs` 改 G12 | spec.md §1.2 | 2026-01-02 |'],
-  doneRows = ['| U2 | 2026-01-01 | 建仓库 | — |'],
-} = {}) {
-  return [
-    '# 看板',
-    '',
-    '## 待办 / 挂起',
-    '',
-    '| ID | P | 事项 | 状态 | 下一步 | 依据 | 最后动 |',
-    '|---|---|---|---|---|---|---|',
-    ...todoRows,
-    '',
-    '## 已完成',
-    '',
-    '| ID | 完成于 | 一件事 | commit |',
-    '|---|---|---|---|',
-    ...doneRows,
-    '',
-  ].join('\n');
-}
-
-/** 一份带「文档地图」小节的 AGENTS.md（G8 的地图路径判据用它）。 */
-function agentsMapFixture(mapRows, { sectionTitle = '文档地图' } = {}) {
-  return [
-    '# AGENTS',
-    '',
-    '开工先读 `spec.md`，再动手。',
-    '',
-    '## 硬约束',
-    '',
-    '1. **只看契约**：写代码前先读 `spec.md`。',
-    '',
-    `## ${sectionTitle}`,
-    '',
-    '| 类型 | 放哪 |',
-    '|---|---|',
-    ...mapRows,
-    '',
-  ].join('\n');
-}
-
-/** 在夹具仓库里做一次提交，返回短 sha（git 不可用返回空串）。 */
-function commitFixture(root) {
-  const add = runGit(root, ['add', '-A']);
-  if (!add.ok) return '';
-  const commit = runGit(root, [
-    '-c', 'user.email=selftest@example.com',
-    '-c', 'user.name=selftest',
-    'commit', '-q', '--allow-empty', '-m', 'fixture',
-  ]);
-  if (!commit.ok) return '';
-  return runGit(root, ['rev-parse', '--short', 'HEAD']).stdout.trim();
-}
-
-/** 出厂模板目录（脚本同级 ../assets）；没有就返回 null。 */
-function assetsDir() {
-  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'assets');
-  return fs.existsSync(dir) ? dir : null;
-}
 
 /**
- * 用出厂模板搭一个「照模板填完」的最小仓库文件表。
- *
- * 只做模板自己要求的那几件填事（版本日期、采集日期、依据坐标、wip 状态取单值、
- * README 第一段写成 description），不改结构——这样「填完即绿」才是对模板的断言。
- * @param {string} dir assets 目录
- * @returns {object|null} 文件表；模板缺件返回 null
+ * 跑内置自测：动态加载同目录的 check-docs.selftest.mjs 并调用其 runSelftest()。
+ * 业务仓若只 vendored 了 check-docs.mjs 而没带自测文件，给出复制提示并返回 1。
+ * @returns {Promise<number>} 退出码
  */
-function goldenFilledFiles(dir) {
-  const read = (name) => {
-    const abs = path.join(dir, name);
-    return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
-  };
-  const agents = read('agents.template.md');
-  const readme = read('readme.template.md');
-  const changelog = read('changelog.template.md');
-  const spec = read('spec.template.md');
-  const reference = read('reference.template.md');
-  const board = read('board.template.md');
-  const wip = read('wip.template.md');
-  if (!agents || !readme || !changelog || !spec || !board) return null;
-
-  const description = '把 demo 模块接进现有服务的最小示例。';
-  const files = {
-    'AGENTS.md': agents,
-    'README.md': readme
-      .replace('# <包名> _(<仓库名>)_', '# demo _(demo)_')
-      .replace('# <项目名>', '# demo')
-      .replace('<一句话简短描述：与 package.json 的 description 逐字相同，不超过 120 个字符>', description),
-    'LICENSE': 'MIT\n',
-    'CHANGELOG.md': changelog.replace(/YYYY-MM-DD/g, '2026-01-02'),
-    'spec.md': spec,
-    // 依据用**复合坐标**：一格里同时覆盖「文件+§编号」与「AGENTS.md 硬约束 N」两条规则，
-    // 否则那条判据在金样本里永远是空转的
-    '.agents/work/BOARD.md': board.replace(
-      '`<docs/x.md §2.1>`',
-      '`reference.md §1` + `AGENTS.md 硬约束 1`',
-    ),
-    '.agents/work/wip/U1-demo.md': (wip || '').replace('最后动：YYYY-MM-DD', '最后动：2026-01-02'),
-    'package.json': `${JSON.stringify({ name: 'demo', description })}\n`,
-  };
-
-  if (reference) {
-    const filled = reference
-      .replace('采集日期：YYYY-MM-DD', '采集日期：2026-11-01')
-      .replace('## <结构 / 接口 / 字段>', '## 1 端点');
-    files['reference.md'] = filled;
-    // 地图里若还留着「参考类 ≥2 份放 docs/reference/」的那行，就补一份到目录里
-    if (agents.includes('docs/reference/')) files['docs/reference/api.md'] = filled;
-  }
-
-  const whitelist = [
-    ...Object.keys(files).filter((rel) => rel.endsWith('.md') && !rel.startsWith('.agents/')),
-    'docs/**',
-  ];
-  files[CONFIG_NAME] = `${JSON.stringify({
-    whitelist,
-    idPrefixes: ['U', 'M', 'V', 'D'],
-    descriptionSource: 'package.json',
-  }, null, 2)}\n`;
-  return files;
-}
-
-/** 在临时目录建夹具仓库并尽量纳入 git index。 */
-function makeFixture(files, { git = true } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-standards-'));
-  writeFiles(root, files);
-  if (git) {
-    const init = runGit(root, ['init', '-q']);
-    if (init.ok) runGit(root, ['add', '-A']);
-  }
-  return root;
-}
-
-/** 批量写文件（自动建父目录）。 */
-function writeFiles(root, files) {
-  for (const [rel, content] of Object.entries(files)) {
-    const abs = path.join(root, rel);
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, content, 'utf8');
-  }
-}
-
-/** 删临时仓库。 */
-function removeFixture(root) {
+async function runSelftest() {
+  const selftestUrl = new URL('./check-docs.selftest.mjs', import.meta.url);
+  let mod;
   try {
-    fs.rmSync(root, { recursive: true, force: true });
-  } catch {
-    /* 清理失败不影响测试结论 */
-  }
-}
-
-/** 用例「没跑」的信号：与失败区分开，输出 SKIP 并单独计数。 */
-class SelftestSkip extends Error {}
-
-/** 抛出一个跳过（例如 assets 不在脚本旁，金样本没法搭）。 */
-function skipCase(reason) {
-  throw new SelftestSkip(reason);
-}
-
-/** 断言助手。 */
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
-}
-
-/** 在报告里找符合条件的条目。 */
-function findIssue(report, gate, pattern) {
-  const all = [...report.red, ...report.warn];
-  return all.find((issue) => issue.gate === gate && (pattern ? pattern.test(issue.message) : true));
-}
-
-/** 只找 red。 */
-function findRed(report, gate, pattern) {
-  return report.red.find((issue) => issue.gate === gate && (pattern ? pattern.test(issue.message) : true));
-}
-
-/** 只找 warn。 */
-function findWarn(report, gate, pattern) {
-  return report.warn.find((issue) => issue.gate === gate && (pattern ? pattern.test(issue.message) : true));
-}
-
-/** 自测用例表：name + 跑法。 */
-function selftestCases() {
-  return [
-    {
-      name: '干净仓库 → 全绿 exit 0',
-      run() {
-        const root = makeFixture(cleanFixtureFiles());
-        try {
-          const report = runChecks({ root });
-          assert(report.red.length === 0, `期待 0 red，实有：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-          assert(report.warn.length === 0, `期待 0 warn，实有：${report.warn.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-          assert(!report.skip.some((i) => i.gate === 'G1'), 'G1 不应 skip（whitelist 已配置且文件齐全）');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'exclude 里的目录不参与扫描 → 产品内容不进文档规范',
-      run() {
-        const files = cleanFixtureFiles();
-        files['bundle/SKILL.md'] = '# 技能入口\n\n这是产品内容，不该被文档规范判红。\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          exclude: ['bundle/**'],
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(
-            !report.red.some((i) => i.gate === 'G2' && i.file === 'bundle/SKILL.md'),
-            'exclude 目录仍被 G2 扫描（G2 的红不带路径，按 file 字段判）',
-          );
-          assert(report.red.length === 0, `expect 0 red, got: ${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '未配 exclude 时同一份内容 → G2 red（证明 exclude 不是恒真）',
-      run() {
-        const files = cleanFixtureFiles();
-        files['bundle/SKILL.md'] = '# 技能入口\n\n这是产品内容，不该被文档规范判红。\n';
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(
-            report.red.some((i) => i.gate === 'G2' && i.file === 'bundle/SKILL.md'),
-            '未配 exclude 时应当报「无头注」',
-          );
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '白名单外的 md → G1 red',
-      run() {
-        const files = cleanFixtureFiles();
-        files['notes.md'] = '# 随手记\n\n不该出现在仓库里的草稿。\n';
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const hit = findIssue(report, 'G1', /notes\.md/);
-          assert(hit, `G1 没报 notes.md：${report.red.map((i) => i.message).join('; ')}`);
-          assert(hit.file === 'notes.md', `G1 报错文件应为 notes.md，实为 ${hit.file}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '白名单文件改名 → G1 red 且报「缺失或改名」',
-      run() {
-        const root = makeFixture(cleanFixtureFiles());
-        try {
-          fs.renameSync(path.join(root, 'spec.md'), path.join(root, 'spec-old.md'));
-          if (runGit(root, ['rev-parse', '--is-inside-work-tree']).ok) {
-            runGit(root, ['add', '-A']);
-          }
-          const report = runChecks({ root });
-          const hit = findIssue(report, 'G1', /缺失或改名/);
-          assert(hit, `G1 没报「缺失或改名」：${report.red.map((i) => i.message).join('; ')}`);
-          assert(/spec\.md/.test(hit.message), `报错应点名 spec.md，实为：${hit.message}`);
-          assert(findIssue(report, 'G1', /spec-old\.md/), '改名后的 spec-old.md 也应判「不在白名单」');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '规模上限写 999 → G3 red',
-      run() {
-        const files = cleanFixtureFiles();
-        files['spec.md'] = files['spec.md'].replace('> 规模上限：300', '> 规模上限：999');
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const hit = findIssue(report, 'G3', /规模上限/);
-          assert(hit, `G3 没报：${report.red.map((i) => i.message).join('; ')}`);
-          assert(hit.line === 7, `G3 行号应为 7（规模上限所在行，五键头注的第 5 行），实为 ${hit.line}`);
-          assert(!findIssue(report, 'G2', /规模上限/), 'G3 命中时 G2 不该再报缺键');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '看板缺分隔行 → G12 red（首行未被吞）',
-      run() {
-        const board = [
-          '# 看板',
-          '',
-          '## 待办 / 挂起',
-          '',
-          '| ID | P | 事项 | 状态 | 下一步 | 依据 | 最后动 |',
-          '| U1 | P9 | 改门禁 | 待开始 | 打开 `scripts/check-docs.mjs` 改 G12 | spec.md §1.2 | 2026-01-02 |',
-          '',
-          '## 已完成',
-          '',
-          '| ID | 完成于 | 一件事 | commit |',
-          '|---|---|---|---|',
-          '| U2 | 2026-01-01 | 建仓库 | — |',
-          '',
-        ].join('\n');
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          const report = runChecks({ root });
-          const sep = findIssue(report, 'G12', /缺分隔行/);
-          assert(sep, `G12 没报缺分隔行：${report.red.map((i) => i.message).join('; ')}`);
-          const firstRow = findIssue(report, 'G12', /P 取值非法：P9/);
-          assert(firstRow, 'G12 没校验缺分隔行后的第一行数据（说明首行被当分隔行吞了）');
-          assert(firstRow.line === 6, `首行数据应在第 6 行，实为 ${firstRow.line}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '单元格含 \\| → 不误判切格',
-      run() {
-        const parsed = splitCells('| U1 | P1 | 切格 A \\| B |');
-        assert(parsed.length === 3, `切格数应为 3，实为 ${parsed.length}：${JSON.stringify(parsed)}`);
-        assert(parsed[2] === '切格 A | B', `转义未还原：${JSON.stringify(parsed[2])}`);
-
-        const board = boardFixture({
-          todoRows: ['| U1 | P1 | 切格 A \\| B | 待开始 | 打开 `scripts/check-docs.mjs` 改 G12 | spec.md §1.2 | 2026-01-03 |'],
-        });
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          const report = runChecks({ root });
-          const g12 = [...report.red, ...report.warn].filter((i) => i.gate === 'G12');
-          assert(g12.length === 0, `含转义竖线的看板不该有任何 G12 问题：${g12.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'wip/U1-x.md 是目录 → 不崩栈',
-      run() {
-        const board = boardFixture({
-          todoRows: ['| U1 | P1 | 进行中的事 | 进行中 | 打开 `scripts/check-docs.mjs` 改接口 | spec.md §1.2 | 2026-01-04 |'],
-        });
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          fs.mkdirSync(path.join(root, WORK_DIR, 'wip', 'U1-x.md'), { recursive: true });
-          fs.writeFileSync(path.join(root, WORK_DIR, 'wip', 'U1-x.md', 'inner.txt'), 'x\n', 'utf8');
-          let report;
-          assert((() => {
-            report = runChecks({ root });
-            return true;
-          })(), '未预期');
-          const all = [...report.red, ...report.warn, ...report.skip];
-          assert(!all.some((i) => /EISDIR|ENOTDIR|不是目录/.test(i.message)), `出现非文件条目错误：${all.map((i) => i.message).join('; ')}`);
-          const missingWip = findIssue(report, 'G12', /没有 U1-\*\.md/);
-          assert(missingWip, `目录不该算 wip 文件，应报「没有 U1-*.md」：${all.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '.agents/work/ 不存在 → G12 skip 且 exit 0',
-      run() {
-        const root = makeFixture(cleanFixtureFiles());
-        try {
-          const report = runChecks({ root });
-          const skip = report.skip.find((i) => i.gate === 'G12');
-          assert(skip, 'G12 应 skip');
-          assert(report.red.length === 0, `其余闸应全绿，实有 red：${report.red.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '.agents/work/ 在但无 BOARD.md → G12 red',
-      run() {
-        const root = makeFixture(cleanFixtureFiles());
-        try {
-          fs.mkdirSync(path.join(root, WORK_DIR, 'scratch'), { recursive: true });
-          const report = runChecks({ root });
-          const hit = findIssue(report, 'G12', /BOARD\.md 缺失/);
-          assert(hit, `G12 应判红：${[...report.red, ...report.warn, ...report.skip].map((i) => i.message).join('; ')}`);
-          assert(!report.skip.some((i) => i.gate === 'G12'), '目录存在时 G12 不该 skip');
-          assert(hit.file === BOARD_REL, `报错文件应为 ${BOARD_REL}，实为 ${hit.file}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '缺「真源:」→ G2 red（五键头注）',
-      run() {
-        const files = cleanFixtureFiles();
-        files['spec.md'] = files['spec.md'].replace('> 真源：`demo.js` 里的 `demo()`\n', '');
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const hit = findRed(report, 'G2', /头注缺键：真源/);
-          assert(hit, `G2 没报缺 真源：${report.red.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '行内代码里的 file.ext:12 → 不报 G9（裸写的仍报）',
-      run() {
-        const files = cleanFixtureFiles();
-        files['spec.md'] = files['spec.md'].replace(
-          '## 验收\n',
-          '## 验收\n\n示例：`foo.js:12` 是行内代码，不该被红。裸写 bar.js:34 仍判红。\n',
-        );
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g9 = report.red.filter((i) => i.gate === 'G9');
-          assert(g9.length === 1, `G9 应只报裸写的那一条，实报 ${g9.length} 条：${g9.map((i) => i.message).join('; ')}`);
-          assert(/bar\.js:34/.test(g9[0].message), `G9 应报 bar.js:34，实为：${g9[0].message}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '行内代码里的「后续版本」→ 不报 G14（裸露的仍报）',
-      run() {
-        const files = cleanFixtureFiles();
-        files['spec.md'] = files['spec.md'].replace(
-          '## 验收\n',
-          '## 验收\n\n反例：`后续版本` 是被禁的词形。\n\n真正违规：后续版本会补上验收。\n',
-        );
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g14 = report.red.filter((i) => i.gate === 'G14');
-          assert(g14.length === 1, `G14 应只报裸露的那一条，实报 ${g14.length} 条：${g14.map((i) => i.message).join('; ')}`);
-          assert(/后续版本/.test(g14[0].message), `G14 消息应点名「后续版本」：${g14[0].message}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '编号引用「第 1、4、5 条」不报 G14；「共 12 条用例」报',
-      run() {
-        const files = cleanFixtureFiles();
-        files['spec.md'] = files['spec.md'].replace(
-          '## 验收\n',
-          // 「第 7 条约定」是编号引用：不抹掉的话 `7 条约` 会被当计数（负向控制点）
-          '## 验收\n\n顺手看第 1、4、5 条，都按约定走。另见第 7 条约定。\n\n本模块共 12 条用例。\n',
-        );
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g14 = report.warn.filter((i) => i.gate === 'G14');
-          assert(g14.length === 1, `G14 应只报真正的那条计数，实报 ${g14.length} 条：${g14.map((i) => i.message).join('; ')}`);
-          assert(/共 12 条/.test(g14[0].message), `G14 应报「共 12 条」，实为：${g14[0].message}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '依据写 docs/nope.md §9.9 → G12 red',
-      run() {
-        const board = boardFixture({
-          todoRows: ['| U1 | P1 | 引用不存在的坐标 | 待开始 | 打开 `spec.md` 补条款 | docs/nope.md §9.9 | 2026-01-03 |'],
-        });
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          const report = runChecks({ root });
-          const hit = findRed(report, 'G12', /docs\/nope\.md/);
-          assert(hit, `G12 没核依据里的文件：${[...report.red, ...report.warn].map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '依据写不存在的 sha → red（非 git 环境为 warn）',
-      run() {
-        const board = boardFixture({
-          todoRows: ['| U1 | P1 | 引用死 sha | 待开始 | 打开 `spec.md` 补条款 | deadbeef | 2026-01-03 |'],
-        });
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          const isGit = runGit(root, ['rev-parse', '--is-inside-work-tree']).ok;
-          const report = runChecks({ root });
-          if (isGit) {
-            assert(findRed(report, 'G12', /deadbeef/), `git 环境应判红：${[...report.red, ...report.warn].map((i) => i.message).join('; ')}`);
-          } else {
-            assert(findWarn(report, 'G12', /deadbeef/), `非 git 环境应降级为 warn：${[...report.red, ...report.warn].map((i) => i.message).join('; ')}`);
-          }
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '依据写 AGENTS.md 硬约束 99（不存在）→ G12 red',
-      run() {
-        const board = boardFixture({
-          todoRows: ['| U1 | P1 | 引用不存在的硬约束 | 待开始 | 打开 `spec.md` 补条款 | AGENTS.md 硬约束 99 | 2026-01-03 |'],
-        });
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          const report = runChecks({ root });
-          const hit = findRed(report, 'G12', /硬约束 99/);
-          assert(hit, `G12 没核硬约束坐标：${[...report.red, ...report.warn].map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '文档地图写不存在的 api-old.md → G8 red',
-      run() {
-        const files = cleanFixtureFiles();
-        files['AGENTS.md'] = agentsMapFixture(['| 契约 | `spec.md` |', '| 能力 | `api-old.md` |']);
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const hit = findRed(report, 'G8', /文档地图里的路径不存在：api-old\.md/);
-          assert(hit, `G8 没查文档地图里的裸路径：${[...report.red, ...report.warn].map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '文档地图写的路径都存在 → G8 不报',
-      run() {
-        const files = cleanFixtureFiles();
-        files['AGENTS.md'] = agentsMapFixture(['| 契约 | `spec.md` |', '| 变更 | `CHANGELOG.md` |', '| 外链 | [x](https://example.com/a.md) |']);
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g8 = [...report.red, ...report.warn].filter((i) => i.gate === 'G8');
-          assert(g8.length === 0, `地图路径都存在时不该有 G8 问题：${g8.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '一格两路径：只报不存在的 reference.md，不报存在的 docs/reference/',
-      run() {
-        const files = cleanFixtureFiles();
-        files['AGENTS.md'] = agentsMapFixture(['| 参考 | `reference.md` / `docs/reference/` |']);
-        const root = makeFixture(files);
-        try {
-          fs.mkdirSync(path.join(root, 'docs', 'reference'), { recursive: true });
-          const report = runChecks({ root });
-          const g8 = report.red.filter((i) => i.gate === 'G8');
-          assert(g8.length === 1, `应只报 reference.md 一条，实报 ${g8.length} 条：${g8.map((i) => `${i.line} ${i.message}`).join('; ')}`);
-          assert(/reference\.md/.test(g8[0].message), `应点名 reference.md：${g8[0].message}`);
-          assert(!/docs\/reference\//.test(g8[0].message), `docs/reference/ 存在，不该被报：${g8[0].message}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '同一目标既是链接又是正文路径 → 只报一条（链接优先）',
-      run() {
-        const files = cleanFixtureFiles();
-        files['AGENTS.md'] = agentsMapFixture([], { sectionTitle: '地图' }).replace(
-          '| 类型 | 放哪 |\n|---|---|\n',
-          '[契约](docs/gone.md) 与 docs/gone.md 指向同一份不存在的文件。\n',
-        );
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g8 = report.red.filter((i) => i.gate === 'G8');
-          assert(g8.length === 1, `同一目标应只报一条，实报 ${g8.length} 条：${g8.map((i) => i.message).join('; ')}`);
-          assert(/链接目标不存在：docs\/gone\.md/.test(g8[0].message), `链接判据优先，实为：${g8[0].message}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '文档地图里的单段目录 `wip/` 不按仓库根误报',
-      run() {
-        const files = cleanFixtureFiles();
-        files['AGENTS.md'] = agentsMapFixture([
-          '| 契约 | `spec.md` |',
-          '| 还没做 | `.agents/work/BOARD.md` | 回来读 `wip/` |',
-        ]);
-        const root = makeFixture(files);
-        try {
-          fs.mkdirSync(path.join(root, '.agents', 'work', 'wip'), { recursive: true });
-          const report = runChecks({ root });
-          const g8 = report.red.filter((i) => i.gate === 'G8');
-          assert(!g8.some((i) => /路径不存在：wip\//.test(i.message)), `wip/ 是相对说法，不该按仓库根判：${g8.map((i) => i.message).join('; ')}`);
-          assert(
-            g8.some((i) => /文档地图里的路径不存在：\.agents\/work\/BOARD\.md/.test(i.message)),
-            `点开头的路径要按文档地图判：${g8.map((i) => i.message).join('; ')}`,
-          );
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '反引号里的坐标/commit：真的不报、坏坐标只报一条',
-      run() {
-        const board = boardFixture({
-          todoRows: [
-            '| U1 | P1 | 反引号里的真坐标 | 待开始 | 打开 `spec.md` 补条款 | `spec.md §1.2` | 2026-01-03 |',
-            '| U2 | P1 | 反引号里的坏坐标 | 待开始 | 打开 `spec.md` 补验收 | `docs/nope.md §9.9` | 2026-01-04 |',
-          ],
-          doneRows: [
-            '| U3 | 2026-01-01 | 无代码变更 | `—` |',
-            '| U4 | 2026-01-02 | 有 commit | `__SHA__` |',
-          ],
-        });
-        const root = makeFixture({ ...cleanFixtureFiles(), [`${WORK_DIR}/BOARD.md`]: board });
-        try {
-          const sha = commitFixture(root);
-          const abs = path.join(root, WORK_DIR, 'BOARD.md');
-          const current = fs.readFileSync(abs, 'utf8');
-          fs.writeFileSync(
-            abs,
-            sha ? current.replace('__SHA__', sha) : current.replace('`__SHA__`', '—'),
-            'utf8',
-          );
-          const report = runChecks({ root });
-          const g12 = [...report.red, ...report.warn].filter((i) => i.gate === 'G12');
-          const others = g12.filter((i) => !/docs\/nope\.md/.test(i.message));
-          assert(others.length === 0, `反引号里的真坐标 / commit 不该被报：${others.map((i) => `${i.line} ${i.message}`).join('; ')}`);
-          const bad = g12.filter((i) => /docs\/nope\.md/.test(i.message));
-          assert(bad.length === 1, `坏坐标应只报一条，实报 ${bad.length} 条：${bad.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '未跟踪的坏 md 不再对全闸隐形 → G2 red',
-      run() {
-        const root = makeFixture(cleanFixtureFiles());
-        try {
-          fs.writeFileSync(path.join(root, 'draft-untracked.md'), '# 草稿\n\n没有头注，也没进 index。\n', 'utf8');
-          const report = runChecks({ root });
-          const hit = findRed(report, 'G2', /无头注/);
-          assert(hit, `未跟踪的 md 没被看见：${report.red.map((i) => i.message).join('; ')}`);
-          assert(hit.file === 'draft-untracked.md', `应点名 draft-untracked.md，实为 ${hit.file}`);
-          assert(
-            report.red.some((i) => i.gate === 'G1' && i.file === 'draft-untracked.md'),
-            '未跟踪且不在白名单的文件也该 G1 red',
-          );
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'chmod 000 的坏 md → 不能与干净仓库同形（G0 red 读不到）',
-      run() {
-        const root = makeFixture(cleanFixtureFiles());
-        const target = path.join(root, 'spec.md');
-        try {
-          fs.chmodSync(target, 0o000);
-          let unreadable = false;
-          try {
-            fs.readFileSync(target);
-          } catch {
-            unreadable = true;
-          }
-          if (!unreadable) return; // root / 无权限模型的环境造不出 EACCES，跳过断言
-          const report = runChecks({ root });
-          assert(report.red.length > 0, '读不到文件却 0 red：与干净仓库同形，等于默认通过');
-          assert(
-            report.red.some((i) => i.gate === 'G0' && /读不到（EACCES）/.test(i.message)),
-            `应报 G0 red「读不到（EACCES）」：${report.red.map((i) => i.message).join('; ')}`,
-          );
-        } finally {
-          try {
-            fs.chmodSync(target, 0o644);
-          } catch {
-            /* 已删或权限不可改，忽略 */
-          }
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '文件名含空格：地图反引号 / %20 链接 / 角括号链接 三种写法全绿',
-      run() {
-        const refDoc = [
-          '# 外部 API',
-          '',
-          '> 类型：参考',
-          '> 读者：接入方',
-          '> 真源：外部文档',
-          '> 更新触发：上游改版',
-          '> 规模上限：600',
-          '> 采集日期：2026-11-01',
-          '> 来源版本：v3',
-          '',
-          '## 1 端点',
-          '',
-          '`GET /items` 返回列表。',
-          '',
-        ].join('\n');
-        const files = cleanFixtureFiles();
-        files['docs/reference/api 2024.md'] = refDoc;
-        files['AGENTS.md'] = agentsMapFixture([
-          '| 外部结构 | `docs/reference/api 2024.md` | 有采集日期 |',
-          '| %20 写法 | [链接](docs/reference/api%202024.md) | 同一条目 |',
-          '| 角括号写法 | [链接](<docs/reference/api 2024.md>) | 空格原样 |',
-        ]);
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g8 = [...report.red, ...report.warn].filter((i) => i.gate === 'G8');
-          assert(g8.length === 0, `带空格的文件三种写法都该可达：${g8.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '金样本：出厂模板照要求填完 → 红/告警/跳过全为空',
-      run() {
-        const dir = assetsDir();
-        if (!dir) skipCase('assets 不在脚本旁，金样本未执行');
-        const files = goldenFilledFiles(dir);
-        if (!files) skipCase('assets 里缺模板文件，金样本未执行');
-        // 金样本必须真的覆盖「AGENTS.md 硬约束 N」这条坐标规则；模板退回项目符号就说明覆盖失效
-        assert(
-          /^1\.\s*\*\*/m.test(files['AGENTS.md']),
-          'AGENTS 模板没有 `1. **…**` 形态的硬约束：`AGENTS.md 硬约束 N` 这条坐标规则在金样本里空转',
-        );
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          // 三者都要空：只断言 red 会放过「检查被降级成 skip」与「告警被吞」的回归
-          const describe = (list) => list.map((i) => `${i.file}:${i.line} ${i.gate} ${i.message}`).join('; ');
-          assert(report.red.length === 0, `照模板填完应当 0 red，实有：${describe(report.red)}`);
-          assert(report.warn.length === 0, `照模板填完应当 0 warn，实有：${describe(report.warn)}`);
-          assert(report.skip.length === 0, `照模板填完应当 0 skip（有闸被降级为跳过），实有：${describe(report.skip)}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '金样本·原样拷贝：红只能是「占位未填」那一类',
-      run() {
-        const dir = assetsDir();
-        if (!dir) skipCase('assets 不在脚本旁，金样本未执行');
-        const read = (name) => {
-          const abs = path.join(dir, name);
-          return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
-        };
-        const agents = read('agents.template.md');
-        const readme = read('readme.template.md');
-        const changelog = read('changelog.template.md');
-        const spec = read('spec.template.md');
-        const board = read('board.template.md');
-        if (!agents || !readme || !changelog || !spec || !board) skipCase('assets 里缺模板，金样本未执行');
-        const reference = read('reference.template.md');
-        const wip = read('wip.template.md');
-        const files = {
-          'AGENTS.md': agents,
-          'README.md': readme,
-          'CHANGELOG.md': changelog,
-          'spec.md': spec,
-          '.agents/work/BOARD.md': board,
-          '.agents/work/wip/U1-demo.md': wip || '',
-          'package.json': '{"name":"demo","description":"demo"}\n',
-          'LICENSE': 'MIT\n',
-        };
-        if (reference) files['reference.md'] = reference;
-        const whitelist = [
-          ...Object.keys(files).filter((rel) => rel.endsWith('.md') && !rel.startsWith('.agents/')),
-          'docs/**',
-        ];
-        files[CONFIG_NAME] = `${JSON.stringify({ whitelist, idPrefixes: ['U', 'M', 'V', 'D'] }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          // 占位未填该红：模板自己写了「没填完判红是对的」。除了这几类，其他红一律视为真问题。
-          const markers = [
-            /采集日期 不是/, // reference.template 的 YYYY-MM-DD
-            /版本标题不合规/, // CHANGELOG.template 的 YYYY-MM-DD
-            /依据 里的文件不存在/, // BOARD.template 的 <docs/x.md §2.1>
-            /依据 里没有可校验的坐标/,
-            /无头注/, // *.template.md 被当项目文档扫到时
-          ];
-          const unexplained = report.red.filter((i) => !markers.some((re) => re.test(i.message)));
-          assert(
-            unexplained.length === 0,
-            `原样拷贝出现了「不是占位」的红（模板与门禁有真冲突）：${unexplained.map((i) => `${i.file}:${i.line} ${i.message}`).join('; ')}`,
-          );
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'docs/releases/*.md 豁免内部头注与验收，仍受 G9/G14 约束',
-      run() {
-        const files = cleanFixtureFiles();
-        files['docs/releases/v1.0.0.md'] = [
-          '# v1.0.0',
-          '',
-          '## 新增',
-          '',
-          '- **基础能力**：首个正式版本发布。',
-          '',
-          '**完整变更记录**：[v1.0.0](https://example.com/releases/tag/v1.0.0)  ',
-          '**详细变更日志**：[CHANGELOG.md](https://example.com/blob/main/CHANGELOG.md)',
-          '',
-        ].join('\n');
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(report.red.length === 0, `Release 文档不应触发 G2/G4 红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '多语言 README.en.md 豁免内部头注',
-      run() {
-        const files = cleanFixtureFiles();
-        files['README.en.md'] = '# demo\n\n**English** | [简体中文](README.md)\n\nMinimal demo.\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'README.en.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(report.red.length === 0, `README.en.md 不应触发 G2 红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'G13 跳过 README 顶部导航栏与徽标行，准确匹配首段简介',
-      run() {
-        const files = cleanFixtureFiles();
-        files['README.md'] = [
-          '# demo',
-          '',
-          '**简体中文** | [Changelog](CHANGELOG.md)',
-          '',
-          '[![license](https://img.shields.io/badge/license-MIT-blue)](CHANGELOG.md)',
-          '',
-          '一个用于自测的最小示例项目。',
-          '',
-        ].join('\n');
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g13 = report.warn.filter((i) => i.gate === 'G13');
-          assert(g13.length === 0, `G13 应跳过导航行与徽标行，不应误报：${g13.map((i) => i.message).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'disabledGates 按闸关闭 G2–G4 → 存量无头注文档绿，但 G9 行号仍判红',
-      run() {
-        const files = cleanFixtureFiles();
-        files['docs/legacy.md'] = '# 存量文档\n\n这里有旧风格无头注，且写了 foo.js:42 行号。\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          disabledGates: ['G2', 'G3', 'G4'],
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(!report.red.some((i) => ['G2', 'G3', 'G4'].includes(i.gate)), 'G2–G4 已关闭，不应报红');
-          assert(report.red.some((i) => i.gate === 'G9' && i.file === 'docs/legacy.md'), '关闭 G2–G4 不应影响 G9 判红');
-          assert(report.skip.some((i) => i.gate === 'G2'), '被关闭的闸应记 skip');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'workDir 支持自定义目录（.claude/work）与 null 关闭 G12',
-      run() {
-        const files = cleanFixtureFiles();
-        files['.claude/work/BOARD.md'] = boardFixture();
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          workDir: '.claude/work',
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(report.red.length === 0, `自定义 workDir 应正常校验且不被 G1/G2 误扫：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-          assert(!report.skip.some((i) => i.gate === 'G12'), '存在 .claude/work/BOARD.md 时 G12 不应 skip');
-        } finally {
-          removeFixture(root);
-        }
-
-        const offFiles = cleanFixtureFiles();
-        offFiles[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          workDir: null,
-        }, null, 2)}\n`;
-        const offRoot = makeFixture(offFiles);
-        try {
-          const report = runChecks({ root: offRoot });
-          assert(report.skip.some((i) => i.gate === 'G12'), 'workDir: null 时 G12 应 skip');
-        } finally {
-          removeFixture(offRoot);
-        }
-      },
-    },
-    {
-      name: 'descriptionSource: null → 跨语种 README 不报 G13 描述不一致',
-      run() {
-        const files = cleanFixtureFiles();
-        files['package.json'] = '{"name":"demo","description":"English package description."}\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          descriptionSource: null,
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(!report.warn.some((i) => i.gate === 'G13'), 'descriptionSource: null 时 G13 不应报描述不一致');
-          assert(report.skip.some((i) => i.gate === 'G13'), 'descriptionSource: null 时 G13 应记 skip');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'agentFile 配置为自定义入口（如 CLAUDE.md）→ 豁免 G2 头注且受 G10 体量检查',
-      run() {
-        const files = cleanFixtureFiles();
-        delete files['AGENTS.md'];
-        files['CLAUDE.md'] = '# CLAUDE\n\n自定义 Agent 入口文件，无内部头注。\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'CLAUDE.md', 'CHANGELOG.md', 'spec.md', 'docs/**'],
-          agentFile: 'CLAUDE.md',
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(report.red.length === 0, `自定义 agentFile 不应触发 G2 红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-          assert(!report.skip.some((i) => i.gate === 'G10'), '存在自定义 agentFile 时 G10 不应 skip');
-        } finally {
-          removeFixture(root);
-        }
-        const badFiles = { ...files, 'spec.md': `${files['spec.md']}\n另见 CLAUDE.md 硬约束 99。\n` };
-        const badRoot = makeFixture(badFiles);
-        try {
-          const badReport = runChecks({ root: badRoot });
-          assert(badReport.red.some((i) => i.gate === 'G7' && /CLAUDE\.md 硬约束 99/.test(i.message)), 'G7 应按 agentFile 校验自定义入口的硬约束编号');
-        } finally {
-          removeFixture(badRoot);
-        }
-      },
-    },
-    {
-      name: 'Monorepo 多变更日志（changelogs/*.md 与自定义 changelogFiles）受 G6 校验且豁免 G2',
-      run() {
-        const files = cleanFixtureFiles();
-        delete files['CHANGELOG.md'];
-        files['changelogs/pkg-a.md'] = '# Changelog · pkg-a\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-02\n\n### Added\n\n- 初始版本。\n';
-        files['packages/foo/CHANGELOG.md'] = '# Changelog · foo\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-02\n\n### Added\n\n- 首版。\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'spec.md', 'changelogs/**', 'packages/**', 'docs/**'],
-          changelogFiles: ['changelogs/*.md', 'packages/*/CHANGELOG.md'],
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(report.red.length === 0, `合规多日志应通过 G2 与 G6：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-          assert(!report.skip.some((i) => i.gate === 'G6'), '命中变更日志时 G6 不应 skip');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: '多份变更日志并存：缺 [Unreleased] / 非法类别只报不合规那份，不误报合规文件',
-      run() {
-        const files = cleanFixtureFiles();
-        delete files['CHANGELOG.md'];
-        files['changelogs/pkg-ok.md'] = '# Changelog · ok\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-02\n\n### Added\n\n- 正常条目。\n';
-        files['changelogs/pkg-no-unreleased.md'] = '# Changelog · bad1\n\n## [1.0.0] - 2026-01-02\n\n### Added\n\n- 缺 Unreleased。\n';
-        files['changelogs/pkg-bad-cat.md'] = '# Changelog · bad2\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-02\n\n### Misc\n\n- 非法类别。\n';
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'spec.md', 'changelogs/**', 'docs/**'],
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          const g6 = report.red.filter((i) => i.gate === 'G6');
-          assert(g6.some((i) => i.file === 'changelogs/pkg-no-unreleased.md' && /Unreleased/.test(i.message)), '缺 ## [Unreleased] 必须判红');
-          assert(g6.some((i) => i.file === 'changelogs/pkg-bad-cat.md' && /Misc/.test(i.message)), '非法类别 ### Misc 必须判红');
-          assert(!g6.some((i) => i.file === 'changelogs/pkg-ok.md'), `合规的 changelogs/pkg-ok.md 不应被误报：${g6.map((i) => `${i.file} ${i.message}`).join('; ')}`);
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-    {
-      name: 'changelogFiles 全部未命中 → G6 记 skip 而非判红',
-      run() {
-        const files = cleanFixtureFiles();
-        delete files['CHANGELOG.md'];
-        files[CONFIG_NAME] = `${JSON.stringify({
-          whitelist: ['README.md', 'AGENTS.md', 'spec.md', 'docs/**'],
-          changelogFiles: ['CHANGELOG.md', 'changelogs/*.md'],
-          idPrefixes: ['U', 'M', 'V', 'D'],
-          descriptionSource: 'package.json',
-        }, null, 2)}\n`;
-        const root = makeFixture(files);
-        try {
-          const report = runChecks({ root });
-          assert(!report.red.some((i) => i.gate === 'G6'), `未命中任何变更日志时 G6 不应判红：${report.red.map((i) => `${i.gate} ${i.message}`).join('; ')}`);
-          assert(report.skip.some((i) => i.gate === 'G6'), '未命中任何变更日志时 G6 应记 skip');
-        } finally {
-          removeFixture(root);
-        }
-      },
-    },
-  ];
-}
-
-/**
- * 跑内置自测：每个用例打印 `PASS/FAIL <用例名>`，有 FAIL 则退出码 1。
- * @returns {number}
- */
-function runSelftest() {
-  const cases = selftestCases();
-  let passed = 0;
-  const failures = [];
-  const skips = [];
-  process.stdout.write(`docs-standards selftest: ${cases.length} 个用例（夹具在 ${os.tmpdir()}）\n`);
-  for (let index = 0; index < cases.length; index += 1) {
-    const testCase = cases[index];
-    const label = `${index + 1} ${testCase.name}`; // 编号由下标生成，不手写（手写必漂）
-    try {
-      testCase.run();
-      passed += 1;
-      process.stdout.write(`PASS ${label}\n`);
-    } catch (err) {
-      if (err instanceof SelftestSkip) {
-        skips.push({ label, reason: err.message });
-        process.stdout.write(`SKIP ${label}（${err.message}）\n`);
-        continue;
-      }
-      failures.push({ label, reason: err && err.message ? err.message : String(err) });
-      process.stdout.write(`FAIL ${label}\n`);
+    mod = await import(selftestUrl.href);
+  } catch (err) {
+    if (err && err.code === 'ERR_MODULE_NOT_FOUND' && !fs.existsSync(selftestUrl)) {
+      process.stderr.write(
+        `check-docs: --selftest 需要同目录的 check-docs.selftest.mjs，但未找到：${fileURLToPath(selftestUrl)}\n`
+        + '请把 check-docs.mjs 与 check-docs.selftest.mjs 两个文件一起复制到同一目录（如 scripts/）后再运行。\n',
+      );
+      return 1;
     }
+    process.stderr.write(`check-docs: 加载自测文件失败：${err && err.message ? err.message : err}\n`);
+    return 1;
   }
-  for (const failure of failures) {
-    process.stdout.write(`  └ FAIL 原因：${failure.reason}\n`);
+  if (!mod || typeof mod.runSelftest !== 'function') {
+    process.stderr.write('check-docs: check-docs.selftest.mjs 未导出 runSelftest()，无法运行自测\n');
+    return 1;
   }
-  for (const skipped of skips) {
-    process.stdout.write(`  └ SKIP 原因：${skipped.reason}\n`);
-  }
-  process.stdout.write(
-    `docs-standards selftest: ${passed} passed, ${skips.length} skipped, ${failures.length} failed\n`,
-  );
-  if (skips.length > 0) {
-    process.stdout.write('注意：SKIP 是「没跑」，不是「跑了且过」——跳过数不为 0 时这次自测不覆盖全部判据。\n');
-  }
-  return failures.length === 0 ? 0 : 1;
+  return mod.runSelftest();
 }
-
 /**
  * 是否作为 CLI 直接执行。
  * 被 `import` 时只暴露函数、不跑检查（方便外部写测试或复用单道闸）。
@@ -3620,12 +2701,23 @@ function isEntrypoint() {
   }
 }
 
-if (isEntrypoint()) process.exitCode = main(process.argv.slice(2));
+if (isEntrypoint()) {
+  main(process.argv.slice(2)).then(
+    (code) => { process.exitCode = code; },
+    (err) => {
+      process.stderr.write(`check-docs: ${err && err.message ? err.message : err}\n`);
+      process.exitCode = 2;
+    },
+  );
+}
 
 /**
  * 供外部复用（写测试、复用单道闸、读阈值）：
  *   import { runChecks, LIMITS } from './check-docs.mjs';
  * CLI 行为不受影响。
+ *
+ * CONFIG_NAME / WORK_DIR / BOARD_REL / runGit 不是公共 API，只供同目录的
+ * check-docs.selftest.mjs 夹具与断言复用（拆分前它们本就同处一文件）。
  */
 export {
   LIMITS,
@@ -3637,4 +2729,8 @@ export {
   splitCells,
   parseTables,
   parseHeaderNote,
+  CONFIG_NAME,
+  WORK_DIR,
+  BOARD_REL,
+  runGit,
 };

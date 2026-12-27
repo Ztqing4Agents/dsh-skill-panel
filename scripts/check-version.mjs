@@ -5,9 +5,9 @@
  *   1. tag ↔ 版本号：HEAD 上有 tag 时，它必须逐字等于 `v<package.json.version>`（没有 tag 就跳过并说明）；
  *   2. 宿主声明：`engines.dsh` 与七条 `@deepseek-ai/dsh-*` peer 同串、peer 集合无增无减，
  *      且 `supportedHosts` 的每一版都被该区间匹配——**默认模式与 `includePrerelease` 两种都测**，
- *      因为 npm 走默认模式、宿主走 `includePrerelease: true`，一侧绿不代另一侧绿（`AGENTS.md` 硬约束 18）；
+ *      因为 npm 走默认模式、宿主走 `includePrerelease: true`，一侧绿不代另一侧绿（`AGENTS.md` 硬约束 8）；
  *   3. 发布通道：版本号带 `-` 时只接受 `npm publish --tag beta`——`npm_config_tag` 不是 `beta`
- *      （空、`latest`、`next`、`alpha`、大小写变体）一律红，与 `docs/contracts/host-support.md` §12.3 的 Z-13 同口径；
+ *      （空、`latest`、`next`、`alpha`、大小写变体）一律红，与 `docs/contracts/host-support.md` 的「发布契约与发版门禁」 同口径；
  *   4. Release 文档：`git tag -l` 里每个 `vX.Y.Z` tag 都要有 `docs/releases/<tag>.md`（文件名与 tag 逐字一致）；
  *      git 不可用 / 没有这类 tag 时与第 1 条同口径——跳过并说明，不当成硬失败。
  *
@@ -133,13 +133,13 @@ if (rows.length > 0) {
 
 if (pkg.version.includes('-')) {
   const npmTag = (process.env.npm_config_tag ?? '').trim();
-  // 发布纪律只有一个通道：预发布版本只发 beta（docs/contracts/host-support.md §12.3 的 Z-13）。
+  // 发布纪律只有一个通道：预发布版本只发 beta（docs/contracts/host-support.md 的「发布契约与发版门禁」）。
   if (npmTag === 'beta') {
     say(`3. 发布通道：${pkg.version} 是预发布版本，npm_config_tag=beta  ✓`);
   } else {
     failures.push(`3. 发布通道：${pkg.version} 是预发布版本，本项目发布纪律只发 \`npm publish --tag beta\``
       + `（当前 npm_config_tag=${npmTag === '' ? '空' : `"${npmTag}"`}）；`
-      + '若确需新通道，先改 docs/contracts/host-support.md §12.3 的 Z-13 与本断言同轮');
+      + '若确需新通道，先改 docs/contracts/host-support.md 的「发布契约与发版门禁」 与本断言同轮');
   }
 } else {
   say(`3. 发布通道：${pkg.version} 不带预发布标记，跳过`);
@@ -167,7 +167,7 @@ if (allTags === null) {
         say(`   ${relative}  ✓`);
       } else {
         say(`   ${relative}  缺失`);
-        failures.push(`4. release 文档：缺 ${relative}——先写它（Release 正文体例见 docs/standards/release-doc-standard.md，`
+        failures.push(`4. release 文档：缺 ${relative}——先写它（Release 正文体例见 dev-docs-standards 规范，`
           + '文件名与 tag 必须逐字一致）');
       }
     }
