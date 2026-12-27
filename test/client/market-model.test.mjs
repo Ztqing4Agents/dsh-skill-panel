@@ -1,9 +1,9 @@
 /**
  * `src/client/domains/market/model.ts` — every "what should the market tab draw" decision.
  *
- * Contract: docs/contracts/market-data.md §3.8.2 (`mergeBatches` interleave / yield /
- * dedupe / stable order, the pure-function inventory) and docs/contracts/market.md
- * §7.2 (short pages, missing versions); case ids K37, K98 (scopes, sorts, and what a
+ * Contract: docs/contracts/data-model.md (`mergeBatches` interleave / yield /
+ * dedupe / stable order, the pure-function inventory) and docs/contracts/backend-api.md
+ * (short pages, missing versions); case ids K37, K98 (scopes, sorts, and what a
  * scope change restarts).
  *
  * The one rule that earns its own test: "is there another page" is `next === null`,
@@ -139,7 +139,7 @@ test('K37 mergeBatches：同一批里两源给出同 id 也只留一条（兜底
 
 test('K37 mergeBatches：sort 选项已删除——传了也不改变顺序（排序是 Host 的事）', () => {
   // 上一版这里断言「sort=updated 时整表按时间降序」。用户改为「先独立排、不混排」之后，
-  // 客户端不再有跨源重排这一步：排序由路由按源实现（§7.2 的 sort 映射），客户端只拼块。
+ // 客户端不再有跨源重排这一步：排序由路由按源实现（的 sort 映射），客户端只拼块。
   const older = item({ id: 'skillhub:a:old', updatedAt: 100 });
   const newer = item({ sourceId: 'clawhub', id: 'clawhub:b:new', updatedAt: 300 });
   const unknown = item({ id: 'skillhub:a:unknown', updatedAt: null });
@@ -183,7 +183,7 @@ test('K37 mergeBatches：页为空 / 参数缺失都不抛，已有项原样保�
 });
 
 test('K54 countText：紧凑格式跟随界面语言 + 四态（万 / M / 0 / null）', () => {
-  // 契约（client.md §3.9.1 第 6 条）：后缀跟**界面**语言，不跟浏览器语言——`locale` 是 `apply`
+ // 契约（client.md 第 6 条）：后缀跟**界面**语言，不跟浏览器语言——`locale` 是 `apply`
   // 写进 store 的宿主 active locale。所以中文界面恒 `254万`、英文界面恒 `2.5M`，与跑测试的
   // 机器语言无关（这台上是 en-US，早先的版本会因此出 2.5M）。
   assert.equal(countText(2540000, 'zh'), '254万', '中文界面：254万');
@@ -314,7 +314,7 @@ test('K37 installViewOf 四态：ready / installing / installed / failed，运�
 
 test('K161 卡面七态：台账三条判据 + 版本只比相等，失败码分档', () => {
   // The pure half of the market page's "already installed ⇒ update" entry (docs/contracts/
-  // acceptance.md D.16). The panel half - one request, the write-back order, the reload set -
+  // test/ D.16). The panel half - one request, the write-back order, the reload set -
   // is driven through a fake `api` in the component layer.
   const id = 'skillhub:ake:dev-god';
   const ledger = { name: 'dev-god', version: '1.0.0', path: '/tmp/y', skillFile: '/tmp/y/SKILL.md', exists: true };
@@ -378,7 +378,7 @@ test('K161 卡面七态：台账三条判据 + 版本只比相等，失败码分
   assert.equal(updateFailKeyOf('E_UPDATE_LOST'), 'detail.updateLost', '目录已不在');
   assert.equal(updateFailKeyOf('E_UPDATE_UNCONFIRMED'), 'detail.updateUnknown', '无法确认');
   assert.equal(updateFailKeyOf('E_ALREADY_UP_TO_DATE'), null, '不是错误：无文案，卡面转「已是最新版本」');
-  // 三档（PM 裁定，理由见 market-routes.md §8.6 的前端表现栏）：读者真会遇到、有下一步的两个
+ // 三档（PM 裁定，理由见 backend-api.md 的前端表现栏）：读者真会遇到、有下一步的两个
   // 码各有自己的句子；只在面板与 Host 不一致时出现的两个码继续走兜底模板。
   assert.equal(updateFailKeyOf('E_NOT_MARKET_INSTALLED'), 'error.E_NOT_MARKET_INSTALLED', '不是市场装的 ⇒ 自己的句子');
   assert.equal(updateFailKeyOf('E_BAD_QUERY'), 'error.E_BAD_QUERY', '参数不合规 ⇒ 自己的句子（刷新页面再看这张卡）');

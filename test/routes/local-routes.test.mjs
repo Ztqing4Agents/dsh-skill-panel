@@ -2,8 +2,8 @@
  * `lib/local/**` over the real route table — add a local directory, delete a skill
  * directory, and the invariant that neither can leave a half-state behind.
  *
- * Contract: docs/contracts/routes.md §3.3 (the two rows), §3.3.4 (S0–S12 / D0–D9 and the
- * two invariants) and §8.1 (local codes); docs/contracts/market-routes.md §8.6 (market codes);
+ * Contract: docs/contracts/backend-api.md (the two rows), (S0–S12 / D0–D9 and the
+ * two invariants) and (local codes); docs/contracts/backend-api.md (market codes);
  * case ids K127–K132.
  *
  * Everything runs against a throwaway `DSH_HOME` + `skillsRoot` under `os.tmpdir()` and
@@ -398,7 +398,7 @@ test('K128 S6 目标被占：目录 / 普通文件 / 软链一视同仁 ⇒ 409 
       await rm(target, { recursive: true, force: true });
     }
 
-    // 台账有记录但目录不存在 ⇒ 允许（S6 容忍残留，见 §3.3.4 的顺序理由）。
+ // 台账有记录但目录不存在 ⇒ 允许（S6 容忍残留，见 的顺序理由）。
     await mounted.market.store.append({
       source: 'local', owner: '', slug: '', name: 'probe', dirName: 'probe', fromPath: src,
     });

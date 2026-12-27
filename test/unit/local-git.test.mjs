@@ -1,9 +1,9 @@
 /**
  * The GitHub front half: clone (G2/G3), locate (G4/G5) and the shared back half (G6–G12).
  *
- * Contract: `docs/contracts/routes.md` §3.3.4 (G0–G12 + S5–S12), §8.1 (the eleven local
- * codes), `docs/contracts/decisions.md` 附录 T; case ids K142–K146
- * (`docs/contracts/acceptance-cases.md` D.9).
+ * Contract: `docs/contracts/backend-api.md` (G0–G12 + S5–S12), (the eleven local
+ * codes), `CHANGELOG.md`; case ids K142–K146
+ * (`test/` D.9).
  *
  * How a clone is faked: `lib/local/git.js` starts `git` from `PATH`, so the rig writes a
  * **fake `git` executable** into a temp bin directory and puts it first on `PATH`. That

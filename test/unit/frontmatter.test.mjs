@@ -1,7 +1,7 @@
 /**
  * `lib/frontmatter.js` — byte-faithful rewriting of one frontmatter field.
  *
- * Contract: docs/contracts/data-model.md §3.2.4 and docs/contracts/routes.md §3.4.2; case ids K7, K8, K9, K10.
+ * Contract: docs/contracts/data-model.md and docs/contracts/backend-api.md; case ids K7, K8, K9, K10.
  * The CRLF sample is the one this machine actually ships
  * (`~/.dsh/skills/indiv-guipi--find-skills/SKILL.md`, first two bytes `2d 2d 2d 0d 0a`).
  */
@@ -197,7 +197,7 @@ test('frontmatter 里的多字节字符（中文、组合符、emoji）逐字节
 });
 
 // ---------------------------------------------------------------------------
-// 设计 §3.2.4「读侧契约」逐行验收（KI-2 修复新增的规则表）
+// 设计 「读侧契约」逐行验收（KI-2 修复新增的规则表）
 // 期望值都与我用宿主自己的 yaml@2.9.1（app.asar 内）跑同一份文本的结果核对过。
 // ---------------------------------------------------------------------------
 

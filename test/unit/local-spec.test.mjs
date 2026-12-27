@@ -2,9 +2,9 @@
  * The import spec classifier — one pure function that decides which front half of an
  * add runs, before anything touches a disk or a process.
  *
- * Contract: `docs/contracts/routes.md` §3.2.6 (the rule), `docs/contracts/routes.md`
- * §3.3.4 (G0–G5 sit in front of U20's S5–S12) and §8.1 (the eleven local codes);
- * case ids K138–K141 (`docs/contracts/acceptance-cases.md` D.9).
+ * Contract: `docs/contracts/backend-api.md` (the rule), `docs/contracts/backend-api.md`
+ * (G0–G5 sit in front of U20's S5–S12) and (the eleven local codes);
+ * case ids K138–K141 (`test/` D.9).
  *
  * Why this file is separate from `local-routes.test.mjs`: nothing here needs a route, a
  * temp tree or a child process. The classifier is a string rule, and pinning it at that
@@ -76,7 +76,7 @@ test('K138 path 形态零回归：`/…` 与 `~/…` 仍归 path，空输入仍�
     assert.equal(codeOf(spec), 'E_BAD_REQUEST', `${JSON.stringify(spec)} ⇒ 空输入`);
   }
 
-  // 相对路径不再落 S1 的 `E_BAD_PATH`：它既不是 path 也不是仓库引用（附录 T-2）。
+ // 相对路径不再落 S1 的 `E_BAD_PATH`：它既不是 path 也不是仓库引用。
   for (const spec of ['./rel/path', 'rel/path', '../up', 'o/r']) {
     assert.equal(codeOf(spec), 'E_GIT_SPEC_INVALID', `${spec} ⇒ 认不出是什么`);
   }

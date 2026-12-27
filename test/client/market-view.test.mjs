@@ -1,9 +1,9 @@
 /**
  * L3 — the market tab rendered to a string: skeleton, cards, detail, confirm, failures.
  *
- * Contract: docs/contracts/acceptance.md 附录 D.1 (what L3 can and cannot prove),
- * docs/contracts/client.md §3.9 (market components and state machine),
- * docs/contracts/market.md 附录 F (market tick classes); case ids K38, K39, K47–K49, K52,
+ * Contract: test/ (what L3 can and cannot prove),
+ * docs/contracts/client.md (market components and state machine),
+ * docs/contracts/client.md (market tick classes); case ids K38, K39, K47–K49, K52,
  * K54–K56, K79, K83, K84, K100–K108 (K101–K104 pin the U13 refresh split: a page-one
  * re-fetch keeps the list and draws no tail, an append still draws its three placeholders
  * and the "loading more" row; K106–K107 pin the same split for a filter change plus the
@@ -2010,7 +2010,7 @@ test('K161 点「更新」只开更新弹窗：取消零请求，确认后恰好
   assert.equal(calls.some(([name]) => name === 'versions'), false, '不取 market/versions（版本来自卡上）');
   assert.equal(calls.filter(([name]) => name === 'install').length, 0, '没有回落到安装路由');
 
-  // 详情头是同一个动作位（client.md §3.9.2）：它拿到的也得是更新入口，否则从详情页出发
+ // 详情头是同一个动作位（client.md ）：它拿到的也得是更新入口，否则从详情页出发
   // 会在已装的目录上再点一次「安装」。
   store.actions.marketDetailOpen(cardElement.props.item);
   store.actions.marketDetailReady({ item: cardElement.props.item, installTo: UPDATE_DIR });
@@ -2118,7 +2118,7 @@ test('K161 更新失败分档：三个结论句各取自己的 detail.*，防御
     { code: 'E_UPDATE_RESTORED', text: '更新失败，已恢复到 1.0.0', reload: false },
     { code: 'E_UPDATE_LOST', text: '更新失败，技能未安装', reload: true },
     { code: 'E_UPDATE_UNCONFIRMED', text: '无法确认更新结果，请刷新查看', reload: true },
-    // Three tiers (PM 裁定, 理由见 market-routes.md §8.6 的前端表现栏): the two a reader really
+ // Three tiers (PM 裁定, 理由见 backend-api.md 的前端表现栏): the two a reader really
     // meets each get their own sentence, the two that only appear when the panel and the Host
     // disagree keep the fallback template (`error.E_UNKNOWN` = `操作失败：{reason}`) - its English
     // `{reason}` is the bug report, and neither deserves a key of its own.

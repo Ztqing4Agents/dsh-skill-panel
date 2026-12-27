@@ -1,7 +1,7 @@
 /**
  * `lib/write-skill.js` — fingerprint, temp file, fsync, rename, read back, roll back.
  *
- * Contract: docs/contracts/routes.md §3.4.3; case ids K13 (atomic write + rollback on
+ * Contract: docs/contracts/backend-api.md; case ids K13 (atomic write + rollback on
  * failure), K14 (fingerprint re-check rejects a file changed mid-write) and the "symlink is
  * never written" half of the three-layer fence.
  *
@@ -12,7 +12,7 @@
  *
  * 写回后的 mode 是 `mode & ~umask`：临时文件按原文件 mode 创建，创建期的 mode 过 umask，
  * 之后没有任何一步把原 bits 设回去。本仓不做保真（取舍而非能力限制，见
- * `docs/contracts/decisions.md` 附录 X），所以下面没有一条用例断言 mode 保真。
+ * `CHANGELOG.md` ），所以下面没有一条用例断言 mode 保真。
  *
  * Every case works on a copy: the fixtures are read-only inputs.
  */

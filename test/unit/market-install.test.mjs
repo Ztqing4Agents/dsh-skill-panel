@@ -1,15 +1,15 @@
 /**
  * `lib/market/install.js` + `lib/market/store.js` — the install pipeline, end to end.
  *
- * Contract: docs/contracts/market-install.md §3.7.4 (the fourteen stages and the "no half a
- * skill" predicate) and docs/contracts/market.md §7.4 (`_meta.json` shape); case id K34.
+ * Contract: docs/contracts/backend-api.md (the fourteen stages and the "no half a
+ * skill" predicate) and docs/contracts/data-model.md (`_meta.json` shape); case id K34.
  *
  * Every case runs against a throwaway `dshHome` and `skillsRoot` under `os.tmpdir()`.
  * Nothing in this file may touch `~/.dsh/skills`: a test that writes there would
  * corrupt the machine it runs on, and the whole point of the temp roots is that the
  * pipeline cannot tell the difference.
  *
- * The upstream is a fake adapter, not a mock of `fetch`: the adapter contract (§7.1)
+ * The upstream is a fake adapter, not a mock of `fetch`: the adapter contract
  * says a source never touches the network itself, so injecting one is exactly what the
  * production wiring does.
  */
@@ -251,7 +251,7 @@ test('K34 成功路径：SKILL.md + _meta.json（我们的八个键平铺）+ �
         bytes: result.bytes,
         // U20 的白名单多了两个字段（`lib/local/**` 记录「从哪个本机目录来的」用）；
         // U21 又多了三个 git 字段（`github:o/r#path:` 形态记来源）。市场装没有这些事实，
-        // 一律归一成空串而不是缺字段（decisions.md 附录 S-7）。
+ // 一律归一成空串而不是缺字段（CHANGELOG.md ）。
         dirName: '',
         fromPath: '',
         repo: '',
@@ -259,7 +259,7 @@ test('K34 成功路径：SKILL.md + _meta.json（我们的八个键平铺）+ �
         commit: '',
         installedAt: undefined,
       },
-      '台账记录形状与 §3.7.4 一致',
+      '台账记录形状与安装契约一致',
     );
 
     const facts = await readLedger(card.dshHome, card.skillsRoot);
@@ -347,8 +347,8 @@ test('K34 非法声明名：422 E_SKILL_NAME_INVALID，只取 1 个文件，skil
   }
 });
 
-test('K34 上游失败：plan 阶段原样上抛 502/503/504；取文件阶段按 §8.6 归一', async () => {
-  // §3.7.4 I2 说 plan 阶段「502/503/504 透传」；§8.6 说「单文件下载阶段把 503/502 归一成
+test('K34 上游失败：plan 阶段原样上抛 502/503/504；取文件阶段按市场错误码归一', async () => {
+ // I2 说 plan 阶段「502/503/504 透传」；说「单文件下载阶段把 503/502 归一成
   // E_DOWNLOAD_FAILED」，而超时不在归一之列（120s 预算与 30s 单文件各报各的）。
   const expected = [
     { at: 'plan', code: 'E_SOURCE_UNAVAILABLE', expect: 'E_SOURCE_UNAVAILABLE' },
@@ -385,7 +385,7 @@ test('K34 取单文件时的上游失败归一成 502 E_DOWNLOAD_FAILED（不是
   const card = await rig(source);
   try {
     await assert.rejects(() => card.install(REF), (error) => {
-      assert.equal(error.code, 'E_DOWNLOAD_FAILED', '安装中取文件失败是 E_DOWNLOAD_FAILED（§8.6）');
+      assert.equal(error.code, 'E_DOWNLOAD_FAILED', '安装中取文件失败是 E_DOWNLOAD_FAILED（市场错误码）');
       assert.equal(error.detail.path, 'scripts/run.md', 'data.path 指出是哪个文件');
       return true;
     });
@@ -424,7 +424,7 @@ test('K34 并发同名：第二次 429 E_INSTALL_BUSY，且只落一份', async 
 });
 
 test('K34 全局并发上限 2：第三个不同目标的安装 429', async () => {
-  assert.equal(MAX_CONCURRENT_INSTALLS, 2, '全局同时最多两个安装（§3.7.2）');
+  assert.equal(MAX_CONCURRENT_INSTALLS, 2, '全局同时最多两个安装（写锁上限）');
   const gate = deferred();
   const source = fakeSource({
     files: { 'SKILL.md': skillText('dev-god'), 'scripts/run.md': '# run\n' },
@@ -459,7 +459,7 @@ test('K34 全局并发上限 2：第三个不同目标的安装 429', async () =
 });
 
 test('K34 安装预算 120s：预算耗尽报 504 E_SOURCE_TIMEOUT', async () => {
-  assert.equal(INSTALL_BUDGET_MS, 120000, '整包预算 120 秒（§3.7.2）');
+  assert.equal(INSTALL_BUDGET_MS, 120000, '整包预算 120 秒');
   let tick = 0;
   const source = fakeSource({ files: { 'SKILL.md': skillText('dev-god'), 'a.md': 'a' } });
   const card = await rig(source, { now: () => (tick++ === 0 ? 0 : 200000) });
@@ -915,7 +915,7 @@ test('K124 台账失败 ⇒ E_UPDATE_UNCONFIRMED：目录是新版本、备份�
     });
 
     const text = await readFile(join(target, 'SKILL.md'), 'utf8');
-    assert.ok(text.includes('v2'), '目录是**新版本完整**（不回滚目录，契约 §7.11 R6）');
+    assert.ok(text.includes('v2'), '目录是**新版本完整**（不回滚目录，契约 R6）');
     assert.equal((await ledgerOf(target)).version, '2.0.0', '_meta.json 里的账也是新版本');
 
     const leftovers = await workLeftovers(card.skillsRoot);

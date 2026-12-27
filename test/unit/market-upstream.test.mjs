@@ -1,8 +1,8 @@
 /**
  * `lib/market/upstream.js` — the single outbound door, and the one-hop redirect rule.
  *
- * Contract: docs/contracts/market-routes.md §3.7.2 (timeouts table), §3.7.3 rule 4 (302 must be
- * followed manually, one hop, COS hosts only) and §3.7.4 (byte caps); case id K43.
+ * Contract: docs/contracts/backend-api.md (timeouts table), rule 4 (302 must be
+ * followed manually, one hop, COS hosts only) and (byte caps); case id K43.
  *
  * Nothing here opens a socket. The network behaviour (deadline, byte ceiling, mapping a
  * socket error to `E_SOURCE_*`) is only reachable with a real server, so it is checked
@@ -26,7 +26,7 @@ import {
   isAllowedRedirect,
 } from '../../lib/market/upstream.js';
 
-test('K43 四个超时与两个字节上限逐条取自 §3.7.2 / §3.7.4', () => {
+test('K43 四个超时与两个字节上限逐条取自契约', () => {
   assert.equal(READ_TIMEOUT_MS, 10000, '列表 / 搜索 / 详情总预算 10s');
   assert.equal(CONNECT_TIMEOUT_MS, 5000, '连接预算 5s');
   assert.equal(CATEGORY_TIMEOUT_MS, 6000, '分类表 6s（失败静默降级）');
@@ -40,7 +40,7 @@ test('K43 302 只允许跟到 COS 桶：主机必须形如 <bucket>.cos.accelera
   const base = 'https://api.skillhub.cn/api/v1/skills/x/files?path=SKILL.md';
   assert.equal(isAllowedRedirect('https://dsh-1250000000.cos.accelerate.myqcloud.com/a/b?sign=1', base), true,
     'COS 桶上的绝对地址被接受（真实下载路径）');
-  // §3.7.3 第 4 条要求 host 命中 COS 桶正则；同源相对地址解析出来是 api.skillhub.cn，
+ // 第 4 条要求 host 命中 COS 桶正则；同源相对地址解析出来是 api.skillhub.cn，
   // 不在白名单里，因此同样被拒。这是「只跟一跳、只跟 COS」的直接后果，不是遗漏。
   assert.equal(isAllowedRedirect('/api/v1/redirect/abc', base), false, '同源相对地址不在白名单里，同样拒绝');
 
@@ -73,7 +73,7 @@ test('K43 createUpstream 只暴露两个出口：getJson / getBytes（+ dispose 
     assert.equal(typeof upstream.getJson, 'function', 'getJson 是函数');
     assert.equal(typeof upstream.getBytes, 'function', 'getBytes 是函数');
     assert.equal(typeof upstream.dispose, 'function', 'dispose 是函数');
-    assert.equal(upstream.agent.keepAlive, true, 'Agent 开了 keepAlive（§3.7.2 socket 复用）');
+    assert.equal(upstream.agent.keepAlive, true, 'Agent 开了 keepAlive（socket 复用）');
     assert.equal(upstream.agent.maxSockets, 8, 'maxSockets 是 8');
   } finally {
     upstream.dispose();

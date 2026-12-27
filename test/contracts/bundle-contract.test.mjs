@@ -137,11 +137,11 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // catching a build that bundles react/react-dom instead of requiring them from the shell -
   // and 10 KB does not change what it catches. What it does change is the margin: that
   // mistaken build has been estimated near 190 KB, i.e. right at the new ceiling, so the gate
-  // no longer has slack against it. Recorded as D21 in `docs/contracts/decisions.md`.
+ // no longer has slack against it. Recorded as D21 in `CHANGELOG.md`.
   // 195 KB is the lead's call for U27 + U28: the update badge, the `claims`/`resolvedOwner`
   // plumbing and the author row are ~4 KB of real client code, and the artifact reached
   // 191207 B with nothing left to strip. Same purpose as every raise before it - catching a
-  // lost `external`, not saving bytes (see appendix T-16).
+ // lost `external`, not saving bytes (see ).
   // 215 KB: stage 2 (2026-12-25) added the two-column workspace, compact sidebar,
   // welcome pane and unified detail with DetailDocument/FailureNotice. The artifact is
   // 210736 B, so the old 210 KB ceiling was crossed by real feature code, not a bundled

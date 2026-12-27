@@ -1,8 +1,8 @@
 /**
  * `lib/market/sources/index.js` — the registry and the one place the market assembly happens.
  *
- * Contract: docs/contracts/market.md §7.1 (`MarketSource` shape), §7.3 (adding a source
- * costs one file + one line + two keys), §7.2 (caps per source), §7.8 (the mirror's paging
+ * Contract: docs/contracts/backend-api.md (`MarketSource` shape), (adding a source
+ * costs one file + one line + two keys), (caps per source), (the mirror's paging
  * rule); case ids K42, K87.
  *
  * The point of these assertions is the *shape*, not the adapters' behaviour: a third
@@ -24,7 +24,7 @@ test('K42 注册表顺序与服务端筛选顺序一致：skillhub 在前、claw
   assert.equal(getSource('nope'), undefined, '未注册的 id 返回 undefined（路由据此报 E_BAD_QUERY）');
 });
 
-test('K42 每个适配器都实现 §7.1 的六个函数与 caps，文案只给键名', () => {
+test('K42 每个适配器都实现契约里的六个函数与 caps，文案只给键名', () => {
   for (const source of SOURCES) {
     assert.equal(typeof source.id, 'string', `${source.id}: id 是字符串`);
     assert.equal(source.labelKey, `market.source.${source.id}`, `${source.id}: 文案键按 id 拼（界面不枚举来源）`);
@@ -57,7 +57,7 @@ test('K42 两个源都带分类表与计数（三个 scope 共用一张表，数
   assert.deepEqual(ids(), ['skillhub', 'clawhub'], '注册表仍是两个身份');
 });
 
-test('K42 能力对照与 §7.2 一致：两源都逐文件取包，也都有分类表', () => {
+test('K42 能力对照与契约一致：两源都逐文件取包，也都有分类表', () => {
   assert.deepEqual(descriptors().map((entry) => entry.id), ['skillhub', 'clawhub'], '描述符顺序同注册表');
   const [skillhub, clawhub] = descriptors();
   assert.deepEqual(skillhub, {

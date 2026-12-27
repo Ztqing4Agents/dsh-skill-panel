@@ -2,8 +2,8 @@
  * Mirror adapter caches: bounded LRU eviction (stage 2) and the namespace TTL driven by an
  * injected clock.
  *
- * Contract: docs/contracts/market.md §7.5 (the icon pipeline and its cache windows) and
- * §7.9 (memory bounds); §7.3 (the namespace cache). No K number is issued here: the TTL
+ * Contract: docs/contracts/backend-api.md (the icon pipeline and its cache windows) and
+ * (memory bounds); (the namespace cache). No K number is issued here: the TTL
  * windows themselves are pinned by K57 in `market-icons.test.mjs`; this file pins the new
  * *bounds* and the clock seam that lets a test reach them.
  */

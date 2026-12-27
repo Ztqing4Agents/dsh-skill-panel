@@ -9,7 +9,7 @@
 > 来源版本：DeepSeek Harness `0.4.0-rc.1`
 > 采集方式：`scripts/asar-read.mjs` 通过 node 直读 asar 源码与 CSS Module 原文件；字节数、sha256 与导出清单查 `docs/reference/host-baseline.json`，复核跑 `npm run check:host-drift`。未另起真机做截屏或像素复量。
 
-只描述**宿主长什么样**。我们的复刻口径在 [visual.md](../contracts/visual.md) 与 [client.md](../contracts/client.md)。
+只描述**宿主长什么样**。我们的复刻口径在 [client.md](../contracts/client.md)。
 
 ## 1 怎么采集与证据记号
 
@@ -48,26 +48,9 @@ asar 数据区起点是 `8 + headerSize`（`u32@4 = headerSize`、`u32@12 = json
 
 源码权威文件：页面与页头 `PM/PluginManagerPage.tsx`；侧栏 `PM/MyPluginsWorkspace.tsx`（样式 `MyPluginsWorkspace.module.css`）；统一详情壳 `PM/PluginDetailShell.tsx` 与 `UnifiedPluginDetail.module.css`；市场发现页 `MK/DiscoverSection.tsx` 与 `DiscoverSection.module.css`；详情正文 `PRIM/src/client/DetailDocument.tsx` 与 `FailureNotice.tsx`；宿主字典键 `crumbRoot` / `versionTag` / `uninstallLabel` 在 `PM/PluginManagerPage.tsx` 中确有使用。
 
-## 4 度量刻度（rc.1 源码声明值）
+## 4 度量刻度（机器真源）
 
-| 项 | 值 |
-| --- | --- |
-| 页面左右内缩 | `clamp(24px, 4vw, 48px)`；`max-width:767px` 固定 `20px` |
-| 内容列最大宽 | `--plugin-page-content-max: 960px`；市场页签外盒 `960px + 2 * 20px` |
-| 页头单行高 | `--plugin-header-compact-height: 52px`；`.pageHead` `min-height:52px; padding-block:8px` |
-| 吸顶页头 | `position:sticky; top:0; z-index:5`；底色 `var(--dsw-alias-bg-base)`；底边 `.5px solid var(--dsw-alias-border-l3)` |
-| 工作区侧栏宽 | `MINE_SIDEBAR_MIN = 228`、`MINE_SIDEBAR_MAX = 320`；双栏 grid `var(--mine-sidebar-width) minmax(0, 1fr)` |
-| 侧栏条目（紧凑） | 图标槽 24×24，内图 22×22 `object-fit:contain`；条目 `min-height:34px`、`padding:5px 6px`、`font-size:13px; line-height:22px`；触屏 `min-height:44px`；>10 项折叠、选中项占末位槽 |
-| 图标盒 | `--card-icon-size:48px`；`.cardIcon` 48 content-box、`.5px solid border-l3`、`radius-lg`；`CARD_ARTWORK_SIZE = 36` |
-| 统一详情 Hero | `.hero{display:grid;grid-template-columns:minmax(260px,0.9fr) minmax(0,1.6fr);align-items:start;gap:32px 64px}`；`.icon` 48×48 `radius-md` `bg-layer-2` + `::after` `.5px border-l2`；标题 22px/1.35/500、描述 14px/1.7 secondary |
-| 统一详情动作与轨 | 动作高 36px、gap 10px（coarse 44）；窄页签 38px 高、gap 28、选中 2px 底线；信息轨 260px 普通流、间距 32px 64px |
-| 详情正文（primitives） | `DetailDocument` `.document` `max-height:min(560px,60vh); overflow-y:auto`；骨架 3 条 12px 高条、gap 10px；失败 `FailureNotice` `.notice` 12/18、gap 8px |
-| 市场列表 / 网格容器 | `.cards{display:flex;flex-direction:column;gap:2px}`；`.card{position:relative;display:flex;align-items:center;gap:14px;margin:0 -8px;padding:8px;border-radius:var(--dsw-radius-xl)}`；无描边 |
-| 市场列表图标与正文 | `.icon` 48×48、`.5px border-l3`、`radius-lg`；`<img>` 36×36 `object-fit:contain`；`.main{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}` |
-| 市场列表三段 | 标题 14/20/500 单行省略；描述 13/18 tertiary、`-webkit-line-clamp:1`；元数据 12/18 tertiary；`.cardEnd{position:relative;z-index:1;display:inline-flex;flex:none;align-items:center;gap:8px}` |
-| 市场工具条 | `.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}`；搜索 `.search{flex:1;min-width:120px}`；分类 `.categories{gap:6px}` |
-| 市场骨架 | 单列 `.cards` 中固定 **4 行** `.card`，没有网格列；骨架条 12px 高、2s 动画、`prefers-reduced-motion` 停 |
-| 弹窗 | 市场确认弹窗 `width:min(480px, calc(100vw - 32px))`；`radius-xl` |
+刻度不在本文手抄：宿主 CSS 的声明值由 `scripts/host-drift.mjs` 采集进 `docs/reference/host-baseline.json` 的 `cssScales`（页头高、页面内缩、内容列最大宽、图标盒、双栏 grid、Hero、详情轨、页签与市场卡间距等），复核跑 `npm run check:host-drift`，需要某一条刻度时直接查 JSON。本文只保留采集方法、DOM 结构与交互行为。
 
 ## 5 交互与状态形状
 
@@ -75,7 +58,9 @@ asar 数据区起点是 `8 + headerSize`（`u32@4 = headerSize`、`u32@12 = json
 - **页头无可见状态句**：0.4 的 `PluginManagerPage.module.css` 无 `updatesNote`，只有工具栏与视觉隐藏的 `.progressAnnouncement`；`refreshProgress.phase` 为 `loading` 播报列表读取、`checking` 播报当前/总数。
 - **市场工具条与刷新**：Discover 顺序「市场/来源菜单 → 搜索框 → 排序菜单 → 刷新按钮」；刷新 `ghost/sm`、`aria-label`、`Tooltip`，`disabled` 跟列表 `loading`，进行中 `StateDot ongoing`。分类 chips 用 `Pill`。
 - **已安装动作的跨页签**：Discover `EntryAction` 对 `status !== 'not-installed'` 且无更新目标渲染可点 `ghost/sm`（`aria-label=openInstalled`「在已安装中查看 {name}」），点击回「已安装」并定位；存在更新目标时优先 `outline/sm`「更新」。
-- **统一详情正文**：`PluginDetailHero` 是身份列 + 可选 16:9 预览列的 grid；正文由 `DetailDocument` 渲染，加载三条骨架、失败 `FailureNotice` + 重试、无内容返回 `null`。宿主 `.document` 带 `max-height:min(560px,60vh)` 内滚动；复刻按我方视觉契约摊平（见 [visual.md](../contracts/visual.md)）。
+- **统一详情正文**：`PluginDetailHero` 是身份列 + 可选 16:9 预览列的 grid；正文由 `DetailDocument` 渲染，加载三条骨架、失败 `FailureNotice` + 重试、无内容返回 `null`。宿主 `.document` 带 `max-height:min(560px,60vh)` 内滚动；复刻按我方视觉契约摊平（见 [client.md](../contracts/client.md)）。
+- **市场列表结构**：`.cards` 单列 flex（gap 2px）；`.card` 横向、gap 14px、margin `0 -8px`、padding 8px、`border-radius: var(--dsw-radius-xl)`、无描边；图标槽 48×48（`.5px border-l3`、radius-lg），内图 36×36 `object-fit:contain`；标题 14/20/500 单行省略，描述 13/18 tertiary 单行截断，元数据 12/18 tertiary；`.cardEnd` 是唯一动作位（`z-index:1`）。
+- **市场骨架**：单列 `.cards` 中固定 **4 行** `.card`，没有网格列；骨架条 12px 高、2s 动画、`prefers-reduced-motion` 停。
 - **状态与失败卡**：包卡片状态标签 `.statusTag{height:18px;padding:0 7px;font-size:10px;line-height:1}`；失败卡 `.failure` 12px 14px 内边距、`.5px` 错误色描边、`radius-lg`。
 
 ## 6 控件来源与模块映射
@@ -91,7 +76,7 @@ asar 数据区起点是 `8 + headerSize`（`u32@4 = headerSize`、`u32@12 = json
 页面内标题为当前来源索引名，下面是筛选栏、分类 chips、条目列表；详情替换列表时为面包屑 `backToList`、头行（48 图标 + 标题/版本 + 动作）、可选描述与兼容性提示、`PluginDetailSection`（`DetailDocument` 正文）、版本列表、来源事实表。
 条目动作：存在更新目标 → `outline/sm`「更新」；否则 `status !== 'not-installed'` → `ghost/sm`「已安装 / 有新版本 / 随 DSH 提供」（`aria-label=openInstalled`，点击回已安装）；否则可安装 → `outline/sm`「安装」；不兼容且未豁免 → `outline/sm` 加 `.blocked` / `aria-disabled` + `Tooltip(noCompatibleVersion)`。安装/更新前打开确认弹窗（`Modal`），给出来源/版本/目录事实。
 
-### 7.3 图标与来源图
+### 7.2 图标与来源图
 
 宿主市场条目图标槽 48×48、`.5px solid border-l3`、`radius-lg`；内层图片宽高 36（`Icon = 36`）、`object-fit:contain`，远程图 `loading="lazy"`、`referrerPolicy="no-referrer"`；无图时画 `PluginArtworkDefault`。`PackageArtwork` 的卡片与详情图标内容同为 `CARD_ARTWORK_SIZE = 36`（行内 `ROW_ARTWORK_SIZE = 30`），图片失败保留默认图形且不撑破 48px 框。`PluginDetailSection` 只消费 Host 读取的 Markdown 文档，图标不参与正文管道。
 

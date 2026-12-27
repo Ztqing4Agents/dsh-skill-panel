@@ -1,10 +1,10 @@
 /**
  * L3 — `src/client/shared/toast.tsx`: the refresh-failure toast that outlives the page.
  *
- * Contract: docs/contracts/client.md §3.5 (`shell.overlay` seat, P0-12) and §3.9.3
+ * Contract: docs/contracts/client.md (`shell.overlay` seat, P0-12) and
  * (`marketInstallOk` 推 `notice{kind:'install-ok'}`，由本组件按 `kind` 选文案; the
  * bookmark notice is gone with the card's bookmark control, see
- * docs/contracts/decisions.md appendix L); case id K46.
+ * CHANGELOG.md ); case id K46.
  */
 import assert from 'node:assert/strict';
 import test, { before } from 'node:test';
@@ -61,7 +61,7 @@ test('K46 安装成功复用同一个浮层座位：一行「已安装 <name> ·
   const store = createStore();
   store.actions.marketInstallOk('skillhub:ake:dev-god', { name: 'dev-god', path: '/Users/me/.dsh/skills/dev-god', version: '1.0.0' });
   const html = renderToStaticMarkup(createElement(modules.toast.ToastHost, { store, t }));
-  assert.notEqual(html, '', '安装成功后浮层必须有提示（契约 client.md §3.9.3：推 notice{kind:"install-ok"}）');
+  assert.notEqual(html, '', '安装成功后浮层必须有提示（契约 client.md：推 notice{kind:"install-ok"}）');
   assert.ok(html.includes('role="alert"'), '提示是 alert 角色');
   assert.ok(html.includes('已安装 dev-god · 新会话生效'), '主行是 market.installOk');
   assert.ok(html.includes('安装到 /Users/me/.dsh/skills/dev-god'), '副行给出落盘路径（market.installOkHint）');

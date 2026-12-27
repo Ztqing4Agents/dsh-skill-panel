@@ -1,8 +1,8 @@
 /**
  * `src/client/shared/api.ts` — the browser's only door to the host half.
  *
- * Contract: docs/contracts/client.md §3.9.4 (the five market methods) and §8.2
- * (document-relative route prefix); docs/contracts/routes.md §8.1 (the envelope is
+ * Contract: docs/contracts/client.md (the five market methods) and
+ * (document-relative route prefix); docs/contracts/backend-api.md (the envelope is
  * normalised here, so nothing above sees an HTTP status); case ids K44.
  */
 import assert from 'node:assert/strict';

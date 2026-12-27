@@ -1,10 +1,10 @@
 /**
  * `src/client/app/runtime.ts` — the page store that outlives the page.
  *
- * Contract: docs/contracts/client.md §3.5 (state machine, store scope) and §3.9.3 (the
+ * Contract: docs/contracts/client.md (state machine, store scope) and (the
  * market sub-state's 33 actions; local favorites went away end to end in stage A, both
  * write and read side); case ids K45, K105 (a filter change keeps `items`, M10) and K108
- * (the four fields the landing paint effect depends on, see §3.9.1 "落点").
+ * (the four fields the landing paint effect depends on, see "落点").
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -328,7 +328,7 @@ test('K45 安装四步：确认→开始（幂等）→成功→失败；成功�
   assert.equal(market.installed[id].exists, true, '台账视图同步标记存在');
   assert.equal(market.installedDirty, true, '已安装页签标脏（切回去要重读）');
   // 顶层 notice（toast 读的那个字段）见 K46：本轮实现把它写进了 market 子状态，
-  // 与 client.md §3.9.3「推 notice{kind:'install-ok'}」不符，已作为缺陷单交回。
+ // 与 client.md 「推 notice{kind:'install-ok'}」不符，已作为缺陷单交回。
   store.actions.marketClearInstalledDirty();
   assert.equal(store.getSnapshot().market.installedDirty, false, '重读之后脏标记清掉');
 
@@ -470,7 +470,7 @@ test('K105 marketSetFilter 的三条路径都保留列表、只清分页（M10�
 });
 
 test('K108 落点键只被筛选与搜索改动：刷新 / 翻页 / 加载态 / 详情往返 / 滚动都不动它', () => {
-  // 面板的 paint effect 以 `source|category|sort|keyword` 为依赖（client.md §3.9.1「落点」）：
+ // 面板的 paint effect 以 `source|category|sort|keyword` 为依赖（client.md 「落点」）：
   // 键不变就不写 scrollTop，所以「刷新保住原位置」正是靠这四条字段不被别的动作碰到。
   const keyOf = (market) => `${market.filters.source}|${market.filters.category}|${market.filters.sort}|${market.keyword}`;
   const store = createStore();
@@ -1240,7 +1240,7 @@ test('K161 marketInstalledVersion：静默写回台账版本并标脏；runtime=
 
 /* ------------- K38 · 落地归属按「发请求那一刻的查询」定（迟到答案整条丢弃，R2 回归） ------------- */
 
-/** The query key the market state spells for one keyword, as `docs/contracts/client.md` §3.9.1 spells it. */
+/** The query key the market state spells for one keyword, as `docs/contracts/client.md` spells it. */
 const QUERY_KEY = (keyword, category = 'null') => `all|${category}|recommended|${keyword}`;
 
 test('K38 迟到成功（查询已变）：不换 items、不写游标、不写新查询的快照、不清 stale', () => {

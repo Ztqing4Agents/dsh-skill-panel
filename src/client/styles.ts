@@ -17,7 +17,7 @@
  * stylesheet, so at equal specificity the host would win and the declaration would be
  * lost silently - a 20px box padded by 10px on each side has no room left for its icon.
  * Raising specificity is the only fix that keeps the values; a single-class rule on such
- * an element is the same bug waiting to happen (docs/contracts/visual.md A.9).
+ * an element is the same bug waiting to happen (docs/contracts/client.md ).
  */
 import tokens from './host-shell/tokens.css';
 import layout from './host-shell/layout.css';

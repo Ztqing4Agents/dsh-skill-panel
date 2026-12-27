@@ -1,8 +1,8 @@
 /**
  * `lib/classify.js` — the nine-step ladder must not notice `upstream` at all.
  *
- * Contract: docs/contracts/routes.md §3.3.1 (`upstream` is display data, never a rule;
- * invariant `upstream !== null => rule ∈ {R4,R5,R6}`), data-model.md §3.2.2; case id K63 (L1).
+ * Contract: docs/contracts/backend-api.md (`upstream` is display data, never a rule;
+ * invariant `upstream !== null => rule ∈ {R4,R5,R6}`), data-model.md; case id K63 (L1).
  *
  * Two claims, both checkable without a filesystem:
  *
@@ -63,7 +63,7 @@ test('K63 九条判据逐条跑：加 `upstream` 前后 `partition`/`rule` 完�
 test('K63 property：管线全表（扫描候选 × 注册表摘要）里 `upstream !== null ⇒ rule ∈ {R4,R5,R6}`', () => {
   // 为什么在 `mergeCatalog` 层而不是裸 `classifySkill` 层：`mergeCatalog` 给所有**扫描**候选
   // 统一 rank 400（user-dsh），可能落在 R3 的只有注册表候选，而注册表候选没有 scan ⇒ 没有身份。
-  // 这两条合起来才是契约 §3.3.1 不变式 ③ 的依据。
+ // 这两条合起来才是契约 不变式 ③ 的依据。
   let combos = 0;
   let withIdentity = 0;
   let registryRows = 0;

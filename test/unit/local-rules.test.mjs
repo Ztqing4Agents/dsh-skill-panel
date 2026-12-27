@@ -3,8 +3,8 @@
  * expand a typed path, pick the target name, decide whether a copy would be shadowed,
  * bound what one source directory may cost.
  *
- * Contract: docs/contracts/routes.md §3.3.4 (S1, S5, S7, S9) and
- * docs/contracts/routes.md §3.2.6 (the six pure functions); case id K126.
+ * Contract: docs/contracts/backend-api.md (S1, S5, S7, S9) and
+ * docs/contracts/backend-api.md (the six pure functions); case id K126.
  *
  * Everything here is a pure function of its arguments, so every case is a plain table:
  * no temp directory, no clock, no counter, and therefore no cleanup. The numbers are
@@ -134,7 +134,7 @@ test('K126 清点上限常量恰为 2000 条目 / 8 MiB 单文件 / 64 MiB 总�
   assert.deepEqual(
     { ...LOCAL_LIMITS },
     { maxEntries: 2000, maxFileBytes: 8 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 },
-    '三个上限与 routes.md §3.3.4 S9 逐值相等（不是 8 MB / 64 MB 的十进制写法）',
+    '三个上限与 backend-api.md 守卫与不变式 S9 逐值相等（不是 8 MB / 64 MB 的十进制写法）',
   );
   assert.equal(Math.log2(LOCAL_LIMITS.maxFileBytes), 23, '8 MiB = 2^23 字节');
   assert.equal(Math.log2(LOCAL_LIMITS.maxTotalBytes), 26, '64 MiB = 2^26 字节');

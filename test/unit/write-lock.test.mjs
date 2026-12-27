@@ -1,8 +1,8 @@
 /**
  * `lib/shared/write-lock.js` — the unified write lock every write route shares.
  *
- * Contract: docs/contracts/market-install.md (the write lock section) and
- * docs/contracts/routes.md §3.3.3 (toggle / provider-toggle locks).
+ * Contract: docs/contracts/backend-api.md (the write lock section) and
+ * docs/contracts/backend-api.md (toggle / provider-toggle locks).
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

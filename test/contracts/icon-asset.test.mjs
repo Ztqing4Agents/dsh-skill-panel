@@ -1,7 +1,7 @@
 /**
  * `package.json` 的 `icon` 与 `assets/icon.svg` — the artwork the Host puts on this plugin's card.
  *
- * Contract: docs/reference/host-plugin-page.md §7.3（「图标来源」一行：`iconOf()` 只认包内相对路径
+ * Contract: docs/reference/host-plugin-page.md （「图标来源」一行：`iconOf` 只认包内相对路径
  * 的 SVG/PNG/JPEG/WebP、单文件 ≤256 KiB，且把它读成 `data:…;base64,…` 交给 `<img>` 承载
  * ⇒ 图内不能依赖 `currentColor` 或外部样式，必须自着色）。
  *

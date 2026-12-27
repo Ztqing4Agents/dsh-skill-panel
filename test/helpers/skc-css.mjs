@@ -4,7 +4,7 @@
  *
  * Why the reading helpers exist: rules that override a host primitive are written with the
  * class once in source (`.skc_x`) and expanded to `.skc_x.skc_x` (specificity 0,2,0 —
- * docs/contracts/visual.md A.9) by the build and the test CSS loaders. `flattenDoubling`
+ * docs/contracts/client.md ) by the build and the test CSS loaders. `flattenDoubling`
  * collapses the expanded form first, so every caller expresses the thing it means ("the
  * declarations of .skc_x") instead of relying on the doubled selector's second half.
  *

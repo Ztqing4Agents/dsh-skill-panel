@@ -4,7 +4,7 @@
  * The panel reads the market sub-state from the store and writes it back through the
  * store's actions; it owns no list state of its own, so leaving the tab and coming back
  * restores the same filters, the same loaded pages and the same scroll offset (design
- * §6.1). Only two things need the DOM, and both live in effects: the scroll-offset
+ * ). Only two things need the DOM, and both live in effects: the scroll-offset
  * restore and the bottom prefetch listener.
  *
  * The market shows one source at a time (the source menu has no "all"), so a page is a

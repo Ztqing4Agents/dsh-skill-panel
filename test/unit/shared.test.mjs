@@ -3,8 +3,8 @@
  * dependency-direction gate that keeps `lib/local/**` and `lib/market/**` from importing
  * each other (directly or through a JSDoc `import(...)` type reference).
  *
- * Contract: docs/contracts/file-map.md §2.4 (`lib/shared/` row); AGENTS.md hard constraint 2
- * (no CJK in lib/src) and the layering note in `docs/contracts/architecture.md` §1.
+ * Contract: docs/contracts/architecture.md (`lib/shared/` row); AGENTS.md hard constraint 2
+ * (no CJK in lib/src) and the layering note in `docs/contracts/architecture.md` .
  * This file carries no K number of its own: the shared primitives back existing cases
  * (K15/K16 storage, K113 markdown boundary, the market cache cases), and the direction gate
  * is a structural invariant, not an acceptance case.

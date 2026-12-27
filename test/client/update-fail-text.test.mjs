@@ -1,7 +1,7 @@
 /**
  * `updateFailText` — the host's update-failure composition.
  *
- * Contract: docs/contracts/market-install.md §7.11 的失败结局、docs/contracts/installed-detail.md
+ * Contract: docs/contracts/backend-api.md 的失败结局、docs/contracts/client.md
  * 的「更新（11 个）」键组；源头是宿主 `versions.tsx` 的 `outcomeOf`（`updateRemoveFailed` +
  * `updateKeptDetail` 两段），2026-12-15 按 MIT 条款抄入。
  */

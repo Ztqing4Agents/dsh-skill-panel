@@ -2,8 +2,8 @@
  * Write-route guards: shared write locks on toggle / provider-toggle, mutating-route
  * Origin defence, parseBody validation and the route-object shape.
  *
- * Contract: docs/contracts/routes.md §3.3.3 / §3.3.5 / §8.1 and
- * docs/contracts/market-install.md (write lock).
+ * Contract: docs/contracts/backend-api.md / / and
+ * docs/contracts/backend-api.md (write lock).
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

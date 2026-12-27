@@ -1,10 +1,10 @@
 /**
  * The client half of the icon pipeline: letters first, icons patched in afterwards.
  *
- * Contract: docs/contracts/client.md §3.9.1 (`icons` / `iconsTried`), §3.9.2 (the value
+ * Contract: docs/contracts/client.md (`icons` / `iconsTried`), (the value
  * order `item.iconUrl` -> `market.icons[id]` -> null, constraint 8 "icon fill never blocks
- * rendering"), §3.9.3 (`marketIconsReady` / `marketIconsAttempted`); docs/contracts/market.md
- * §7.5; case id K61.
+ * rendering"), (`marketIconsReady` / `marketIconsAttempted`); docs/contracts/backend-api.md
+ *; case id K61.
  *
  * The point of this layer is that a slow upstream cannot show up as a slow page: the card
  * renders from what the list already knows, and the icons arrive as a second, optional

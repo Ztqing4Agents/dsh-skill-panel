@@ -1,8 +1,8 @@
 /**
  * `src/client/app/page.tsx` — the in-flight split between the first-screen batch and a single row.
  *
- * Contract: docs/contracts/client.md §3.9 (the update-check state machine) and
- * docs/contracts/acceptance-cases.md K178; the reviewer's finding was that opening a row while
+ * Contract: docs/contracts/client.md (the update-check state machine) and
+ * test/ K178; the reviewer's finding was that opening a row while
  * the batch was still running issued nothing at all ("点了没反应"), because both paths shared
  * one "a round is running" latch.
  *

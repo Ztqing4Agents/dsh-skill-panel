@@ -1,9 +1,9 @@
 /**
  * The overview channel: a translated `SKILL.md` can be *read*, and must never be *installed*.
  *
- * Contract: docs/contracts/market.md §7.4 (the `MarketDetail.overview` row: which of the two
+ * Contract: docs/contracts/data-model.md (the `MarketDetail.overview` row: which of the two
  * texts the overview reads, and the rule that `declaredName` only ever comes from the
- * author's own file) and §7.8 硬规矩 5 (`lang` belongs to reading, never to installing);
+ * author's own file) and 硬规矩 5 (`lang` belongs to reading, never to installing);
  * case id K151.
  *
  * Why this file exists at all: `lang=zh` makes the mirror's `/file` endpoint answer 302 to

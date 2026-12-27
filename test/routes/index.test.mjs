@@ -1,7 +1,7 @@
 /**
  * `index.js` — the host entry: config resolution, one-shot apply, route registration.
  *
- * Contract: docs/contracts/file-map.md §2.1, docs/contracts/flows.md §4.4 (initialisation) and docs/contracts/routes.md §3.3 (routes).
+ * Contract: docs/contracts/architecture.md , docs/contracts/client.md (initialisation) and docs/contracts/backend-api.md (routes).
  *
  * `apply` carries a module-level guard against a second apply while the first is still
  * mounted (registering an exact route twice throws and would take the boot down). The
@@ -86,7 +86,7 @@ test('首次 apply 注册十五条路由，且扫描的是 config 指定的目�
       '/api/dsh-skill-panel/provider-toggle',
       '/api/dsh-skill-panel/remove',
       '/api/dsh-skill-panel/toggle',
-    ], '十五条路径与设计一致（routes.md §3.3 + market-routes.md §3.7.1）');
+    ], '十五条路径与设计一致（backend-api.md 路由清单）');
     assert.equal(registrations.every((route) => typeof route.handler === 'function'), true, '每条路由都有 handler');
     assert.equal(registrations.every((route) => route.kind === 'exact'), true, '全部是 exact 路由');
 

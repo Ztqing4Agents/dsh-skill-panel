@@ -1,8 +1,8 @@
 /**
  * The market read/write routes: fences, query fences, envelopes, and the installed map.
  *
- * Contracts: docs/contracts/market-routes.md §3.7.1 (route table), §3.7.2 (list semantics),
- * §3.7.3 (whitelists), §8.6 (codes and the `data` exception); case ids K35, K36.
+ * Contracts: docs/contracts/backend-api.md (route table), (list semantics),
+ * (whitelists), (codes and the `data` exception); case ids K35, K36.
  *
  * The routes are mounted against two fake adapters and a temp DSH home, so nothing
  * here reaches the network. What is being tested is the *fence*: which requests are
@@ -368,7 +368,7 @@ test('K35 list：200 只含七个键，一个 scope 一次请求，服务端不�
     });
     assert.equal(skillhub.status, 200, 'list 200');
     assert.deepEqual(Object.keys(skillhub.json.data).sort(),
-      ['category', 'items', 'keyword', 'next', 'sort', 'source', 'total'], '恰好七个键（§3.7.1）');
+      ['category', 'items', 'keyword', 'next', 'sort', 'source', 'total'], '恰好七个键（列表返回形状）');
     assert.equal(skillhub.json.data.source, 'skillhub', '回显的是 scope（范围轴），不是身份 id');
     assert.equal(skillhub.json.data.sort, 'recommended', 'sort 缺省 recommended');
     assert.equal(skillhub.json.data.keyword, '', '没有关键词');
@@ -778,7 +778,7 @@ test('K53 bootstrap 的计数降级：计数失败不报错，count 全 null + c
   });
   try {
     const boot = await callRoute(mounted.byPath[ROUTES.marketBootstrap], { headers: LOOPBACK_HEADERS });
-    assert.equal(boot.status, 200, '计数失败不是整页失败（§8.6）');
+    assert.equal(boot.status, 200, '计数失败不是整页失败（市场错误码）');
     assert.equal(boot.json.data.countsOk, false, 'countsOk 报 false');
     assert.equal(boot.json.data.total, null, 'total 也是 null');
     assert.deepEqual(
@@ -803,7 +803,7 @@ test('K53 bootstrap 的计数降级：计数失败不报错，count 全 null + c
 });
 
 test('K53 bootstrap 对「没有 counts 能力的源」与脏数字的处理', async () => {
-  // 第三个源只实现 §7.1 那些函数、没有 counts：bootstrap 仍要 200，只是没有数字。
+ // 第三个源只实现 那些函数、没有 counts：bootstrap 仍要 200，只是没有数字。
   const bare = adapter({ id: 'skillhub', categories: [{ key: 'dev-tools', name: '开发编程', nameEn: 'Dev tools' }] });
   delete bare.counts;
   const mounted = await mount({ skillhub: bare });
@@ -1348,7 +1348,7 @@ test('K124 P5：source / slug 任一不符仍是 409 E_NOT_MARKET_INSTALLED，�
       assert.equal(response.status, 409, `身份不符（${JSON.stringify(mismatch)}）⇒ 409`);
       assert.equal(response.json.code, 'E_NOT_MARKET_INSTALLED', 'P5 只比 source + slug，逐字相等才放行');
       assert.equal(await readFile(skillPath, 'utf8'), before, `${JSON.stringify(mismatch)} 是字节零改动`);
-      assert.equal(response.json.data, null, '这一支不带 data（§8.1 的信封例外只给已装与坏名）');
+      assert.equal(response.json.data, null, '这一支不带 data（信封例外只给已装与坏名）');
     }
 
     const same = await updateRoute(mounted, {

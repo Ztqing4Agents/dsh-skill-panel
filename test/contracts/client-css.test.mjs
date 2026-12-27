@@ -2,7 +2,7 @@
  * The shared client CSS pipeline: primitive whitelist, primitive class scan, build-time
  * selector doubling, the assembled stylesheet and the breakpoint constants.
  *
- * Contract: AGENTS.md hard rules 1 and 4, docs/contracts/visual.md A.9, file-map §2.3–§2.5.
+ * Contract: AGENTS.md hard rules 1 and 4, docs/contracts/client.md（视觉硬不变量）.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

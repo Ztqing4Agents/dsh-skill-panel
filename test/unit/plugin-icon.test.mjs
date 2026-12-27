@@ -1,7 +1,7 @@
 /**
  * `lib/plugin-icon.js` — the package icon a builtin block shows.
  *
- * Contract: docs/contracts/data-model.md §3.2（Row.pluginIcon）与 docs/contracts/client.md §3.5
+ * Contract: docs/contracts/data-model.md （Row.pluginIcon）与 docs/contracts/client.md
  * （内置块头：有 icon 用图，没有就回退首字母头像）。
  */
 import assert from 'node:assert/strict';

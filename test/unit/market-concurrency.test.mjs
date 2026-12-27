@@ -1,8 +1,8 @@
 /**
  * `lib/market/store.js` — the ledger's write queue and the atomic writer's temp names.
  *
- * Contract: docs/contracts/market-install.md §3.7.4 (the ledger is a cache of the directories,
- * and a lost update is a wrong answer), docs/contracts/decisions.md 附录 AD-11; case id K177.
+ * Contract: docs/contracts/backend-api.md (the ledger is a cache of the directories,
+ * and a lost update is a wrong answer), CHANGELOG.md; case id K177.
  *
  * Why these are worth a case of their own: both defects they pin were **silent**. A lost update
  * leaves a record missing (the panel then shows a skill as "not installed"), and a colliding

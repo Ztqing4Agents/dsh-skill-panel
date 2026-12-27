@@ -10,7 +10,7 @@
  * samples (`skills-plain`, `skills-crlf`, `target-repo`), so nothing is lost by dropping
  * the live half - and the result no longer depends on the machine.
  *
- * Contract: docs/contracts/data-model.md §3.2.3 invariant 4, docs/contracts/acceptance.md 附录 D.4 A1.
+ * Contract: docs/contracts/data-model.md invariant 4, test/ A1.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

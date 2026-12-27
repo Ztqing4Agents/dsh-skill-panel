@@ -1,8 +1,8 @@
 /**
  * `lib/market/identity.js` — the one definition of "the same skill".
  *
- * Contract: docs/contracts/market-routes.md §3.7.1 #8 and #15 (the two new out-params),
- * §3.7.7 P5 (the write fence) and docs/contracts/market-data.md §3.8.2 (the pure-function
+ * Contract: docs/contracts/backend-api.md (the two new out-params),
+ * P5 (the write fence) and docs/contracts/data-model.md (the pure-function
  * table); case id K167.
  *
  * Three callers feed this module three different candidate sets - the ledger (card claim),
@@ -43,7 +43,7 @@ test('K167 identityKeyOf / slugKeyOf：形状就是两个已知公式，source �
 });
 
 test('K167 跨半部一致：浏览器的 claimKeyOf 与 Host 的 slugKeyOf 是同一串', () => {
-  // esbuild 把两半打成两个产物，这条字符串只能靠用例钉住（设计 §2.4）。顺序、分隔符、
+ // esbuild 把两半打成两个产物，这条字符串只能靠用例钉住（设计 ）。顺序、分隔符、
   // 不编码、不加前缀都在这里。
   for (const item of [
     { sourceId: 'skillhub', slug: 'dev-god' },

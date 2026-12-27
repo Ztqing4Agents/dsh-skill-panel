@@ -4,7 +4,7 @@
  *
  * 默认模式 **只校验**（`npm run check` 的 `check:hosts` 门）：`package.json` 的 `engines.dsh` 与七条
  * `@deepseek-ai/dsh-*` peer 必须逐字等于 `peerRange`、宿主 peer 集合必须等于
- * `requiredHostPeers`、两条 README 的 **DSH 徽标必须**与 `supportedHosts[0]` 一致。
+ * `requiredHostPeers`、两条 README 的 **DSH 徽标必须**与 `peerRange` 的主次版本一致（如 `0.4.x`）。
  * 文字版兼容行是**可选锚点**：存在时必须一致，缺失视为该 README 不再声明文字版兼容要求，跳过不报。
  * 任何一处不一致 → 打印「期望 vs 实际 + 修法」并 exit 1。
  *
@@ -28,6 +28,20 @@ const FIX = 'node scripts/sync-hosts.mjs --write';
 /** README 的兼容下限：受支持宿主里最低的一版，数组本身必须升序。 */
 const MIN_HOST = supportedHosts[0];
 const WANTED_LINE_VALUE = `>= ${MIN_HOST}`;
+
+/**
+ * README 徽标的 DSH 代际标签：取 `peerRange` 的主次版本（`>=0.4.0-0 <0.5.0-0` → `0.4.x`）。
+ * 徽标说明的是「支持哪一代」，不是「最低验证过哪一版」；逐版信用记录仍在 `supportedHosts`。
+ * @param {string} range - 声明区间。
+ * @returns {string} 徽标正文。
+ */
+function badgeLabelOf(range) {
+  const match = /^>=\s*(\d+)\.(\d+)\./.exec(range);
+  return match === null ? `>= ${MIN_HOST}` : `${match[1]}.${match[2]}.x`;
+}
+
+/** 徽标正文：`0.4.x`。 */
+const BADGE_LABEL = badgeLabelOf(peerRange);
 
 /** 兼容行（**可选锚点**）：`- **DSH**：` 后面跟一个反引号包住的版本下限（全角与半角冒号都认）。 */
 const COMPAT_LINE = /^- \*\*DSH\*\*[:：][ \t]*`([^`]+)`[ \t]*$/;
@@ -207,11 +221,11 @@ function inspect() {
       const [hit] = badgeHits;
       const inner = hit[1];
       const color = inner.split('-').pop();
-      const wantedInner = `${encodeBadgeMessage(`>=${MIN_HOST}`)}-${color}`;
+      const wantedInner = `${encodeBadgeMessage(BADGE_LABEL)}-${color}`;
       if (!/^[0-9A-Fa-f]{3,8}$/.test(color)) {
         report(
           `${file} 的 DSH 徽标颜色`,
-          `末段是十六进制颜色（如 4B6EF5），整枚徽标形如 ![DSH](https://img.shields.io/badge/DSH-${encodeBadgeMessage(`>=${MIN_HOST}`)}-4B6EF5)`,
+          `末段是十六进制颜色（如 4B6EF5），整枚徽标形如 ![DSH](https://img.shields.io/badge/DSH-${encodeBadgeMessage(BADGE_LABEL)}-4B6EF5)`,
           hit[0],
           false,
         );

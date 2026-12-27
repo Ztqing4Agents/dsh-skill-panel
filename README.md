@@ -2,21 +2,19 @@
 
 **简体中文** | [English](README.en.md) | [Changelog](CHANGELOG.md)
 
-[![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-%3E%3D0.4.0--alpha.1-4B6EF5)](#安装指南) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
+[![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-0.4.x-4B6EF5)](#安装指南) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
-Skill panel for the DSH GUI: a two-column workspace for built-in, local and market-installed skills, plus a Discover market with list and grid views.
-
-它在侧栏提供一个「技能」入口，以 **「我的」双栏工作区** 统一管理 **内置技能**、**本地技能** 与 **市场安装技能**，并提供接入 [SkillHub](https://skillhub.cn) 镜像站的 **「发现」** 技能市场，支持列表 / 网格双视图、搜索、安装、原地更新与无损启停控制。
+一个给 DSH 图形界面用的技能面板：在侧栏新增「技能」入口，用「我的」双栏工作区统一管理内置、本地与市场安装的技能，并在「发现」里浏览、安装来自 SkillHub 镜像的技能。
 
 ![「我的」双栏工作区：左侧技能侧栏按本地 / 内置分组，右侧统一详情与「停用技能」按钮](docs/assets/installed-page.png)
 
 ## 核心特性
 
-- **原生一致的交互体验**：「我的 / 发现」页签命名、布局、52px 单行吸顶页头、响应式让位、双栏详情结构及侧栏行高均对齐 DSH 原生「插件」面板，保持一致的操作体验。
-- **三源合一，真实归类**：基于磁盘软链、安装台账与元数据自动区分「内置 / 本地 / 已安装」三类技能；同名技能按宿主优先级去重，确保面板展示即模型实际加载的版本。
-- **无损启停控制**：在详情页切换本地或已安装技能的「启用技能 / 停用技能」时，仅精确修改目标 `SKILL.md` 中的 `disable-model-invocation` 字段，完整保留原有的换行符（CRLF/LF）、BOM、注释与行序；内置技能在插件详情的「包含的技能」里用独立开关逐条启停，状态独立持久化于插件存储中。
-- **「发现」技能市场（SkillHub 镜像）**：支持在 **所有来源 / SkillHub / ClawHub** 间切换，提供关键词搜索、场景分类筛选、多维度排序、工具栏手动刷新及无限滚动分页，并可在 **列表（默认）/ 网格** 双视图间切换；市场安装技能自动继承上游图标与展示名称。
-- **灵活导入与原地更新**：支持从本地目录或 GitHub 仓库链接（含子目录）导入第三方技能；市场安装的技能支持在市场卡片与详情页原地更新（保留启用状态、失败自动回滚）以及彻底卸载。
+- **一处管好全部技能**：内置、本地与市场安装的技能按真实来源自动归类，同名技能按宿主加载优先级只保留实际生效的一条。
+- **安全启停，原样保存**：详情页一键启用或停用，只改必要的开关字段，不重写整个文件。
+- **「发现」逛市场**：在 SkillHub 与 ClawHub 镜像之间切换来源，支持搜索、分类筛选、排序、手动刷新与列表 / 网格双视图。
+- **装得上，也更新得了**：从本地目录或 GitHub 链接导入第三方技能；市场安装的技能可原地更新（保留启用状态、失败自动回滚）并彻底卸载。
+- **对齐 DSH 原生体验**：页面布局、工具栏、控件尺寸与交互都与宿主「插件」面板保持一致。
 
 ## 安装指南
 
@@ -48,8 +46,8 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 
 ### 1. 「我的」双栏工作区
 
-- **双栏工作区**：左侧技能侧栏按「已安装 → 本地 → 内置」分组列出所有可用技能，支持按名称 / 描述 / 来源 / 插件名实时搜索、分组折叠（分组条目较多时折叠，选中项自动保留）与拖拽调宽（228–320px，宽度独立保存）；右侧为统一详情，默认显示欢迎态，窄屏选择后进入详情屏并可返回列表。
-- **技能详情与启停**：点击侧栏任一技能，右侧可查看渲染后的 `SKILL.md` 正文、调用名（可直接选中复制）、磁盘真实路径、来源仓库与版本信息；详情头部提供 **「启用技能 / 停用技能」** 按钮（已启用时为描边按钮，仅未启用且无更新时为黑色主按钮）；内置插件详情内每条技能在「包含的技能」中提供独立 `Switch` 开关。
+- **双栏工作区**：左侧技能侧栏按「已安装 → 本地 → 内置」分组列出所有可用技能，支持按名称 / 描述 / 来源 / 插件名实时搜索、分组折叠与拖拽调宽；右侧为统一详情，默认显示欢迎态，窄屏选择后进入详情屏并可返回列表。
+- **技能详情与启停**：点击侧栏任一技能，右侧可查看渲染后的 `SKILL.md` 正文、调用名、磁盘真实路径、来源仓库与版本信息；详情头部提供 **「启用技能 / 停用技能」** 按钮，内置插件详情内每条技能在「包含的技能」中提供独立开关。
 - **导入第三方技能**：点击工具栏 **「＋ 添加技能」**，支持以下三种输入方式：
   - **本地目录**：如 `~/my-skills/demo-skill`（校验通过后整份复制至 `$DSH_HOME/skills/`）
   - **GitHub 简写**：`github:owner/repo`
@@ -57,7 +55,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 - 点击按钮旁的下拉箭头，可直接跳转至宿主「让 Agent 创建技能」模式。
 
 ### 2. 「发现」技能市场
-![「发现」：工具栏（来源、搜索、排序、刷新、列表 / 网格切换）、分类筛选与默认单列列表](docs/assets/market-page.png)
+![「发现」：工具栏（来源、搜索、排序、列表 / 网格切换、刷新）、分类筛选与默认单列列表](docs/assets/market-page.png)
 
 - **目录浏览与检索**：支持按数据源（所有来源（默认）/ SkillHub / ClawHub）切换，配合关键词搜索、场景分类筛选、排序（默认排序 / 最近更新 / 下载量 / 收藏量）与工具栏 **手动刷新**（只重取第一页，保留当前关键词、筛选与排序）；工具栏右侧可切换 **列表（默认）/ 网格** 两种视图，偏好独立保存，下次打开保持上次选择。
 - **安装与生效时机**：技能默认安装至 `$DSH_HOME/skills/<name>`（默认 `~/.dsh/skills/<name>`），目录名取自包内 `SKILL.md` 声明的 `name`。**安装完成后，在新建的对话会话中即可直接调用**（当前已打开的会话仍沿用旧清单）。
@@ -65,26 +63,23 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 
 ## 机制与已知限制
 
-### 分区判定优先级（自上而下，首个命中即生效）
+- **安装或升级后需重启 DSH**：DSH 只在启动时读取插件列表。
+- **技能名须为 lowercase kebab-case**：不符合 `^[a-z0-9]+(?:-[a-z0-9]+)*$` 的包会被拒绝安装，避免宿主加载失败。
+- **同名技能不会静默覆盖**：目标目录已存在时安装会拦截并提示路径；要换版本请用「更新」或先移除旧目录。
+- **软链技能只读**：软链引入的本地技能标记为「软链·只读」，不提供开关，服务端也拒绝写入。
 
-1. **内置**：随宿主或内置插件提供的技能。
-2. **不展示（计入页脚统计）**：项目级、自定义根目录等非用户全局目录中的技能。
-3. **本地**：技能目录为符号链接（Symlink）。
-4. **已安装**：命中插件安装台账、包含有效市场来源元数据，或目录名符合市场安装命名格式。
-5. **本地**：其余位于 `$DSH_HOME/skills/` 下的手工目录。
+<details>
+<summary>更多说明（分区判定、离线表现、台账异常、访问范围）</summary>
 
-*注：跨作用域存在同名技能时，面板按宿主加载优先级（项目级 > 运行时 > 用户级 > 内置）去重，仅展示实际生效的那一条。*
-
-### 已知边界与限制
-
-- **命名规范校验**：宿主严格要求技能声明名为小写 `kebab-case`（`^[a-z0-9]+(?:-[a-z0-9]+)*$`）。若市场包内 `SKILL.md` 的 `name` 不符合该规范，插件将拒绝安装以避免宿主无法加载。
-- **同名冲突保护**：若目标路径下已存在同名技能目录，安装流程会拦截并提示路径，不会静默覆盖；如需更换版本，请先移除旧目录，或通过市场卡片 / 详情页执行「更新」。
-- **软链技能只读**：软链引入的本地技能标记为「软链·只读」且不提供开关，服务端同步拒绝写入操作。
+- **分区判定**（首个命中即生效）：内置 → 不展示（计入页脚统计）→ 本地（软链）→ 已安装（安装台账 / 来源元数据 / 目录名格式）→ 本地（其余手工目录）。跨作用域同名时按宿主加载优先级（项目级 > 运行时 > 用户级 > 内置）只展示生效的一条。
 - **内置技能开关作用域**：内置技能的开关状态仅在本面板内部记录与展示，是否向模型注入仍由对应插件自身控制。
 - **暂不支持版本回退**：更新操作为覆盖升级，如需回退旧版需手动移除目录后重新安装。
+- **离线仅影响「发现」**：「我的」页签不受影响；「发现」首次加载失败会显示整页错误态，已有结果时刷新失败则保留当前列表并提示重试。
+- **台账写入异常**：技能目录已装好但台账写入失败时，再次安装会被同名检查拦截，移除对应技能目录后重新安装即可恢复。
 - **仅限本机访问**：所有后端路由均校验本机回环连接与浏览器同源请求，不对外网暴露。
-- **离线仅影响「发现」**：网络异常时，「我的」页签不受影响；「发现」首次加载失败会显示整页错误态，已有结果时刷新失败则保留当前列表并在顶部提示重试。
-- **台账写入异常处理**：若技能目录已安装成功但台账记录写入失败，再次安装会被同名检查拦截，移除对应技能目录后重新安装即可恢复。
+
+机制细节与不变量见 [架构契约](docs/contracts/architecture.md)、[接口契约](docs/contracts/backend-api.md) 与 [前端契约](docs/contracts/client.md)。
+</details>
 
 ## 本地开发
 
@@ -96,9 +91,13 @@ npm install
 
 # 重新打包前端产物
 npm run build
+
+# 门禁与全量单测
+npm run check
+npm test
 ```
 
-本地调试建议在测试 Profile 的 `package.json` 中通过 `"@ztqing4agents/dsh-skill-panel": "link:/path/to/dsh-skill-panel"` 挂载，并在 `dsh.profile.bundles` 中注册该插件。
+本地调试建议在测试 Profile 的 `package.json` 中通过 `"@ztqing4agents/dsh-skill-panel": "link:/path/to/dsh-skill-panel"` 挂载，并在 `dsh.profile.bundles` 中注册该插件。维护者开工地图、常用命令与硬约束见 [AGENTS.md](AGENTS.md)。
 
 ## 推荐技能
 

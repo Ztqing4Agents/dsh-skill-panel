@@ -1,6 +1,6 @@
 /**
  * `src/client/styles.ts` — one class-name helper and one stylesheet string.
- * Contract: AGENTS.md hard rule 4 and docs/contracts/visual.md.
+ * Contract: AGENTS.md hard rule 4 and docs/contracts/client.md.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';

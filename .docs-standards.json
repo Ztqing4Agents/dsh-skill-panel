@@ -2,6 +2,7 @@
   "whitelist": ["README.md", "README.en.md", "AGENTS.md", "CHANGELOG.md", "docs/**"],
   "exclude": ["test/fixtures/**", "node_modules/**", ".agents/**"],
   "idPrefixes": ["U", "M", "V", "D"],
-  "descriptionSource": "package.json",
+  "descriptionSource": ".docs-standards.json",
+  "description": "一个给 DSH 图形界面用的技能面板：在侧栏新增「技能」入口，用「我的」双栏工作区统一管理内置、本地与市场安装的技能，并在「发现」里浏览、安装来自 SkillHub 镜像的技能",
   "limits": { "agents": 80, "agentsBytes": 5120 }
 }

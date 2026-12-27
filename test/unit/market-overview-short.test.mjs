@@ -1,8 +1,8 @@
 /**
  * The detail overview's first channel: the author's own short copy.
  *
- * Contract: docs/contracts/market.md §7.4 (the `MarketDetail.overview` row and the
- * "未对齐处" note ③) and §7.8 硬规矩 5 (the request count of one `detail`, and `lang` never
+ * Contract: docs/contracts/data-model.md (the `MarketDetail.overview` row and the
+ * "未对齐处" note ③) and 硬规矩 5 (the request count of one `detail`, and `lang` never
  * reaching an install); case ids K157–K160.
  *
  * Why the short copy is first: the site's own detail view is

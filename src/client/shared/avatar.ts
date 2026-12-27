@@ -15,8 +15,8 @@
  *   2. contrast is a deliberate trade: these letters sit at roughly 2-3:1 against their
  *      own tile, below the 4.5:1 the previous twelve-tone pastel palette held. That is
  *      the point of this change - matching the site the user compares us against - so the
- *      old rule was retired rather than satisfied (see `docs/contracts/decisions.md`
- *      appendix H).
+ * old rule was retired rather than satisfied (see `CHANGELOG.md`
+ * ).
  *   3. the tile is a pure function of the name. FNV-1a over the name's code units
  *      (case sensitive, no clock, no randomness, no insertion order) means the same
  *      skill keeps the same colour in every session and on every machine.

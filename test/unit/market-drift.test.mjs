@@ -1,9 +1,9 @@
 /**
  * Read-side drift fallback: a namespace that upstream renamed.
  *
- * Contract: docs/contracts/market.md §7.8 (the single-origin mirror, and the one opening this
- * round makes: **only** `versions` and `icons` fall back), docs/contracts/market-routes.md
- * §3.7.1 #15 (`resolvedOwner`) and §3.7.2 (no 2s / 8s budget is raised for the second call);
+ * Contract: docs/contracts/backend-api.md (the single-origin mirror, and the one opening this
+ * round makes: **only** `versions` and `icons` fall back), docs/contracts/backend-api.md
+ * (`resolvedOwner`) and (no 2s / 8s budget is raised for the second call);
  * case id K165.
  *
  * The two sources fail in different places, which is why the wrapper is read-level: ClawHub

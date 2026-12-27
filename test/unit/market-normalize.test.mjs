@@ -1,10 +1,10 @@
 /**
  * `lib/market/normalize.js` — raw upstream payloads to the one shape the page renders.
  *
- * Contract: docs/contracts/market.md §7.4 (the field table, the five-item invariant
- * list, and the `saves`/`score`/`tags` rows) and §7.2 (per-source capability table);
- * case ids K31, K78, K82, K86, K149 (the localized-first description chain, §7.4), K150
- * (the four-step author chain and its two spellings, §7.4).
+ * Contract: docs/contracts/data-model.md (the field table, the five-item invariant
+ * list, and the `saves`/`score`/`tags` rows) and (per-source capability table);
+ * case ids K31, K78, K82, K86, K149 (the localized-first description chain, ), K150
+ * (the four-step author chain and its two spellings, ).
  *
  * U6: ClawHub's catalogue now arrives through the SkillHub mirror, so the ClawHub list and
  * search mappings were deleted and `fromClawhubMirrorItem` took their place (it reuses the
@@ -45,7 +45,7 @@ import {
   timestampOrNull,
 } from '../../lib/market/normalize.js';
 
-/** Every field a MarketItem must carry, from the §7.4 table. */
+/** Every field a MarketItem must carry, from the field table. */
 const ITEM_FIELDS = [
   'sourceId', 'id', 'owner', 'publisherId', 'slug', 'displayName', 'iconUrl', 'summary',
   'author', 'version', 'downloads', 'saves', 'score', 'tags', 'updatedAt', 'category', 'packageKind',
@@ -64,14 +64,14 @@ function skillText({ name = 'dev-god', body = 'First line.\n\n## Usage\n\n- one\
 }
 
 /**
- * Assert the §7.4 invariants on one item.
+ * Assert the invariants on one item.
  * @param {object} item - the MarketItem.
  * @param {string} hint - case label.
  * @returns {void}
  */
 function assertItemShape(item, hint) {
   assert.equal(typeof item, 'object', `${hint}: 归一化结果是对象`);
-  assert.deepEqual(Object.keys(item).sort(), [...ITEM_FIELDS].sort(), `${hint}: 字段集与 §7.4 完全一致`);
+  assert.deepEqual(Object.keys(item).sort(), [...ITEM_FIELDS].sort(), `${hint}: 字段集与字段表完全一致`);
   for (const field of ITEM_FIELDS) {
     assert.notEqual(item[field], undefined, `${hint}: ${field} 不是 undefined（缺就是 null）`);
   }
@@ -193,7 +193,7 @@ test('K31 已删除的映射与图标构造函数不再导出：两源只有镜�
 test('K31 skillhubIconUrl 只要求「绝对 https 且能解析」：两个图床都收，其余一律 null', () => {
   // 上一版按 `/skill-icons/` 路径过滤，把 cloudcache 那个图床当成了站点占位图 —— 判断错了：
   // 它是逐技能的真图（覆盖率因此从 ~82% 掉到 ~41%）。现在没有 host / path 白名单，
-  // 坏地址交给浏览器的 onError 兜（K52 ③）。详见 market.md §7.4 与决策记录。
+ // 坏地址交给浏览器的 onError 兜（K52 ③）。详见 data-model.md 与决策记录。
   for (const value of [
     ICON,
     // 另一个图床：宽幅 logo（256×64 这类）就来自这里
@@ -329,7 +329,7 @@ test('K78 收藏数两端都有，评分只有列表行有（详情页的 score 
   // U7 moved the detail payload to the mirror too, so `stats.stars` now reaches `saves`.
   // `score` is still absent (the mirror's stats stop at
   // {comments, downloads, installs, stars, versions}); `detail()` fills it from the row it
-  // already looked up for the namespace (market.md §7.8 rule 3).
+ // already looked up for the namespace (backend-api.md rule 3).
   const detail = fromClawhubMirrorDetail({ skill: { slug: 'design' }, stats: { stars: 5 } }, 'design');
   assert.equal(detail.saves, 5, '详情端点的 stars 就是收藏数');
   assert.equal(detail.score, null, '详情端点没有评分：映射不猜（由适配器补）');
@@ -700,7 +700,7 @@ test('K95 all 混排里一条坏行不打断整页：其余行照出，末页判
 /**
  * The chain this block pins: `summaryTextOf()` resolves `description_zh → summary_zh →
  * description → summary → ''`, and `clampLine(…, SUMMARY_MAX)` runs **after** that choice
- * (`docs/contracts/market.md` §7.4).
+ * (`docs/contracts/backend-api.md` ).
  *
  * Two key sets, two chains, one function: a list row spells the pair `description` /
  * `description_zh`, a detail body's `skill` spells it `summary` / `summary_zh` - the
@@ -1020,7 +1020,7 @@ test('K149 summaryTextOf 自身：非对象不抛、恒返回字符串', () => {
 /* --------------------------- K150 · 署名四级回落：ownerName / owner.displayName（U24） */
 
 /**
- * The chain this block pins (`docs/contracts/market.md` §7.4): `publisher.name` →
+ * The chain this block pins (`docs/contracts/backend-api.md` ): `publisher.name` →
  * **list `ownerName` / detail `raw.owner.displayName`** → `namespace.displayName` →
  * `namespace.handle`, i.e. the order the site itself prints:
  *
@@ -1346,7 +1346,7 @@ test('K150 四格全空 ⇒ author === null（不是空串，也不是 undefined
     assert.notEqual(item.author, undefined, '详情：不是 undefined');
   }
 
-  // Field set unchanged: `author` keeps its slot in the §7.4 table.
-  assert.equal(ITEM_FIELDS.includes('author'), true, '§7.4 的字段表里仍有 author');
+ // Field set unchanged: `author` keeps its slot in the table.
+  assert.equal(ITEM_FIELDS.includes('author'), true, '字段表里仍有 author');
   assert.equal(fromSkillhubListItem({ slug: 'anon' }).author, null, '空对象仍然给出 null（不抛）');
 });

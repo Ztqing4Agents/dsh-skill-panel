@@ -1,8 +1,8 @@
 /**
  * `lib/market/query.js` — the whitelists, the cursor codec, the URL builder.
  *
- * Contract: docs/contracts/market-routes.md §3.7.2 (list semantics), §3.7.3 (whitelists and
- * injection defence); docs/contracts/market.md §7.2 (cursor shapes); case id K29.
+ * Contract: docs/contracts/backend-api.md (list semantics), (whitelists and
+ * injection defence); docs/contracts/data-model.md (cursor shapes); case id K29.
  *
  * Everything here is pure: no network, no filesystem, no clock. A value that fails a
  * whitelist must produce `E_BAD_QUERY` (HTTP 400), never a 500 — the browser cannot

@@ -2,9 +2,9 @@
  * L3 — `src/client/domains/installed/dialogs.tsx` (the add dialog and the delete confirmation) and
  * the page-level flow that drives them.
  *
- * Contract: docs/contracts/client.md §3.9.7 (the add dialog's three states, the delete
- * visibility and the confirmation), docs/contracts/acceptance-cases.md 附录 D.8 K134 / K135,
- * and docs/contracts/decisions.md 附录 S-5 (a successful delete is silent).
+ * Contract: docs/contracts/client.md (the add dialog's three states, the delete
+ * visibility and the confirmation), test/ K134 / K135,
+ * and CHANGELOG.md (a successful delete is silent).
  *
  * Two layers here, on purpose:
  *

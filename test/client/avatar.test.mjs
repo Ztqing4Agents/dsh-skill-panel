@@ -1,7 +1,7 @@
 /**
  * `src/client/shared/avatar.ts` — the letter avatar's glyph and tile colour, as a pure function.
  *
- * The module is L1 in the sense of docs/contracts/acceptance.md 附录 D.1: no DOM, no I/O,
+ * The module is L1 in the sense of test/: no DOM, no I/O,
  * no clock, no randomness. This file therefore imports the source directly - no build,
  * no browser - and pins the three properties the panel depends on:
  *
@@ -9,7 +9,7 @@
  *      skillhub.cn (accent at 10%, sky at 12%, letter in the accent itself). Reordering
  *      or re-colouring it repaints every skill tile in every install, so the order and
  *      the values are asserted, not just the length. The old "every ink >= 4.5:1" rule
- *      is **retired on purpose** (decisions.md 附录 H): these six sit at ~2-3:1, which is
+ * is **retired on purpose** (CHANGELOG.md ): these six sit at ~2-3:1, which is
  *      what the site the user compares us against does;
  *   2. the tile is a function of the *whole* name: not of its first letter, not of the
  *      row's position, not of `Math.random`, not of the clock, not of the theme. The same
@@ -17,8 +17,8 @@
  *   3. the glyph is the first letter or digit of the name, uppercased, `#` when there is
  *      neither. `avatarOf` never throws, whatever it is handed.
  *
- * Contract: docs/contracts/visual-row.md A.5 / A.9, docs/contracts/client.md §3.6,
- * docs/contracts/decisions.md 附录 H. Cases K22 (row icon, in view-row) and K59 (the
+ * Contract: docs/contracts/client.md / , docs/contracts/client.md ,
+ * CHANGELOG.md Cases K22 (row icon, in view-row) and K59 (the
  * palette does not follow the theme) live here as well.
  * Case: K22 (the row's icon) is asserted structurally in test/client/view-row.test.mjs; this file
  * is the unit layer underneath it.
@@ -34,7 +34,7 @@ import { readClientCss } from '../helpers/skc-css.mjs';
 import { SKC_AVATAR_TONES, avatarOf } from '../../src/client/shared/avatar.ts';
 
 /**
- * The six tiles, copied value-for-value from skillhub.cn (visual.md A.5, decisions.md 附录 H).
+ * The six tiles, copied value-for-value from skillhub.cn (client.md , CHANGELOG.md ).
  * Duplicated here on purpose: if someone edits the module, this list disagrees loudly
  * instead of the test agreeing with whatever the module now says.
  */

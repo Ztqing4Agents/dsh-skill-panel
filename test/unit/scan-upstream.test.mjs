@@ -1,8 +1,8 @@
 /**
  * `lib/scan.js` + `lib/names.js` — which `_meta.json` records earn a row an upstream identity.
  *
- * Contract: docs/contracts/data-model.md §3.2.1 (`isUpstreamIdentity`), routes.md §3.3.1
- * (`Row.upstream` and its three hard rules), market.md §7.5; case id K62 (L2).
+ * Contract: docs/contracts/data-model.md (`isUpstreamIdentity`), backend-api.md
+ * (`Row.upstream` and its three hard rules), backend-api.md; case id K62 (L2).
  *
  * The point of this gate is "no guessing": an installed row may only be matched to a market
  * entry when *our own installer* wrote the identity down. `ownerId` is not a universal

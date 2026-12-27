@@ -1,9 +1,9 @@
 /**
  * `lib/routes.js` — every exact route states its access policy as `auth: 'anonymous'`.
  *
- * Contract: docs/contracts/routes.md §3.3.5 (why the fifteen routes write the policy down
- * instead of inheriting the host default) and §3.3 (the route table itself);
- * docs/contracts/acceptance-cases.md 附录 D.14 carries this case as K153.
+ * Contract: docs/contracts/backend-api.md (why the fifteen routes write the policy down
+ * instead of inheriting the host default) and (the route table itself);
+ * test/ carries this case as K153.
  *
  * Why this file exists: host 0.2.3 turned an omitted `auth` into `required` — the server then
  * demands a live Peer and answers `401` (or `503` when no provider is installed) to anything
@@ -65,7 +65,7 @@ test('K153 十五条 exact 路由逐条带 auth === "anonymous"', () => {
   assert.equal(routes.every((route) => route.kind === 'exact'), true, '十五条都是 exact 路由');
   const { missing, wrong } = policyViolations(routes);
   assert.deepEqual(missing, [], `没有声明 auth 的路由：${missing.join(', ')}（宿主会当 required 处理）`);
-  assert.deepEqual(wrong, [], 'auth 只能是 anonymous（required 要另开一轮安全策略升级，见 routes.md §3.3.5）');
+  assert.deepEqual(wrong, [], 'auth 只能是 anonymous（required 要另开一轮安全策略升级，见 backend-api.md 守卫与访问策略）');
   for (const route of routes) {
     assert.equal(route.auth, ANONYMOUS, `${route.path} 显式写了 auth: 'anonymous'`);
   }

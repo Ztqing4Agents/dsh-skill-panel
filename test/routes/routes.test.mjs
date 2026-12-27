@@ -1,8 +1,8 @@
 /**
  * `lib/routes.js` — the fifteen exact routes, one shared guard, one identity check.
  *
- * Contracts: docs/contracts/routes.md §3.3 (route table), §3.3.2 (path identity) and §8.1
- * (local codes); docs/contracts/market-routes.md §3.7 (the market routes) and §8.6 (market codes);
+ * Contracts: docs/contracts/backend-api.md (route table), (path identity) and
+ * (local codes); docs/contracts/backend-api.md (the market routes) and (market codes);
  * case ids K14 (the one status table the write face has), K18, K19, K20, K21, K29–K31.
  */
 import assert from 'node:assert/strict';
@@ -68,7 +68,7 @@ test('路由表就是设计里的十五条 exact 路由（本地面 7 + 市场�
     marketIcons: '/api/dsh-skill-panel/market/icons',
     add: '/api/dsh-skill-panel/add',
     remove: '/api/dsh-skill-panel/remove',
-  }, '十五条路径与设计逐字一致（本地面 7 条 + 市场面 8 条，见 routes.md §3.3 / market-routes.md §3.7.1）');
+  }, '十五条路径与设计逐字一致（本地面 7 条 + 市场面 8 条，见 backend-api.md 路由清单）');
 });
 
 test('路由都是 exact 类型，不用前缀匹配', async () => {
@@ -827,7 +827,7 @@ test('K112 detail 只答 loopback 的 GET：非本机 403、POST 405', async () 
 /* -------------------- K14 · 写路由的状态码只有一张表（WRITE_STATUS / statusOf） -------------------- */
 
 /**
- * The write face's status table, transcribed from `docs/contracts/routes.md` §8.1.
+ * The write face's status table, transcribed from `docs/contracts/backend-api.md` .
  *
  * Typed out here rather than read off `WRITE_STATUS`: an expectation that is the same
  * object as the implementation cannot fail, and a test that cannot fail is not evidence.

@@ -8,7 +8,7 @@
  * the bundle needs no asset loader.
  *
  * Both are 32x32 PNG at 1:1 for a 16px box (2x for a retina display); see
- * docs/contracts/decisions.md appendix J for where they came from and how to re-derive them.
+ * CHANGELOG.md for where they came from and how to re-derive them.
  *
  * The three glyphs are drawn here rather than taken from the primitives because the
  * primitives ship no star and no bookmark (only a "like" pair), and a single-colour path
