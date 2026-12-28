@@ -104,7 +104,7 @@
   "detail.uninstall": "卸载",
   "detail.sectionVersion": "版本信息",
   "detail.checkAgain": "重新检查",
-  "detail.checking": "正在检查…",
+  "detail.checking": "正在检查更新",
   "detail.upToDate": "已是最新版本",
   "detail.checkedAt": "上次检查于 {time}",
   "detail.newerVersion": "可更新到 {version}",
@@ -217,9 +217,6 @@
   "detail.sourceLocal": "本地",
   "detail.upgradeTo": "升级到 {version}",
   "detail.newVersionCountOne": "{count} 个新版本",
-  "detail.updateStepCheck": "检查并下载 {to}",
-  "detail.updateStepReplace": "备份并替换 {from}",
-  "detail.updateStepLedger": "写入安装记录",
   "detail.updateDoneDetail": "新版本已生效。",
   "detail.updateRestoredDetail": "{to} 安装失败，已重新安装 {from}。",
   "detail.updateLostDetail": "旧版本 {from} 已保留在备份目录，请刷新后重新安装或恢复。",
@@ -233,5 +230,12 @@
   "detail.updateSource": "安装来源",
   "detail.updateDescription": "将从 {from} 更新到 {to}，期间这个技能可能短暂不可用。安装失败时会保留或重新安装 {from}。",
   "detail.updateNamespaceChanged": "命名空间已变更：{from} → {to}",
-  "detail.updating": "正在更新…"
+  "detail.updating": "正在更新…",
+  "detail.latestTag": "latest",
+  "detail.factRegistry": "安装源",
+  "detail.factCheckedAt": "检查于",
+  "detail.updateStepChecking": "检查并下载 {to}",
+  "detail.updateStepRemoving": "备份并替换 {from}",
+  "detail.updateStepInstalling": "从 {source} 安装 {to}",
+  "detail.updateStepRestoring": "重新安装 {from}"
 }

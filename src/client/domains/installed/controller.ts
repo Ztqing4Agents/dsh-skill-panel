@@ -8,7 +8,7 @@ import { marketKeyOf } from '../market/model.ts';
 import type { AppStore } from '../../app/runtime.ts';
 import type { Coordinator } from '../../app/coordinator.ts';
 import type { SkillCenterApi } from '../../shared/api.ts';
-import type { AddSkillResult, SkillContent, SkillRow, Translate, UpdateRunResult } from '../../shared/types.ts';
+import type { AddSkillResult, SkillContent, SkillRow, Translate, UpdateRunResult, UpdateStep } from '../../shared/types.ts';
 import type { UpdatesController } from '../updates/controller.ts';
 
 /** A scroll container the controller may reset. */
@@ -370,9 +370,10 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * Overwrite the open skill with one upstream version, and fold the outcome back.
    * @param {SkillRow} row - the row being updated.
    * @param {string} to - the version to install.
+   * @param {(step: UpdateStep) => void} [onStep] - receives each real progress step.
    * @returns {Promise<UpdateRunResult>} the structured outcome the dialog renders.
    */
-  async function runUpdate(row: SkillRow, to: string): Promise<UpdateRunResult> {
+  async function runUpdate(row: SkillRow, to: string, onStep?: (step: UpdateStep) => void): Promise<UpdateRunResult> {
     const upstream = row?.upstream ?? null;
     const from = typeof row?.version === 'string' ? row.version : '';
     if (upstream === null || typeof row?.path !== 'string' || row.path === '' || typeof to !== 'string' || to === '') {
@@ -387,17 +388,18 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
     setView({ updatingKey: identity });
     updates.setUpdating(identity);
     store.actions.pending(key);
+    const steps: UpdateStep[] = [];
     try {
-      const result = await api.marketUpdate({
+      const result = await api.marketUpdateStream({
         source: upstream.sourceId,
         owner,
         slug: upstream.slug,
         version: to,
         name: row.name,
         path: row.path,
-      });
+      }, (step) => { steps.push(step); onStep?.(step); });
       if (disposed) {
-        return { ok: true, version: to, from, to, name: row.name, path: row.path, data: result ?? null };
+        return { ok: true, version: to, from, to, name: row.name, path: row.path, data: result ?? null, steps };
       }
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : to;
       const appliedFrom = typeof result?.from === 'string' && result.from !== '' ? result.from : from;
@@ -405,10 +407,10 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
       store.actions.fail(key, '');
       void loadDetail(row);
       void load('initial').then(() => store.actions.dropStaleVersions());
-      return { ok: true, version: applied, from: appliedFrom, to, name: row.name, path: row.path, data: result ?? null };
+      return { ok: true, version: applied, from: appliedFrom, to, name: row.name, path: row.path, data: result ?? null, steps };
     } catch (error: unknown) {
       if (disposed) {
-        return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to };
+        return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to, steps };
       }
       const err = (error ?? {}) as CodedError;
       const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
@@ -423,6 +425,7 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
         data: err.data ?? null,
         from: failedFrom,
         to,
+        steps,
       };
       // The dialog owns the error; the row and the detail page stay free of red text.
       store.actions.fail(key, '');

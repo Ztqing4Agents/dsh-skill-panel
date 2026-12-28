@@ -197,7 +197,11 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
   const askUpdate = useCallback((item: MarketItem) => controller.askUpdate(item), [controller]);
 
   /** Overwrite the installed copy with the card's version, and fold the outcome back. */
-  const confirmUpdate = useCallback((item: MarketItem) => controller.confirmUpdate(item), [controller]);
+  const confirmUpdate = useCallback(
+    (item: MarketItem, onStep?: (step: import('../../shared/types.ts').UpdateStep) => void) =>
+      controller.confirmUpdate(item, onStep),
+    [controller],
+  );
 
   // A dialog also stands while its update is running: the host keeps the dialog open and
   // unclosable until the write settles, and keeps it open in its done/error state until
@@ -406,7 +410,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
           fromOwner={typeof confirmRecord?.owner === 'string' ? confirmRecord.owner : ''}
           toOwner={typeof confirmItem.owner === 'string' ? confirmItem.owner : ''}
           t={t}
-          onRun={() => confirmUpdate(confirmItem)}
+          onRun={(onStep) => confirmUpdate(confirmItem, onStep)}
           onClose={() => store.actions.marketInstallCancel(confirmId)}
         />
       ) : (

@@ -3,8 +3,8 @@
  * provider detail, the empty-pane welcome state and the two shared controls.
  */
 import { useEffect, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Check, DetailData, RowRuntime, SkillRow, Translate, UpdateRunResult } from '../../shared/types.ts';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type { Check, DetailData, RowRuntime, SkillRow, Translate, UpdateRunResult, UpdateStep } from '../../shared/types.ts';
 import type { PluginBlock } from './model.ts';
 
 /** Props of the unified installed-skill detail. */
@@ -25,7 +25,7 @@ interface InstalledDetailProps {
   onRetry?: () => void;
   onToggle?: (row: SkillRow, enabled: boolean) => void;
   onCheck?: (row: SkillRow) => void;
-  onUpdate?: (row: SkillRow, to: string) => Promise<UpdateRunResult> | UpdateRunResult;
+  onUpdate?: (row: SkillRow, to: string, onStep?: (step: UpdateStep) => void) => Promise<UpdateRunResult> | UpdateRunResult;
   onExpand?: (next: boolean) => void;
   onUpdatePrompt?: (target: string | null) => void;
   onDeletePrompt?: (open: boolean) => void;
@@ -78,6 +78,11 @@ import {
   verdictOf,
 } from './model.ts';
 import { safeExternalUrl } from '../../shared/workspace.ts';
+
+/** The glyph inside one circular version mark. */
+function VersionGlyph({ tone, children }: { tone: string; children: ReactNode }): ReactNode {
+  return <span className={cn('detailVersionMark')} data-tone={tone} aria-hidden="true">{children}</span>;
+}
 
 /**
  * The unified installed-skill detail: hero identity + actions, a direct skill description
@@ -193,6 +198,10 @@ export function InstalledDetail({
   const directUninstall = canUninstall && reason !== null;
   const repoUrl = safeExternalUrl(data?.repoUrl);
   const showVersion = upstream !== null && row.symlink !== true;
+  const isRefused = face === 'failed' || face === 'offline';
+  const unfolds = newer.count > 0;
+  const expandedVersion = expanded && unfolds;
+  const sourceId = upstream?.sourceId ?? '';
 
   let document;
   if (status === 'error') {
@@ -233,52 +242,76 @@ export function InstalledDetail({
     <DetailRailSection versionFace={face}>
       <div className={cn('detailVersionHead')}>
         <h3 className={cn('detailRailTitle')}>{t('detail.sectionVersion')}</h3>
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn('detailRecheck')}
-          disabled={busy || updating}
-          onClick={() => onCheck?.(row)}
-          icon={busy || updating
-            ? <StateDot state="ongoing" size={13} />
-            : <IconRefreshOutlineRegular size={13} />}
-        >
-          {t('detail.checkAgain')}
-        </Button>
+        <span className={cn('detailVersionSpacer')} />
+        {isRefused ? null : (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn('detailRecheck')}
+            disabled={busy || updating}
+            onClick={() => onCheck?.(row)}
+            icon={busy || updating
+              ? <StateDot state="ongoing" size={13} />
+              : <IconRefreshOutlineRegular size={13} />}
+          >
+            {t('detail.checkAgain')}
+          </Button>
+        )}
       </div>
       <div className={cn('detailVersionCard')}>
-        <div className={cn('detailVersionRow')} role="status">
-          <span className={cn('detailVersionMark')} data-tone={markTone} aria-hidden="true">{markGlyph}</span>
-          <div className={cn('detailVersionText')}>
-            <p className={cn('detailVersionTitle')}>{faceText}</p>
-            {subText === '' ? null : <p className={cn('detailCheckedAt')}>{subText}</p>}
+        {unfolds ? (
+          <button
+            type="button"
+            className={cn('detailVersionRow')}
+            aria-expanded={expandedVersion}
+            onClick={() => onExpand?.(!expanded)}
+          >
+            <VersionGlyph tone={markTone}>{markGlyph}</VersionGlyph>
+            <span className={cn('detailVersionText')}>
+              <span className={cn('detailVersionTitle')}>{faceText}</span>
+              {subText === '' ? null : <span className={cn('detailCheckedAt')}>{subText}</span>}
+            </span>
+            <span className={cn('detailVersionEnd')}>
+              {expandedVersion ? t('detail.collapse') : t(newer.count === 1 ? 'detail.newVersionCountOne' : 'detail.newVersionCount', { count: newer.count })}
+              <IconChevronDownOutlineRegular className={cn('detailVersionChevron')} size={14} aria-hidden="true" />
+            </span>
+          </button>
+        ) : (
+          <div className={cn('detailVersionRow')} role="status">
+            <VersionGlyph tone={markTone}>{markGlyph}</VersionGlyph>
+            <span className={cn('detailVersionText')}>
+              <span className={cn('detailVersionTitle')}>{faceText}</span>
+              {subText === '' ? null : <span className={cn('detailCheckedAt')}>{subText}</span>}
+            </span>
           </div>
-        </div>
-        {face === 'available' && expanded && newer.count > 0 ? (
+        )}
+        {expandedVersion ? (
           <div className={cn('detailVersionBody')}>
             <ul className={cn('detailVersionList')}>
-              {newer.items.map((entry) => (
+              {newer.items.map((entry, index) => (
                 <li className={cn('detailVersionItem')} key={entry.version}>
                   <div className={cn('detailVersionMain')}>
                     <div className={cn('detailVersionTitleRow')}>
                       <span className={cn('detailVersionNumber')}>{entry.version}</span>
+                      {index === 0 ? <Tag tone="neutral">{t('detail.latestTag')}</Tag> : null}
+                      {Array.isArray(entry.tags) ? entry.tags.map((tag) => (
+                        <Tag key={tag} tone="neutral">{tag}</Tag>
+                      )) : null}
                     </div>
                   </div>
                   {Number.isFinite(entry.publishedAt)
                     ? <span className={cn('detailVersionDate')}>{dateText(entry.publishedAt)}</span>
                     : <span className={cn('detailVersionDate')} />}
                   <span className={cn('detailVersionAction')}>
-                    {entry.version !== version ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={updating || busy}
-                        aria-label={t('detail.upgradeTo', { version: entry.version })}
-                        onClick={() => onUpdatePrompt?.(entry.version)}
-                      >
-                        {t('detail.update')}
-                      </Button>
-                    ) : null}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={updating || busy}
+                      aria-label={t('detail.upgradeTo', { version: entry.version })}
+                      onClick={() => onUpdatePrompt?.(entry.version)}
+                    >
+                      {t('detail.update')}
+                    </Button>
                   </span>
                 </li>
               ))}
@@ -296,22 +329,19 @@ export function InstalledDetail({
             {newer.more > 0 ? (
               <p className={cn('detailVersionMore')}>{t('detail.moreNewVersions', { count: newer.more })}</p>
             ) : null}
+            <div className={cn('detailVersionMeta')}>
+              <dl className={cn('detailVersionFact')}>
+                <dt>{t('detail.factRegistry')}</dt>
+                <dd>{t(`market.source.${sourceId}`)}</dd>
+              </dl>
+              {checkedAt === '' ? null : (
+                <dl className={cn('detailVersionFact')}>
+                  <dt>{t('detail.factCheckedAt')}</dt>
+                  <dd>{checkedAt}</dd>
+                </dl>
+              )}
+            </div>
           </div>
-        ) : null}
-        {face === 'available' && newer.count > 0 ? (
-          <button
-            type="button"
-            className={cn('detailVersionToggle')}
-            aria-expanded={expanded}
-            onClick={() => onExpand?.(!expanded)}
-          >
-            <span>
-              {expanded
-                ? t('detail.collapse')
-                : t(newer.count === 1 ? 'detail.newVersionCountOne' : 'detail.newVersionCount', { count: newer.count })}
-            </span>
-            <IconChevronDownOutlineRegular size={14} aria-hidden="true" />
-          </button>
         ) : null}
       </div>
     </DetailRailSection>
@@ -513,7 +543,7 @@ export function InstalledDetail({
           fromOwner={typeof upstream?.owner === 'string' ? upstream.owner : ''}
           toOwner={typeof verdict?.resolvedOwner === 'string' ? verdict.resolvedOwner : ''}
           t={t}
-          onRun={() => Promise.resolve(onUpdate?.(row, updateTarget) ?? {
+          onRun={(onStep) => Promise.resolve(onUpdate?.(row, updateTarget, onStep) ?? {
             ok: false,
             code: 'E_UNKNOWN',
             message: '',

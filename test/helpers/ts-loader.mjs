@@ -56,6 +56,8 @@ function fallbackCandidates(specifier) {
   return bases.map((candidate) => ({ path: candidate, suffix }));
 }
 
+const HOOK_SWAP_SUFFIX = '/lib/market/install-swap.js';
+
 export async function resolve(specifier, context, nextResolve) {
   if (specifier === PRIMITIVES_CLIENT) return { url: STUB_URL, shortCircuit: true };
   try {
@@ -76,8 +78,8 @@ export async function resolve(specifier, context, nextResolve) {
 export async function load(url, context, nextLoad) {
   if (url.startsWith('file:')) {
     const parsed = new URL(url);
-    const pathname = parsed.pathname;
-    if (pathname.endsWith('.ts') || pathname.endsWith('.tsx') || pathname.endsWith('.css')) {
+    const pathname = decodeURIComponent(parsed.pathname);
+    if (pathname.endsWith('.ts') || pathname.endsWith('.tsx') || pathname.endsWith('.css') || pathname.endsWith(HOOK_SWAP_SUFFIX)) {
       const clean = new URL(url);
       clean.search = '';
       clean.hash = '';
@@ -87,6 +89,13 @@ export async function load(url, context, nextLoad) {
         return { format: 'module', source: `export default ${JSON.stringify(cssText)};`, shortCircuit: true };
       }
       const source = readFileSync(filePath, 'utf8');
+      if (pathname.endsWith(HOOK_SWAP_SUFFIX)) {
+        const { withInstallSwapHooks } = await import(new URL('./install-swap-hook.mjs', import.meta.url).href);
+        const hooked = transformSync(withInstallSwapHooks(source), {
+          loader: 'js', format: 'esm', target: 'node20', sourcefile: filePath,
+        });
+        return { format: 'module', source: `globalThis.__SKC_TEST_HOOKS__ ??= {};\n${hooked.code}`, shortCircuit: true };
+      }
       const transformed = transformSync(source, {
         loader: pathname.endsWith('.tsx') ? 'tsx' : 'ts',
         format: 'esm',

@@ -397,7 +397,7 @@ export function newerVersions(versions: MarketVersion[] | null | undefined, curr
   const count: number = at >= 0
     ? at
     : (typeof total === 'number' && Number.isInteger(total) && total > 0 ? total : list.length);
-  const pool = at >= 0 ? list.slice(0, at) : list;
+  const pool = (at >= 0 ? list.slice(0, at) : list).filter((entry) => entry.version !== current);
   const items = pool.slice(0, VERSION_ROWS);
   return { count, items, more: Math.max(0, count - items.length) };
 }

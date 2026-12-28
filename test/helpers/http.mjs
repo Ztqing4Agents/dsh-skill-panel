@@ -34,26 +34,67 @@ export function fakeRequest(options = {}) {
 }
 
 /**
- * Build a response that records what the handler wrote.
- * @returns {{res: object, done: Promise<{status: number, headers: object, body: string, json: unknown}>}}
- *   the fake response and a promise for its result.
+ * Build a response that records what the handler wrote, including NDJSON frames.
+ * @returns {{res: object, done: Promise<{status: number, headers: object, body: string, json: unknown,
+ *   frames: object[], writes: string[]}>}} the fake response and a promise for its result.
  */
 export function fakeResponse() {
-  const out = { status: 0, headers: {}, body: '', json: null };
+  const out = { status: 0, headers: {}, body: '', json: null, frames: [], writes: [] };
   let settle;
   const done = new Promise((resolve) => { settle = resolve; });
   const response = {
     statusCode: 200,
+    headersSent: false,
     setHeader(name, value) {
       out.headers[name.toLowerCase()] = value;
     },
-    end(payload) {
+    getHeader(name) {
+      return out.headers[name.toLowerCase()];
+    },
+    write(payload) {
+      response.headersSent = true;
       out.status = response.statusCode;
-      out.body = typeof payload === 'string' ? payload : String(payload ?? '');
-      try {
-        out.json = out.body === '' ? null : JSON.parse(out.body);
-      } catch {
-        out.json = null;
+      const chunk = typeof payload === 'string' ? payload : String(payload ?? '');
+      out.body += chunk;
+      out.writes.push(chunk);
+      for (const line of chunk.split('\n')) {
+        if (line.trim() === '') continue;
+        try {
+          out.frames.push(JSON.parse(line));
+        } catch {
+          // A non-JSON line is still captured in `body` for assertions.
+        }
+      }
+      return true;
+    },
+    end(payload) {
+      response.headersSent = true;
+      out.status = response.statusCode;
+      const chunk = typeof payload === 'string' ? payload : String(payload ?? '');
+      if (chunk !== '') {
+        out.body += chunk;
+        out.writes.push(chunk);
+        try {
+          out.json = JSON.parse(out.body);
+        } catch {
+          out.json = null;
+        }
+        if (String(response.getHeader?.('content-type') ?? '').includes('application/x-ndjson')) {
+          for (const line of chunk.split('\n')) {
+            if (line.trim() === '') continue;
+            try {
+              out.frames.push(JSON.parse(line));
+            } catch {
+              // A non-JSON line is still captured in `body` for assertions.
+            }
+          }
+        }
+      } else if (out.body !== '') {
+        try {
+          out.json = JSON.parse(out.body);
+        } catch {
+          out.json = null;
+        }
       }
       settle(out);
     },

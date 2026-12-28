@@ -1941,9 +1941,12 @@ function fakeApi(overrides = {}) {
       calls.push(['versions', ref]);
       return { versions: [], total: 0 };
     },
-    marketUpdate: async (body) => {
+    marketUpdateStream: async (body, onStep) => {
       calls.push(['update', body]);
-      if (overrides.update !== undefined) return overrides.update(body);
+      if (overrides.update !== undefined) return overrides.update(body, onStep);
+      onStep?.('checking');
+      onStep?.('removing');
+      onStep?.('installing');
       return { name: body.name, path: body.path, version: body.version, from: '1.0.0' };
     },
   };

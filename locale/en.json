@@ -104,7 +104,7 @@
   "detail.uninstall": "Uninstall",
   "detail.sectionVersion": "Version info",
   "detail.checkAgain": "Check again",
-  "detail.checking": "Checking…",
+  "detail.checking": "Checking for updates",
   "detail.upToDate": "Up to date",
   "detail.checkedAt": "Last checked at {time}",
   "detail.newerVersion": "Update available: {version}",
@@ -217,9 +217,6 @@
   "detail.sourceLocal": "Local",
   "detail.upgradeTo": "Update to {version}",
   "detail.newVersionCountOne": "{count} new version",
-  "detail.updateStepCheck": "Check and download {to}",
-  "detail.updateStepReplace": "Back up and replace {from}",
-  "detail.updateStepLedger": "Write install record",
   "detail.updateDoneDetail": "The new version is now active.",
   "detail.updateRestoredDetail": "{to} failed to install; {from} was installed again.",
   "detail.updateLostDetail": "The old version {from} is kept in the backup directory; refresh and install or restore it again.",
@@ -233,5 +230,12 @@
   "detail.updateSource": "Install from",
   "detail.updateDescription": "The update replaces {from} with {to}; the skill may be briefly unavailable. If the installation fails, {from} is kept or installed again.",
   "detail.updateNamespaceChanged": "Namespace changed: {from} → {to}",
-  "detail.updating": "Updating…"
+  "detail.updating": "Updating…",
+  "detail.latestTag": "latest",
+  "detail.factRegistry": "Registry",
+  "detail.factCheckedAt": "Checked at",
+  "detail.updateStepChecking": "Check and download {to}",
+  "detail.updateStepRemoving": "Back up and replace {from}",
+  "detail.updateStepInstalling": "Install {to} from {source}",
+  "detail.updateStepRestoring": "Reinstall {from}"
 }

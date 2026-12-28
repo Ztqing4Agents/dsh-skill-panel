@@ -10,7 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { ROUTES, makeRoutes } from '../../lib/routes.js';
@@ -1242,15 +1242,312 @@ async function writeInstalledSkill(mounted, over = {}) {
  * POST one `market/update` request.
  * @param {object} mounted - the mount() result.
  * @param {object} body - request body.
- * @returns {Promise<{status: number, json: any}>} the response.
+ * @param {object} [headers] - extra request headers.
+ * @returns {Promise<{status: number, json: any, headers: object, body: string, frames: object[], writes: string[]}>}
+ *   the response.
  */
-async function updateRoute(mounted, body) {
+async function updateRoute(mounted, body, headers = {}) {
   return callRoute(mounted.byPath[ROUTES.marketUpdate], {
     method: 'POST',
-    headers: LOOPBACK_HEADERS,
+    headers: { ...LOOPBACK_HEADERS, ...headers },
     body: JSON.stringify(body),
   });
 }
+
+/** NDJSON negotiation header the browser sends for `market/update`. */
+const STREAM_HEADERS = { accept: 'application/x-ndjson' };
+
+/** A valid `market/update` body for the installed skill written by `writeInstalledSkill`. */
+const UPDATE_BODY = {
+  source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god',
+};
+
+/**
+ * The progress frames in one NDJSON response, in order.
+ * @param {{frames: object[]}} response - the response from `updateRoute`.
+ * @returns {string[]} the reported step names.
+ */
+const progressSteps = (response) => response.frames
+  .filter((frame) => frame.type === 'progress')
+  .map((frame) => frame.step);
+
+/**
+ * The last frame of one NDJSON response.
+ * @param {{frames: object[]}} response - the response from `updateRoute`.
+ * @returns {object} the terminal envelope.
+ */
+const terminalFrame = (response) => response.frames.at(-1);
+
+test('market/update 普通 JSON 100% 向后兼容（含守卫错误 JSON），不写任何 NDJSON 帧', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const body = { ...UPDATE_BODY, path: skillPath };
+    const good = await updateRoute(mounted, body, { accept: 'application/json' });
+    assert.equal(good.status, 200, '普通 JSON 成功 200');
+    assert.equal(good.headers['content-type'], 'application/json; charset=utf-8', '仍是 application/json');
+    assert.equal(good.json.code, 'OK', '仍是单信封');
+    assert.deepEqual(good.json.data, {
+      name: 'dev-god', path: join(mounted.skillsRoot, 'dev-god'), version: '2.0.0',
+      from: '1.0.0', source: 'skillhub', owner: 'ake', slug: 'dev-god', files: 2, bytes: 44,
+    }, '普通 JSON 回包与旧版逐字一致（44 B 是 adapter 的 SKILL.md，_meta.json 另计）');
+    assert.deepEqual(good.frames, [], '没有任何 NDJSON 进度帧');
+
+    // 守卫错误即使带 NDJSON Accept 也必须回普通 JSON（守卫在流式协商之前）。
+    const guarded = [
+      [{ ...body, owner: '../etc' }, 400, 'E_BAD_QUERY'],
+      [{ ...body, path: '/tmp/not-here/SKILL.md' }, 409, 'E_STALE_PATH'],
+    ];
+    for (const [payload, status, code] of guarded) {
+      const response = await updateRoute(mounted, payload, STREAM_HEADERS);
+      assert.equal(response.status, status, `${code} ⇒ ${status}`);
+      assert.equal(response.headers['content-type'], 'application/json; charset=utf-8', `${code} 是普通 JSON`);
+      assert.equal(response.json.code, code, `${code} 信封不变`);
+      assert.deepEqual(response.frames, [], `${code} 不写 progress 帧`);
+    }
+    const notJson = await callRoute(mounted.byPath[ROUTES.marketUpdate], {
+      method: 'POST', headers: { ...LOOPBACK_HEADERS, ...STREAM_HEADERS }, body: 'not json',
+    });
+    assert.equal(notJson.status, 400, '坏 JSON 仍是 400');
+    assert.equal(notJson.json.code, 'E_BAD_REQUEST', '坏 JSON 仍是 E_BAD_REQUEST');
+    assert.equal(notJson.headers['content-type'], 'application/json; charset=utf-8', '坏 JSON 不进流式');
+    assert.deepEqual(notJson.frames, [], '坏 JSON 不写 progress 帧');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('market/update 流式成功：checking / removing / installing 三步 + 终帧 OK envelope', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, STREAM_HEADERS);
+    assert.equal(response.status, 200, '流式成功 200');
+    assert.equal(response.headers['content-type'], 'application/x-ndjson; charset=utf-8', 'NDJSON content-type');
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.deepEqual(progressSteps(response), ['checking', 'removing', 'installing'], '三步真实事件序列');
+    assert.equal(response.frames.length, 4, '三步 + 一个终帧');
+    assert.deepEqual(response.frames.slice(0, 3), [
+      { type: 'progress', step: 'checking' },
+      { type: 'progress', step: 'removing' },
+      { type: 'progress', step: 'installing' },
+    ], '逐帧形状是 {type: progress, step}');
+    const terminal = terminalFrame(response);
+    assert.equal(terminal.code, 'OK', '终帧是 OK 信封');
+    assert.equal(terminal.data.version, '2.0.0');
+    assert.equal(terminal.data.from, '1.0.0');
+    assert.equal(terminal.data.path, join(mounted.skillsRoot, 'dev-god'));
+    assert.equal((await ledgerOf(join(mounted.skillsRoot, 'dev-god'))).version, '2.0.0', '落盘已是新版本');
+    assert.equal(response.writes.length, 4, '四个帧各一次 write，最后一个 end 不再写');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('market/update 流式失败：stagePackage 失败只在 checking 后写失败终帧', async () => {
+  const mounted = await mount({
+    skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0', declaredName: 'other-skill' }),
+  });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, STREAM_HEADERS);
+    assert.equal(response.status, 200, '流式把错误写进 NDJSON 终帧，HTTP 状态仍 200');
+    assert.equal(response.headers['content-type'], 'application/x-ndjson; charset=utf-8');
+    assert.deepEqual(progressSteps(response), ['checking'], 'stagePackage 在 checking 步内失败');
+    assert.equal(response.frames.length, 2, '一步进度帧 + 失败终帧');
+    assert.equal(terminalFrame(response).code, 'E_SKILL_NAME_MISMATCH');
+    assert.deepEqual(terminalFrame(response).data, { declaredName: 'other-skill', name: 'dev-god' }, '带路由的 data');
+    assert.equal((await ledgerOf(join(mounted.skillsRoot, 'dev-god'))).version, '1.0.0', '目标未被触碰');
+  } finally {
+    await mounted.close();
+  }
+});
+
+/**
+ * Mount the market routes with a controllable ledger `append`, for update failure tests.
+ * @param {object} [options] - `append` override, adapter options, etc.
+ * @returns {Promise<{mounted: object, appendCalls: object[]}>} the mount and recorded appends.
+ */
+async function mountWithStore(options = {}) {
+  const { dir, cleanup } = await tempDir();
+  const skillsRoot = join(dir, 'skills');
+  await mkdir(skillsRoot, { recursive: true });
+  const skillhub = options.skillhub ?? adapter({ id: 'skillhub', planVersion: '2.0.0' });
+  const clawhub = options.clawhub ?? adapter({ id: 'clawhub', packageKind: 'zip' });
+  const sources = [skillhub, clawhub];
+  const sourceById = (id) => sources.find((source) => source.id === id);
+  const appendCalls = [];
+  const realStore = createStore({ dshHome: dir, skillsRoot, now: NOW });
+  const store = {
+    file: realStore.file,
+    read: () => realStore.read(),
+    installed: () => realStore.installed(),
+    append: async (entry) => {
+      appendCalls.push(entry);
+      if (typeof options.failAppend === 'function') await options.failAppend(entry, appendCalls.length);
+      return realStore.append(entry);
+    },
+  };
+  const installer = createInstaller({ skillsRoot, io: {}, sourceById, store, now: NOW });
+  const routes = makeRoutes({}, {
+    dshHome: dir,
+    skillsRoot,
+    version: '9.9.9-test',
+    registry: undefined,
+    sessions: undefined,
+    logger: { warn: () => {} },
+    market: {
+      io: {},
+      now: NOW,
+      sources,
+      sourceById,
+      store,
+      installer,
+      skillsRoot,
+      resetIconCache: () => {},
+    },
+  });
+  return {
+    mounted: {
+      byPath: Object.fromEntries(routes.map((route) => [route.path, route])),
+      dshHome: dir,
+      skillsRoot,
+      sources,
+      storeFile: store.file,
+      installer,
+      close: cleanup,
+    },
+    appendCalls,
+  };
+}
+
+/**
+ * List the dot-prefixed working entries left in the skills root.
+ * @param {string} skillsRoot - skills directory.
+ * @returns {Promise<string[]>} sorted entry names.
+ */
+async function dotEntries(skillsRoot) {
+  return (await readdir(skillsRoot)).filter((entry) => entry.startsWith('.skc-')).sort();
+}
+
+test('market/update 流式失败：E_UPDATE_UNCONFIRMED 的真实事件序列 checking / removing / installing', async () => {
+  const { mounted } = await mountWithStore({
+    failAppend: () => { throw new Error('ledger down'); },
+  });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    await mkdir(join(mounted.dshHome, 'dsh-skill-panel'), { recursive: true });
+    await writeFile(mounted.storeFile, JSON.stringify({
+      version: 2,
+      installs: [{ source: 'skillhub', publisherId: 'user_ake', ownerHandle: 'ake', slug: 'dev-god', name: 'dev-god', version: '1.0.0', installedAt: NOW(), files: 2, bytes: 87 }],
+    }), 'utf8');
+    const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, STREAM_HEADERS);
+    assert.equal(response.status, 200, '流式把未确认写进终帧，HTTP 仍 200');
+    assert.equal(response.headers['content-type'], 'application/x-ndjson; charset=utf-8');
+    assert.deepEqual(progressSteps(response), ['checking', 'removing', 'installing'], '台账未写之前三步都已报出');
+    assert.equal(response.frames.length, 4, '三步 + 一个终帧');
+    const terminal = terminalFrame(response);
+    assert.equal(terminal.code, 'E_UPDATE_UNCONFIRMED');
+    assert.deepEqual(terminal.data, { name: 'dev-god', path: join(mounted.skillsRoot, 'dev-god'), from: '1.0.0' });
+    assert.equal((await ledgerOf(join(mounted.skillsRoot, 'dev-god'))).version, '2.0.0', '新版本已落地');
+    const ledger = JSON.parse(await readFile(mounted.storeFile, 'utf8'));
+    assert.equal(ledger.installs.length, 1, '台账没被改写');
+    assert.equal(ledger.installs[0].version, '1.0.0', '台账仍是旧版本');
+    const leftovers = await dotEntries(mounted.skillsRoot);
+    assert.equal(leftovers.length, 1, '备份保留（唯一一份旧版本）');
+    assert.match(leftovers[0], /^\.skc-backup-/, '留下的是 .skc-backup-*');
+    assert.equal(await readFile(join(mounted.skillsRoot, leftovers[0], 'SKILL.md'), 'utf8'),
+      await readFile(skillPath, 'utf8').then(() => '---\nname: dev-god\ndescription: Installed fixture.\n---\n\n# dev-god\n'),
+      '备份里是更新前的字节');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('market/update 流式失败：E_ALREADY_UP_TO_DATE 是守卫 JSON，不写任何 NDJSON 帧', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted, { version: '2.0.0' });
+    const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, STREAM_HEADERS);
+    assert.equal(response.status, 409, 'P6 守卫仍是 409');
+    assert.equal(response.headers['content-type'], 'application/json; charset=utf-8', '不协商流式');
+    assert.equal(response.json.code, 'E_ALREADY_UP_TO_DATE');
+    assert.deepEqual(response.frames, [], '一个进度帧都没有');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('market/update 流式失败：落位回读失败 ⇒ E_UPDATE_RESTORED 与旧版完整回退', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const skillDir = join(mounted.skillsRoot, 'dev-god');
+    const originalSkill = await readFile(skillPath, 'utf8');
+    const originalMeta = await readFile(join(skillDir, '_meta.json'), 'utf8');
+    // The loader's test hook makes `verifyLanded` fail once on the landed directory,
+    // exercising the real `restoring` rollback and `E_UPDATE_RESTORED` in `updateLocked`.
+    globalThis.__SKC_TEST_HOOKS__.failVerifyLanded = (target) => {
+      globalThis.__SKC_TEST_HOOKS__.failVerifyLanded = null;
+      throw Object.assign(new Error('landed read-back failed'), { code: 'E_INSTALL_IO' });
+    };
+    try {
+      const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, STREAM_HEADERS);
+      assert.equal(response.status, 200, '流式终帧承载失败码');
+      assert.equal(response.headers['content-type'], 'application/x-ndjson; charset=utf-8');
+      assert.deepEqual(progressSteps(response), ['checking', 'removing', 'installing', 'restoring'], '落位后回读失败 ⇒ installing 失败并进入 restoring');
+      assert.equal(response.frames.length, 5, '四步 + 一个终帧');
+      const terminal = terminalFrame(response);
+      assert.equal(terminal.code, 'E_UPDATE_RESTORED');
+      assert.deepEqual(terminal.data, { name: 'dev-god', path: skillDir, from: '1.0.0' });
+      assert.equal(await readFile(skillPath, 'utf8'), originalSkill, '旧版 SKILL.md 逐字回退');
+      assert.equal(await readFile(join(skillDir, '_meta.json'), 'utf8'), originalMeta, '旧版 _meta.json 逐字回退');
+      assert.deepEqual(await dotEntries(mounted.skillsRoot), [], '备份与暂存全部清理');
+    } finally {
+      globalThis.__SKC_TEST_HOOKS__.failVerifyLanded = null;
+    }
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('market/update 流式失败：E_UPDATE_LOST 的事件序列与 data.backup', async () => {
+  const { mounted, appendCalls } = await mountWithStore();
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const skillDir = join(mounted.skillsRoot, 'dev-god');
+    // The loader's test hook makes `verifyLanded` fail once (the real path that produces
+    // `E_UPDATE_LOST` when `restoreBackup` cannot put the old version back), exercising
+    // the `restoring` rollback branch with the old version parked in `.skc-backup-*`.
+    globalThis.__SKC_TEST_HOOKS__.failVerifyLanded = () => {
+      globalThis.__SKC_TEST_HOOKS__.failVerifyLanded = null;
+      throw Object.assign(new Error('landed read-back failed'), { code: 'E_INSTALL_IO' });
+    };
+    globalThis.__SKC_TEST_HOOKS__.failRestoreBackup = () => false;
+    try {
+      const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, STREAM_HEADERS);
+      assert.equal(response.status, 200, '流式终帧承载失败码');
+      assert.deepEqual(progressSteps(response), ['checking', 'removing', 'installing', 'restoring'], '回读失败回退：checking / removing / installing / restoring');
+      const terminal = terminalFrame(response);
+      assert.equal(terminal.code, 'E_UPDATE_LOST');
+      assert.equal(terminal.data.name, 'dev-god');
+      assert.equal(terminal.data.path, skillDir);
+      assert.equal(terminal.data.from, '1.0.0');
+      assert.match(terminal.data.backup, /\.skc-backup-/);
+      assert.equal(appendCalls.length, 0, '台账一次未写');
+      const leftovers = await dotEntries(mounted.skillsRoot);
+      assert.equal(leftovers.length, 1, '备份保留（唯一一份旧版本）');
+      assert.match(leftovers[0], /^\.skc-backup-/, '留下的是 .skc-backup-*');
+      assert.equal(await readFile(join(mounted.skillsRoot, leftovers[0], 'SKILL.md'), 'utf8'),
+        '---\nname: dev-god\ndescription: Installed fixture.\n---\n\n# dev-god\n', '备份里是更新前的字节');
+    } finally {
+      globalThis.__SKC_TEST_HOOKS__.failRestoreBackup = null;
+      globalThis.__SKC_TEST_HOOKS__.failVerifyLanded = null;
+    }
+  } finally {
+    await mounted.close();
+  }
+});
 
 test('K124 P0：body 白名单（source/owner/slug/version/name/path 逐条校验）⇒ 400 E_BAD_QUERY', async () => {
   const mounted = await mount();

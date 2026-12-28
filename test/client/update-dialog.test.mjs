@@ -118,23 +118,36 @@ test('K161 取消只回调 onClose；确认只跑 onRun（关不关由结果与�
   assert.deepEqual(calls, ['run'], '确认只跑 onRun；成功后不自动关（等「完成」）');
 });
 
-test('K161 running：弹窗保持打开、不可关闭，第一步 running，后两步 unknown（不伪造 done）', async () => {
+test('K161 running：弹窗保持打开、不可关闭，无顶部状态头，步骤逐行追加', async () => {
   let settle;
+  let pushStep = null;
   const run = new Promise((resolve) => { settle = resolve; });
   const closes = [];
   const mounted = mountDialog({
     name: 'dev-god', sourceId: 'skillhub', from: '1.0.0', to: '2.0.0', t,
-    onRun: () => run,
+    onRun: (onStep) => { pushStep = onStep; return run; },
     onClose: () => closes.push('close'),
   });
   buttonOf(mounted.render(), t('detail.update')).props.onClick();
-  const pendingTree = mounted.render();
-  const html = renderToStaticMarkup(pendingTree);
+  let pendingTree = mounted.render();
+  let html = renderToStaticMarkup(pendingTree);
   assert.equal(html.includes('data-skc-update-phase="running"'), true, '进入 running 相位');
-  assert.ok(html.includes(t('detail.updateRunning')), '显示「正在更新」');
-  assert.deepEqual(stepsOf(pendingTree), ['running', 'unknown', 'unknown'], '只有第一步进行中，其余未知');
-  assert.equal(stepsOf(pendingTree).includes('done'), false, 'running 期不伪造 done');
+  assert.ok(html.includes(t('detail.updateRunning')), '底部按钮显示「正在更新」');
+  assert.equal(html.includes('skc_updateOutcome'), false, 'running 无顶部状态头');
+  assert.equal(html.includes('skc_updateSteps'), false, '未收到步骤帧前不画空步骤框');
+  assert.deepEqual(stepsOf(pendingTree), [], '无预渲染占位');
   assert.ok(html.includes('disabled'), '底部按钮禁用');
+
+  pushStep('checking');
+  pendingTree = mounted.render();
+  assert.deepEqual(stepsOf(pendingTree), ['running'], '第一帧后只有一行转圈');
+  pushStep('removing');
+  pendingTree = mounted.render();
+  assert.deepEqual(stepsOf(pendingTree), ['done', 'running'], '第二帧追加一行，前一行变绿勾');
+  assert.equal(renderToStaticMarkup(pendingTree).includes('skc_updateOutcome'), false, 'running 仍无结果头');
+  pushStep('installing');
+  pendingTree = mounted.render();
+  assert.deepEqual(stepsOf(pendingTree), ['done', 'done', 'running'], '第三帧追加一行');
 
   // The host guard: while the write is out, Esc / the close button / the mask do nothing.
   const modal = findElement(pendingTree, (element) => element.props?.closeLabel === t('detail.updateClose')
@@ -147,6 +160,7 @@ test('K161 running：弹窗保持打开、不可关闭，第一步 running，后
   await flush();
   const doneTree = mounted.render();
   assert.equal(renderToStaticMarkup(doneTree).includes('data-skc-update-phase="done"'), true, '进入 done 相位');
+  assert.deepEqual(stepsOf(doneTree), ['done', 'done', 'done'], '终态补全步骤');
   buttonOf(doneTree, t('detail.updateFinish')).props.onClick();
   assert.deepEqual(closes, ['close'], '点「完成」才回调 onClose');
 });
@@ -164,6 +178,7 @@ test('K161 done：三步全绿、detail.updateOk 文案、成功回调带结构�
   assert.deepEqual(stepsOf(tree), ['done', 'done', 'done'], '三步全绿');
   assert.ok(html.includes(t('detail.updateOk', { version: '2.0.1' })), '标题用路由答的版本');
   assert.ok(html.includes(t('detail.updateDoneDetail')), '说明是新版本已生效');
+  assert.ok(html.includes('class="skc_updateOutcome"'), 'done 态有结果头');
   assert.ok(html.includes(t('detail.updateFinish')), '唯一按钮是「完成」');
   assert.equal(html.includes(t('detail.updateRetry')), false, '成功态没有重试');
   assert.equal(seen.length, 1, 'onSuccess 回调一次');
@@ -180,10 +195,11 @@ test('K161 error：E_UPDATE_RESTORED 可重试、红色状态标、步骤 ✓/�
   const tree = mounted.render();
   const html = renderToStaticMarkup(tree);
   assert.equal(html.includes('data-skc-update-phase="error"'), true);
+  assert.ok(html.includes('class="skc_updateOutcome"'), 'error 态有结果头');
   assert.ok(html.includes('data-tone="error"'), '红色状态标');
   assert.ok(html.includes(t('detail.updateRolledBack', { version: '0.9.5' })), '标题用路由的 from');
   assert.ok(html.includes(t('detail.updateRestoredDetail', { from: '0.9.5', to: '2.0.0' })), '说明用 from/to');
-  assert.deepEqual(stepsOf(tree), ['done', 'failed', 'unknown'], '替换失败、台账未写');
+  assert.deepEqual(stepsOf(tree), ['done', 'done', 'done', 'failed'], '回读失败后 restoring 标红');
   assert.ok(buttonOf(tree, t('detail.updateRetry')) !== null, '可重试场景有「重试」');
   assert.ok(buttonOf(tree, t('detail.updateClose')) !== null, '同时有「关闭」');
 });
@@ -194,7 +210,7 @@ test('K161 error：E_UPDATE_LOST / E_UPDATE_UNCONFIRMED / E_ALREADY_UP_TO_DATE �
       code: 'E_UPDATE_LOST',
       title: t('detail.updateLost'),
       detail: t('detail.updateLostDetail', { from: '1.0.0' }),
-      steps: ['done', 'failed', 'unknown'],
+      steps: ['done', 'done', 'done', 'failed'],
     },
     {
       code: 'E_UPDATE_UNCONFIRMED',
@@ -206,7 +222,7 @@ test('K161 error：E_UPDATE_LOST / E_UPDATE_UNCONFIRMED / E_ALREADY_UP_TO_DATE �
       code: 'E_ALREADY_UP_TO_DATE',
       title: t('detail.alreadyUpToDate'),
       detail: t('detail.alreadyUpToDateDetail', { to: '2.0.0' }),
-      steps: ['failed', 'unknown', 'unknown'],
+      steps: ['failed'],
     },
   ];
   for (const entry of cases) {
@@ -235,7 +251,7 @@ test('K161 error：网络/校验失败（E_SOURCE_UNAVAILABLE / E_PACKAGE_INVALI
     const tree = mounted.render();
     const html = renderToStaticMarkup(tree);
     assert.ok(html.includes(t('detail.updateFailed', { version: '2.0.0' })), `${code} 标题用 detail.updateFailed`);
-    assert.deepEqual(stepsOf(tree), ['failed', 'unknown', 'unknown'], `${code} 拦在第一步`);
+    assert.deepEqual(stepsOf(tree), ['failed'], `${code} 拦在第一步`);
     assert.ok(buttonOf(tree, t('detail.updateRetry')) !== null, `${code} 可重试`);
     assert.ok(html.includes('data-tone="error"'), `${code} 红色状态标`);
   }
@@ -311,10 +327,13 @@ function runtimeWith(overrides = {}) {
       calls.push(['detail']);
       return { name: 'dev-god', path: '/skills/dev-god/SKILL.md', body: '# dev-god', files: [] };
     },
-    marketUpdate: async (body) => {
+    marketUpdateStream: async (body, onStep) => {
       calls.push(['update', body]);
-      if (overrides.update === undefined) return { name: body.name, path: body.path, version: body.version, from: '1.0.0' };
-      return overrides.update(body);
+      if (overrides.update !== undefined) return overrides.update(body, onStep);
+      onStep?.('checking');
+      onStep?.('removing');
+      onStep?.('installing');
+      return { name: body.name, path: body.path, version: body.version, from: '1.0.0' };
     },
     marketVersions: async () => ({ versions: [], latest: null, total: 0 }),
   };

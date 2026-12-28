@@ -38,3 +38,4 @@ DSH 技能面板：Host node ESM + Client esbuild 单产物 `client.js`；真源
 6. **安全与落盘**：只写清单文件、不执行包脚本、不跟软链、不写包外（空清单/无 `SKILL.md`/路径不安全 ⇒ `422 E_PACKAGE_INVALID`）；失败必删 `.skc-install-*` 与 `.skc-clone-*`；台账与目录要么都有要么都没有；别人存储只读；`publisherId` 稳定 id、不读 `ownerId`、不反推目录名；`_meta.json` 仅 `schemaVersion: 2` 八键。
 7. **宿主与发布**：区间只在 `scripts/hosts.mjs`（`>=0.4.0-0 <0.5.0-0`，`-0` 不省）；不碰 `.github/workflows/publish.yml`；发布只走 `git tag v* && git push`；换代不 `npm deprecate`。
 8. **改代码同批改契约与测试**：改路由/错误码/文案键/字段/视觉取值同批改 `docs/contracts/` 与测试；`check:docs:standards` 是唯一文档门禁；K 号只增不复用、真源在测试；契约零行号、相对链接、不写墓碑。
+9. **对齐宿主前先读全量真源**：先用 `scripts/asar-read.mjs` 核对宿主完整 JSX 状态分支与 `corner-shape` 等全局样式，禁止脑补未截到的中间态或用静态空框伪对齐。

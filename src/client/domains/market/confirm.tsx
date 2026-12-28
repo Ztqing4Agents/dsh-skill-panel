@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import {
   Button,
   IconCheckOutlineRegular,
+  IconChevronDownOutlineRegular,
   IconChevronRightOutlineRegular,
   IconCloseOutlineRegular,
   IconWarningOutlineRegular,
@@ -25,7 +26,7 @@ import { MarketIcon } from './card.tsx';
 import { FactsTable } from './detail.tsx';
 import { updateOutcomeOf } from './model.ts';
 import type { MarketState } from './store.ts';
-import type { MarketDetail, MarketItem, Translate, UpdateRunResult } from '../../shared/types.ts';
+import type { MarketDetail, MarketItem, Translate, UpdateRunResult, UpdateStep } from '../../shared/types.ts';
 
 /** A close request that must do nothing: the running write owns the dialog. */
 const noop = () => {};
@@ -33,16 +34,63 @@ const noop = () => {};
 /** The update dialog's phases. */
 type UpdatePhase = 'confirm' | 'running' | 'done' | 'error';
 
-/** The three real phases the backend runs in one request. */
-const STEP_KEYS = ['check', 'replace', 'ledger'] as const;
+/** The four real steps the backend runs, in the order the dialog draws them. */
+const STEP_KEYS: readonly UpdateStep[] = ['checking', 'removing', 'installing', 'restoring'];
 
 /** The glyph inside one step dot. */
 const STEP_GLYPHS: Record<string, ReactNode> = {
   running: <StateDot state="ongoing" size={12} />,
   done: <IconCheckOutlineRegular size={12} />,
   failed: <IconCloseOutlineRegular size={12} />,
-  unknown: null,
 };
+
+/**
+ * The steps an error code implies when the progress frames were lost.
+ * @param {string} code - the route's error code.
+ * @returns {UpdateStep[]} the steps that must have run before this failure.
+ */
+function impliedSteps(code: string): UpdateStep[] {
+  if (code === 'E_UPDATE_RESTORED' || code === 'E_UPDATE_LOST') return ['checking', 'removing', 'installing', 'restoring'];
+  if (code === 'E_UPDATE_UNCONFIRMED') return ['checking', 'removing', 'installing'];
+  if (code === 'E_INSTALL_IO') return ['checking', 'removing'];
+  if (code === 'E_SKILL_NAME_MISMATCH' || code === 'E_PACKAGE_INVALID'
+    || code === 'E_DOWNLOAD_FAILED' || code === 'E_SOURCE_UNAVAILABLE' || code === 'E_SOURCE_TIMEOUT'
+    || code === 'E_SOURCE_BAD_RESPONSE' || code === 'E_ALREADY_UP_TO_DATE') return ['checking'];
+  return ['checking'];
+}
+
+/** Append-only step rows derived from the stream frames and the settled outcome. */
+interface StepRow {
+  key: UpdateStep;
+  state: 'running' | 'done' | 'failed';
+}
+
+/**
+ * Fold the streamed steps and the final result into ordered, append-only rows.
+ * @param {UpdateStep[]} announced - the real steps reported by the backend.
+ * @param {'running'|'done'|'error'} phase - the dialog phase.
+ * @param {UpdateRunResult|null} result - the settled result, when any.
+ * @returns {StepRow[]} one row per step that started.
+ */
+function stepRows(announced: UpdateStep[], phase: UpdatePhase, result: UpdateRunResult | null): StepRow[] {
+  const ordered = STEP_KEYS.filter((step) => announced.includes(step));
+  if (phase === 'running') {
+    return ordered.map((key, index) => ({ key, state: index === ordered.length - 1 ? 'running' : 'done' }));
+  }
+  if (phase === 'done') {
+    const keys = ordered.length > 0 ? ordered : ['checking', 'removing', 'installing'] as UpdateStep[];
+    return keys.map((key) => ({ key, state: 'done' }));
+  }
+  const code = result !== null && !result.ok ? result.code : 'E_UNKNOWN';
+  const keys = ordered.length > 0 ? ordered : STEP_KEYS.filter((step) => impliedSteps(code).includes(step));
+  if (keys.length === 0) keys.push('checking');
+  const failedIndex = keys.length - 1;
+  return keys.map((key, index) => {
+    if (index < failedIndex) return { key, state: 'done' };
+    if (index === failedIndex) return { key, state: 'failed' };
+    return { key, state: 'done' };
+  });
+}
 
 /** Props of the unified update dialog. */
 export interface UpdateConfirmProps {
@@ -53,7 +101,7 @@ export interface UpdateConfirmProps {
   fromOwner?: string;
   toOwner?: string;
   t: Translate;
-  onRun: () => Promise<UpdateRunResult>;
+  onRun: (onStep?: (step: UpdateStep) => void) => Promise<UpdateRunResult>;
   onClose: () => void;
   onSuccess?: (result: UpdateRunResult) => void;
 }
@@ -61,11 +109,10 @@ export interface UpdateConfirmProps {
 /**
  * The unified update dialog: confirmation, then the real running state, then the outcome.
  *
- * The backend runs the swap in one request and pushes no step events, so the running
- * screen marks only the first step as running and leaves the other two unknown; it never
- * fakes progress with timers. The dialog stays open in place until the user closes it
- * after success or failure, and the initial facts are captured once so a background
- * refresh cannot rewrite the step labels mid-flight.
+ * The backend streams each real step as it happens, so the running screen appends one
+ * row per frame instead of reserving placeholder rows. The dialog stays open in place
+ * until the user closes it after success or failure, and the initial facts are captured
+ * once so a background refresh cannot rewrite the step labels mid-flight.
  *
  * @param {UpdateConfirmProps} props - the skill, its source and versions, the two handles
  *   when they differ, translate, the request runner and the close/success handlers.
@@ -76,6 +123,7 @@ export function UpdateConfirm({
 }: UpdateConfirmProps) {
   const [phase, setPhase] = useState<UpdatePhase>('confirm');
   const [result, setResult] = useState<UpdateRunResult | null>(null);
+  const [steps, setSteps] = useState<UpdateStep[]>([]);
   const alive = useRef(true);
   const initial = useRef({ name, sourceId, from, to, fromOwner, toOwner });
   const snap = initial.current;
@@ -90,9 +138,16 @@ export function UpdateConfirm({
   const run = useCallback(async () => {
     setPhase('running');
     setResult(null);
+    setSteps([]);
+    const announced: UpdateStep[] = [];
+    const onStep = (step: UpdateStep): void => {
+      if (!alive.current || announced.includes(step)) return;
+      announced.push(step);
+      setSteps((previous) => (previous.includes(step) ? previous : [...previous, step]));
+    };
     let outcome: UpdateRunResult;
     try {
-      outcome = await onRun();
+      outcome = await onRun(onStep);
     } catch (error: unknown) {
       const err = (error ?? {}) as { code?: unknown; message?: unknown; data?: { from?: string; [key: string]: unknown } | null };
       outcome = {
@@ -105,6 +160,7 @@ export function UpdateConfirm({
       };
     }
     if (!alive.current) return;
+    setSteps(Array.isArray(outcome.steps) && outcome.steps.length > 0 ? outcome.steps : announced);
     setResult(outcome);
     if (outcome.ok) {
       setPhase('done');
@@ -126,16 +182,14 @@ export function UpdateConfirm({
       reason: result.message,
     })
     : null;
-  const stepStates: Array<'running' | 'done' | 'failed' | 'unknown'> = phase === 'running'
-    ? ['running', 'unknown', 'unknown']
-    : phase === 'done'
-      ? ['done', 'done', 'done']
-      : (outcome?.steps ?? ['failed', 'unknown', 'unknown']);
-  const stepLabels = [
-    t('detail.updateStepCheck', { to: snap.to }),
-    t('detail.updateStepReplace', { from: snap.from === '' ? unknown : snap.from }),
-    t('detail.updateStepLedger'),
-  ];
+  const rows = stepRows(Array.isArray(result?.steps) && result.steps.length > 0 ? result.steps : steps, phase, result);
+  const source = t(`market.source.${snap.sourceId}`);
+  const stepLabels: Record<UpdateStep, string> = {
+    checking: t('detail.updateStepChecking', { to: snap.to }),
+    removing: t('detail.updateStepRemoving', { from: snap.from === '' ? unknown : snap.from }),
+    installing: t('detail.updateStepInstalling', { to: snap.to, source }),
+    restoring: t('detail.updateStepRestoring', { from: snap.from === '' ? unknown : snap.from }),
+  };
   const footer = phase === 'confirm' ? (
     <>
       <Button variant="outline" onClick={onClose}>{t('market.confirmCancel')}</Button>
@@ -191,17 +245,7 @@ export function UpdateConfirm({
           </>
         ) : (
           <>
-            {phase === 'running' ? (
-              <div className={cn('updateOutcome')} role="status">
-                <span className={cn('detailVersionMark')} data-tone="neutral" aria-hidden="true">
-                  <StateDot state="ongoing" size={14} />
-                </span>
-                <span className={cn('detailVersionText')}>
-                  <span className={cn('detailVersionTitle')}>{t('detail.updateRunning')}</span>
-                </span>
-              </div>
-            ) : null}
-            {phase === 'done' && result !== null && result.ok ? (
+            {phase === 'running' ? null : (phase === 'done' && result !== null && result.ok ? (
               <div className={cn('updateOutcome')} role="status">
                 <span className={cn('detailVersionMark')} data-tone="success" aria-hidden="true">
                   <IconCheckOutlineRegular size={14} />
@@ -213,8 +257,7 @@ export function UpdateConfirm({
                   <span className={cn('detailCheckedAt')}>{t('detail.updateDoneDetail')}</span>
                 </span>
               </div>
-            ) : null}
-            {outcome === null ? null : (
+            ) : outcome === null ? null : (
               <div className={cn('updateOutcome')} role="status">
                 <span className={cn('detailVersionMark')} data-tone="error" aria-hidden="true">
                   <IconCloseOutlineRegular size={14} />
@@ -224,15 +267,17 @@ export function UpdateConfirm({
                   <span className={cn('detailCheckedAt')}>{outcome.detail}</span>
                 </span>
               </div>
+            ))}
+            {rows.length === 0 ? null : (
+              <ol className={cn('updateSteps')}>
+                {rows.map((row) => (
+                  <li key={row.key} className={cn('updateStep')} data-state={row.state}>
+                    <span className={cn('updateStepDot')} aria-hidden="true">{STEP_GLYPHS[row.state]}</span>
+                    <span>{stepLabels[row.key]}</span>
+                  </li>
+                ))}
+              </ol>
             )}
-            <ol className={cn('updateSteps')}>
-              {stepStates.map((state, index) => (
-                <li key={STEP_KEYS[index]} className={cn('updateStep')} data-state={state}>
-                  <span className={cn('updateStepDot')} aria-hidden="true">{STEP_GLYPHS[state]}</span>
-                  <span>{stepLabels[index]}</span>
-                </li>
-              ))}
-            </ol>
           </>
         )}
       </div>

@@ -22,7 +22,7 @@ import type { AppStore } from '../../app/runtime.ts';
 import type { Coordinator } from '../../app/coordinator.ts';
 import type { SkillCenterApi } from '../../shared/api.ts';
 import type {
-  MarketItem, MarketListPage, MarketListQuery, Translate, UpdateRunResult,
+  MarketItem, MarketListPage, MarketListQuery, Translate, UpdateRunResult, UpdateStep,
 } from '../../shared/types.ts';
 
 /** Collaborators of the market controller. */
@@ -281,9 +281,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
   /**
    * Overwrite the installed copy with the card's version, and fold the outcome back.
    * @param {MarketItem} item - the market item.
+   * @param {(step: UpdateStep) => void} [onStep] - receives each real progress step.
    * @returns {Promise<UpdateRunResult>} the structured outcome the dialog renders.
    */
-  async function confirmUpdate(item: MarketItem): Promise<UpdateRunResult> {
+  async function confirmUpdate(item: MarketItem, onStep?: (step: UpdateStep) => void): Promise<UpdateRunResult> {
     const id = marketKeyOf(item);
     const target = typeof item.version === 'string' ? item.version : '';
     if (store.getSnapshot().market.installs[id]?.state === 'updating') {
@@ -299,17 +300,18 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     const skillFile = typeof record?.skillFile === 'string' ? record.skillFile : '';
     const from = typeof record?.version === 'string' ? record.version : '';
     store.actions.marketUpdateStart(id);
+    const steps: UpdateStep[] = [];
     try {
-      const result = await api.marketUpdate({
+      const result = await api.marketUpdateStream({
         source: item.sourceId,
         owner: item.owner,
         slug: item.slug,
         version: target,
         name,
         path: skillFile,
-      });
+      }, (step) => { steps.push(step); onStep?.(step); });
       if (disposed) {
-        return { ok: true, version: target, from, to: target, name, path: dir, data: result ?? null };
+        return { ok: true, version: target, from, to: target, name, path: dir, data: result ?? null, steps };
       }
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : target;
       const appliedFrom = typeof result?.from === 'string' && result.from !== '' ? result.from : from;
@@ -321,6 +323,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         name,
         path: dir,
         data: result ?? null,
+        steps,
       };
       // Order matters: the ledger write must land before `updateApplied`.
       store.actions.marketInstalledVersion(id, applied, 'updated', claimKey, stableClaimKey, outcome);
@@ -328,7 +331,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       return outcome;
     } catch (error: unknown) {
       if (disposed) {
-        return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to: target };
+        return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to: target, steps };
       }
       const err = (error ?? {}) as MarketCodedError;
       const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
@@ -340,6 +343,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         data: err.data ?? null,
         from: failedFrom,
         to: target,
+        steps,
       };
       if (code === 'E_ALREADY_UP_TO_DATE') {
         const known = store.getSnapshot().checks?.[id] ?? null;

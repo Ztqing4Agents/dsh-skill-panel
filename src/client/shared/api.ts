@@ -14,6 +14,7 @@ import type {
   MarketIconRequestItem, MarketIconsData, MarketInstallResult, MarketInstalledData,
   MarketListPage, MarketListQuery, MarketRef, MarketUpdateQuery, MarketUpdateResult,
   MarketVersionsData, ProviderToggleResult, RemoveSkillResult, SkillContent, ToggleResult,
+  UpdateStep,
 } from './types.ts';
 
 /** A failed call, carrying the route's error code. */
@@ -35,8 +36,20 @@ export class ApiError extends Error {
   }
 }
 
+/** One newline-delimited JSON value read from a streaming response body. */
+interface StreamBody {
+  getReader(): {
+    read(): Promise<{ done?: boolean; value?: Uint8Array }>;
+    cancel?(): Promise<void> | void;
+  };
+}
+
 /** What the API needs from a fetch implementation. */
-export type FetchLike = (url: string, init?: RequestInit) => Promise<{ status: number; json(): Promise<unknown> }>;
+export type FetchLike = (url: string, init?: RequestInit) => Promise<{
+  status: number;
+  json(): Promise<unknown>;
+  body?: StreamBody | null;
+}>;
 
 /** The route prefix, document-relative on purpose. */
 const BASE = 'api/dsh-skill-panel';
@@ -79,6 +92,27 @@ export class SkillCenterApi {
   }
 
   /**
+   * Unwrap one parsed envelope, shared by JSON and NDJSON responses.
+   * @param {unknown} body - parsed envelope.
+   * @param {number} status - HTTP status for an unexpected response.
+   * @returns {T} the envelope's `data`.
+   * @throws {ApiError} when the envelope is not OK.
+   */
+  static unwrap<T>(body: unknown, status: number): T {
+    if (!isRecord(body) || typeof body.code !== 'string') {
+      throw new ApiError('E_UNKNOWN', `unexpected response (${status})`);
+    }
+    if (body.code !== 'OK') {
+      throw new ApiError(
+        body.code,
+        typeof body.message === 'string' ? body.message : '',
+        body.data ?? null,
+      );
+    }
+    return body.data as T;
+  }
+
+  /**
    * Call one route and unwrap the envelope.
    * @param {string} path - document-relative route path.
    * @param {RequestInit} [init] - fetch init.
@@ -98,17 +132,7 @@ export class SkillCenterApi {
     } catch {
       body = null;
     }
-    if (!isRecord(body) || typeof body.code !== 'string') {
-      throw new ApiError('E_UNKNOWN', `unexpected response (${response.status})`);
-    }
-    if (body.code !== 'OK') {
-      throw new ApiError(
-        body.code,
-        typeof body.message === 'string' ? body.message : '',
-        body.data ?? null,
-      );
-    }
-    return body.data as T;
+    return SkillCenterApi.unwrap<T>(body, response.status);
   }
 
   /**
@@ -265,6 +289,89 @@ export class SkillCenterApi {
         path: ref?.path ?? '',
       }),
     });
+  }
+
+  /**
+   * Overwrite-install one skill while streaming its real progress steps.
+   *
+   * The route answers NDJSON only when it accepts the negotiation; a guard refusal
+   * or an older host still answers one JSON envelope, which this method reads as the
+   * terminal frame without any progress steps.
+   * @param {MarketUpdateQuery} ref - the update.
+   * @param {(step: UpdateStep) => void} onStep - called once per real step frame.
+   * @returns {Promise<MarketUpdateResult>} the final envelope's `data`.
+   */
+  async marketUpdateStream(ref: MarketUpdateQuery, onStep: (step: UpdateStep) => void): Promise<MarketUpdateResult> {
+    const init: RequestInit = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' },
+      body: JSON.stringify({
+        source: ref?.source ?? '',
+        owner: ref?.owner ?? '',
+        slug: ref?.slug ?? '',
+        version: ref?.version ?? '',
+        name: ref?.name ?? '',
+        path: ref?.path ?? '',
+      }),
+    };
+    let response;
+    try {
+      response = await this.fetchImpl(`${BASE}/market/update`, init);
+    } catch (cause) {
+      throw new ApiError('E_UNKNOWN', cause instanceof Error ? cause.message : String(cause));
+    }
+    const reader = response.body?.getReader?.();
+    if (reader === undefined) {
+      let body: unknown = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      if (isRecord(body) && Array.isArray(body.steps)) {
+        for (const step of body.steps) {
+          if (typeof step === 'string') onStep(step as UpdateStep);
+        }
+      }
+      return SkillCenterApi.unwrap<MarketUpdateResult>(body, response.status);
+    }
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let terminal: unknown = null;
+    const handleLine = (line: string): void => {
+      if (line.trim() === '') return;
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (!isRecord(parsed)) return;
+      if (parsed.type === 'progress' && typeof parsed.step === 'string') {
+        onStep(parsed.step as UpdateStep);
+        return;
+      }
+      if (typeof parsed.code === 'string') terminal = parsed;
+    };
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done === true) break;
+        const text = typeof chunk.value === 'undefined' ? '' : decoder.decode(chunk.value, { stream: true });
+        buffer += text;
+        let split = buffer.indexOf('\n');
+        while (split >= 0) {
+          handleLine(buffer.slice(0, split));
+          buffer = buffer.slice(split + 1);
+          split = buffer.indexOf('\n');
+        }
+      }
+      buffer += decoder.decode();
+      handleLine(buffer);
+    } finally {
+      await reader.cancel?.();
+    }
+    return SkillCenterApi.unwrap<MarketUpdateResult>(terminal, response.status);
   }
 
   /**

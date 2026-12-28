@@ -306,7 +306,7 @@ function withFace(face, extra = {}) {
 test('K120 五面：checking / upToDate / available / offline / failed 都在右轨版本卡里', () => {
   const checking = render({ row: verdictRow(), check: null });
   assert.match(checking, /data-skc-version-face="checking"/);
-  assert.ok(checking.includes('正在检查…'));
+  assert.ok(checking.includes(t('detail.checking')));
   assert.match(checking, /data-tone="neutral"[^>]*><svg data-icon="[^"]*"|data-tone="neutral"[^>]*>.*?data-state="ongoing"/, 'checking 用中性圆标 + StateDot');
   const up = render({ row: verdictRow(), check: withFace('upToDate') });
   assert.match(up, /data-skc-version-face="upToDate"/);
@@ -338,7 +338,7 @@ test('K120 不串台 / 软链无版本区块 / 按钮 disabled 规则', () => {
   assert.equal(symlink.includes('data-skc-version-face'), false, '软链整块不渲染');
   const busy = render({ row: verdictRow(), check: withFace('checking') });
   assert.match(busy, /<button[^>]*disabled=""/);
-  assert.ok(busy.includes('正在检查…'));
+  assert.ok(busy.includes(t('detail.checking')));
 });
 
 test('K121 展开列表：收起态只有 N 个新版本，展开态候选行有更新、当前行挂已安装、日期 YYYY-MM-DD', () => {
@@ -349,25 +349,52 @@ test('K121 展开列表：收起态只有 N 个新版本，展开态候选行有
   const collapsed = render({ row: verdictRow(), check, expanded: false });
   assert.ok(collapsed.includes('1 个新版本'));
   assert.equal(collapsed.includes('skc_detailVersionList'), false);
-  assert.ok(collapsed.includes('class="skc_detailVersionToggle"'), '展开按钮在卡片内部');
+  assert.match(collapsed, /<button[^>]*class="skc_detailVersionRow"[^>]*aria-expanded="false"/, '整块头部可点击展开');
   assert.ok(collapsed.includes('data-icon="chevron"'), '展开按钮带 chevron');
   const cardStart = collapsed.indexOf('skc_detailVersionCard');
   const cardEnd = collapsed.indexOf('</section>', cardStart);
-  assert.ok(collapsed.indexOf('skc_detailVersionToggle') > cardStart && collapsed.indexOf('skc_detailVersionToggle') < cardEnd, '展开按钮在版本卡内');
+  assert.ok(collapsed.indexOf('detailVersionRow') > cardStart && collapsed.indexOf('detailVersionRow') < cardEnd, '展开头部在版本卡内');
   const expanded = render({ row: verdictRow(), check, expanded: true });
   assert.ok(expanded.includes('class="skc_detailVersionList"'));
   assert.ok(expanded.includes('skc_detailVersionBody'), '展开列表在卡片内部');
+  assert.match(expanded, /<button[^>]*class="skc_detailVersionRow"[^>]*aria-expanded="true"/, '展开态头部 aria-expanded=true');
+  assert.ok(expanded.includes(t('detail.collapse')), '「收起」留在头部（卡片内第一条）');
   assert.ok(expanded.includes('>2.0.0<'), '版本号不带 v 前缀');
+  assert.ok(expanded.includes(`<span data-tone="neutral">${t('detail.latestTag')}</span>`), '最新候选行带 latest 灰底标签');
   assert.ok(expanded.includes('aria-label="升级到 2.0.0"'), '单行按钮 aria-label 升级到 {version}');
   assert.ok(expanded.includes('>更新</button>'), '单行按钮文案是「更新」');
   assert.ok(expanded.includes('<span data-tone="neutral">已安装</span>'), '已安装行挂 neutral Tag');
+  assert.equal((expanded.match(/>已安装<\/span>/g) ?? []).length, 1, '当前版本已从 newer.items 排除，已安装行只出现一次');
   assert.ok(expanded.includes('2026-01-02'));
+  assert.ok(expanded.includes(t('detail.factRegistry')) && expanded.includes('SkillHub'), '底部有安装源页脚');
+  assert.match(expanded, new RegExp(`${t('detail.factCheckedAt')}[\\s\\S]*?\\d{2}:\\d{2}`), '底部有检查于页脚');
   assert.equal(/\d+ (?:天|小时)前/.test(expanded), false);
   const many = withFace('available', { versions: Array.from({ length: 25 }, (_, i) => ({ version: `3.${i}.0` })), total: 25 });
   const manyHtml = render({ row: verdictRow(), check: many, expanded: true });
   assert.equal((manyHtml.match(/class="skc_detailVersionItem"/g) ?? []).length, 21, '20 条新版本 + 1 条已安装行');
   assert.ok(manyHtml.includes('另有 5 个比已安装版本新的版本未列出'));
   assert.equal(render({ row: verdictRow(), check: withFace('upToDate'), expanded: true }).includes('skc_detailVersionList'), false);
+});
+
+test('K121 整块头部是交互头：点击回调 onExpand 翻转，无新版本时是 role=status 静态行', () => {
+  const check = withFace('available', { versions: [
+    { version: '2.0.0', publishedAt: Date.UTC(2026, 0, 2) },
+    { version: '1.2.3' },
+  ], total: 2 });
+  const expandedCalls = [];
+  const mounted = mountHooks(modules.installedDetail.InstalledDetail, props({
+    row: verdictRow(), check, expanded: false, onExpand: (next) => expandedCalls.push(next),
+  }));
+  const head = elementsOf(mounted.render()).find((element) => element.type === 'button'
+    && element.props?.className === 'skc_detailVersionRow');
+  assert.notEqual(head, undefined, '有可展开新版本时头部是 button');
+  assert.equal(head.props['aria-expanded'], false);
+  head.props.onClick();
+  assert.deepEqual(expandedCalls, [true], '点整块头部展开');
+  const upTree = mountHooks(modules.installedDetail.InstalledDetail, props({ row: verdictRow(), check: withFace('upToDate') })).render();
+  const row = elementsOf(upTree).find((element) => element.props?.className === 'skc_detailVersionRow');
+  assert.equal(row.type, 'div', '不可展开时是静态 div');
+  assert.equal(row.props.role, 'status');
 });
 
 test('K121 版本卡副行：publishedAt 优先显示「发布于 YYYY-MM-DD」，缺失降级「上次检查于 HH:MM」', () => {
@@ -440,7 +467,7 @@ test('精修：加载态有稳定高度、缓存详情不闪骨架；标题等�
 
 test('终版精修：版本卡主次层次、重新检查刷新图标、非上游右轨标题与窄屏 Tab 标题', () => {
   const html = render({ row: verdictRow(), check: withFace('upToDate') });
-  assert.match(html, /<p class="skc_detailVersionTitle">已是最新版本<\/p><p class="skc_detailCheckedAt">上次检查于 /, '检查时间改用 12/18 独立样式');
+  assert.match(html, /<span class="skc_detailVersionTitle">已是最新版本<\/span><span class="skc_detailCheckedAt">上次检查于 /, '检查时间改用 12/18 独立样式');
   assert.ok(html.includes('data-icon="refresh"'), '重新检查空闲态有刷新图标');
   const local = render({ row: row({ name: 'local-only', upstream: null, version: null }) });
   assert.ok(local.includes(`<h3 class="skc_detailRailTitle">${t('detail.sectionInfo')}</h3>`), '本地/软链技能右轨有「信息」标题');

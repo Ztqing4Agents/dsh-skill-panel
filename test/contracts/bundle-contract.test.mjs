@@ -157,5 +157,8 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // 265 KB: the host-aligned update dialog (confirm → running → done/error state machine,
   // three-step card, version card with in-card expandable list) added ~16 KB of real client
   // code; the artifact is 259121 B. Same tripwire, same rationale.
-  assert.equal(size < 265_000, true, `产物不超过 265 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  // 275 KB: the streaming market/update lifecycle (four update steps, outcome card,
+  // version card footer and circle marks, updated installed detail) brought the artifact
+  // to 265030 B. Same tripwire, same rationale.
+  assert.equal(size < 275_000, true, `产物不超过 275 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

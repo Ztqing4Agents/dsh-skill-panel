@@ -177,11 +177,17 @@ test('K110 滚动容器与 0.4 对齐：.skc_pageBody 不留 scrollbar-gutter，
   assert.match(versionCard, /border-radius:\s*var\(--dsw-radius-xl\)/);
   assert.match(ruleBody(css, '.skc_detailVersionRow'), /min-height:\s*64px; padding:\s*12px 16px/);
   assert.equal(ruleBody(css, '.skc_detailColumns').includes('border-top'), false, '宿主宽屏详情列不画顶部横线');
-  assert.match(ruleBody(css, '.skc_detailVersionHead'), /gap:\s*12px; margin-bottom:\s*12px/);
+  assert.match(ruleBody(css, '.skc_detailVersionHead'), /gap:\s*10px; margin-bottom:\s*12px/);
   assert.match(ruleBody(css, '.skc_detailVersionHead .skc_detailRailTitle'), /margin:\s*0/);
+  assert.match(ruleBody(css, '.skc_detailVersionSpacer'), /flex:\s*1/);
   assert.match(ruleBody(css, '.skc_detailRecheck.skc_detailRecheck'), /margin-inline-end:\s*-8px/);
-  assert.match(ruleBody(css, '.skc_detailVersionTitle'), /font-size:\s*13px; line-height:\s*20px; font-weight:\s*500/);
+  assert.match(ruleBody(css, 'button.skc_detailVersionRow'), /cursor:\s*pointer/);
+  assert.ok(css.includes('@media (hover: hover){\nbutton.skc_detailVersionRow:hover{ background: var(--dsw-alias-interactive-bg-hover) }'), '头部 hover 灰底限定在 hover 设备');
+  assert.match(ruleBody(css, ".skc_detailVersionRow[aria-expanded='true']"), /background:\s*var\(--dsw-alias-bg-module-platform\)/, '展开态头部保持灰底');
+  assert.match(ruleBody(css, '.skc_detailVersionChevron.skc_detailVersionChevron'), /transition:\s*transform 160ms ease/);
+  assert.match(ruleBody(css, ".skc_detailVersionRow[aria-expanded='true'] .skc_detailVersionChevron.skc_detailVersionChevron"), /transform:\s*rotate\(180deg\)/);
   assert.match(ruleBody(css, '.skc_detailCheckedAt'), /font-size:\s*12px; line-height:\s*18px/);
+  assert.match(ruleBody(css, '.skc_detailVersionFact'), /display:\s*inline-flex; align-items:\s*center; gap:\s*8px/);
   assert.match(ruleBody(css, '.skc_sectionHead .skc_detailRailTitle'), /margin:\s*0/);
   assert.match(ruleBody(css, '.skc_detailCallEnd'), /gap:\s*12px/);
   assert.match(ruleBody(css, ".skc_pluginState[data-enabled='false']"), /color:\s*var\(--dsw-alias-label-tertiary\)/);
@@ -230,7 +236,7 @@ test('A.9 统一 48 框内全幅铺满：.skc_pluginIconImg / .skc_marketIconImg
 test('K136 类名总数与既有挂点的规则条数（终版精修实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 211, `skc_ 类名总数 211（实际 ${classes.length}）`);
+  assert.equal(classes.length, 215, `skc_ 类名总数 215（实际 ${classes.length}）`);
   assert.equal(css.includes('--skc-entry-icon-size'), false, '废弃变量 --skc-entry-icon-size 已删');
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
@@ -254,11 +260,11 @@ test('K148 添加菜单的四条宿主刻度（逐字取宿主「插件」页那
   assert.match(desc, /-webkit-box-orient:\s*vertical/);
 });
 
-test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（18 类）', () => {
+test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（19 类）', () => {
   const css = capturedCss();
   const primitives = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
-  assert.equal(primitives.size, 18, `原语类恰好 18 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
-  for (const name of ['skc_pageTabList', 'skc_detailActionButton', 'skc_detailTabs', 'skc_addMore', 'skc_addMenu']) {
+  assert.equal(primitives.size, 19, `原语类恰好 19 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
+  for (const name of ['skc_pageTabList', 'skc_detailActionButton', 'skc_detailTabs', 'skc_detailVersionChevron', 'skc_addMore', 'skc_addMenu']) {
     assert.ok(primitives.has(name), `原语类集合点名包含 ${name}`);
   }
   for (const name of ['skc_marketRowIcon', 'skc_marketSearchField']) {
@@ -335,11 +341,13 @@ test('K136 工作区双栏、侧栏宽度/搜索/行/详情列的阶段2刻度�
 test('版本卡与更新弹窗刻度：状态圆标三色、版本号等宽、卡片内展开与弹窗宽度', () => {
   const css = capturedCss();
   const mark = ruleBody(css, '.skc_detailVersionMark');
-  for (const declaration of ['width: 32px', 'height: 32px', 'border-radius: 50%', 'background: var(--dsw-alias-bg-module-platform)', 'color: var(--dsw-alias-label-secondary)']) {
+  assert.match(ruleBody(css, '.skc_detailVersionMark'), /border-radius:\s*50%; corner-shape:\s*round;/);
+  for (const declaration of ['width: 32px', 'height: 32px', 'background: var(--dsw-alias-bg-module-platform)', 'color: var(--dsw-alias-label-secondary)']) {
     assert.ok(mark.includes(declaration), `版本状态圆标写了 ${declaration}`);
   }
   assert.match(ruleBody(css, ".skc_detailVersionMark[data-tone='info']"), /background:\s*color-mix\(in srgb, var\(--dsw-alias-state-business-primary\) 10%, transparent\);\s*color:\s*var\(--dsw-alias-state-business-primary\)/);
   assert.match(ruleBody(css, ".skc_detailVersionMark[data-tone='success']"), /color:\s*var\(--dsw-alias-state-success-primary\)/);
+  assert.match(ruleBody(css, ".skc_detailVersionMark[data-tone='warn']"), /color:\s*var\(--dsw-alias-state-warn-primary\)/);
   assert.match(ruleBody(css, ".skc_detailVersionMark[data-tone='error']"), /color:\s*var\(--dsw-alias-state-error-primary\)/);
   assert.match(ruleBody(css, '.skc_detailVersionNumber'), /font-family:\s*var\(--ds-font-family-code\)/);
   assert.match(ruleBody(css, '.skc_detailVersionNumber'), /font-variant-numeric:\s*tabular-nums/);
@@ -347,12 +355,11 @@ test('版本卡与更新弹窗刻度：状态圆标三色、版本号等宽、�
   assert.match(ruleBody(css, '.skc_detailVersionItem'), /grid-template-columns:\s*minmax\(0, 1fr\) max-content 56px/);
   assert.match(ruleBody(css, '.skc_detailVersionItem:last-child'), /border-bottom:\s*0/);
   assert.match(ruleBody(css, '.skc_detailVersionAction'), /min-width:\s*56px/);
-  const toggle = ruleBody(css, '.skc_detailVersionToggle');
-  for (const declaration of ['display: inline-flex', 'margin: 0 16px 12px', 'padding: 0', 'border: 0', 'background: none', 'cursor: pointer']) {
-    assert.ok(toggle.includes(declaration), `版本展开按钮写了 ${declaration}`);
-  }
-  assert.match(ruleBody(css, '.skc_detailVersionToggle > svg'), /transition:\s*transform 160ms ease/);
-  assert.match(ruleBody(css, ".skc_detailVersionToggle[aria-expanded='true'] > svg"), /transform:\s*rotate\(180deg\)/);
+  assert.match(ruleBody(css, '.skc_detailVersionMeta'), /padding:\s*12px 0; border-top:\s*\.5px solid var\(--dsw-alias-border-l2\)/);
+  assert.match(ruleBody(css, '.skc_detailVersionRow'), /display:\s*grid; grid-template-columns:\s*32px minmax\(0, 1fr\)/);
+  assert.match(ruleBody(css, '.skc_detailVersionRow > .skc_detailVersionEnd'), /grid-column:\s*2; grid-row:\s*2; justify-self:\s*start/, 'N 个新版本/收起对齐右侧文字栏下方');
+  assert.match(ruleBody(css, '.skc_detailVersionChevron.skc_detailVersionChevron'), /transition:\s*transform 160ms ease/);
+  assert.match(ruleBody(css, ".skc_detailVersionRow[aria-expanded='true'] .skc_detailVersionChevron.skc_detailVersionChevron"), /transform:\s*rotate\(180deg\)/);
   assert.ok(css.includes('@container skc-version-panel (max-width: 460px)'));
   assert.ok(css.includes('@container skc-version-panel (max-width: 320px)'));
   assert.match(ruleBody(css, '.skc_marketInstallDialog'), /width:\s*min\(560px, 100%\); max-height:\s*min\(800px, 100%\)/);
@@ -361,6 +368,8 @@ test('版本卡与更新弹窗刻度：状态圆标三色、版本号等宽、�
   assert.match(ruleBody(css, '.skc_updateVersionNumber'), /font-family:\s*var\(--ds-font-family-code\)/);
   assert.match(ruleBody(css, '.skc_updateVersionNumber[data-old]'), /color:\s*var\(--dsw-alias-label-tertiary\)/);
   assert.match(ruleBody(css, '.skc_updateSteps'), /list-style:\s*none/);
+  assert.match(ruleBody(css, '.skc_updateOutcome'), /display:\s*flex; align-items:\s*center; gap:\s*12px/);
+  assert.match(ruleBody(css, '.skc_updateStepDot'), /border-radius:\s*50%; corner-shape:\s*round/);
   assert.match(ruleBody(css, ".skc_updateStep[data-state='done'] .skc_updateStepDot"), /color:\s*var\(--dsw-alias-state-success-primary\)/);
   assert.match(ruleBody(css, ".skc_updateStep[data-state='failed'] .skc_updateStepDot"), /color:\s*var\(--dsw-alias-state-error-primary\)/);
   assert.match(ruleBody(css, ".skc_updateStep[data-state='unknown'] .skc_updateStepDot"), /border:\s*\.5px solid var\(--dsw-alias-border-l3\)/);

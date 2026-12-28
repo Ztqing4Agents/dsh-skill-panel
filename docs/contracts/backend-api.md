@@ -39,7 +39,7 @@ Host 半部接口：路由清单、守卫、详情直读、添加 / 卸载 / 开
 | `POST /api/dsh-skill-panel/market/install` | 安装身份与版本 |
 | `GET /api/dsh-skill-panel/market/versions` | 源与身份 ⇒ `MarketVersions` |
 | `GET /api/dsh-skill-panel/market/icons` | 按身份批量查图标，按 items 原序 |
-| `POST /api/dsh-skill-panel/market/update` | 目标名、路径与上游版本 |
+| `POST /api/dsh-skill-panel/market/update` | 目标名、路径与上游版本；可选 `Accept` 协商进度流 |
 
 ### 守卫与访问策略
 
@@ -123,11 +123,17 @@ Host 半部接口：路由清单、守卫、详情直读、添加 / 卸载 / 开
 
 ### 覆盖安装与回滚
 
-`update(ref, target)` 与 `install()` 共用锁表但持目录键 `local:<name>`；owner 漂移不影响阶段。
+`update(ref, target, updateOptions)` 与 `install()` 共用锁表但持目录键 `local:<name>`；owner 漂移不影响阶段。
 
 - 主链：U1 `plan()` → U2 只下 `SKILL.md` 且声明名等于现有目录名（`E_SKILL_NAME_MISMATCH`）→ U3 `.skc-update-*` 暂存 → U4 `writeMeta` → U5 启用状态搬运。
 - U6 交换前回读 → U7 两次 `rename`（`.skc-backup-*`）→ U8 `verifyLanded` → U9 `store.append()` 同名覆盖 → U10 删备份。
 - 两次 rename 保证交换窗口磁盘始终有完整目录；动过后三码区分 `E_UPDATE_RESTORED`（旧版完整）、`E_UPDATE_LOST`（旧版在 `.skc-backup-*`）、`E_UPDATE_UNCONFIRMED`（新版完整、台账旧）。
+
+### market/update 进度流协商
+
+- 请求 `Accept` 含 `application/x-ndjson`（优先）或 `text/event-stream` 时启用进度流；请求体白名单与普通响应不变，其它路由不协商。守卫与 P0–P6 前置拒绝仍在流启动前以 `application/json` 返回，不发进度帧。
+- 流响应 `200 application/x-ndjson; charset=utf-8` + `no-store`，逐行写 `\n` 结尾的完整 JSON：进度帧 `{type:'progress', step}`，终帧与现有 `ok()` / `fail()` envelope 同形；`response.headersSent` 后 `respondFailure` 直接返回，绝不二次写响应体。
+- `onProgress` 由 `installer.update` 透传 `updateLocked`，按真实阶段发开始标记：`checking`（进入 `stagePackage` 前）、`removing`（旧版移入备份前）、`installing`（新版 `rename` 落位前）、`restoring`（失败回退备份前，仅需要时）；终帧成功/失败定最终状态，失败步骤由最后的 `step` 推断。未流式的调用回调为空操作；前端缺流时回落到单个 JSON 终帧，零帧也可消费。
 
 ## 错误码分组
 

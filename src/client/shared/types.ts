@@ -126,6 +126,7 @@ export interface SidebarState {
 export interface MarketVersion {
   version: string;
   publishedAt?: number | null;
+  tags?: string[];
 }
 
 /** One version-check verdict. */
@@ -327,6 +328,7 @@ export interface MarketUpdateResult {
   slug?: string;
   files?: number;
   bytes?: number;
+  steps?: UpdateStep[];
 }
 
 /** The route's own failure data for an update. */
@@ -335,6 +337,9 @@ export interface UpdateFailureData {
   [key: string]: unknown;
 }
 
+/** The real steps the market update reports as it lands. */
+export type UpdateStep = 'checking' | 'removing' | 'installing' | 'restoring';
+
 /** The structured outcome of one update run, shared by both entry points. */
 export type UpdateRunResult =
   | {
@@ -342,6 +347,7 @@ export type UpdateRunResult =
       version: string;
       from: string;
       to: string;
+      steps?: UpdateStep[];
       name?: string;
       path?: string;
       data?: MarketUpdateResult | null;
@@ -351,6 +357,7 @@ export type UpdateRunResult =
       code: string;
       message: string;
       data?: UpdateFailureData | null;
+      steps?: UpdateStep[];
       from: string;
       to: string;
     };
