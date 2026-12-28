@@ -1,95 +1,247 @@
 /**
- * The install confirmation: the host's `Modal`, the skill's identity, the four facts
- * that matter before third-party text lands on disk, and the effect it will have.
+ * The install and update confirmations: the host's `Modal`, the skill's identity, the
+ * facts that matter before third-party text lands on disk, and the update dialog's
+ * in-place confirm → running → done/error state machine.
  *
  * The dialog is the only place that asks anything. Cancelling closes it and produces no
  * request; confirming hands back to the panel, which is the only thing that talks to the
  * install route.
  */
-import { Button, Modal, Tag, IconWarningOutlineRegular } from '../../host-shell/primitives.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import {
+  Button,
+  IconCheckOutlineRegular,
+  IconChevronRightOutlineRegular,
+  IconCloseOutlineRegular,
+  IconWarningOutlineRegular,
+  Modal,
+  StateDot,
+  Tag,
+} from '../../host-shell/primitives.ts';
 
 import { cn } from '../../styles.ts';
 import { MarketIcon } from './card.tsx';
 import { FactsTable } from './detail.tsx';
+import { updateOutcomeOf } from './model.ts';
 import type { MarketState } from './store.ts';
-import type { MarketDetail, MarketItem, Translate } from '../../shared/types.ts';
+import type { MarketDetail, MarketItem, Translate, UpdateRunResult } from '../../shared/types.ts';
 
 /** A close request that must do nothing: the running write owns the dialog. */
 const noop = () => {};
 
-/**
- * The update confirmation: the same seat as the install dialog, with the facts that matter
- * before a whole directory is replaced.
- *
- * One difference on purpose: no third-party trust note and no checkbox. `market.confirmTrust`
- * is the sentence for a first install; by the time a skill is being updated the reader has
- * already accepted that package, and what is new is the swap - which the body spells out
- * (local edits are lost, the enabled state survives).
- *
- * The author row is the one optional fact: when the namespace this skill lives in was renamed
- * upstream, the reader is told `A → B` before a whole directory is replaced. It renders only
- * when both sides are known and different - no placeholder row, no "unknown → unknown". Two
- * call sites feed it (the market card from the claimed record, the installed detail page from
- * the version answer) so the two tabs cannot describe the same update differently.
- * @param {{name: string, sourceId: string, from: string, to: string, target: string,
- *   fromOwner?: string, toOwner?: string, t: Function, onCancel: Function,
- *   onConfirm: Function}} props - the skill, its source and versions, the directory being
- * replaced, the two handles when they differ, translate, and the two handlers.
- * @returns {import('react').ReactElement} the dialog.
- */
-export function UpdateConfirm({
-  name, sourceId, from, to, target, fromOwner = '', toOwner = '', t, onCancel, onConfirm, busy = false,
-}: {
+/** The update dialog's phases. */
+type UpdatePhase = 'confirm' | 'running' | 'done' | 'error';
+
+/** The three real phases the backend runs in one request. */
+const STEP_KEYS = ['check', 'replace', 'ledger'] as const;
+
+/** The glyph inside one step dot. */
+const STEP_GLYPHS: Record<string, ReactNode> = {
+  running: <StateDot state="ongoing" size={12} />,
+  done: <IconCheckOutlineRegular size={12} />,
+  failed: <IconCloseOutlineRegular size={12} />,
+  unknown: null,
+};
+
+/** Props of the unified update dialog. */
+export interface UpdateConfirmProps {
   name: string;
   sourceId?: string;
   from: string;
   to: string;
-  target: string;
   fromOwner?: string;
   toOwner?: string;
   t: Translate;
-  onCancel: () => void;
-  onConfirm: () => void;
-  busy?: boolean;
-}) {
+  onRun: () => Promise<UpdateRunResult>;
+  onClose: () => void;
+  onSuccess?: (result: UpdateRunResult) => void;
+}
+
+/**
+ * The unified update dialog: confirmation, then the real running state, then the outcome.
+ *
+ * The backend runs the swap in one request and pushes no step events, so the running
+ * screen marks only the first step as running and leaves the other two unknown; it never
+ * fakes progress with timers. The dialog stays open in place until the user closes it
+ * after success or failure, and the initial facts are captured once so a background
+ * refresh cannot rewrite the step labels mid-flight.
+ *
+ * @param {UpdateConfirmProps} props - the skill, its source and versions, the two handles
+ *   when they differ, translate, the request runner and the close/success handlers.
+ * @returns {import('react').ReactElement} the dialog.
+ */
+export function UpdateConfirm({
+  name, sourceId = '', from, to, fromOwner = '', toOwner = '', t, onRun, onClose, onSuccess,
+}: UpdateConfirmProps) {
+  const [phase, setPhase] = useState<UpdatePhase>('confirm');
+  const [result, setResult] = useState<UpdateRunResult | null>(null);
+  const alive = useRef(true);
+  const initial = useRef({ name, sourceId, from, to, fromOwner, toOwner });
+  const snap = initial.current;
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const run = useCallback(async () => {
+    setPhase('running');
+    setResult(null);
+    let outcome: UpdateRunResult;
+    try {
+      outcome = await onRun();
+    } catch (error: unknown) {
+      const err = (error ?? {}) as { code?: unknown; message?: unknown; data?: { from?: string; [key: string]: unknown } | null };
+      outcome = {
+        ok: false,
+        code: typeof err.code === 'string' ? err.code : 'E_UNKNOWN',
+        message: typeof err.message === 'string' ? err.message : '',
+        data: err.data ?? null,
+        from: snap.from,
+        to: snap.to,
+      };
+    }
+    if (!alive.current) return;
+    setResult(outcome);
+    if (outcome.ok) {
+      setPhase('done');
+      onSuccess?.(outcome);
+    } else {
+      setPhase('error');
+    }
+  }, [onRun, onSuccess, snap.from, snap.to]);
+
   const unknown = t('market.factUnknown');
-  const facts = [
-    { label: t('market.factSource'), value: t(`market.source.${sourceId}`), code: false },
+  const running = phase === 'running';
+  const outcome = phase === 'error' && result !== null && !result.ok
+    ? updateOutcomeOf(result.code, t, {
+      from: result.from || snap.from,
+      to: result.to || snap.to,
+      sourceId: snap.sourceId,
+      name: snap.name,
+      path: typeof result.data?.path === 'string' ? result.data.path : '',
+      reason: result.message,
+    })
+    : null;
+  const stepStates: Array<'running' | 'done' | 'failed' | 'unknown'> = phase === 'running'
+    ? ['running', 'unknown', 'unknown']
+    : phase === 'done'
+      ? ['done', 'done', 'done']
+      : (outcome?.steps ?? ['failed', 'unknown', 'unknown']);
+  const stepLabels = [
+    t('detail.updateStepCheck', { to: snap.to }),
+    t('detail.updateStepReplace', { from: snap.from === '' ? unknown : snap.from }),
+    t('detail.updateStepLedger'),
   ];
-  if (fromOwner !== '' && toOwner !== '' && fromOwner !== toOwner) {
-    facts.push({ label: t('market.factAuthor'), value: `${fromOwner} → ${toOwner}`, code: false });
-  }
-  facts.push({ label: t('market.factVersion'), value: `${from === '' ? unknown : from} → ${to}`, code: false });
-  if (target !== '') facts.push({ label: t('market.factInstallTo'), value: target, code: true });
+  const footer = phase === 'confirm' ? (
+    <>
+      <Button variant="outline" onClick={onClose}>{t('market.confirmCancel')}</Button>
+      {/* No `autoFocus`: the host leaves the initial focus to Modal's own rule, so Enter
+          cannot confirm a directory replacement. */}
+      <Button variant="primary" onClick={() => { void run(); }}>{t('detail.update')}</Button>
+    </>
+  ) : running ? (
+    <Button variant="outline" disabled>{t('detail.updateRunning')}</Button>
+  ) : phase === 'done' ? (
+    <Button variant="primary" onClick={onClose}>{t('detail.updateFinish')}</Button>
+  ) : outcome?.retryable === true ? (
+    <>
+      <Button variant="outline" onClick={onClose}>{t('detail.updateClose')}</Button>
+      <Button variant="primary" onClick={() => { void run(); }}>{t('detail.updateRetry')}</Button>
+    </>
+  ) : (
+    <Button variant="primary" onClick={onClose}>{t('detail.updateClose')}</Button>
+  );
+
   return (
     <Modal
       open
-      /* The host's guard: a running update cannot be closed, so Esc and the close button are
-         swallowed for as long as the write is out. */
-      onClose={busy ? noop : onCancel}
-      title={t('detail.updateTitle', { name })}
-      closeLabel={t('market.confirmCancel')}
+      /* The host's guard: a running update cannot be closed, so Esc, the close button and
+         the mask are swallowed for as long as the write is out. */
+      onClose={running ? noop : onClose}
+      title={t('detail.updateTitle', { name: snap.name })}
+      closeLabel={t('detail.updateClose')}
       className={cn('marketConfirmDialog')}
-      footer={busy
-        ? <Button variant="outline" disabled>{t('detail.updating')}</Button>
-        : (
+      contentClassName={cn('updateContent')}
+      footer={footer}
+    >
+      <div className={cn('updateBody')} data-skc-update-phase={phase}>
+        {phase === 'confirm' ? (
           <>
-            <Button variant="outline" onClick={onCancel}>{t('market.confirmCancel')}</Button>
-            {/* No `autoFocus`: the host leaves the initial focus to Modal's own rule, so Enter
-                cannot confirm a directory replacement. */}
-            <Button variant="primary" onClick={onConfirm}>{t('detail.update')}</Button>
+            <div className={cn('updateVersions')}>
+              <span className={cn('updateVersionNumber')} data-old="">{snap.from === '' ? unknown : snap.from}</span>
+              <IconChevronRightOutlineRegular size={14} aria-hidden="true" />
+              <span className={cn('updateVersionNumber')}>{snap.to}</span>
+            </div>
+            <dl className={cn('updateSource')}>
+              <dt>{t('detail.updateSource')}</dt>
+              <dd>{t(`market.source.${snap.sourceId}`)}</dd>
+            </dl>
+            <p className={cn('updateText')}>
+              {t('detail.updateDescription', { from: snap.from === '' ? unknown : snap.from, to: snap.to })}
+            </p>
+            {snap.fromOwner !== '' && snap.toOwner !== '' && snap.fromOwner !== snap.toOwner ? (
+              <p className={cn('updateNamespace')}>
+                {t('detail.updateNamespaceChanged', { from: snap.fromOwner, to: snap.toOwner })}
+              </p>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {phase === 'running' ? (
+              <div className={cn('updateOutcome')} role="status">
+                <span className={cn('detailVersionMark')} data-tone="neutral" aria-hidden="true">
+                  <StateDot state="ongoing" size={14} />
+                </span>
+                <span className={cn('detailVersionText')}>
+                  <span className={cn('detailVersionTitle')}>{t('detail.updateRunning')}</span>
+                </span>
+              </div>
+            ) : null}
+            {phase === 'done' && result !== null && result.ok ? (
+              <div className={cn('updateOutcome')} role="status">
+                <span className={cn('detailVersionMark')} data-tone="success" aria-hidden="true">
+                  <IconCheckOutlineRegular size={14} />
+                </span>
+                <span className={cn('detailVersionText')}>
+                  <span className={cn('detailVersionTitle')}>
+                    {t('detail.updateOk', { version: result.version || snap.to })}
+                  </span>
+                  <span className={cn('detailCheckedAt')}>{t('detail.updateDoneDetail')}</span>
+                </span>
+              </div>
+            ) : null}
+            {outcome === null ? null : (
+              <div className={cn('updateOutcome')} role="status">
+                <span className={cn('detailVersionMark')} data-tone="error" aria-hidden="true">
+                  <IconCloseOutlineRegular size={14} />
+                </span>
+                <span className={cn('detailVersionText')}>
+                  <span className={cn('detailVersionTitle')}>{outcome.title}</span>
+                  <span className={cn('detailCheckedAt')}>{outcome.detail}</span>
+                </span>
+              </div>
+            )}
+            <ol className={cn('updateSteps')}>
+              {stepStates.map((state, index) => (
+                <li key={STEP_KEYS[index]} className={cn('updateStep')} data-state={state}>
+                  <span className={cn('updateStepDot')} aria-hidden="true">{STEP_GLYPHS[state]}</span>
+                  <span>{stepLabels[index]}</span>
+                </li>
+              ))}
+            </ol>
           </>
         )}
-    >
-      <div className={cn('marketConfirmBody')}>
-        <p className={cn('marketNotice')} role="note">
-          {t('detail.updateBody', { from: from === '' ? unknown : from, to })}
-        </p>
-        <FactsTable rows={facts} />
       </div>
     </Modal>
   );
 }
+
+/** Alias kept for callers that name the unified dialog by its host name. */
+export const UpdateDialog = UpdateConfirm;
 
 /**
  * Render the install confirmation.

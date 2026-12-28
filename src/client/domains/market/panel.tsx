@@ -200,12 +200,14 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
   const confirmUpdate = useCallback((item: MarketItem) => controller.confirmUpdate(item), [controller]);
 
   // A dialog also stands while its update is running: the host keeps the dialog open and
-  // unclosable until the write settles.
+  // unclosable until the write settles, and keeps it open in its done/error state until
+  // the user closes it.
   const confirmId = Object.keys(market.installs)
     .find((id) => {
       const seat = market.installs[id];
       if (seat?.state === 'confirm') return true;
-      return seat?.state === 'updating' && seat?.mode === 'update';
+      if (seat?.mode !== 'update') return false;
+      return seat.state === 'updating' || seat.state === 'updated' || seat.state === 'failed';
     }) ?? null;
   const confirmItem = confirmId === null
     ? null
@@ -396,17 +398,16 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
       )}
       {confirmItem === null || confirmId === null ? null : confirmUpdateSeat ? (
         <UpdateConfirm
+          key={confirmId}
           name={confirmItem.displayName || confirmItem.slug || ''}
           sourceId={confirmItem.sourceId}
           from={typeof confirmRecord?.version === 'string' ? confirmRecord.version : ''}
           to={typeof confirmItem.version === 'string' ? confirmItem.version : ''}
-          target={typeof confirmRecord?.path === 'string' ? confirmRecord.path : ''}
           fromOwner={typeof confirmRecord?.owner === 'string' ? confirmRecord.owner : ''}
           toOwner={typeof confirmItem.owner === 'string' ? confirmItem.owner : ''}
           t={t}
-          busy={market.installs[confirmId]?.state === 'updating'}
-          onCancel={() => store.actions.marketInstallCancel(confirmId)}
-          onConfirm={() => void confirmUpdate(confirmItem)}
+          onRun={() => confirmUpdate(confirmItem)}
+          onClose={() => store.actions.marketInstallCancel(confirmId)}
         />
       ) : (
         <MarketConfirm

@@ -4,12 +4,11 @@
  * to its tiny view snapshot (`refreshing`, the add dialog state, `updatingKey`, `deletingKey`)
  * through `subscribeView` / `getView`.
  */
-import { reasonKeyOf, updateFailText } from '../market/model.ts';
 import { marketKeyOf } from '../market/model.ts';
 import type { AppStore } from '../../app/runtime.ts';
 import type { Coordinator } from '../../app/coordinator.ts';
 import type { SkillCenterApi } from '../../shared/api.ts';
-import type { AddSkillResult, SkillContent, SkillRow, Translate } from '../../shared/types.ts';
+import type { AddSkillResult, SkillContent, SkillRow, Translate, UpdateRunResult } from '../../shared/types.ts';
 import type { UpdatesController } from '../updates/controller.ts';
 
 /** A scroll container the controller may reset. */
@@ -371,12 +370,14 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
    * Overwrite the open skill with one upstream version, and fold the outcome back.
    * @param {SkillRow} row - the row being updated.
    * @param {string} to - the version to install.
-   * @returns {Promise<void>} resolves when the outcome has been drawn.
+   * @returns {Promise<UpdateRunResult>} the structured outcome the dialog renders.
    */
-  async function runUpdate(row: SkillRow, to: string): Promise<void> {
+  async function runUpdate(row: SkillRow, to: string): Promise<UpdateRunResult> {
     const upstream = row?.upstream ?? null;
-    if (upstream === null || typeof row?.path !== 'string' || row.path === '') return;
-    if (typeof to !== 'string' || to === '') return;
+    const from = typeof row?.version === 'string' ? row.version : '';
+    if (upstream === null || typeof row?.path !== 'string' || row.path === '' || typeof to !== 'string' || to === '') {
+      return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to: typeof to === 'string' ? to : '' };
+    }
     const identity = marketKeyOf(upstream);
     const key = rowKey(row);
     const answered = store.getSnapshot().checks?.[identity] ?? null;
@@ -395,44 +396,46 @@ export function createInstalledController({ store, api, t, updates, coordinatorR
         name: row.name,
         path: row.path,
       });
-      if (disposed) return;
+      if (disposed) {
+        return { ok: true, version: to, from, to, name: row.name, path: row.path, data: result ?? null };
+      }
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : to;
+      const appliedFrom = typeof result?.from === 'string' && result.from !== '' ? result.from : from;
       coordinatorRef.current?.installedUpdated({ identity, name: row.name, path: row.path, version: applied });
       store.actions.fail(key, '');
       void loadDetail(row);
       void load('initial').then(() => store.actions.dropStaleVersions());
+      return { ok: true, version: applied, from: appliedFrom, to, name: row.name, path: row.path, data: result ?? null };
     } catch (error: unknown) {
-      if (disposed) return;
+      if (disposed) {
+        return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to };
+      }
       const err = (error ?? {}) as CodedError;
       const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
-      const from = typeof err.data?.from === 'string'
+      const failedFrom = typeof err.data?.from === 'string' && err.data.from !== ''
         ? err.data.from
-        : (typeof row.version === 'string' ? row.version : '');
+        : from;
       const reason = err.message ?? '';
+      const failure: UpdateRunResult = {
+        ok: false,
+        code,
+        message: reason,
+        data: err.data ?? null,
+        from: failedFrom,
+        to,
+      };
+      // The dialog owns the error; the row and the detail page stay free of red text.
+      store.actions.fail(key, '');
       if (code === 'E_UPDATE_LOST') {
-        store.actions.fail(key, t('detail.updateLost'));
-        store.actions.detailFailed(store.getSnapshot().detail?.key ?? key, { code: 'E_NOT_FOUND', message: reason });
         void load('initial');
       } else if (code === 'E_UPDATE_UNCONFIRMED') {
-        store.actions.fail(key, t('detail.updateUnknown'));
         store.actions.checkLanded([{ key: identity, phase: 'failed', at: now(), reason: code }]);
         void load('initial');
-      } else if (code === 'E_UPDATE_RESTORED') {
-        store.actions.fail(key, t('detail.updateRolledBack', { version: from }));
-      } else if (code === 'E_INSTALL_IO') {
-        store.actions.fail(key, updateFailText(code, t, { version: from, from, to, reason }));
       } else if (code === 'E_ALREADY_UP_TO_DATE') {
-        store.actions.fail(key, '');
         store.actions.checkLanded([{ key: identity, phase: 'ready', candidate: to, latest: to, at: now() }]);
-      } else {
-        const explained = t(reasonKeyOf(code), {
-          source: t(`market.source.${upstream.sourceId}`),
-          name: row.name,
-          path: row.path,
-          reason,
-        });
-        store.actions.fail(key, `${t('detail.updateFailed', { version: to })} ${explained}`);
+        void load('initial');
       }
+      return failure;
     } finally {
       setView({ updatingKey: null });
       updates.setUpdating(null);

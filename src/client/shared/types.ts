@@ -219,6 +219,7 @@ export interface InstallSeat {
   reason?: string;
   mode?: string;
   seq?: number;
+  result?: UpdateRunResult | null;
 }
 
 /** What the update routes report when they land. */
@@ -327,6 +328,32 @@ export interface MarketUpdateResult {
   files?: number;
   bytes?: number;
 }
+
+/** The route's own failure data for an update. */
+export interface UpdateFailureData {
+  from?: string;
+  [key: string]: unknown;
+}
+
+/** The structured outcome of one update run, shared by both entry points. */
+export type UpdateRunResult =
+  | {
+      ok: true;
+      version: string;
+      from: string;
+      to: string;
+      name?: string;
+      path?: string;
+      data?: MarketUpdateResult | null;
+    }
+  | {
+      ok: false;
+      code: string;
+      message: string;
+      data?: UpdateFailureData | null;
+      from: string;
+      to: string;
+    };
 
 /** The `market/install` answer. */
 export interface MarketInstallResult {

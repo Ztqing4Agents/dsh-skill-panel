@@ -22,7 +22,7 @@ import type { AppStore } from '../../app/runtime.ts';
 import type { Coordinator } from '../../app/coordinator.ts';
 import type { SkillCenterApi } from '../../shared/api.ts';
 import type {
-  MarketItem, MarketListPage, MarketListQuery, Translate,
+  MarketItem, MarketListPage, MarketListQuery, Translate, UpdateRunResult,
 } from '../../shared/types.ts';
 
 /** Collaborators of the market controller. */
@@ -38,7 +38,7 @@ export interface MarketControllerDeps {
 interface MarketCodedError {
   code?: string;
   message?: string;
-  data?: { from?: string; declaredName?: unknown; name?: unknown; path?: unknown } | null;
+  data?: { from?: string; declaredName?: unknown; name?: unknown; path?: unknown; [key: string]: unknown } | null;
 }
 
 /** How close to the bottom the next page starts loading, in pixels. */
@@ -281,11 +281,14 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
   /**
    * Overwrite the installed copy with the card's version, and fold the outcome back.
    * @param {MarketItem} item - the market item.
-   * @returns {Promise<void>}
+   * @returns {Promise<UpdateRunResult>} the structured outcome the dialog renders.
    */
-  async function confirmUpdate(item: MarketItem): Promise<void> {
+  async function confirmUpdate(item: MarketItem): Promise<UpdateRunResult> {
     const id = marketKeyOf(item);
-    if (store.getSnapshot().market.installs[id]?.state === 'updating') return;
+    const target = typeof item.version === 'string' ? item.version : '';
+    if (store.getSnapshot().market.installs[id]?.state === 'updating') {
+      return { ok: false, code: 'E_INSTALL_BUSY', message: '', data: null, from: '', to: target };
+    }
     const record = ledgerRecordFor(store.getSnapshot().market, item);
     const isClaimed = typeof record?.identity === 'string' && record.identity !== '';
     const claimKey = isClaimed ? claimKeyOf(item) : '';
@@ -294,7 +297,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     const name = typeof record?.name === 'string' ? record.name : '';
     const dir = typeof record?.path === 'string' ? record.path : '';
     const skillFile = typeof record?.skillFile === 'string' ? record.skillFile : '';
-    const target = typeof item.version === 'string' ? item.version : '';
+    const from = typeof record?.version === 'string' ? record.version : '';
     store.actions.marketUpdateStart(id);
     try {
       const result = await api.marketUpdate({
@@ -305,18 +308,42 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         name,
         path: skillFile,
       });
-      if (disposed) return;
+      if (disposed) {
+        return { ok: true, version: target, from, to: target, name, path: dir, data: result ?? null };
+      }
       const applied = typeof result?.version === 'string' && result.version !== '' ? result.version : target;
+      const appliedFrom = typeof result?.from === 'string' && result.from !== '' ? result.from : from;
+      const outcome: UpdateRunResult = {
+        ok: true,
+        version: applied,
+        from: appliedFrom,
+        to: target,
+        name,
+        path: dir,
+        data: result ?? null,
+      };
       // Order matters: the ledger write must land before `updateApplied`.
-      store.actions.marketInstalledVersion(id, applied, 'installed', claimKey, stableClaimKey);
+      store.actions.marketInstalledVersion(id, applied, 'updated', claimKey, stableClaimKey, outcome);
       coordinatorRef.current?.marketUpdated({ identity: id, name, path: dir, version: applied, fromIdentity });
+      return outcome;
     } catch (error: unknown) {
-      if (disposed) return;
+      if (disposed) {
+        return { ok: false, code: 'E_UNKNOWN', message: '', data: null, from, to: target };
+      }
       const err = (error ?? {}) as MarketCodedError;
       const code = typeof err.code === 'string' ? err.code : 'E_UNKNOWN';
+      const failedFrom = typeof err.data?.from === 'string' && err.data.from !== '' ? err.data.from : from;
+      const failure: UpdateRunResult = {
+        ok: false,
+        code,
+        message: err.message ?? '',
+        data: err.data ?? null,
+        from: failedFrom,
+        to: target,
+      };
       if (code === 'E_ALREADY_UP_TO_DATE') {
         const known = store.getSnapshot().checks?.[id] ?? null;
-        store.actions.marketInstalledVersion(id, target, null, claimKey, stableClaimKey);
+        store.actions.marketInstalledVersion(id, target, 'failed', claimKey, stableClaimKey, failure);
         store.actions.checkLanded([{
           key: id,
           phase: 'ready',
@@ -327,21 +354,20 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
           at: now(),
           reason: null,
         }]);
-        return;
+        return failure;
       }
-      const from = typeof err.data?.from === 'string'
-        ? err.data.from
-        : (typeof record?.version === 'string' ? record.version : '');
-      store.actions.marketUpdateFail(id, updateFailText(code, t, {
-        version: from,
-        from,
+      const reason = updateFailText(code, t, {
+        version: failedFrom,
+        from: failedFrom,
         to: target,
         source: sourceLabelOf(item.sourceId, t),
         name,
         path: dir,
         reason: err.message ?? '',
-      }));
+      });
+      store.actions.marketUpdateFail(id, reason, failure);
       if (UPDATE_RELOAD_CODES.has(code)) void loadInstalled();
+      return failure;
     }
   }
 

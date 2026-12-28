@@ -217,11 +217,11 @@ test('K133 动作组：更新（primary）> 启用/停用（outline）> 更多�
   const base = row({ upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'ui-design' }, version: '1.0.0' });
   const check = { key: 'skillhub:ake:ui-design', phase: 'ready', candidate: '2.0.0', versions: [{ version: '2.0.0' }], total: 1, at: 1000 };
   const html = render({ row: base, check });
-  const update = /<button[^>]*class="[^"]*skc_detailActionButton[^"]*"[^>]*aria-label="更新到 2\.0\.0"[^>]*>/.exec(html);
+  const update = /<button[^>]*class="[^"]*skc_detailActionButton[^"]*"[^>]*aria-label="升级到 2\.0\.0"[^>]*>/.exec(html);
   assert.ok(update !== null, '更新按钮在');
   assert.ok(update[0].includes('stub_icon') === false, 'class 在 button 上');
   const buttons = [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
-  const updateIndex = buttons.findIndex((tag) => tag.includes('aria-label="更新到 2.0.0"'));
+  const updateIndex = buttons.findIndex((tag) => tag.includes('aria-label="升级到 2.0.0"'));
   const switchIndex = buttons.findIndex((tag) => tag.includes('role="switch"'));
   assert.ok(updateIndex >= 0 && switchIndex > updateIndex, '更新在开关之前');
   assert.match(buttons[switchIndex], /aria-checked="true"/);
@@ -238,7 +238,9 @@ test('K133 动作组：更新（primary）> 启用/停用（outline）> 更多�
   assert.equal(enableCtl.props.primary, true, '无更新时启用是 primary');
   const withUpdate = elementsOf(mountHooks(modules.installedDetail.InstalledDetail, props({ row: base, check })).render());
   assert.equal(withUpdate.find((element) => element.type?.name === 'EnableControl').props.primary, false, '有更新时启用让出 primary');
-  assert.equal(withUpdate.find((element) => element.props?.['aria-label'] === '更新到 2.0.0').props.variant, 'primary');
+  assert.equal(withUpdate.find((element) => element.props?.['aria-label'] === '升级到 2.0.0').props.variant, 'primary');
+  const updateIcon = withUpdate.find((element) => element.props?.['aria-label'] === '升级到 2.0.0').props.icon;
+  assert.equal(updateIcon.type(updateIcon.props).props['data-icon'], 'arrow-big-up', '更新按钮用宿主 IconArrowBigUpOutlineRegular');
 });
 
 test('K133 删除收进 36×36 更多菜单：MenuItemButton danger + IconTrash；异常态才直接外露危险按钮', () => {
@@ -276,13 +278,15 @@ test('K133 行没了：FailureNotice E_NOT_FOUND，不抛异常，没有面包�
   assert.equal(html.includes('skc_marketCrumb'), false);
 });
 
-test('K168 更新态与版本标签：可更新 Tag、版本 Tag、更新按钮 icon；不可更新不渲染更新按钮', () => {
+test('K168 更新态与版本标签：版本 Tag、更新按钮 icon（arrow-big-up）；不可更新不渲染更新按钮', () => {
   const base = row({ upstream: { sourceId: 'skillhub', owner: 'ake', slug: 'ui-design' }, version: '1.0.0' });
   const check = { key: 'skillhub:ake:ui-design', phase: 'ready', candidate: '2.0.0', versions: [{ version: '2.0.0' }], total: 1, at: 1000 };
   const html = render({ row: base, check });
-  assert.ok(html.includes('<span data-tone="info">可更新</span>'));
-  assert.ok(html.includes('data-icon="refresh"'));
-  assert.equal(render({ row: base, check: { ...check, candidate: '1.0.0' } }).includes('更新到 1.0.0'), false);
+  assert.ok(html.includes('<span data-tone="neutral">v1.0.0</span>'), '版本 Tag 仍在');
+  assert.equal(html.includes('<span data-tone="info">可更新</span>'), false, '可更新 Tag 已退役（版本卡承担状态）');
+  assert.ok(html.includes('data-icon="arrow-big-up"'), '更新按钮用宿主 IconArrowBigUpOutlineRegular');
+  assert.equal(html.includes('data-icon="refresh"'), true, '重新检查仍用刷新图标');
+  assert.equal(render({ row: base, check: { ...check, candidate: '1.0.0' } }).includes('升级到 1.0.0'), false);
 });
 
 /* ------------------------------------------------ K120 / K121 version rail */
@@ -303,20 +307,27 @@ test('K120 五面：checking / upToDate / available / offline / failed 都在右
   const checking = render({ row: verdictRow(), check: null });
   assert.match(checking, /data-skc-version-face="checking"/);
   assert.ok(checking.includes('正在检查…'));
+  assert.match(checking, /data-tone="neutral"[^>]*><svg data-icon="[^"]*"|data-tone="neutral"[^>]*>.*?data-state="ongoing"/, 'checking 用中性圆标 + StateDot');
   const up = render({ row: verdictRow(), check: withFace('upToDate') });
   assert.match(up, /data-skc-version-face="upToDate"/);
   assert.ok(up.includes('已是最新版本'));
+  assert.ok(up.includes('data-tone="success"'));
   assert.ok(up.includes('data-icon="check"'));
   const available = render({ row: verdictRow(), check: withFace('available') });
   assert.match(available, /data-skc-version-face="available"/);
   assert.ok(available.includes('可更新到 2.0.0'));
+  assert.ok(available.includes('data-tone="info"'));
+  assert.ok(available.includes('data-icon="download"'), 'available 态蓝底下载图标');
   assert.equal(available.includes('data-icon="check"'), false);
   const offline = render({ row: verdictRow(), check: withFace('offline') });
   assert.match(offline, /data-skc-version-face="offline"/);
   assert.ok(offline.includes('无法连接安装源'));
+  assert.ok(offline.includes('data-tone="error"'));
+  assert.ok(offline.includes('data-icon="close"'));
   const failed = render({ row: verdictRow(), check: withFace('failed') });
   assert.match(failed, /data-skc-version-face="failed"/);
   assert.ok(failed.includes('无法检查更新'));
+  assert.ok(failed.includes('data-tone="error"'));
   assert.equal(render({ row: verdictRow({ version: null }), check: withFace('failed') }).includes('data-skc-version-face="failed"'), true, '无本地版本落 failed');
 });
 
@@ -330,7 +341,7 @@ test('K120 不串台 / 软链无版本区块 / 按钮 disabled 规则', () => {
   assert.ok(busy.includes('正在检查…'));
 });
 
-test('K121 展开列表：收起态只有 N 个新版本，展开态候选行有更新到、当前行挂已安装、日期 YYYY-MM-DD', () => {
+test('K121 展开列表：收起态只有 N 个新版本，展开态候选行有更新、当前行挂已安装、日期 YYYY-MM-DD', () => {
   const check = withFace('available', { versions: [
     { version: '2.0.0', publishedAt: Date.UTC(2026, 0, 2) },
     { version: '1.2.3', publishedAt: Date.UTC(2025, 11, 1) },
@@ -338,31 +349,57 @@ test('K121 展开列表：收起态只有 N 个新版本，展开态候选行有
   const collapsed = render({ row: verdictRow(), check, expanded: false });
   assert.ok(collapsed.includes('1 个新版本'));
   assert.equal(collapsed.includes('skc_detailVersionList'), false);
+  assert.ok(collapsed.includes('class="skc_detailVersionToggle"'), '展开按钮在卡片内部');
+  assert.ok(collapsed.includes('data-icon="chevron"'), '展开按钮带 chevron');
+  const cardStart = collapsed.indexOf('skc_detailVersionCard');
+  const cardEnd = collapsed.indexOf('</section>', cardStart);
+  assert.ok(collapsed.indexOf('skc_detailVersionToggle') > cardStart && collapsed.indexOf('skc_detailVersionToggle') < cardEnd, '展开按钮在版本卡内');
   const expanded = render({ row: verdictRow(), check, expanded: true });
   assert.ok(expanded.includes('class="skc_detailVersionList"'));
-  assert.ok(expanded.includes('v2.0.0'));
-  assert.ok(expanded.includes('更新到 2.0.0'));
-  assert.ok(expanded.includes('已安装'));
+  assert.ok(expanded.includes('skc_detailVersionBody'), '展开列表在卡片内部');
+  assert.ok(expanded.includes('>2.0.0<'), '版本号不带 v 前缀');
+  assert.ok(expanded.includes('aria-label="升级到 2.0.0"'), '单行按钮 aria-label 升级到 {version}');
+  assert.ok(expanded.includes('>更新</button>'), '单行按钮文案是「更新」');
+  assert.ok(expanded.includes('<span data-tone="neutral">已安装</span>'), '已安装行挂 neutral Tag');
   assert.ok(expanded.includes('2026-01-02'));
   assert.equal(/\d+ (?:天|小时)前/.test(expanded), false);
-  const many = withFace('available', { versions: Array.from({ length: 8 }, (_, i) => ({ version: `3.${i}.0` })), total: 8 });
-  assert.ok(render({ row: verdictRow(), check: many, expanded: true }).includes('另有 3 个比已安装版本新的版本未列出'));
+  const many = withFace('available', { versions: Array.from({ length: 25 }, (_, i) => ({ version: `3.${i}.0` })), total: 25 });
+  const manyHtml = render({ row: verdictRow(), check: many, expanded: true });
+  assert.equal((manyHtml.match(/class="skc_detailVersionItem"/g) ?? []).length, 21, '20 条新版本 + 1 条已安装行');
+  assert.ok(manyHtml.includes('另有 5 个比已安装版本新的版本未列出'));
   assert.equal(render({ row: verdictRow(), check: withFace('upToDate'), expanded: true }).includes('skc_detailVersionList'), false);
+});
+
+test('K121 版本卡副行：publishedAt 优先显示「发布于 YYYY-MM-DD」，缺失降级「上次检查于 HH:MM」', () => {
+  const dated = withFace('available', { versions: [{ version: '2.0.0', publishedAt: Date.UTC(2026, 0, 2) }], total: 1 });
+  const withDate = render({ row: verdictRow(), check: dated });
+  assert.ok(withDate.includes('发布于 2026-01-02'), '有 publishedAt 时显示发布日期');
+  assert.equal(withDate.includes('上次检查于'), false, '有发布日期时不显示检查时间');
+  const undated = withFace('available', { versions: [{ version: '2.0.0' }], total: 1 });
+  const fallback = render({ row: verdictRow(), check: undated });
+  assert.match(fallback, /上次检查于 \d{2}:\d{2}/, '缺 publishedAt 时降级为上次检查时间');
+  assert.equal(fallback.includes('发布于'), false);
+  const up = render({ row: verdictRow(), check: withFace('upToDate') });
+  assert.match(up, /上次检查于 \d{2}:\d{2}/, 'upToDate 仍显示上次检查时间');
 });
 
 test('K122 更新按钮只在 available 且非软链渲染；确认弹窗与更新中文案', () => {
   const check = withFace('available');
   const rowBase = verdictRow();
-  assert.ok(render({ row: rowBase, check }).includes('更新到 2.0.0'));
-  assert.equal(render({ row: rowBase, check: withFace('upToDate') }).includes('更新到 2.0.0'), false);
+  assert.ok(render({ row: rowBase, check }).includes('升级到 2.0.0'));
+  assert.equal(render({ row: rowBase, check: withFace('upToDate') }).includes('升级到 2.0.0'), false);
   const updating = render({ row: rowBase, check, updating: true });
-  assert.ok(updating.includes('正在更新…'));
-  assert.match(updating, /<button[^>]*disabled=""/);
+  assert.match(updating, /<button[^>]*disabled=""/, '更新中按钮禁用');
+  assert.equal(updating.includes('正在更新…'), false, '详情页不再写「正在更新…」红字/状态（弹窗承担）');
   const dialog = render({ row: rowBase, check, updateTarget: '2.0.0', title: 'UI 设计规范' });
   assert.match(dialog, /role="dialog"/);
   assert.match(dialog, /aria-modal="true"/);
   assert.ok(dialog.includes('更新 UI 设计规范'));
   assert.ok(dialog.includes('将从 1.2.3 更新到 2.0.0'));
+  assert.ok(dialog.includes('1.2.3') && dialog.includes('2.0.0'), '版本方向在弹窗里');
+  assert.ok(dialog.includes('安装来源'), '来源行在弹窗里');
+  assert.ok(dialog.includes('>取消<') && dialog.includes('>更新<'), '确认态两个按钮');
+  assert.equal(dialog.includes('技能来自第三方，安装前请确认可信'), false, '更新弹窗不念首次安装的第三方提示');
 });
 
 test('右轨：普通流事实表（无分割线）、来源/路径/版本等宽代码；仓库全文本+图标，外链只认 http/https + noopener noreferrer', () => {

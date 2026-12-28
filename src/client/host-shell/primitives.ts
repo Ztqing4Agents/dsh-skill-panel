@@ -11,6 +11,7 @@ export {
   DetailDocument,
   FailureNotice,
   IconAgentPresetOutlineRegular,
+  IconArrowBigUpOutlineRegular,
   IconCheckOutlineRegular,
   IconChevronDownOutlineRegular,
   IconChevronLeftOutlineMedium,
@@ -48,12 +49,13 @@ export {
   useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
-/** The 39 host primitive names this plugin is allowed to use, in a stable order. */
+/** The 40 host primitive names this plugin is allowed to use, in a stable order. */
 export const PRIMITIVE_NAMES: readonly string[] = Object.freeze([
   'Button',
   'DetailDocument',
   'FailureNotice',
   'IconAgentPresetOutlineRegular',
+  'IconArrowBigUpOutlineRegular',
   'IconCheckOutlineRegular',
   'IconChevronDownOutlineRegular',
   'IconChevronLeftOutlineMedium',

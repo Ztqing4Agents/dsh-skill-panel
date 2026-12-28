@@ -394,6 +394,7 @@ export const IconTrashOutlineRegular = iconOf('trash');
 export const IconCopyOutlineRegular = iconOf('copy');
 export const IconDownloadOutlineRegular = iconOf('download');
 export const IconAgentPresetOutlineRegular = iconOf('agent-preset');
+export const IconArrowBigUpOutlineRegular = iconOf('arrow-big-up');
 export const IconCheckOutlineRegular = iconOf('check');
 export const IconCloseFillRegular = iconOf('close-fill');
 export const IconChevronRightOutlineRegular = iconOf('chevron-right');

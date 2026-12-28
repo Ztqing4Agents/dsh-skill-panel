@@ -178,7 +178,7 @@ export function installedWorkspace(props: InstalledWorkspaceProps) {
     });
   };
   const onToggle = (row: SkillRow, enabled: boolean) => { void controller.toggle(row, enabled); };
-  const runUpdate = (row: SkillRow, to: string) => { void controller.runUpdate(row, to); };
+  const runUpdate = (row: SkillRow, to: string) => controller.runUpdate(row, to);
   const runRemove = (row: SkillRow) => { void controller.runRemove(row); };
   const retryDetail = () => controller.retryDetail(detailRow);
   const recheckDetail = (row: SkillRow) => { runtime.updates.recheck(row); };

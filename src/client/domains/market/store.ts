@@ -9,7 +9,7 @@
 import { MARKET_DEFAULT_SOURCE, marketKeyOf, marketQueryKeyOf } from './model.ts';
 import type {
   InstallSeat, InstalledRecord, MarketCategory, MarketDetail, MarketDetailData, MarketItem,
-  MarketSourceDescriptor,
+  MarketSourceDescriptor, UpdateRunResult,
 } from '../../shared/types.ts';
 
 export type { MarketCategory, MarketSourceDescriptor } from '../../shared/types.ts';
@@ -570,7 +570,8 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
      * @returns {void}
      */
     marketInstallCancel: (id: string) => {
-      if (state.installs[id]?.state !== 'confirm') return;
+      const current = state.installs[id]?.state;
+      if (current === 'updating' || current === 'installing') return;
       setInstall(id, null);
     },
     /**
@@ -619,31 +620,46 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
      */
     marketUpdateStart: (id: string) => {
       if (seatIsBusy(state.installs, id)) return;
-      setInstall(id, { state: 'updating', seq: nextSeq() });
+      setInstall(id, { state: 'updating', seq: nextSeq(), mode: 'update' });
     },
     /**
      * The directory now holds the card's version: write it back before anything else reads it.
      * @param {string} id - the item's market key.
      * @param {string} version - the version now on disk.
-     * @param {'installed'|null} [runtime] - the runtime seat to leave behind.
+     * @param {'installed'|'updated'|'failed'|null} [runtime] - the runtime seat to leave behind.
      * @param {string} [claimKey] - the claimed slug key to consume.
      * @param {string} [stableClaimKey] - the claimed `${publisherId}:${slug}` key to consume.
+     * @param {UpdateRunResult|null} [result] - the structured update outcome for the dialog seat.
      * @returns {void}
      */
-    marketInstalledVersion: (id: string, version: unknown, runtime: 'installed' | null = 'installed', claimKey = '', stableClaimKey = '') => {
+    marketInstalledVersion: (
+      id: string,
+      version: unknown,
+      runtime: 'installed' | 'updated' | 'failed' | null = 'installed',
+      claimKey = '',
+      stableClaimKey = '',
+      result: UpdateRunResult | null = null,
+    ) => {
       const claims = state.claims ?? {};
       const claimed = claimKey !== '' ? claims[claimKey] ?? null : null;
       const claimsById = state.claimsById ?? {};
       const claimedById = stableClaimKey !== '' ? claimsById[stableClaimKey] ?? null : null;
       const record = state.installed?.[id] ?? claimedById ?? claimed;
       if (record === null) {
-        setInstall(id, null);
+        if (runtime === 'updated' || runtime === 'failed') {
+          setInstall(id, { state: runtime, mode: 'update', result });
+        } else {
+          setInstall(id, null);
+        }
         return;
       }
       const value = typeof version === 'string' && version !== '' ? version : (record.version ?? null);
       const installed = { ...state.installed, [id]: { ...record, version: value } };
       const installs = { ...state.installs };
       if (runtime === null) delete installs[id];
+      else if (runtime === 'updated' || runtime === 'failed') {
+        installs[id] = { state: runtime, mode: 'update', result };
+      }
       else installs[id] = { state: 'installed', path: record.path ?? '', version: value };
       const patch: Partial<MarketState> = { installed, installs, installedDirty: true };
       if (claimed !== null) {
@@ -668,11 +684,12 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
      * @param {string} reason - localized reason, empty for "nothing to say".
      * @returns {void}
      */
-    marketUpdateFail: (id: string, reason: unknown) => {
+    marketUpdateFail: (id: string, reason: unknown, result: UpdateRunResult | null = null) => {
       setInstall(id, {
         state: 'failed',
         reason: typeof reason === 'string' ? reason : '',
         mode: 'update',
+        ...(result === null ? {} : { result }),
       });
     },
     /**

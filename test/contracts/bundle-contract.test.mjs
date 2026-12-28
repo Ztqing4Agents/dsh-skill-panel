@@ -154,5 +154,8 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // desktop detail scroller and full repo URL; the ceiling stays 230 KB, same tripwire only.
   // 245 KB: v2 M4.5 wired the generated host tokens into layout.css and typed the client;
   // the artifact is 241811 B. Same tripwire, same rationale.
-  assert.equal(size < 245_000, true, `产物不超过 245 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  // 265 KB: the host-aligned update dialog (confirm → running → done/error state machine,
+  // three-step card, version card with in-card expandable list) added ~16 KB of real client
+  // code; the artifact is 259121 B. Same tripwire, same rationale.
+  assert.equal(size < 265_000, true, `产物不超过 265 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

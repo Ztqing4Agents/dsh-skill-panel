@@ -1877,6 +1877,20 @@ test('K38 陈旧结果的重试真的重取第一页：从那一行点「重试�
   assert.ok(html.includes('data-skc-market-id="skillhub:ake:gamma"'), '屏上是新答案');
 });
 
+/**
+ * Drive one UpdateConfirm through confirm → running → outcome and render the settled phase.
+ * @param {object} props - UpdateConfirm props (onRun/onClose/t/...).
+ * @returns {Promise<string>} the settled dialog markup.
+ */
+async function renderDialogOutcome(props) {
+  const mounted = mountHooks(confirm.UpdateConfirm, props);
+  const confirmButton = findElement(mounted.render(), (element) => element.props?.children === '更新' && typeof element.props?.onClick === 'function');
+  assert.ok(confirmButton !== null, '确认态有「更新」按钮');
+  confirmButton.props.onClick();
+  await flush();
+  return renderToStaticMarkup(mounted.render());
+}
+
 /* ------------- K161 · M2：市场页「已装 ⇒ 更新」的调用链（弹窗 / 一次请求 / 失败分档） ------------- */
 
 /** The one card every K161 case is about. */
@@ -1983,20 +1997,21 @@ test('K161 点「更新」只开更新弹窗：取消零请求，确认后恰好
 
   const html = renderStore(store);
   assert.ok(html.includes('更新 Dev God'), '标题是 detail.updateTitle（更新 {name}）');
-  assert.ok(html.includes('将从 1.0.0 更新到 2.0.0'), '正文说清方向（detail.updateBody 的 {from} → {to}）');
-  assert.ok(html.includes('1.0.0 → 2.0.0'), '事实表给 {from} → {to}');
-  assert.ok(html.includes(UPDATE_DIR), '事实表给要替换的那个目录（台账 path）');
-  assert.equal(html.includes(`${UPDATE_DIR}/SKILL.md`), false, '目录位写的是目录，不是 SKILL.md');
+  assert.ok(html.includes('将从 1.0.0 更新到 2.0.0'), '正文说清方向（detail.updateDescription 的 {from} → {to}）');
+  assert.ok(html.includes('class="skc_updateVersions"'), '版本方向块在弹窗里');
+  assert.ok(html.includes('data-old="">1.0.0<') && html.includes('>2.0.0<'), '旧版本标 data-old、新版本并列');
+  assert.ok(html.includes('安装来源') && html.includes('SkillHub'), '来源行在弹窗里');
+  assert.equal(html.includes(UPDATE_DIR), false, '弹窗不再展示目录（target 已退役）');
   assert.equal(html.includes('技能来自第三方，安装前请确认可信'), false, '更新弹窗不再念一遍首次安装的第三方提示');
   assert.ok(html.includes('>取消<') && html.includes('>更新<'), '两个按钮：取消 / 更新');
 
-  findByType(mounted.render(), confirm.UpdateConfirm).props.onCancel();
+  findByType(mounted.render(), confirm.UpdateConfirm).props.onClose();
   assert.equal(UPDATE_ID in store.getSnapshot().market.installs, false, '取消 ⇒ 座位清掉');
   assert.equal(calls.length, 0, '取消 ⇒ 零请求');
 
   // 再开一次并确认：这一次要真的发出去。
   updateCardOf(mounted.render()).props.onUpdate(cardElement.props.item);
-  findByType(mounted.render(), confirm.UpdateConfirm).props.onConfirm();
+  await findByType(mounted.render(), confirm.UpdateConfirm).props.onRun();
   await flush();
 
   const updates = calls.filter(([name]) => name === 'update');
@@ -2048,7 +2063,7 @@ test('K161 更新成功：先写回版本再推通知，checks 就地记成新�
   };
   const mounted = mountHooks(panel.MarketPanel, { store, api, t });
   updateCardOf(mounted.render()).props.onUpdate(item({ version: '2.0.0' }));
-  findByType(mounted.render(), confirm.UpdateConfirm).props.onConfirm();
+  await findByType(mounted.render(), confirm.UpdateConfirm).props.onRun();
   await flush();
 
   const names = order.map((entry) => entry.name);
@@ -2065,7 +2080,9 @@ test('K161 更新成功：先写回版本再推通知，checks 就地记成新�
 
   const market = real.getSnapshot().market;
   assert.equal(market.installed[UPDATE_ID].version, '2.1.0', '台账版本就是路由答的版本');
-  assert.equal(market.installs[UPDATE_ID].state, 'installed', '卡面落「已安装」座位');
+  assert.equal(market.installs[UPDATE_ID].state, 'updated', '成功座位是 updated（弹窗停留到点「完成」）');
+  assert.equal(market.installs[UPDATE_ID].mode, 'update', '座位记着是更新弹窗');
+  assert.equal(market.installs[UPDATE_ID].result?.ok, true, '座位带结构化结果');
   assert.equal(market.installedDirty, true, '已安装页签标脏（下一跳会重扫）');
   const notice = real.getSnapshot().notice;
   assert.equal(notice.kind, 'update-ok', '通知是 update-ok（不是 install-ok）');
@@ -2074,8 +2091,10 @@ test('K161 更新成功：先写回版本再推通知，checks 就地记成新�
   // 反向：漏记 checks 时，已安装页头会按台账的旧答案报「可更新」。
   assert.equal(real.getSnapshot().checks[UPDATE_ID]?.latest, '2.1.0', 'checks 就地记成新版本（不留旧的「可更新」结论）');
 
-  const html = renderStore(real);
-  assert.ok(html.includes('>已安装<'), '卡面写着「已安装」');
+  // 弹窗停留：座位还在，面板仍画 UpdateConfirm；点「完成」才清座位。
+  assert.notEqual(findByType(mounted.render(), confirm.UpdateConfirm), null, '成功后弹窗仍开着');
+  findByType(mounted.render(), confirm.UpdateConfirm).props.onClose();
+  assert.equal(UPDATE_ID in real.getSnapshot().market.installs, false, '点「完成」后座位清掉');
   assert.equal(calls.filter(([name]) => name === 'installed').length, 0, '成功这一路不重读台账');
 });
 
@@ -2095,18 +2114,33 @@ test('K161 已是最新（E_ALREADY_UP_TO_DATE）：不画任何错误行，卡�
   }]);
   const mounted = mountHooks(panel.MarketPanel, { store, api, t });
   updateCardOf(mounted.render()).props.onUpdate(item({ version: '2.0.0' }));
-  findByType(mounted.render(), confirm.UpdateConfirm).props.onConfirm();
+  await findByType(mounted.render(), confirm.UpdateConfirm).props.onRun();
   await flush();
 
   const market = store.getSnapshot().market;
   assert.equal(store.getSnapshot().checks[UPDATE_ID].versions.length, 2, '上一次答案里的版本清单被继承（不因这个码清空）');
   assert.equal(store.getSnapshot().checks[UPDATE_ID].total, 2, 'total 也继承');
-  assert.equal(UPDATE_ID in market.installs, false, '不是失败：座位被清掉（不落重试）');
+  const seat = market.installs[UPDATE_ID];
+  assert.equal(seat?.state, 'failed', '座位留在弹窗错误态（等用户点「关闭」）');
+  assert.equal(seat?.mode, 'update', '座位仍记着更新弹窗');
+  assert.equal(seat?.result?.ok, false, '座位带结构化失败结果');
+  assert.equal(seat?.result?.code, 'E_ALREADY_UP_TO_DATE', '结果码是 E_ALREADY_UP_TO_DATE');
   assert.equal(market.installed[UPDATE_ID].version, '2.0.0', '台账版本写成卡上那个（服务端确认过就是它）');
   assert.equal(store.getSnapshot().notice, null, '不弹 toast（没有东西被写过）');
   assert.equal(store.getSnapshot().checks[UPDATE_ID]?.latest, '2.0.0', 'checks 也落：漏了页头会一直报「可更新」');
   assert.equal(calls.filter(([name]) => name === 'installed').length, 0, '这个码不在重读集合里');
 
+  // 弹窗错误态：标题「已是最新版本」、说明、不可重试只有「关闭」。
+  const dialog = findByType(mounted.render(), confirm.UpdateConfirm);
+  assert.notEqual(dialog, null, '弹窗仍开着');
+  const dialogHtml = await renderDialogOutcome(dialog.props);
+  assert.ok(dialogHtml.includes('已是最新版本'), '弹窗标题是「已是最新版本」');
+  assert.ok(dialogHtml.includes('当前已是 2.0.0，无需更新。'), '弹窗说明');
+  assert.equal(dialogHtml.includes('>重试<'), false, '不可重试：没有重试按钮');
+  assert.ok(dialogHtml.includes('>关闭<'), '只有关闭按钮');
+
+  dialog.props.onClose();
+  assert.equal(UPDATE_ID in store.getSnapshot().market.installs, false, '点「关闭」后座位清掉');
   const html = renderStore(store);
   assert.ok(html.includes('>已是最新版本<'), '卡面转「已是最新版本」');
   assert.equal(html.includes('class="skc_reason"'), false, '卡上没有一行错误原因');
@@ -2117,7 +2151,7 @@ test('K161 更新失败分档：三个结论句各取自己的 detail.*，防御
   const cases = [
     { code: 'E_UPDATE_RESTORED', text: '更新失败，已恢复到 1.0.0', reload: false },
     { code: 'E_UPDATE_LOST', text: '更新失败，技能未安装', reload: true },
-    { code: 'E_UPDATE_UNCONFIRMED', text: '无法确认更新结果，请刷新查看', reload: true },
+    { code: 'E_UPDATE_UNCONFIRMED', text: '无法确认更新结果', reload: true },
  // Three tiers (PM 裁定, 理由见 backend-api.md 的前端表现栏): the two a reader really
     // meets each get their own sentence, the two that only appear when the panel and the Host
     // disagree keep the fallback template (`error.E_UNKNOWN` = `操作失败：{reason}`) - its English
@@ -2140,13 +2174,15 @@ test('K161 更新失败分档：三个结论句各取自己的 detail.*，防御
     const store = updateStore();
     const mounted = mountHooks(panel.MarketPanel, { store, api, t });
     updateCardOf(mounted.render()).props.onUpdate(item({ version: '2.0.0' }));
-    findByType(mounted.render(), confirm.UpdateConfirm).props.onConfirm();
+    await findByType(mounted.render(), confirm.UpdateConfirm).props.onRun();
     await flush();
 
     const seat = store.getSnapshot().market.installs[UPDATE_ID];
     assert.equal(seat?.state, 'failed', `${entry.code} ⇒ 失败座位`);
     assert.equal(seat.mode, 'update', `${entry.code} 的失败座位仍记着「更新」（重试不回落到安装）`);
     assert.equal(seat.reason, entry.text, `${entry.code} 的文案`);
+    assert.equal(seat.result?.ok, false, `${entry.code} 座位带结构化失败结果`);
+    assert.equal(seat.result?.code, entry.code, `${entry.code} 结果码`);
 
     // 反向：三档各有各的证据。有自己句子的两档不许落兜底句，另两档不许出现任何专属句。
     if (['E_NOT_MARKET_INSTALLED', 'E_BAD_QUERY', 'E_BAD_REQUEST', 'E_INTERNAL'].includes(entry.code)) {
@@ -2242,7 +2278,8 @@ test('K161 台账没有版本时，更新弹窗把 {from} 写成「未知」（�
   assert.equal(dialog.props.to, '2.0.0', 'to 是卡上那个版本');
 
   const html = renderStore(store);
-  assert.ok(html.includes('未知 → 2.0.0'), '事实表写「未知 → 2.0.0」（market.factUnknown）');
+  assert.ok(html.includes('data-old="">未知<'), '旧版本位写「未知」（market.factUnknown）');
+  assert.ok(html.includes('>2.0.0<'), '新版本位写 2.0.0');
   assert.ok(html.includes('将从 未知 更新到 2.0.0'), '正文也是「未知 → 2.0.0」');
 });
 
@@ -2259,12 +2296,17 @@ test('K161 回滚那句用路由给的 from：台账停在旧值时不冒充「�
   const store = updateStore();
   const mounted = mountHooks(panel.MarketPanel, { store, api, t });
   updateCardOf(mounted.render()).props.onUpdate(item({ version: '2.0.0' }));
-  findByType(mounted.render(), confirm.UpdateConfirm).props.onConfirm();
+  await findByType(mounted.render(), confirm.UpdateConfirm).props.onRun();
   await flush();
 
   const seat = store.getSnapshot().market.installs[UPDATE_ID];
   assert.equal(seat.reason, '更新失败，已恢复到 0.9.5', '用路由的 data.from，不是台账里的 1.0.0');
   assert.equal(seat.reason.includes('1.0.0'), false, '台账那个旧值不许出现在这句里（它会让人以为盘上回到了 1.0.0）');
+  assert.equal(seat.result?.from, '0.9.5', '结构化结果也带路由的 from');
+  const dialog = findByType(mounted.render(), confirm.UpdateConfirm);
+  const dialogHtml = await renderDialogOutcome(dialog.props);
+  assert.ok(dialogHtml.includes('更新失败，已恢复到 0.9.5'), '弹窗标题用路由的 from');
+  assert.ok(dialogHtml.includes('2.0.0 安装失败，已重新安装 0.9.5。'), '弹窗说明用路由的 from/to');
 });
 
 test('K38 上次成功就是空列表：失败仍是整页错误态，不画「这是上次的结果」（空 ≠ 有结果可留）', () => {
@@ -2512,7 +2554,7 @@ async function failedReasonOf(verb, code) {
   const cardElement = updateCardOf(mounted.render());
   if (verb === 'update') {
     cardElement.props.onUpdate(cardElement.props.item);
-    findByType(mounted.render(), confirm.UpdateConfirm).props.onConfirm();
+    await findByType(mounted.render(), confirm.UpdateConfirm).props.onRun();
   } else {
     assert.equal(typeof cardElement.props.onInstall, 'function', '安装卡片拿到安装入口');
     cardElement.props.onInstall(cardElement.props.item);
@@ -2669,13 +2711,12 @@ test('K163 漂移端到端：认领让卡片显「更新」→ 弹窗给「作�
   assert.equal(dialog.props.toOwner, 'indiv-new', 'toOwner 取卡片上的 owner（上游当前 handle）');
   assert.equal(dialog.props.from, '1.0.0', '版本仍取认领记录');
   assert.equal(dialog.props.to, '2.0.0', '目标版本取卡片');
-  assert.equal(dialog.props.target, UPDATE_DIR, '目录取认领记录（Host 拼的那个）');
+  assert.equal('target' in dialog.props, false, 'target 已退役（弹窗不再展示目录）');
   const dialogHtml = renderToStaticMarkup(createElement(confirm.UpdateConfirm, dialog.props));
-  assert.ok(dialogHtml.includes('作者'), '弹窗里有「作者」这一格');
-  assert.ok(dialogHtml.includes('user-old → indiv-new'), '值是「A → B」');
+  assert.ok(dialogHtml.includes('命名空间已变更：user-old → indiv-new'), '弹窗里有命名空间变更行');
 
   // ③ 确认：请求带的是**卡片上的** handle，目录三项来自认领记录。
-  dialog.props.onConfirm();
+  await dialog.props.onRun();
   await flush();
   const updates = calls.filter(([name]) => name === 'update');
   assert.equal(updates.length, 1, '恰好一次 market/update');
@@ -2692,7 +2733,9 @@ test('K163 漂移端到端：认领让卡片显「更新」→ 弹窗给「作�
   const market = store.getSnapshot().market;
   assert.equal(market.installed[DRIFT_ID]?.version, '2.0.0', '台账按精确键写回新版本');
   assert.equal(market.claims['skillhub:dev-god'], undefined, '认领别名被消费（留着会让下次进页签又读回旧版本）');
-  assert.equal(market.installs[DRIFT_ID].state, 'installed', '卡面落「已安装」座位（继续显示新版本，不再提供更新）');
+  assert.equal(market.installs[DRIFT_ID].state, 'updated', '成功座位是 updated（弹窗停留到点「完成」）');
+  findByType(mounted.render(), confirm.UpdateConfirm).props.onClose();
+  assert.equal(DRIFT_ID in store.getSnapshot().market.installs, false, '点「完成」后座位清掉');
   assert.equal(store.getSnapshot().checks[DRIFT_ID]?.latest, '2.0.0', '新 identity 的结论写成最新');
   assert.equal(
     store.getSnapshot().checks[DRIFT_LEDGER_ID]?.latest,
@@ -2731,26 +2774,24 @@ test('K163 作者行只在两侧 owner 不同且都知道时出现（未漂移�
     sourceId: 'skillhub',
     from: '1.0.0',
     to: '2.0.0',
-    target: UPDATE_DIR,
     fromOwner: 'ake',
     toOwner: 'ake',
     t,
-    onCancel: () => {},
-    onConfirm: () => {},
+    onRun: async () => ({ ok: true, version: '2.0.0', from: '1.0.0', to: '2.0.0' }),
+    onClose: () => {},
   }));
-  assert.equal(equal.includes('作者'), false, '两侧相等 ⇒ 不出现作者行（弹窗与今天逐字相同）');
+  assert.equal(equal.includes('命名空间已变更'), false, '两侧相等 ⇒ 不出现命名空间变更行');
 
   const missing = renderToStaticMarkup(createElement(confirm.UpdateConfirm, {
     name: 'dev-god',
     sourceId: 'skillhub',
     from: '1.0.0',
     to: '2.0.0',
-    target: UPDATE_DIR,
     fromOwner: '',
     toOwner: 'indiv-new',
     t,
-    onCancel: () => {},
-    onConfirm: () => {},
+    onRun: async () => ({ ok: true, version: '2.0.0', from: '1.0.0', to: '2.0.0' }),
+    onClose: () => {},
   }));
-  assert.equal(missing.includes('作者'), false, '一侧未知 ⇒ 不写「未知 → 未知」，整行不出现');
+  assert.equal(missing.includes('命名空间已变更'), false, '一侧未知 ⇒ 整行不出现');
 });

@@ -884,6 +884,95 @@ export function updateFailKeyOf(code: unknown): string | null {
   return reasonKeyOf(code);
 }
 
+/** One step of the update dialog's three-step card. */
+export type UpdateStepState = 'done' | 'failed' | 'unknown';
+
+/** What the update dialog draws for one failed run. */
+export interface UpdateOutcome {
+  title: string;
+  detail: string;
+  steps: [UpdateStepState, UpdateStepState, UpdateStepState];
+  retryable: boolean;
+}
+
+/**
+ * Map one failed update code to the dialog's title, explanation, step states and retry flag.
+ *
+ * The backend runs the swap in one request, so the three steps are the real phases the
+ * route performs: check/download, back up/replace, write the install record. A code that
+ * says the old copy was restored or lost fails step two; an unconfirmed write fails step
+ * three; a refusal before the swap fails step one.
+ * @param {unknown} code - the route's `E_*` code.
+ * @param {Function} t - translate function.
+ * @param {{from: string, to: string, sourceId?: string, name?: string, path?: string, reason?: string}} params - captured update facts.
+ * @returns {UpdateOutcome} the localized outcome.
+ */
+export function updateOutcomeOf(
+  code: unknown,
+  t: Translate,
+  params: { from: string; to: string; sourceId?: string; name?: string; path?: string; reason?: string },
+): UpdateOutcome {
+  const from = typeof params.from === 'string' ? params.from : '';
+  const to = typeof params.to === 'string' ? params.to : '';
+  const reason = typeof params.reason === 'string' ? params.reason : '';
+  const source = t(`market.source.${params.sourceId ?? ''}`);
+  const failParams = {
+    version: from,
+    from,
+    to,
+    source,
+    name: params.name ?? '',
+    path: params.path ?? '',
+    reason,
+  };
+  if (code === 'E_UPDATE_RESTORED') {
+    return {
+      title: t('detail.updateRolledBack', { version: from }),
+      detail: t('detail.updateRestoredDetail', { from, to }),
+      steps: ['done', 'failed', 'unknown'],
+      retryable: true,
+    };
+  }
+  if (code === 'E_UPDATE_LOST') {
+    return {
+      title: t('detail.updateLost'),
+      detail: t('detail.updateLostDetail', { from }),
+      steps: ['done', 'failed', 'unknown'],
+      retryable: false,
+    };
+  }
+  if (code === 'E_UPDATE_UNCONFIRMED') {
+    return {
+      title: t('detail.updateUnknown'),
+      detail: t('detail.updateUnconfirmedDetail', { to }),
+      steps: ['done', 'done', 'failed'],
+      retryable: false,
+    };
+  }
+  if (code === 'E_ALREADY_UP_TO_DATE') {
+    return {
+      title: t('detail.alreadyUpToDate'),
+      detail: t('detail.alreadyUpToDateDetail', { to }),
+      steps: ['failed', 'unknown', 'unknown'],
+      retryable: false,
+    };
+  }
+  if (code === 'E_INSTALL_IO') {
+    return {
+      title: t('detail.updateFailed', { version: to }),
+      detail: updateFailText(code, t, failParams),
+      steps: ['done', 'failed', 'unknown'],
+      retryable: true,
+    };
+  }
+  return {
+    title: t('detail.updateFailed', { version: to }),
+    detail: updateFailText(code, t, failParams),
+    steps: ['failed', 'unknown', 'unknown'],
+    retryable: true,
+  };
+}
+
 /**
  * The source descriptors the panel may query, whether or not `bootstrap` answered.
  * @param {object} market - the market sub-state.

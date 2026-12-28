@@ -176,15 +176,15 @@ overflow-wrap: anywhere; min-width: 0; font-family: var(--ds-font-family-code);
 font-size: 12px; line-height: 18px;
 }
 .skc_marketFileSize{ color: var(--dsw-alias-label-tertiary); flex: none; font-size: 12px; line-height: 18px }
-.skc_detailActions{ display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
-.skc_detailActionButton{
-box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 12px; font-size: 13px; line-height: 20px;
+.skc_detailActions{ --skc-action-height: 36px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px }
+.skc_detailActions > button, .skc_detailActions .skc_detailActionButton{
+box-sizing: border-box; height: var(--skc-action-height); min-height: var(--skc-action-height);
 }
-.skc_detailMoreAction{ width: 36px; min-width: 36px; padding: 0 }
+.skc_detailActionButton{ padding: 0 12px; font-size: 13px; line-height: 20px }
+.skc_detailMoreAction{ width: var(--skc-action-height); min-width: var(--skc-action-height); padding: 0 }
 .skc_detailSecondaryActions{ display: inline-flex; align-items: center; gap: 10px }
 @media (pointer: coarse){
-.skc_detailActionButton{ height: 44px; min-height: 44px }
-.skc_detailMoreAction{ width: 44px; min-width: 44px }
+.skc_detailActions{ --skc-action-height: 44px }
 }
 .skc_detailDanger{
 --dsh-button-outline-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
@@ -221,8 +221,48 @@ font-size: 13px; line-height: 20px; display: inline-flex;
 .skc_pluginDot{ width: 6px; height: 6px; border-radius: 999px; display: inline-block; background: var(--dsw-alias-state-success-primary) }
 .skc_pluginDotOff{ background: var(--dsw-alias-label-tertiary) }
 
-.skc_marketInstallDialog{ width: min(560px, 100vw - 32px) }
-.skc_marketConfirmDialog{ width: min(460px, 100vw - 32px) }
+.skc_marketInstallDialog{ width: min(560px, 100%); max-height: min(800px, 100%) }
+.skc_marketConfirmDialog{ width: min(460px, 100%); max-height: min(800px, 100%) }
+.skc_updateContent{ min-height: 0; overflow-y: auto }
+.skc_updateBody{ display: flex; flex-direction: column; gap: 16px; min-width: 0 }
+.skc_updateVersions{
+display: flex; align-items: center; justify-content: center; gap: 16px;
+padding: 20px 16px; border-radius: var(--dsw-radius-md);
+background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-tertiary);
+}
+.skc_updateVersionNumber{
+font-family: var(--ds-font-family-code); font-size: 16px; line-height: 24px; font-weight: 500;
+font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere;
+}
+.skc_updateVersionNumber[data-old]{ color: var(--dsw-alias-label-tertiary) }
+.skc_updateSource{ display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 12px; line-height: 18px }
+.skc_updateSource dt{ color: var(--dsw-alias-label-tertiary) }
+.skc_updateSource dd{
+display: inline-flex; align-items: center; gap: 6px; margin: 0;
+color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums;
+}
+.skc_updateText{ margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary) }
+.skc_updateNamespace{ margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary) }
+.skc_updateOutcome{ display: flex; align-items: flex-start; gap: 12px }
+.skc_updateSteps{
+display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 12px 16px;
+border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); list-style: none;
+}
+.skc_updateStep{ display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 20px }
+.skc_updateStep > :last-child{ min-width: 0; overflow-wrap: anywhere }
+.skc_updateStepDot{
+display: inline-flex; flex: none; align-items: center; justify-content: center;
+width: 20px; height: 20px; border-radius: 50%; color: var(--dsw-alias-label-secondary);
+}
+.skc_updateStep[data-state='done'] .skc_updateStepDot{
+background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent);
+color: var(--dsw-alias-state-success-primary);
+}
+.skc_updateStep[data-state='failed'] .skc_updateStepDot{
+background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
+color: var(--dsw-alias-state-error-primary);
+}
+.skc_updateStep[data-state='unknown'] .skc_updateStepDot{ border: .5px solid var(--dsw-alias-border-l3) }
 .skc_detailDangerFill{
 background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 74%, var(--dsw-alias-label-primary));
 color: var(--dsw-alias-label-primary-foreground);

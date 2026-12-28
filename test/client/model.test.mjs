@@ -355,11 +355,12 @@ test('K121 newerVersions：count 是当前版本之前的条数，当前不在�
   ];
   const three = newerVersions(versions, '1.2.4', 5);
   assert.equal(three.count, 3, '排在已安装版本之前的条数就是「N 个新版本」');
-  assert.deepEqual(three.items.map((entry) => entry.version), ['3.0.0', '2.5.0', '2.0.0', '1.2.4', '1.0.0'], '窗口是列表前 5 条');
-  assert.equal(three.more, 0, '刚好 5 行，没有「另有」');
+  assert.deepEqual(three.items.map((entry) => entry.version), ['3.0.0', '2.5.0', '2.0.0'], '只列比已安装版本新的条目（已安装行由卡片单独画）');
+  assert.equal(three.more, 0, '3 条都在 20 行上限内，没有「另有」');
 
   const absent = newerVersions(versions, '9.9.9', 12);
   assert.equal(absent.count, 12, '当前版本不在列表 ⇒ count = total（上游说有几条就是几条）');
+  assert.equal(absent.items.length, 5, '当前不在列表 ⇒ 整份列表都是候选');
   assert.equal(absent.more, 7, 'more = count - 打印行数');
 
   const empty = newerVersions([], '1.2.4', 0);
@@ -369,13 +370,19 @@ test('K121 newerVersions：count 是当前版本之前的条数，当前不在�
     '坏条目被丢掉，但 count 仍按上游 total（drop 只影响能打印的行）');
 });
 
-test('K121 newerVersions：最多 5 行，超出的进「另有 N 个」', () => {
-  assert.equal(VERSION_ROWS, 5, '展示上限是 5 行');
+test('K121 newerVersions：最多 20 行，超出的进「另有 N 个」', () => {
+  assert.equal(VERSION_ROWS, 20, '展示上限是 20 行');
   const versions = Array.from({ length: 10 }, (unused, index) => ({ version: `2.0.${10 - index}` }));
   const window = newerVersions([...versions, { version: '1.0.0' }], '1.0.0', 11);
-  assert.equal(window.items.length, 5, '只打印 5 行');
+  assert.equal(window.items.length, 10, '10 条新版本全部列出');
   assert.equal(window.count, 10, '当前版本之前有 10 条');
-  assert.equal(window.more, 5, '另有 5 条没列出来');
+  assert.equal(window.more, 0, '没有「另有」');
+
+  const many = Array.from({ length: 25 }, (unused, index) => ({ version: `3.0.${25 - index}` }));
+  const capped = newerVersions([...many, { version: '1.0.0' }], '1.0.0', 26);
+  assert.equal(capped.items.length, 20, '只打印 20 行');
+  assert.equal(capped.count, 25, '当前版本之前有 25 条');
+  assert.equal(capped.more, 5, '另有 5 条没列出来');
 });
 
 test('K121 dateText / clockText：日期是 YYYY-MM-DD，时间是 HH:MM，坏输入给空串', () => {

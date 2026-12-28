@@ -239,7 +239,7 @@ export function detailStateOf(state: { detail?: DetailData | null } | null | und
  */
 
 /** How many rows the expanded version list prints. */
-export const VERSION_ROWS = 5;
+export const VERSION_ROWS = 20;
 
 /** Upstream codes that mean "we could not reach the source", not "the answer is wrong". */
 const OFFLINE_CODES = new Set(['E_SOURCE_UNAVAILABLE', 'E_SOURCE_TIMEOUT', 'E_SOURCE_BAD_RESPONSE']);
@@ -397,7 +397,8 @@ export function newerVersions(versions: MarketVersion[] | null | undefined, curr
   const count: number = at >= 0
     ? at
     : (typeof total === 'number' && Number.isInteger(total) && total > 0 ? total : list.length);
-  const items = list.slice(0, VERSION_ROWS);
+  const pool = at >= 0 ? list.slice(0, at) : list;
+  const items = pool.slice(0, VERSION_ROWS);
   return { count, items, more: Math.max(0, count - items.length) };
 }
 

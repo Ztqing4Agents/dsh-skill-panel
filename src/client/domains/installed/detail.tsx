@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Check, DetailData, RowRuntime, SkillRow, Translate } from '../../shared/types.ts';
+import type { Check, DetailData, RowRuntime, SkillRow, Translate, UpdateRunResult } from '../../shared/types.ts';
 import type { PluginBlock } from './model.ts';
 
 /** Props of the unified installed-skill detail. */
@@ -25,7 +25,7 @@ interface InstalledDetailProps {
   onRetry?: () => void;
   onToggle?: (row: SkillRow, enabled: boolean) => void;
   onCheck?: (row: SkillRow) => void;
-  onUpdate?: (row: SkillRow, to: string) => Promise<void> | void;
+  onUpdate?: (row: SkillRow, to: string) => Promise<UpdateRunResult> | UpdateRunResult;
   onExpand?: (next: boolean) => void;
   onUpdatePrompt?: (target: string | null) => void;
   onDeletePrompt?: (open: boolean) => void;
@@ -47,7 +47,11 @@ import {
   useDetailDocumentLabels,
   useRetryNotice,
   IconCheckOutlineRegular,
+  IconArrowBigUpOutlineRegular,
+  IconChevronDownOutlineRegular,
   IconChevronLeftOutlineMedium,
+  IconCloseOutlineRegular,
+  IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular,
   IconLinkOutlineRegular,
   IconRefreshOutlineRegular,
@@ -147,10 +151,24 @@ export function InstalledDetail({
   const busy = verdict?.busy === true;
   const face = version === null ? 'failed' : verdictOf(verdict, version);
   const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
-  const updateLabel = t(updating ? 'detail.updating' : 'detail.updateTo', { version: candidate });
+  const updateLabel = t('detail.upgradeTo', { version: candidate });
   const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
   const checkedAt = clockText(typeof verdict?.at === 'number' && Number.isFinite(verdict.at) ? verdict.at : null);
-  const showAt = (face === 'upToDate' || face === 'available') && checkedAt !== '';
+  const candidateEntry = Array.isArray(verdict?.versions)
+    ? verdict.versions.find((entry) => entry?.version === candidate) ?? null
+    : null;
+  const candidateDate = candidateEntry !== null
+    && typeof candidateEntry.publishedAt === 'number'
+    && Number.isFinite(candidateEntry.publishedAt)
+    ? dateText(candidateEntry.publishedAt)
+    : '';
+  const subText = face === 'upToDate'
+    ? (checkedAt === '' ? '' : t('detail.checkedAt', { time: checkedAt }))
+    : (face === 'available'
+      ? (candidateDate !== ''
+        ? t('detail.publishedAt', { date: candidateDate })
+        : (checkedAt === '' ? '' : t('detail.checkedAt', { time: checkedAt })))
+      : '');
   const faceText = face === 'upToDate'
     ? t('detail.upToDate')
     : (face === 'available'
@@ -158,7 +176,18 @@ export function InstalledDetail({
       : (face === 'offline'
         ? t('detail.checkOffline')
         : (face === 'failed' ? t('detail.checkFailed') : t('detail.checking'))));
-  const showMark = face === 'upToDate';
+  const markTone = face === 'upToDate'
+    ? 'success'
+    : (face === 'available'
+      ? 'info'
+      : (face === 'offline' || face === 'failed' ? 'error' : 'neutral'));
+  const markGlyph = face === 'upToDate'
+    ? <IconCheckOutlineRegular size={14} />
+    : (face === 'available'
+      ? <IconDownloadOutlineRegular size={14} />
+      : (face === 'offline' || face === 'failed'
+        ? <IconCloseOutlineRegular size={14} />
+        : <StateDot state="ongoing" size={14} />));
   const showUpdate = face === 'available' && candidate !== '' && row.symlink !== true;
   const canUninstall = deletable(row);
   const directUninstall = canUninstall && reason !== null;
@@ -214,67 +243,77 @@ export function InstalledDetail({
             ? <StateDot state="ongoing" size={13} />
             : <IconRefreshOutlineRegular size={13} />}
         >
-          {t(updating ? 'detail.updating' : (busy ? 'detail.checking' : 'detail.checkAgain'))}
+          {t('detail.checkAgain')}
         </Button>
       </div>
       <div className={cn('detailVersionCard')}>
-        <div className={cn('detailVersionRow')}>
-          {showMark
-            ? <span className={cn('detailVersionMark')} aria-hidden="true"><IconCheckOutlineRegular size={14} /></span>
-            : null}
+        <div className={cn('detailVersionRow')} role="status">
+          <span className={cn('detailVersionMark')} data-tone={markTone} aria-hidden="true">{markGlyph}</span>
           <div className={cn('detailVersionText')}>
             <p className={cn('detailVersionTitle')}>{faceText}</p>
-            {showAt ? <p className={cn('detailCheckedAt')}>{t('detail.checkedAt', { time: checkedAt })}</p> : null}
+            {subText === '' ? null : <p className={cn('detailCheckedAt')}>{subText}</p>}
           </div>
         </div>
-      </div>
-      {face === 'available' && newer.count > 0 ? (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-expanded={expanded}
-          onClick={() => onExpand?.(!expanded)}
-        >
-          {expanded ? t('detail.collapse') : t('detail.newVersionCount', { count: newer.count })}
-        </Button>
-      ) : null}
-      {face === 'available' && expanded ? (
-        <ul className={cn('detailVersionList')}>
-          {newer.items.map((entry, index) => {
-            const current = entry.version === version;
-            const offered = index === 0 && entry.version === candidate;
-            return (
-              <li className={cn('detailVersionItem')} key={entry.version}>
-                <span>
-                  {t('market.metaVersion', { version: entry.version })}
+        {face === 'available' && expanded && newer.count > 0 ? (
+          <div className={cn('detailVersionBody')}>
+            <ul className={cn('detailVersionList')}>
+              {newer.items.map((entry) => (
+                <li className={cn('detailVersionItem')} key={entry.version}>
+                  <div className={cn('detailVersionMain')}>
+                    <div className={cn('detailVersionTitleRow')}>
+                      <span className={cn('detailVersionNumber')}>{entry.version}</span>
+                    </div>
+                  </div>
                   {Number.isFinite(entry.publishedAt)
-                    ? <span className={cn('marketScope')}> {t('detail.publishedAt', { date: dateText(entry.publishedAt) })}</span>
-                    : null}
-                </span>
-                {current
-                  ? <Tag tone="neutral">{t('market.installed')}</Tag>
-                  : (offered
-                    ? (
+                    ? <span className={cn('detailVersionDate')}>{dateText(entry.publishedAt)}</span>
+                    : <span className={cn('detailVersionDate')} />}
+                  <span className={cn('detailVersionAction')}>
+                    {entry.version !== version ? (
                       <Button
                         variant="outline"
                         size="sm"
                         disabled={updating || busy}
+                        aria-label={t('detail.upgradeTo', { version: entry.version })}
                         onClick={() => onUpdatePrompt?.(entry.version)}
                       >
-                        {t('detail.updateTo', { version: entry.version })}
+                        {t('detail.update')}
                       </Button>
-                    )
-                    : null)}
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+              <li className={cn('detailVersionItem')} key="__installed">
+                <div className={cn('detailVersionMain')}>
+                  <div className={cn('detailVersionTitleRow')}>
+                    <span className={cn('detailVersionNumber')}>{version}</span>
+                    <Tag tone="neutral">{t('market.installed')}</Tag>
+                  </div>
+                </div>
+                <span className={cn('detailVersionDate')} />
+                <span className={cn('detailVersionAction')} />
               </li>
-            );
-          })}
-          {newer.more > 0 ? (
-            <li className={cn('detailVersionItem')}>
-              <span className={cn('marketScope')}>{t('detail.moreNewVersions', { count: newer.more })}</span>
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
+            </ul>
+            {newer.more > 0 ? (
+              <p className={cn('detailVersionMore')}>{t('detail.moreNewVersions', { count: newer.more })}</p>
+            ) : null}
+          </div>
+        ) : null}
+        {face === 'available' && newer.count > 0 ? (
+          <button
+            type="button"
+            className={cn('detailVersionToggle')}
+            aria-expanded={expanded}
+            onClick={() => onExpand?.(!expanded)}
+          >
+            <span>
+              {expanded
+                ? t('detail.collapse')
+                : t(newer.count === 1 ? 'detail.newVersionCountOne' : 'detail.newVersionCount', { count: newer.count })}
+            </span>
+            <IconChevronDownOutlineRegular size={14} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
     </DetailRailSection>
   ) : null;
 
@@ -343,7 +382,6 @@ export function InstalledDetail({
         tags={(
           <>
             {version === null ? null : <Tag tone="neutral">{t('market.metaVersion', { version })}</Tag>}
-            {face === 'available' ? <Tag tone="info">{t('row.updateAvailable')}</Tag> : null}
           </>
         )}
         callName={title && title !== row.name ? row.name : null}
@@ -359,9 +397,7 @@ export function InstalledDetail({
             disabled={updating || busy || deleting}
             onClick={() => onUpdatePrompt?.(candidate)}
             aria-label={updateLabel}
-            icon={updating
-              ? <StateDot state="ongoing" size={13} />
-              : <IconRefreshOutlineRegular size={13} />}
+            icon={<IconArrowBigUpOutlineRegular size={13} />}
           >
             {updateLabel}
           </Button>
@@ -469,24 +505,23 @@ export function InstalledDetail({
       ) : null}
       {updateTarget === null ? null : (
         <UpdateConfirm
+          key={updateTarget}
           name={title ?? row.name}
           sourceId={upstream?.sourceId ?? ''}
           from={version ?? ''}
           to={updateTarget}
-          target={dir ?? ''}
           fromOwner={typeof upstream?.owner === 'string' ? upstream.owner : ''}
           toOwner={typeof verdict?.resolvedOwner === 'string' ? verdict.resolvedOwner : ''}
           t={t}
-          busy={updating}
-          onCancel={() => onUpdatePrompt?.(null)}
-          onConfirm={async () => {
-            const to = updateTarget;
-            try {
-              await onUpdate?.(row, to);
-            } finally {
-              onUpdatePrompt?.(null);
-            }
-          }}
+          onRun={() => Promise.resolve(onUpdate?.(row, updateTarget) ?? {
+            ok: false,
+            code: 'E_UNKNOWN',
+            message: '',
+            data: null,
+            from: version ?? '',
+            to: updateTarget,
+          })}
+          onClose={() => onUpdatePrompt?.(null)}
         />
       )}
     </DetailFrame>
