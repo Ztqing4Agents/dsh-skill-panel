@@ -79,7 +79,7 @@ Hero 升级按钮只在 available 且非软链渲染：`Button variant="primary"
 
 `detectionTargets` 取 `installed` 中有上游、非软链、有版本的行按 identity 去重；侧栏蓝点按 5 分钟 TTL 与在飞去重，刷新轮全量重查，「重新检查」强制单行。
 
-`.skc_detailVersionCard` 头部 `.skc_detailVersionRow`：可展开为 `button[aria-expanded]`（hover `interactive-bg-hover`、展开灰底 `bg-module-platform`、右侧 `detail.newVersionCount`/`detail.collapse` + chevron 旋转 180°），其余为 `div[role=status]`；`offline`/`failed` 隐藏「重新检查」。
+`.skc_detailVersionCard` 头部 `.skc_detailVersionRow`（gap 12px、padding 12px 16px；右轨与事实表 gap 20px）：可展开为 `button[aria-expanded]`（hover `interactive-bg-hover`、展开灰底 `bg-module-platform`、文字栏下方 `detail.newVersionCount`/`detail.collapse` + chevron 旋转 180°），其余为 `div[role=status]`；`offline`/`failed` 隐藏「重新检查」。
 圆标 `.skc_detailVersionMark` 32px：`checking` neutral + `StateDot ongoing 14`；`upToDate` success + `IconCheckOutlineRegular 14` + `detail.checkedAt HH:MM`；`available` info + `IconDownloadOutlineRegular 14` + `detail.publishedAt YYYY-MM-DD`（缺则 `detail.checkedAt`）；`offline`/`failed` error + `IconCloseOutlineRegular 14`、无副标题。
 展开区 `.skc_detailVersionBody`：首行挂 neutral `detail.latestTag`（字面 `latest`，有意偏离宿主）与原样 `version.tags`；`newerVersions` 排除当前版本、≤20 行，超行 `detail.moreNewVersions`；行 outline/sm `detail.update`（`aria-label=detail.upgradeTo`）+ `publishedAt`，末行已安装 + neutral `market.installed`。`.skc_detailVersionMeta` 页脚为 `detail.factRegistry`「安装源」与 `detail.factCheckedAt`「检查于」`HH:MM`。≤320px 头部两列、End 第二行；≤460px 行两列。
 
@@ -88,7 +88,7 @@ Hero 升级按钮只在 available 且非软链渲染：`Button variant="primary"
 `UpdateConfirm`（别名 `UpdateDialog`）为「我的」与「发现」共用弹窗，`role=dialog aria-modal`、`min(460px,100%)`、`max-height:min(800px,100%)`，按目标 `key` 重挂载，后台刷新不改写步骤标签。状态机 `confirm → running → done | error`：
 
 - `confirm`：居中跃迁横幅 `.skc_updateVersions`（旧号 `data-old`、新号 primary）、来源 `detail.updateSource` → `market.source.{sourceId}`、说明 `detail.updateDescription {from,to}`、命名空间变更 `detail.updateNamespaceChanged {from,to}`；footer `market.confirmCancel` + `detail.update`。
-- `running`：footer outline disabled `detail.updateRunning`；body 无结果头与 `unknown` 占位，`ol.skc_updateSteps` 按 `marketUpdateStream` 帧逐行追加，末行 `running`、前行 `done`，右上角 × / Esc / 遮罩由 `running ? noop : onClose` 吞掉。
+- `running`：footer outline disabled `detail.updateRunning`；body 无结果头与 `unknown` 占位，`ol.skc_updateSteps` 初始 `['checking']` 保证首帧非空，按 `marketUpdateStream` 的 SSE 帧逐行追加，末行 `running`、前行 `done`，右上角 × / Esc / 遮罩由 `running ? noop : onClose` 吞掉。
 - `done`：footer primary `detail.updateFinish`；成功行 `detail.updateOk {version}` + `detail.updateDoneDetail`，步骤全 `done`；控制器写回版本/判定并后台刷新、发 `update-ok` toast，弹窗留到点「完成」。
 - `error`：error 行与步骤卡片（按错误码补齐隐含步骤）；footer 按 `outcome.retryable`：可重试 → outline `detail.updateClose` + primary `detail.updateRetry`，否则单 primary `detail.updateClose`。
 

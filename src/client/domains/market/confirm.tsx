@@ -138,7 +138,9 @@ export function UpdateConfirm({
   const run = useCallback(async () => {
     setPhase('running');
     setResult(null);
-    setSteps([]);
+    // The first row must be visible on the first running frame; the backend's own
+    // `checking` frame deduplicates against this initial step.
+    setSteps(['checking']);
     const announced: UpdateStep[] = [];
     const onStep = (step: UpdateStep): void => {
       if (!alive.current || announced.includes(step)) return;

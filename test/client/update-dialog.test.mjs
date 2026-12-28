@@ -134,13 +134,13 @@ test('K161 running：弹窗保持打开、不可关闭，无顶部状态头，�
   assert.equal(html.includes('data-skc-update-phase="running"'), true, '进入 running 相位');
   assert.ok(html.includes(t('detail.updateRunning')), '底部按钮显示「正在更新」');
   assert.equal(html.includes('skc_updateOutcome'), false, 'running 无顶部状态头');
-  assert.equal(html.includes('skc_updateSteps'), false, '未收到步骤帧前不画空步骤框');
-  assert.deepEqual(stepsOf(pendingTree), [], '无预渲染占位');
+  assert.ok(html.includes(t('detail.updateStepChecking', { to: '2.0.0' })), '首帧立即显示检查步骤');
+  assert.deepEqual(stepsOf(pendingTree), ['running'], '点击后首帧即有一行转圈');
   assert.ok(html.includes('disabled'), '底部按钮禁用');
 
   pushStep('checking');
   pendingTree = mounted.render();
-  assert.deepEqual(stepsOf(pendingTree), ['running'], '第一帧后只有一行转圈');
+  assert.deepEqual(stepsOf(pendingTree), ['running'], '后端 checking 帧与初始行去重');
   pushStep('removing');
   pendingTree = mounted.render();
   assert.deepEqual(stepsOf(pendingTree), ['done', 'running'], '第二帧追加一行，前一行变绿勾');

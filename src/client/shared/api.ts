@@ -48,6 +48,7 @@ interface StreamBody {
 export type FetchLike = (url: string, init?: RequestInit) => Promise<{
   status: number;
   json(): Promise<unknown>;
+  headers?: { get(name: string): string | null } | null;
   body?: StreamBody | null;
 }>;
 
@@ -294,7 +295,7 @@ export class SkillCenterApi {
   /**
    * Overwrite-install one skill while streaming its real progress steps.
    *
-   * The route answers NDJSON only when it accepts the negotiation; a guard refusal
+   * The route answers a stream only when it accepts the negotiation; a guard refusal
    * or an older host still answers one JSON envelope, which this method reads as the
    * terminal frame without any progress steps.
    * @param {MarketUpdateQuery} ref - the update.
@@ -304,7 +305,7 @@ export class SkillCenterApi {
   async marketUpdateStream(ref: MarketUpdateQuery, onStep: (step: UpdateStep) => void): Promise<MarketUpdateResult> {
     const init: RequestInit = {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/x-ndjson' },
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify({
         source: ref?.source ?? '',
         owner: ref?.owner ?? '',
@@ -320,8 +321,11 @@ export class SkillCenterApi {
     } catch (cause) {
       throw new ApiError('E_UNKNOWN', cause instanceof Error ? cause.message : String(cause));
     }
+    const contentType = String(response.headers?.get?.('content-type') ?? '').toLowerCase();
     const reader = response.body?.getReader?.();
-    if (reader === undefined) {
+    const streaming = reader !== undefined
+      && (contentType.includes('text/event-stream') || contentType.includes('application/x-ndjson'));
+    if (!streaming) {
       let body: unknown = null;
       try {
         body = await response.json();
@@ -338,20 +342,29 @@ export class SkillCenterApi {
     const decoder = new TextDecoder();
     let buffer = '';
     let terminal: unknown = null;
-    const handleLine = (line: string): void => {
-      if (line.trim() === '') return;
-      let parsed: unknown = null;
-      try {
-        parsed = JSON.parse(line);
-      } catch {
-        return;
-      }
+    const sse = contentType.includes('text/event-stream');
+    const handlePayload = (parsed: unknown): void => {
       if (!isRecord(parsed)) return;
       if (parsed.type === 'progress' && typeof parsed.step === 'string') {
         onStep(parsed.step as UpdateStep);
         return;
       }
       if (typeof parsed.code === 'string') terminal = parsed;
+    };
+    const handleLine = (rawLine: string): void => {
+      let line = rawLine.trim();
+      if (sse) {
+        if (!line.startsWith('data:')) return;
+        line = line.slice(5).trim();
+      }
+      if (line === '') return;
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(line);
+      } catch {
+        return;
+      }
+      handlePayload(parsed);
     };
     try {
       for (;;) {

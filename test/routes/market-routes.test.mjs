@@ -1344,6 +1344,24 @@ test('market/update 流式成功：checking / removing / installing 三步 + 终
   }
 });
 
+test('market/update SSE 成功：text/event-stream 绕过宿主 gzip 缓冲，x-accel-buffering=no 且 flushHeaders', async () => {
+  const mounted = await mount({ skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0' }) });
+  try {
+    const skillPath = await writeInstalledSkill(mounted);
+    const response = await updateRoute(mounted, { ...UPDATE_BODY, path: skillPath }, { accept: 'text/event-stream' });
+    assert.equal(response.status, 200, '流式成功 200');
+    assert.equal(response.headers['content-type'], 'text/event-stream; charset=utf-8', 'SSE content-type');
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.equal(response.headers['x-accel-buffering'], 'no', '禁止代理缓冲');
+    assert.equal(response.flushed, true, '首帧前 flushHeaders');
+    assert.deepEqual(progressSteps(response), ['checking', 'removing', 'installing'], 'SSE 三步真实事件序列');
+    assert.equal(terminalFrame(response).code, 'OK', 'SSE 终帧是 OK 信封');
+    assert.equal(terminalFrame(response).data.version, '2.0.0');
+  } finally {
+    await mounted.close();
+  }
+});
+
 test('market/update 流式失败：stagePackage 失败只在 checking 后写失败终帧', async () => {
   const mounted = await mount({
     skillhub: adapter({ id: 'skillhub', planVersion: '2.0.0', declaredName: 'other-skill' }),

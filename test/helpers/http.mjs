@@ -39,12 +39,65 @@ export function fakeRequest(options = {}) {
  *   frames: object[], writes: string[]}>}} the fake response and a promise for its result.
  */
 export function fakeResponse() {
-  const out = { status: 0, headers: {}, body: '', json: null, frames: [], writes: [] };
+  const out = { status: 0, headers: {}, body: '', json: null, frames: [], writes: [], flushed: false };
   let settle;
   const done = new Promise((resolve) => { settle = resolve; });
+  let sseBuffer = '';
+  const isSse = () => String(response.getHeader?.('content-type') ?? '').toLowerCase().includes('text/event-stream');
+  const isNdjson = () => String(response.getHeader?.('content-type') ?? '').toLowerCase().includes('application/x-ndjson');
+  const pushSseEvents = (final) => {
+    let split = sseBuffer.indexOf('\n\n');
+    while (split >= 0) {
+      const block = sseBuffer.slice(0, split);
+      sseBuffer = sseBuffer.slice(split + 2);
+      for (const line of block.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        try {
+          out.frames.push(JSON.parse(trimmed.slice(5).trim()));
+        } catch {
+          // A non-JSON data line is still captured in `body` for assertions.
+        }
+      }
+      split = sseBuffer.indexOf('\n\n');
+    }
+    if (final && sseBuffer.trim() !== '') {
+      for (const line of sseBuffer.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        try {
+          out.frames.push(JSON.parse(trimmed.slice(5).trim()));
+        } catch {
+          // Ignore non-JSON trailing data.
+        }
+      }
+      sseBuffer = '';
+    }
+  };
+  const recordChunk = (chunk, final) => {
+    if (isSse()) {
+      sseBuffer += chunk;
+      pushSseEvents(final);
+    } else if (isNdjson()) {
+      for (const line of chunk.split('\n')) {
+        if (line.trim() === '') continue;
+        try {
+          out.frames.push(JSON.parse(line));
+        } catch {
+          // A non-JSON line is still captured in `body` for assertions.
+        }
+      }
+    }
+  };
   const response = {
     statusCode: 200,
     headersSent: false,
+    flushHeaders() {
+      if (response.headersSent) return;
+      response.headersSent = true;
+      out.status = response.statusCode;
+      out.flushed = true;
+    },
     setHeader(name, value) {
       out.headers[name.toLowerCase()] = value;
     },
@@ -57,14 +110,7 @@ export function fakeResponse() {
       const chunk = typeof payload === 'string' ? payload : String(payload ?? '');
       out.body += chunk;
       out.writes.push(chunk);
-      for (const line of chunk.split('\n')) {
-        if (line.trim() === '') continue;
-        try {
-          out.frames.push(JSON.parse(line));
-        } catch {
-          // A non-JSON line is still captured in `body` for assertions.
-        }
-      }
+      recordChunk(chunk, false);
       return true;
     },
     end(payload) {
@@ -74,20 +120,11 @@ export function fakeResponse() {
       if (chunk !== '') {
         out.body += chunk;
         out.writes.push(chunk);
+        recordChunk(chunk, true);
         try {
           out.json = JSON.parse(out.body);
         } catch {
           out.json = null;
-        }
-        if (String(response.getHeader?.('content-type') ?? '').includes('application/x-ndjson')) {
-          for (const line of chunk.split('\n')) {
-            if (line.trim() === '') continue;
-            try {
-              out.frames.push(JSON.parse(line));
-            } catch {
-              // A non-JSON line is still captured in `body` for assertions.
-            }
-          }
         }
       } else if (out.body !== '') {
         try {

@@ -131,8 +131,8 @@ Host 半部接口：路由清单、守卫、详情直读、添加 / 卸载 / 开
 
 ### market/update 进度流协商
 
-- 请求 `Accept` 含 `application/x-ndjson`（优先）或 `text/event-stream` 时启用进度流；请求体白名单与普通响应不变，其它路由不协商。守卫与 P0–P6 前置拒绝仍在流启动前以 `application/json` 返回，不发进度帧。
-- 流响应 `200 application/x-ndjson; charset=utf-8` + `no-store`，逐行写 `\n` 结尾的完整 JSON：进度帧 `{type:'progress', step}`，终帧与现有 `ok()` / `fail()` envelope 同形；`response.headersSent` 后 `respondFailure` 直接返回，绝不二次写响应体。
+- 请求 `Accept` 含 `text/event-stream`（优先，标准 SSE）或 `application/x-ndjson` 时启用进度流；请求体白名单与普通响应不变，其它路由不协商。守卫与 P0–P6 前置拒绝仍在流启动前以 `application/json` 返回，不发进度帧。
+- 宿主 webserver 的 gzip 中间件只对 `text/event-stream` 豁免压缩，因此前端优先协商 SSE；流响应 `200 text/event-stream; charset=utf-8` + `no-store` + `x-accel-buffering: no`，首帧前 `flushHeaders()`，逐帧写 `data: <json>\n\n`；`application/x-ndjson` 仍兼容为逐行 JSON。进度帧 `{type:'progress', step}`，终帧与现有 `ok()` / `fail()` envelope 同形；`response.headersSent` 后 `respondFailure` 直接返回，绝不二次写响应体。
 - `onProgress` 由 `installer.update` 透传 `updateLocked`，按真实阶段发开始标记：`checking`（进入 `stagePackage` 前）、`removing`（旧版移入备份前）、`installing`（新版 `rename` 落位前）、`restoring`（失败回退备份前，仅需要时）；终帧成功/失败定最终状态，失败步骤由最后的 `step` 推断。未流式的调用回调为空操作；前端缺流时回落到单个 JSON 终帧，零帧也可消费。
 
 ## 错误码分组

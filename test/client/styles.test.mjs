@@ -335,6 +335,8 @@ test('K136 工作区双栏、侧栏宽度/搜索/行/详情列的阶段2刻度�
   assert.match(ruleBody(css, '.skc_back'), /min-height:\s*32px/);
   const facts = ruleBody(css, '.skc_detailFacts');
   assert.equal(/border/.test(facts), false, '事实表无分割线');
+  assert.match(facts, /gap:\s*20px/, '事实表区块间距 20px 对齐宿主 .facts');
+  assert.match(ruleBody(css, '.skc_detailRail'), /gap:\s*20px/, '右轨区块间距 20px 对齐宿主 .rail');
   assert.match(ruleBody(css, '.skc_detailFacts code'), /font-family:\s*var\(--ds-font-family-code\)/);
 });
 
@@ -357,6 +359,7 @@ test('版本卡与更新弹窗刻度：状态圆标三色、版本号等宽、�
   assert.match(ruleBody(css, '.skc_detailVersionAction'), /min-width:\s*56px/);
   assert.match(ruleBody(css, '.skc_detailVersionMeta'), /padding:\s*12px 0; border-top:\s*\.5px solid var\(--dsw-alias-border-l2\)/);
   assert.match(ruleBody(css, '.skc_detailVersionRow'), /display:\s*grid; grid-template-columns:\s*32px minmax\(0, 1fr\)/);
+  assert.match(ruleBody(css, '.skc_detailVersionRow'), /column-gap:\s*12px; row-gap:\s*12px/, '头部 gap 对齐宿主 12px');
   assert.match(ruleBody(css, '.skc_detailVersionRow > .skc_detailVersionEnd'), /grid-column:\s*2; grid-row:\s*2; justify-self:\s*start/, 'N 个新版本/收起对齐右侧文字栏下方');
   assert.match(ruleBody(css, '.skc_detailVersionChevron.skc_detailVersionChevron'), /transition:\s*transform 160ms ease/);
   assert.match(ruleBody(css, ".skc_detailVersionRow[aria-expanded='true'] .skc_detailVersionChevron.skc_detailVersionChevron"), /transform:\s*rotate\(180deg\)/);

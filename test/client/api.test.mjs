@@ -173,3 +173,36 @@ test('K44 市场失败把信封里的 data 交给调用方（已装路径与声�
   );
 });
 
+test('K44 marketUpdateStream 走 SSE：协商 text/event-stream，逐帧回调步骤并解终帧', async () => {
+  const encoder = new TextEncoder();
+  const chunks = [
+    'data: {"type":"progress","step":"checking"}\n\n',
+    'data: {"type":"progress","step":"removing"}\n\n',
+    'data: {"type":"progress","step":"installing"}\n\n',
+    'data: {"code":"OK","data":{"name":"dev-god","version":"2.0.0"},"message":""}\n\n',
+  ];
+  let calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+    return {
+      status: 200,
+      headers: { get: (name) => (name.toLowerCase() === 'content-type' ? 'text/event-stream; charset=utf-8' : null) },
+      body,
+      json: async () => ({ code: 'E_UNKNOWN', data: null, message: 'should not read json' }),
+    };
+  };
+  const steps = [];
+  const result = await new SkillCenterApi(fetchImpl).marketUpdateStream(
+    { source: 'skillhub', owner: 'ake', slug: 'dev-god', version: '2.0.0', name: 'dev-god', path: '/skills/dev-god/SKILL.md' },
+    (step) => steps.push(step),
+  );
+  assert.equal(calls[0].init.headers.accept, 'text/event-stream', '客户端协商 SSE（宿主仅对 SSE 绕过 gzip 缓冲）');
+  assert.deepEqual(steps, ['checking', 'removing', 'installing'], '逐帧回调真实步骤');
+  assert.deepEqual(result, { name: 'dev-god', version: '2.0.0' }, '终帧 envelope 的 data 被解出');
+});
