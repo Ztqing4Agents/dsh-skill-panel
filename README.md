@@ -67,11 +67,12 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 
 仓库已包含预构建的 `client.js`，常规安装无需构建步骤；修改前端（`src/client/**`）后执行 `npm install`、`npm run build`，再用 `npm run check` 跑门禁、`npm test` 跑全量单测。本地调试建议在测试 Profile 的 `package.json` 中通过 `"@ztqing4agents/dsh-skill-panel": "link:/path/to/dsh-skill-panel"` 挂载，并在 `dsh.profile.bundles` 中注册该插件。维护者开工地图、常用命令与硬约束见 [AGENTS.md](AGENTS.md)。
 
-## 推荐技能
+## 相关推荐
 
-安装本插件后，可以通过「发现」或「＋ 添加技能」直接体验作者维护的工程规范类技能：
+同作者维护的 DeepSeek Harness 生态插件与工程技能：
 
-- **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)**（[GitHub 源码](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)）——一套面向开发文档的标准化编写与组织规范，帮助 Agent 输出结构清晰、风格一致的技术文档。
+- **[dsh-notify](https://github.com/Ztqing4Agents/dsh-notify)**（`@ztqing4agents/dsh-notify`）—— 为 DeepSeek Harness 提供原生桌面通知的插件，保留应用原生图标，支持审批、提问与回合结束提醒及点击回到会话。
+- **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)**（[GitHub 源码](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)）—— 面向开发文档的标准化编写与门禁规范技能，安装本插件后可在「发现」或「＋ 添加技能」中直接检索安装。
 
 ## 致谢
 

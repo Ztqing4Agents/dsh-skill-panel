@@ -67,11 +67,12 @@ More details (classification by source, scope of built-in switches, offline beha
 
 The repository ships a prebuilt `client.js`, so regular installation needs no build step; after changing the frontend (`src/client/**`), run `npm install`, `npm run build`, then `npm run check` for the gates and `npm test` for the full test suite. For local debugging, mount the plugin in a test profile's `package.json` via `"@ztqing4agents/dsh-skill-panel": "link:/path/to/dsh-skill-panel"` and register it in `dsh.profile.bundles`. The maintainer map, common commands, and hard rules live in [AGENTS.md](AGENTS.md).
 
-## Recommended skills
+## Related projects
 
-Once installed, try the author's engineering-standards skill directly from **Discover** or via **＋ Add skill**:
+DeepSeek Harness plugins and engineering skills maintained by the same author:
 
-- **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)** ([GitHub source](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)) — a standardized writing and organization guide for development docs that helps Agents produce clear, consistent technical documents.
+- **[dsh-notify](https://github.com/Ztqing4Agents/dsh-notify)** (`@ztqing4agents/dsh-notify`) — native OS desktop notifications for DeepSeek Harness that preserve the native app icon, alert on approvals, questions, and finished turns, and jump back to the session on click.
+- **[dev-docs-standards](https://skillhub.cn/skills/indiv-ztqing/dev-docs-standards)** ([GitHub source](https://github.com/Ztqing4Agents/Skills/tree/skill/dev-docs-standards)) — a standardized writing and gate guide for development docs; searchable and installable directly from **Discover** or **＋ Add skill** once this plugin is installed.
 
 ## Acknowledgements
 
