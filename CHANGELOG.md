@@ -6,6 +6,19 @@
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-29
+
+### Fixed
+
+- **更新弹窗生命周期**：修复「我的」页触发更新时弹窗秒关与「发现」页结算后弹窗提前卸载的问题，统一由多阶段更新弹窗接管生命周期，完成与失败态均停留至用户关闭。
+- **更新过程弹窗空白**：`market/update` 优先协商标准 SSE（`text/event-stream`，避开宿主 gzip 中间件缓冲并立即 `flushHeaders`），同时向后兼容 `application/x-ndjson` 与普通 JSON 响应；前端执行态首帧即刻展示第 1 步。
+- **圆形元素在宿主全局样式下变形**：修复圆形状态标与步骤圆点在宿主全局 `corner-shape: squircle` 下变形为圆角方块的问题，统一补齐 `corner-shape: round`；同步修正英文 `1 new versions` 单复数。
+
+### Changed
+
+- **详情页 Hero 与「版本信息」卡片对齐宿主 `plugin-manager`**：主按钮改为升级图标与「升级到 {version}」，移除标题行冗余的「可更新」徽章；版本卡补齐蓝底正圆下载图标、优先展示候选版本的「发布于 YYYY-MM-DD」、整块头部可点击与 hover 反馈、展开后灰底头部 + 原地「收起 ∧」+ `latest` 标签 + 底部「安装源 / 检查于」页脚，并对齐 `12px` 行距与 `15px` 栏标题。
+- **更新弹窗重构为双入口统一的原地多阶段流程**：「我的」与「发现」共用同一弹窗，按 `confirm → running → done / error` 流转。确认态改为居中版本跃迁横幅 + 轻量来源行 + 灰色说明正文；执行态按后端真实阶段流式逐行追加步骤；完成态实时刷新背景并停留至点击「完成」；失败态在弹窗内按真实错误码展示回滚 / 保留状态与失败步骤。
+
 ## [2.0.1] - 2026-12-27
 
 ### Fixed
@@ -237,7 +250,8 @@
 - **字节保真写入**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 的 `disable-model-invocation` 字段，完整保留原有换行符（CRLF/LF）、BOM 与行序。
 - **软链只读保护与边界提示**：符号链接引入的技能标记为「软链·只读」并禁用写操作；页脚统计并提示位于项目级或其他未扫描目录中的技能数量。
 
-[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.2.2...v1.3.0
