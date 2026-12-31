@@ -6,10 +6,12 @@
  * `app/runtime.ts` owns the toast notice that `marketInstallOk` also writes, so the
  * market action here only touches the market sub-state.
  */
-import { MARKET_DEFAULT_SOURCE, marketKeyOf, marketQueryKeyOf } from './model.ts';
+import {
+  MARKET_DEFAULT_BUILTINS, MARKET_DEFAULT_SOURCE, firstVisibleSourceId, marketKeyOf, marketQueryKeyOf,
+} from './model.ts';
 import type {
-  InstallSeat, InstalledRecord, MarketCategory, MarketDetail, MarketDetailData, MarketItem,
-  MarketSourceDescriptor, MarketSourceEntry, UpdateRunResult,
+  InstallSeat, InstalledRecord, MarketBuiltinEntry, MarketCategory, MarketDetail, MarketDetailData,
+  MarketItem, MarketSourceDescriptor, MarketSourceEntry, UpdateRunResult,
 } from '../../shared/types.ts';
 
 export type { MarketCategory, MarketSourceDescriptor } from '../../shared/types.ts';
@@ -83,13 +85,17 @@ export interface MarketSourcesFailure {
   params?: Record<string, string>;
 }
 
+/** Which index-source action is in flight, or null when the dialog is idle. */
+export type MarketSourcesBusy = 'add' | 'remove' | 'toggle' | null;
+
 /** The index-source dialog state. */
 export interface MarketSourcesUi {
   open: boolean;
   draft: string;
-  busy: boolean;
+  busy: MarketSourcesBusy;
   failure: MarketSourcesFailure | null;
   rows: MarketSourceEntry[];
+  builtins: MarketBuiltinEntry[];
 }
 
 /** Collaborators the market store takes from the composed store. */
@@ -184,7 +190,14 @@ export function initialMarket(): MarketState {
     installedDirty: false,
     scrollTop: 0,
     sourcesLoaded: false,
-    sourcesUi: { open: false, draft: '', busy: false, failure: null, rows: [] },
+    sourcesUi: {
+      open: false,
+      draft: '',
+      busy: null,
+      failure: null,
+      rows: [],
+      builtins: MARKET_DEFAULT_BUILTINS.map((entry) => ({ ...entry })),
+    },
     limits: { maxSources: 20, maxUrl: 512 },
   };
 }
@@ -749,11 +762,20 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
      * The dialog's row list arrived (or changed).
      * @param {MarketSourceEntry[]} rows - the custom sources.
      * @param {{maxSources?: number, maxUrl?: number}|null} [limits] - server limits.
+     * @param {MarketBuiltinEntry[]} [builtins] - the built-in visibility snapshot, when known.
      * @returns {void}
      */
-    marketSourcesRows: (rows: MarketSourceEntry[], limits?: { maxSources?: number; maxUrl?: number } | null) => {
+    marketSourcesRows: (
+      rows: MarketSourceEntry[],
+      limits?: { maxSources?: number; maxUrl?: number } | null,
+      builtins?: MarketBuiltinEntry[],
+    ) => {
       const patch: Partial<MarketState> = {
-        sourcesUi: { ...state.sourcesUi, rows: Array.isArray(rows) ? rows : [] },
+        sourcesUi: {
+          ...state.sourcesUi,
+          rows: Array.isArray(rows) ? rows : [],
+          ...(Array.isArray(builtins) ? { builtins } : {}),
+        },
       };
       if (limits !== undefined && limits !== null) {
         patch.limits = {
@@ -787,11 +809,11 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
     },
     /**
      * One add/remove request is in flight.
-     * @param {boolean} busy - whether the dialog is busy.
+     * @param {'add'|'remove'|'toggle'|null} busy - which action is in flight (`null` when idle).
      * @returns {void}
      */
-    marketSourcesBusy: (busy: boolean) => {
-      setMarket({ sourcesUi: { ...state.sourcesUi, busy: busy === true } });
+    marketSourcesBusy: (busy: MarketSourcesBusy) => {
+      setMarket({ sourcesUi: { ...state.sourcesUi, busy: busy === 'add' || busy === 'remove' || busy === 'toggle' ? busy : null } });
     },
     /**
      * Record (or clear) the dialog's inline failure.
@@ -831,8 +853,43 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
       });
     },
     /**
+     * One built-in source was hidden or shown.
+     *
+     * `builtins` is the new snapshot and `sources` the server-synchronised visible
+     * descriptors. When the current source was hidden, the selection falls to the first
+     * remaining visible source and the list reloads; otherwise nothing else changes.
+     * @param {string} id - the built-in source id.
+     * @param {boolean} hidden - the new hidden state.
+     * @param {MarketBuiltinEntry[]} builtins - the new built-in visibility snapshot.
+     * @param {MarketSourceDescriptor[]} sources - the visible descriptors after the change.
+     * @returns {void}
+     */
+    marketSourcesToggled: (
+      id: string,
+      hidden: boolean,
+      builtins: MarketBuiltinEntry[],
+      sources: MarketSourceDescriptor[],
+    ) => {
+      if (typeof id !== 'string' || id === '') return;
+      const nextBuiltins = Array.isArray(builtins) ? builtins : state.sourcesUi.builtins;
+      const nextSources = Array.isArray(sources) ? sources : state.sources;
+      const wasCurrentHidden = hidden === true && state.filters.source === id;
+      setMarket({
+        sources: nextSources,
+        sourcesUi: { ...state.sourcesUi, builtins: nextBuiltins },
+        ...(wasCurrentHidden
+          ? {
+            filters: { source: firstVisibleSourceId(nextSources), category: null, sort: 'recommended' },
+            detail: null,
+            categoriesLoading: true,
+            ...clearedPaging(state),
+          }
+          : {}),
+      });
+    },
+    /**
      * One source was removed: the row and descriptor disappear; if it was the current
-     * source the selection falls back to "all sources".
+     * source the selection falls back to the first visible source.
      * @param {string} id - the removed source id.
      * @returns {void}
      */
@@ -846,7 +903,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
         sourcesUi: { ...state.sourcesUi, rows },
         ...(wasCurrent
           ? {
-            filters: { source: MARKET_DEFAULT_SOURCE, category: null, sort: 'recommended' },
+            filters: { source: firstVisibleSourceId(sources), category: null, sort: 'recommended' },
             detail: null,
             categoriesLoading: true,
             ...clearedPaging(state),

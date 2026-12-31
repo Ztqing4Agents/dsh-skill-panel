@@ -122,7 +122,7 @@ test('errors：RouteError 缺省 status 先查 SHARED_STATUS 再查 WRITE_STATUS
   assert.equal(routeError('E_NOT_FOUND', 'x').status, 500, '不在两张表的码仍回落 500（调用方须显式给 404）');
 });
 
-test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 31 键且含全部共享码', () => {
+test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 36 键且含全部共享码', () => {
   assert.deepEqual({ ...SHARED_STATUS }, {
     E_BAD_REQUEST: 400,
     E_ALREADY_INSTALLED: 409,
@@ -132,7 +132,7 @@ test('errors：SHARED_STATUS 恰好 7 个共享码；MARKET_STATUS 31 键且含�
     E_INSTALL_IO: 500,
     E_INTERNAL: 500,
   }, 'SHARED_STATUS 只放两面共有码');
-  assert.equal(Object.keys(MARKET_STATUS).length, 31, 'MARKET_STATUS 31 键（20 个既有码 + 11 个 E_SOURCE_*）');
+  assert.equal(Object.keys(MARKET_STATUS).length, 36, 'MARKET_STATUS 36 键（20 个既有码 + 16 个 E_SOURCE_*）');
   for (const [code, status] of Object.entries(SHARED_STATUS)) {
     assert.equal(MARKET_STATUS[code], status, `MARKET_STATUS 继承 ${code} ⇒ ${status}`);
   }

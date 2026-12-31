@@ -67,7 +67,7 @@ test('K29 四档排序是白名单：recommended/updated/downloads/stars，缺�
   assertBadQuery(() => parseListQuery({ source: 'skillhub', sort: 'Recommended' }), '大小写不宽容');
 });
 
-test('K94 范围轴：source 可缺省（= all），三值白名单映射到上游参数', () => {
+test('K94 范围轴：source 缺省由调用方给 defaultScope（不再有 all）；all 与空串一律 400', () => {
   const plain = parseListQuery({ source: 'skillhub' });
   assert.equal(plain.scope, 'skillhub', 'skillhub 被接受');
   assert.equal(plain.sourceParam, 'community', 'SkillHub 这一档问的是 community');
@@ -77,10 +77,13 @@ test('K94 范围轴：source 可缺省（= all），三值白名单映射到上�
     { scope: 'clawhub', sourceParam: 'clawhub' },
     'ClawHub 这一档问的是 clawhub',
   );
-  for (const params of [{}, { source: '' }, { source: 'all' }]) {
-    const query = parseListQuery(params);
-    assert.equal(query.scope, 'all', `${JSON.stringify(params)} ⇒ all（站点「所有来源」就是不传参数）`);
-    assert.equal(query.sourceParam, null, `${JSON.stringify(params)} 的上游不带 source`);
+  // 缺省 source：由路线传入的首可见源决出；没有 defaultScope 时是 400。
+  assert.equal(parseListQuery({}, { defaultScope: 'skillhub' }).scope, 'skillhub', '缺省取 defaultScope');
+  assert.equal(parseListQuery({ source: '' }, { defaultScope: 'clawhub' }).scope, 'clawhub', '空串等同缺省');
+  assertBadQuery(() => parseListQuery({}), '缺 source 且无 defaultScope');
+  assertBadQuery(() => parseListQuery({ source: 'all' }), 'source=all 不再是 scope');
+  for (const source of ['all', 'ALL', ' all ']) {
+    assertBadQuery(() => parseListQuery({ source }), `source=${JSON.stringify(source)}`);
   }
   for (const source of ['bogus', 'SkillHub', 'skill hub', '-x', 'x'.repeat(33), 'community']) {
     assertBadQuery(() => parseListQuery({ source }), `source=${JSON.stringify(source)}`);
@@ -234,7 +237,7 @@ test('K97 四档排序映射到上游参数，可与分类和 source 组合', ()
   }
   // The site's own order: score first, and the panel's default is that first item.
   assert.equal(SORTS.has('recommended'), true, 'recommended 仍在白名单里');
-  assertBadQuery(() => parseListQuery({ source: 'all', sort: 'rating' }), '未知 sort');
+  assertBadQuery(() => parseListQuery({ source: 'skillhub', sort: 'rating' }), '未知 sort');
 });
 
 test('K97 三个筛选参数同时在 URL 里：scope 的 source、category、sort 互不覆盖', () => {
@@ -254,19 +257,19 @@ test('K97 三个筛选参数同时在 URL 里：scope 的 source、category、so
   assert.equal(url.searchParams.get('order'), 'desc', '方向在');
   assert.equal(url.searchParams.get('pageSize'), '6', '页大小在');
 
-  const allQuery = parseListQuery({ category: 'ai-agent', sort: 'stars' });
+  const allQuery = parseListQuery({ source: 'skillhub', category: 'ai-agent', sort: 'stars' });
   const allUrl = buildUrl('https://api.skillhub.cn', '/api/skills', {
     page: 1,
     ...(allQuery.sourceParam === null ? {} : { source: allQuery.sourceParam }),
     ...SORT_PARAMS[allQuery.sort],
     category: allQuery.category,
   });
-  assert.equal(new URL(allUrl).searchParams.get('source'), null, 'all 这一档不带 source（= 站点的所有来源）');
+  assert.equal(new URL(allUrl).searchParams.get('source'), 'community', 'skillhub 这一档带 source=community');
 });
 
 test('K94 范围轴的其余边界：大小写、空白、enterprise 都不是 scope，且与身份轴互不相交', () => {
   // Fail closed: the upstream's own value (`community`) is not a scope either - only the
-  // three ids the menu draws are, and the identity whitelist is a different set.
+  // two ids the menu draws are, and the identity whitelist is a different set.
   for (const [source, hint] of [
     ['ALL', '大写不等于 all'],
     ['SkillHub', '标签名不是机器值'],
@@ -279,9 +282,11 @@ test('K94 范围轴的其余边界：大小写、空白、enterprise 都不是 s
   }
 
   // The two sets are disjoint on purpose: a value in one must never leak into the other.
-  assert.deepEqual([...SCOPES_OF_LIST], ['all', 'skillhub', 'clawhub'], '范围轴恰好三值');
+  assert.deepEqual([...SCOPES_OF_LIST], ['skillhub', 'clawhub'], '范围轴恰好两值（all 已下线）');
   assert.deepEqual([...SOURCE_IDS], ['skillhub', 'clawhub'], '身份轴恰好两值');
-  assert.equal(SCOPES_OF_LIST.has('all') && SOURCE_IDS.has('all'), false, 'all 只在范围轴里');
+  assert.equal(SCOPES_OF_LIST.has('all'), false, 'all 不在范围轴里');
+  assert.equal(SOURCE_IDS.has('all'), false, 'all 不在身份轴里');
+  assert.equal(SCOPE_PARAM.all, undefined, 'SCOPE_PARAM 也没有 all 这一档');
   for (const id of SOURCE_IDS) {
     assert.equal(SCOPES_OF_LIST.has(id), true, `${id} 同时是范围轴的一档（两轴用同一组词，语义不同）`);
   }

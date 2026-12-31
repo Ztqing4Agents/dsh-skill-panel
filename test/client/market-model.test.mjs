@@ -4,7 +4,8 @@
  * Contract: docs/contracts/data-model.md (`mergeBatches` interleave / yield /
  * dedupe / stable order, the pure-function inventory) and docs/contracts/backend-api.md
  * (short pages, missing versions); case ids K37, K98 (scopes, sorts, and what a
- * scope change restarts).
+ * scope change restarts), K214 (Phase 2: the first-visible fallback, source selection
+ * membership, the built-in visibility floor and the new sources error keys).
  *
  * The one rule that earns its own test: "is there another page" is `next === null`,
  * never "did this page have fewer rows than I asked for". ClawHub answers one row to
@@ -13,6 +14,10 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { ROOT } from '../helpers/ssr.mjs';
 
 import {
   MARKET_FALLBACK_SOURCES,
@@ -20,6 +25,7 @@ import {
   MARKET_SORTS,
   MARKET_STAT_SLOTS,
   MARKET_DEFAULT_SOURCE,
+  canHideBuiltin,
   authorTextOf,
   categoryLabelOf,
   claimRecordOf,
@@ -27,6 +33,7 @@ import {
   countText,
   detailFacts,
   emptyKindOf,
+  firstVisibleSourceId,
   installViewOf,
   localeIsEnglish,
   marketKeyOf,
@@ -39,9 +46,13 @@ import {
   reasonKeyOf,
   sourceDescriptors,
   sourceLabelOf,
+  sourceSelectable,
+  sourcesErrorKeyOf,
   statSegments,
   updateFailKeyOf,
+  visibleBuiltinCount,
   visibleCategories,
+  visibleDescriptorsOf,
 } from '../../src/client/domains/market/model.ts';
 import { createStore } from '../../src/client/app/runtime.ts';
 
@@ -265,7 +276,7 @@ test('K37 next=null 就是到底：page.status 变 done，pagedSources 为空', 
   const store = createStore();
   store.actions.marketListLoading();
   store.actions.marketPageAppended({
-    pages: [{ sourceId: 'all', page: { items: [item({ id: 'skillhub:ake:a' })], next: null } }],
+    pages: [{ sourceId: 'skillhub', page: { items: [item({ id: 'skillhub:ake:a' })], next: null } }],
     merged: [item({ id: 'skillhub:ake:a' })],
   });
   const market = store.getSnapshot().market;
@@ -413,11 +424,17 @@ test('K37 emptyKindOf：只有 ready 且真的空才判空态，且区分为搜�
   assert.equal(emptyKindOf({ ...base, page: { status: 'loading' } }), null, '追加加载中不判空');
   assert.equal(emptyKindOf({ ...base, listStatus: 'error' }), null, '失败态不判空');
   assert.equal(emptyKindOf({ ...base, keyword: '  ' }), 'source', '纯空白的关键词不算搜索');
-  // U8: under "all sources" there is no such thing as "this source is empty".
+  // Phase 2 removed the "all sources" scope: every empty list without a filter is one
+  // source's emptiness - there is no longer a scope where "empty" means something else.
   assert.equal(
-    emptyKindOf({ ...base, filters: { source: 'all', category: null } }),
-    null,
-    'all 下不判「该来源为空」（整站都没东西才空，那是另一句话）',
+    emptyKindOf({ ...base, filters: { source: 'skillhub', category: null } }),
+    'source',
+    'skillhub 档空列表也报「该来源为空」（all 档已下线）',
+  );
+  assert.equal(
+    emptyKindOf({ ...base, filters: { source: 'src-0123456789ab', category: null } }),
+    'source',
+    '自定义源的空列表同样是「该来源为空」',
   );
 });
 
@@ -523,11 +540,10 @@ test('K79 ratingTextOf：恒一位小数、恒用点，不依赖 locale', () => 
 test('K37 visibleCategories：三个 scope 都有 chips，bootstrap 失败时给说明，空表静默隐藏', () => {
   const categories = [{ key: 'dev-tools', name: '开发工具', nameEn: 'Dev tools' }];
   const sources = [
-    { id: 'all', hasCategories: true },
     { id: 'skillhub', hasCategories: true },
     { id: 'clawhub', hasCategories: true },
   ];
-  for (const scope of ['all', 'skillhub', 'clawhub']) {
+  for (const scope of ['skillhub', 'clawhub']) {
     assert.deepEqual(
       visibleCategories({ filters: { source: scope }, sources, categories, categoriesOk: true }),
       { visible: true, unavailable: false, items: categories },
@@ -552,7 +568,7 @@ test('K37 visibleCategories：三个 scope 都有 chips，bootstrap 失败时给
   assert.deepEqual(
     visibleCategories({ filters: {}, sources, categories, categoriesOk: true }),
     { visible: true, unavailable: false, items: categories },
-    '缺省 scope（all）也有分类行',
+    '缺省 scope（skillhub）也有分类行',
   );
   assert.deepEqual(
     visibleCategories({ filters: { source: 'a-third-source' }, sources: [], categories, categoriesOk: true }),
@@ -653,14 +669,14 @@ test('K55 单源语义：市场一次只问一个源，缺省就是 MARKET_DEFAU
     { id: 'skillhub', hasCategories: true },
     { id: 'clawhub', hasCategories: false },
   ];
-  assert.equal(MARKET_DEFAULT_SOURCE, 'all', '默认是「所有来源」（与站点一致）');
-  assert.deepEqual(queriedSources({ sources, filters: {} }), ['all'], '缺省 ⇒ 问所有来源');
+  assert.equal(MARKET_DEFAULT_SOURCE, 'skillhub', '默认是第一档内置源 SkillHub（all 已下线）');
+  assert.deepEqual(queriedSources({ sources, filters: {} }), ['skillhub'], '缺省 ⇒ 问 SkillHub');
   assert.deepEqual(queriedSources({ sources, filters: { source: 'clawhub' } }), ['clawhub'], '选中哪个就只问哪个');
   assert.deepEqual(queriedSources({ sources: [], filters: { source: 'clawhub' } }), ['clawhub'], 'bootstrap 未答时也照用户选的问');
   assert.deepEqual(
-    queriedSources({ sources, filters: { source: 'all' } }),
-    ['all'],
-    'all 是一个 scope（路由据此不传上游 source），仍是一次请求，不是扇出',
+    queriedSources({ sources, filters: { source: 'src-0123456789ab' } }),
+    ['src-0123456789ab'],
+    '自定义源也是一个 scope，一次请求，不是扇出',
   );
   assert.deepEqual(
     pagedSources({ sources, filters: { source: 'skillhub' }, cursors: { skillhub: 'c2', clawhub: null } }),
@@ -682,20 +698,21 @@ test('K55 单源语义：市场一次只问一个源，缺省就是 MARKET_DEFAU
 test('K37 sourceDescriptors / sourceLabelOf / reasonKeyOf / marketKeyOf 的口径', () => {
   assert.deepEqual(
     sourceDescriptors({ sources: [] }).map((source) => source.id),
-    ['all', 'skillhub', 'clawhub'],
-    'bootstrap 未答时回落到内置三个 scope',
+    ['skillhub', 'clawhub'],
+    'bootstrap 未答时回落到内置两个 scope',
   );
-  assert.equal(MARKET_FALLBACK_SOURCES.length, 3, '内置兜底恰好三个 scope');
+  assert.equal(MARKET_FALLBACK_SOURCES.length, 2, '内置兜底恰好两个 scope');
   assert.deepEqual(
     MARKET_FALLBACK_SOURCES.map((source) => source.labelKey),
-    ['market.source.all', 'market.source.skillhub', 'market.source.clawhub'],
+    ['market.source.skillhub', 'market.source.clawhub'],
     '兜底描述符也带 i18n 键（文案不在代码里）',
   );
   assert.deepEqual(
     MARKET_FALLBACK_SOURCES.map((source) => source.hasCategories),
-    [true, true, true],
-    '三个 scope 都有分类表，兜底时不闪',
+    [true, true],
+    '两个 scope 都有分类表，兜底时不闪',
   );
+  assert.equal(MARKET_FALLBACK_SOURCES.some((source) => source.id === 'all'), false, '兜底里没有 all（已下线）');
   assert.equal(sourceLabelOf('clawhub', t), 'market.source.clawhub', '来源名走字典键');
   assert.deepEqual(MARKET_SORTS, ['recommended', 'updated', 'downloads', 'stars'], '四档排序与路由白名单一致');
   assert.equal(reasonKeyOf('E_ALREADY_INSTALLED'), 'error.E_ALREADY_INSTALLED', '市场错误码有自己的文案键');
@@ -726,18 +743,18 @@ test('K37 detailFacts：六行固定顺序，未知就说未知，installTo 用�
   }
 });
 
-test('K98 客户端三 scope + 四排序：默认 all，三个 scope 都有 chips，切 scope 只清分页并等计数', () => {
-  assert.equal(MARKET_DEFAULT_SOURCE, 'all', '默认 scope 是「所有来源」');
+test('K98 客户端两 scope + 四排序：默认 skillhub，两个 scope 都有 chips，切 scope 只清分页并等计数', () => {
+  assert.equal(MARKET_DEFAULT_SOURCE, 'skillhub', '默认 scope 是第一档内置源');
   assert.deepEqual(MARKET_SORTS, ['recommended', 'updated', 'downloads', 'stars'], '四档排序');
   assert.deepEqual(
     MARKET_FALLBACK_SOURCES.map((source) => [source.id, source.hasCategories]),
-    [['all', true], ['skillhub', true], ['clawhub', true]],
-    '三个 scope 都有分类表（ClawHub 不再是例外）',
+    [['skillhub', true], ['clawhub', true]],
+    '两个 scope 都有分类表（ClawHub 不再是例外）',
   );
 
   const categories = [{ key: 'ai-agent', name: 'AI Agent', count: 23193 }];
   const sources = MARKET_FALLBACK_SOURCES.map((source) => ({ ...source }));
-  for (const scope of ['all', 'skillhub', 'clawhub']) {
+  for (const scope of ['skillhub', 'clawhub']) {
     const row = visibleCategories({ filters: { source: scope }, sources, categories, categoriesOk: true });
     assert.equal(row.visible, true, `${scope} 下 chips 行在`);
     assert.equal(row.items.length, 1, `${scope} 下拿到分类表`);
@@ -747,11 +764,11 @@ test('K98 客户端三 scope + 四排序：默认 all，三个 scope 都有 chip
   // replaced when the new scope's answer lands.
   const store = createStore();
   store.actions.marketPageAppended({
-    pages: [{ sourceId: 'all', page: { items: [item({ id: 'skillhub:ake:a' })], next: 'c2' } }],
+    pages: [{ sourceId: 'skillhub', page: { items: [item({ id: 'skillhub:ake:a' })], next: 'c2' } }],
     merged: [item({ id: 'skillhub:ake:a' })],
   });
-  store.actions.marketBootReady({ source: 'all', sources, categories, categoriesOk: true, total: 23193, countsOk: true });
-  assert.equal(store.getSnapshot().market.bootScope, 'all', '记下这份数字属于哪一档');
+  store.actions.marketBootReady({ source: 'skillhub', sources, categories, categoriesOk: true, total: 23193, countsOk: true });
+  assert.equal(store.getSnapshot().market.bootScope, 'skillhub', '记下这份数字属于哪一档');
   store.actions.marketDetailOpen(item({ id: 'skillhub:ake:a' }));
   const beforeFilter = store.getSnapshot().market;
   store.actions.marketSetFilter({ source: 'clawhub' });
@@ -766,27 +783,27 @@ test('K98 客户端三 scope + 四排序：默认 all，三个 scope 都有 chip
   assert.equal(after.pages, 0, '切 scope 分页归零');
   assert.equal(after.detail, null, '切 scope 关详情');
   assert.equal(after.categoriesLoading, true, '切 scope 补拉计数（面板据此换一份 chips 数字）');
-  assert.equal(after.bootScope, 'all', '新数字还没到，bootScope 仍是旧的（面板据此补一次 bootstrap）');
+  assert.equal(after.bootScope, 'skillhub', '新数字还没到，bootScope 仍是旧的（面板据此补一次 bootstrap）');
   store.actions.marketBootReady({ source: 'clawhub', sources, categories, categoriesOk: true, total: 13048, countsOk: true });
   assert.equal(store.getSnapshot().market.bootScope, 'clawhub', '新 scope 的数字到了就换 bootScope');
   assert.equal(store.getSnapshot().market.categoriesLoading, false, '计数到位后停下');
   assert.equal(store.getSnapshot().market.total, 13048, 'total 也跟着换');
 });
 
-test('K98 all 档的空态语义与换 scope 的过渡：空列表不当「来源为空」，卡片留在屏上', () => {
+test('K98 去 all 档后的空态语义与换 scope 的过渡：空列表恒「来源为空」，卡片留在屏上', () => {
   const base = {
     listStatus: 'ready',
     items: [],
     page: { status: 'done' },
     keyword: '',
-    filters: { source: 'all', category: null, sort: 'recommended' },
+    filters: { source: 'skillhub', category: null, sort: 'recommended' },
   };
-  assert.equal(emptyKindOf(base), null, 'all 档空列表不报「这个来源没有技能」（整站空是另一句话）');
-  assert.equal(emptyKindOf({ ...base, filters: { ...base.filters, source: 'skillhub' } }), 'source', '选了单源时才有「来源为空」');
+  assert.equal(emptyKindOf(base), 'source', '每一档空列表都报「这个来源没有技能」（all 档已下线）');
+  assert.equal(emptyKindOf({ ...base, filters: { ...base.filters, source: 'clawhub' } }), 'source', '换一档也是一样');
   assert.equal(
     emptyKindOf({ ...base, keyword: 'nothing' }),
     'search',
-    '关键词优先于来源（all 档也一样）',
+    '关键词优先于来源',
   );
   assert.equal(
     emptyKindOf({ ...base, filters: { ...base.filters, category: 'dev-tools' } }),
@@ -798,8 +815,8 @@ test('K98 all 档的空态语义与换 scope 的过渡：空列表不当「来�
   // A scope change while cards are on screen: the cards stay, only the chips go to skeleton.
   const store = createStore();
   const seeded = [item({ id: 'skillhub:ake:a' }), item({ id: 'clawhub:ivangdavila:design' })];
-  store.actions.marketPageAppended({ pages: [{ sourceId: 'all', page: { items: seeded, next: 'c2' } }], merged: seeded });
-  store.actions.marketBootReady({ source: 'all', sources: MARKET_FALLBACK_SOURCES.map((s) => ({ ...s })), categories: [], categoriesOk: true, total: 224219, countsOk: true });
+  store.actions.marketPageAppended({ pages: [{ sourceId: 'skillhub', page: { items: seeded, next: 'c2' } }], merged: seeded });
+  store.actions.marketBootReady({ source: 'skillhub', sources: MARKET_FALLBACK_SOURCES.map((s) => ({ ...s })), categories: [], categoriesOk: true, total: 224219, countsOk: true });
   store.actions.marketBootLoading();
   assert.equal(store.getSnapshot().market.boot, 'ready', '换 scope 的 bootstrap 不把整页打回骨架');
   assert.equal(store.getSnapshot().market.categoriesLoading, true, '只有 chips 进骨架');
@@ -808,9 +825,9 @@ test('K98 all 档的空态语义与换 scope 的过渡：空列表不当「来�
   // A late answer for the scope the user already left is detectable: bootScope stops
   // matching filters.source, and the panel's effect re-boots on that mismatch.
   store.actions.marketSetFilter({ source: 'clawhub' });
-  store.actions.marketBootReady({ source: 'all', sources: [], categories: [], categoriesOk: true, total: 224219, countsOk: true });
+  store.actions.marketBootReady({ source: 'skillhub', sources: [], categories: [], categoriesOk: true, total: 224219, countsOk: true });
   const stale = store.getSnapshot().market;
-  assert.equal(stale.bootScope, 'all', '这份数字属于 all');
+  assert.equal(stale.bootScope, 'skillhub', '这份数字属于 skillhub');
   assert.notEqual(stale.bootScope, stale.filters.source, '与当前 scope 不一致（面板据此再补一次 bootstrap）');
   store.actions.marketBootReady({ source: 'clawhub', sources: [], categories: [], categoriesOk: true, total: 63381, countsOk: true });
   assert.equal(store.getSnapshot().market.bootScope, 'clawhub', '正确那一档到了就对齐');
@@ -853,4 +870,110 @@ test('K171 claimRecordOf：同 slug 不同命名空间不再互认（claims 的�
   // ⑤ 精确键永远优先（键公式没变的那一张）。
   const exactOnly = { installed: { 'clawhub:someone-else:find-skills': record }, claims: {}, claimsById: {} };
   assert.equal(claimRecordOf(exactOnly, other), record, '精确键命中时不再看两张表');
+});
+
+/* ------------------------------- v2.1.0 Phase 2 · 去 all / 内置源可见性（K214） */
+
+test('K214 firstVisibleSourceId：取首个可用 id，空表回落到 fallback', () => {
+  const sources = [{ id: 'clawhub' }, { id: 'src-0123456789ab' }];
+  assert.equal(firstVisibleSourceId(sources), 'clawhub', '取首个 id');
+  assert.equal(firstVisibleSourceId([], 'clawhub'), 'clawhub', '空表回落到 fallback');
+  assert.equal(firstVisibleSourceId(null), MARKET_DEFAULT_SOURCE, 'null 用默认 fallback（skillhub）');
+  assert.equal(firstVisibleSourceId([{ id: '' }, { id: 'clawhub' }]), 'clawhub', '空 id 跳过');
+  assert.equal(firstVisibleSourceId([{ label: 'no id' }]), MARKET_DEFAULT_SOURCE, '没有 id 的项被跳过');
+});
+
+test('K214 sourceSelectable：只认可见描述符里出现过的 id', () => {
+  const sources = [{ id: 'skillhub' }, { id: 'src-0123456789ab' }];
+  assert.equal(sourceSelectable('skillhub', sources), true, '在列表里 ⇒ true');
+  assert.equal(sourceSelectable('src-0123456789ab', sources), true, '自定义源同样可选');
+  assert.equal(sourceSelectable('clawhub', sources), false, '被隐藏/删掉的源不可选');
+  for (const [id, hint] of [['', '空串'], [null, 'null'], [undefined, 'undefined'], [42, '数字']]) {
+    assert.equal(sourceSelectable(id, sources), false, `${hint} ⇒ false`);
+  }
+  assert.equal(sourceSelectable('skillhub', null), false, '非数组来源 ⇒ false');
+});
+
+test('K214 visibleBuiltinCount / canHideBuiltin：可见内置源数与「至少保留一个」的地板', () => {
+  const both = [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }];
+  const one = [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: true }];
+  const none = [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: true }];
+  assert.equal(visibleBuiltinCount(both), 2, '两个都可见 ⇒ 2');
+  assert.equal(visibleBuiltinCount(one), 1, '一个隐藏 ⇒ 1');
+  assert.equal(visibleBuiltinCount(none), 0, '全隐藏 ⇒ 0');
+  assert.equal(visibleBuiltinCount(null), 0, '非数组 ⇒ 0');
+
+  assert.equal(canHideBuiltin(both, 0, 'skillhub'), true, '两个都可见、无自定义源 ⇒ 还能隐藏一个');
+  assert.equal(canHideBuiltin(one, 0, 'skillhub'), false, '只剩它一个可见 ⇒ 不可隐藏');
+  assert.equal(canHideBuiltin(one, 0, 'clawhub'), true, '已经隐藏的那只 ⇒ 恒可点（显示允许）');
+  assert.equal(canHideBuiltin(one, 1, 'skillhub'), true, '有自定义源兜底 ⇒ 可以隐藏最后一个内置源');
+  assert.equal(canHideBuiltin(none, 1, 'skillhub'), true, '已隐藏的源永远可点');
+  assert.equal(canHideBuiltin(both, -3, 'skillhub'), false, '负数自定义源不成立 ⇒ 按 0 算，不可隐藏');
+});
+
+test('K214 visibleDescriptorsOf：隐藏内置源从列表移除、显示回到固定槽、自定义源保持添加序', () => {
+  const sources = [
+    { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
+    { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
+    { id: 'src-0123456789ab', label: 'acme/skills', custom: true, hasCategories: false, packageKind: 'files' },
+  ];
+  assert.deepEqual(
+    visibleDescriptorsOf(sources, [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }]).map((source) => source.id),
+    ['skillhub', 'clawhub', 'src-0123456789ab'],
+    '两个都可见：内置在前、自定义在后',
+  );
+  assert.deepEqual(
+    visibleDescriptorsOf(sources, [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: false }]).map((source) => source.id),
+    ['clawhub', 'src-0123456789ab'],
+    '隐藏 skillhub：它从列表里消失',
+  );
+  assert.deepEqual(
+    visibleDescriptorsOf(sources, [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: true }]).map((source) => source.id),
+    ['src-0123456789ab'],
+    '全隐藏内置源：只剩自定义源',
+  );
+  // Showing a built-in again puts it back in its fixed first slot.
+  assert.deepEqual(
+    visibleDescriptorsOf(
+      visibleDescriptorsOf(sources, [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: false }]),
+      [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }],
+    ).map((source) => source.id),
+    ['skillhub', 'clawhub', 'src-0123456789ab'],
+    '再显示 skillhub ⇒ 回到第一个槽位',
+  );
+  assert.deepEqual(visibleDescriptorsOf(null, null).map((source) => source.id), [...MARKET_FALLBACK_SOURCES].map((source) => source.id), '没有输入 ⇒ 两个内置兜底');
+});
+
+test('K214 sourcesErrorKeyOf：五个新码与两个 JSON 复用码各有自己的文案键', () => {
+  for (const [code, key] of [
+    ['E_SOURCE_LAST_VISIBLE', 'market.sources.errorLastVisible'],
+    ['E_SOURCE_INDEX_INVALID', 'market.sources.errorJsonIndex'],
+    ['E_SOURCE_INDEX_EMPTY', 'market.sources.errorJsonArchive'],
+    ['E_SOURCE_TOO_LARGE', 'market.sources.errorJsonTooLarge'],
+    ['E_SOURCE_REDIRECT', 'market.sources.errorJsonRedirect'],
+    ['E_SOURCE_TIMEOUT', 'market.sources.errorJsonTimeout'],
+    ['E_PACKAGE_INVALID', 'market.sources.errorJsonSha'],
+    ['E_SOURCE_PRIVATE_ADDRESS', 'market.sources.errorPrivate'],
+    ['E_SOURCE_INPUT_INVALID', 'market.sources.errorInvalid'],
+    ['E_SOURCE_DUPLICATE', 'market.sources.errorDuplicate'],
+    ['E_SOURCE_LIMIT', 'market.sources.errorLimit'],
+  ]) {
+    assert.equal(sourcesErrorKeyOf(code), key, `${code} ⇒ ${key}`);
+  }
+  assert.equal(sourcesErrorKeyOf('E_WHATEVER'), 'market.sources.errorSave', '陌生态落到通用保存失败键');
+  assert.equal(sourcesErrorKeyOf(null), 'market.sources.errorSave', '非字符串同样落通用键');
+
+  // Every key the mapper can return must exist in both dictionaries.
+  const zh = JSON.parse(readFileSync(join(ROOT, 'locale', 'zh.json'), 'utf8'));
+  const en = JSON.parse(readFileSync(join(ROOT, 'locale', 'en.json'), 'utf8'));
+  for (const code of [
+    'E_SOURCE_INPUT_INVALID', 'E_SOURCE_SCHEME_FORBIDDEN', 'E_SOURCE_PRIVATE_ADDRESS', 'E_SOURCE_NOT_GIT',
+    'E_SOURCE_DUPLICATE', 'E_SOURCE_LIMIT', 'E_SOURCE_UNREACHABLE', 'E_SOURCE_EMPTY', 'E_SOURCE_NOT_FOUND',
+    'E_SOURCE_GONE', 'E_SOURCE_SAVE_FAILED', 'E_SOURCE_LAST_VISIBLE', 'E_SOURCE_INDEX_INVALID',
+    'E_SOURCE_INDEX_EMPTY', 'E_SOURCE_TOO_LARGE', 'E_SOURCE_REDIRECT', 'E_SOURCE_TIMEOUT', 'E_PACKAGE_INVALID',
+  ]) {
+    const key = sourcesErrorKeyOf(code);
+    assert.equal(typeof zh[key], 'string', `zh 有 ${key}`);
+    assert.equal(typeof en[key], 'string', `en 有 ${key}`);
+  }
 });

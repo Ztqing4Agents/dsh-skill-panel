@@ -71,6 +71,7 @@ async function waitFor(predicate, hint) {
 function fakeSource(options = {}) {
   const files = options.files ?? { 'SKILL.md': skillText('dev-god') };
   const calls = [];
+  const planCalls = [];
   const meta = options.meta === undefined ? null : options.meta;
   const metaBytes = options.metaBytes === undefined ? undefined : options.metaBytes;
   return {
@@ -78,13 +79,23 @@ function fakeSource(options = {}) {
     labelKey: `market.source.${SOURCE}`,
     caps: { search: false, paged: false, categories: false, package: 'files' },
     calls,
+    planCalls,
     /**
      * Return the package manifest.
+     * @param {object} ref - the request reference.
+     * @param {object} io - the upstream client.
+     * @param {{now?: Function, update?: boolean}} [planOptions] - install/update strictness.
      * @returns {Promise<object>} SourcePlan.
      */
-    async plan() {
+    async plan(ref, io, planOptions = {}) {
+      planCalls.push({ ref, options: planOptions });
       if (options.fail?.at === 'plan') {
         throw Object.assign(new Error('upstream said no'), { code: options.fail.code });
+      }
+      // Mirror the real adapters: only `update === true` refuses a version mismatch.
+      if (planOptions.update === true && options.strictVersion !== false
+        && typeof ref?.version === 'string' && ref.version !== '' && ref.version !== (options.version ?? '1.0.0')) {
+        throw Object.assign(new Error('version mismatch'), { code: 'E_PACKAGE_INVALID' });
       }
       const plan = {
         version: options.version ?? '1.0.0',
@@ -1281,6 +1292,54 @@ test('K175 包不自带 `_meta.json` 更新：目标目录里已有的上游键�
       [...new Set(['ownerId', 'publishedAt', ...OWN_KEYS])].sort(),
       '顶层 = 继承来的两个上游键 ∪ 我们刚写的八个键');
     assert.equal(meta.version, '2.0.0', '我们自己的 version 是新装的版本');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+/* ------------------------------- v2.1.0 Phase 2 · A2 停留超 TTL 安装不误报（K218） */
+
+test('K218 install 传 plan options {now, update:false}：请求版本过期也安装缓存最新版', async () => {
+  const source = fakeSource({ version: '2.0.0', files: { 'SKILL.md': skillText('dev-god') } });
+  const card = await rig(source);
+  try {
+    // The dialog still carries the old version 1.0.0 (the page sat past the TTL).
+    const result = await card.install({ ...REF, version: '1.0.0' });
+    assert.equal(result.version, '2.0.0', '安装落的是缓存最新版（2.0.0），不是请求里的旧版本');
+    assert.equal(source.planCalls.length, 1, 'plan 被调一次');
+    const call = source.planCalls[0];
+    assert.equal(call.options.update, false, 'install 传 update:false');
+    assert.equal(typeof call.options.now, 'function', 'plan 拿到注入的 now');
+    assert.equal(call.ref.version, '1.0.0', '请求版本照原样传给 plan（由适配器决定严不严）');
+  } finally {
+    await card.cleanup();
+  }
+});
+
+test('K218 update 传 plan options {now, update:true}：版本不符仍 E_PACKAGE_INVALID', async () => {
+  const v1 = fakeSource({ files: { 'SKILL.md': skillText('dev-god') } });
+  const card = await rig(v1);
+  try {
+    const installed = await card.install(REF);
+    const v2 = fakeSource({ version: '2.0.0', files: { 'SKILL.md': skillText('dev-god', 'v2 body') } });
+    card.useSource(v2);
+
+    // A request naming 1.0.0 while the cache says 2.0.0: update is strict, the plan refuses.
+    await assert.rejects(
+      card.update({ ...UPDATE_REF, version: '1.0.0' }, installed.path),
+      (error) => error?.code === 'E_PACKAGE_INVALID',
+      'update 时版本不符 ⇒ E_PACKAGE_INVALID',
+    );
+    const updateCall = v2.planCalls.at(-1);
+    assert.equal(updateCall.options.update, true, 'update 的 plan 收到 update:true');
+    assert.equal(typeof updateCall.options.now, 'function', 'plan 也收到 now');
+    assert.equal(updateCall.ref.version, '1.0.0', '请求版本原样传递');
+
+    // The same strict flag is what lets the matching version through.
+    const target = await card.update({ ...UPDATE_REF, version: '2.0.0' }, installed.path);
+    assert.equal(target.version, '2.0.0', '版本一致时 update 成功');
+    const successCall = v2.planCalls.at(-1);
+    assert.equal(successCall.options.update, true, '成功那次也是 update:true');
   } finally {
     await card.cleanup();
   }

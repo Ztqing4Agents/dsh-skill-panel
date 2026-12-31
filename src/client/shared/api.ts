@@ -12,8 +12,8 @@
 import type {
   AddSkillResult, InstalledRecord, ListPayload, MarketBootstrapData, MarketDetailData,
   MarketIconRequestItem, MarketIconsData, MarketInstallResult, MarketInstalledData,
-  MarketListPage, MarketListQuery, MarketRef, MarketSourceAddData, MarketSourceRemoveData,
-  MarketSourcesData, MarketUpdateQuery, MarketUpdateResult, MarketVersionsData,
+  MarketListPage, MarketListQuery, MarketRef, MarketSourceAddData, MarketSourcePatchData,
+  MarketSourceRemoveData, MarketSourcesData, MarketUpdateQuery, MarketUpdateResult, MarketVersionsData,
   ProviderToggleResult, RemoveSkillResult, SkillContent, ToggleResult, UpdateStep,
 } from './types.ts';
 
@@ -210,7 +210,7 @@ export class SkillCenterApi {
 
   /**
    * Read the custom index sources and their server-side limits.
-   * @returns {Promise<MarketSourcesData>} `{sources, limits}`.
+   * @returns {Promise<MarketSourcesData>} `{sources, builtins, limits}`.
    */
   async marketSources(): Promise<MarketSourcesData> {
     return this.request<MarketSourcesData>('market/sources');
@@ -238,6 +238,19 @@ export class SkillCenterApi {
   async marketSourceRemove(id: string): Promise<MarketSourceRemoveData> {
     return this.request<MarketSourceRemoveData>(`market/sources/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+    });
+  }
+
+  /**
+   * Hide or show one built-in index source.
+   * @param {{id: string, hidden: boolean}} payload - the built-in id and its new state.
+   * @returns {Promise<MarketSourcePatchData>} `{id, hidden, builtins}`.
+   */
+  async marketSourcePatch(payload: { id: string; hidden: boolean }): Promise<MarketSourcePatchData> {
+    return this.request<MarketSourcePatchData>('market/sources', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: payload?.id ?? '', hidden: payload?.hidden === true }),
     });
   }
 

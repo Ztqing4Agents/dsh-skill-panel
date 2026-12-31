@@ -5,14 +5,14 @@
  * merged item list, the filters, and the store's runtime flags, so the whole decision
  * surface can be unit-tested in node without a browser.
  *
- * One query, one page: the source menu picks a *scope* ("all sources", "SkillHub",
- * "ClawHub") and the route answers it with a single request, so `mergeBatches` only has
- * to append and de-duplicate what came back.
+ * One query, one page: the source menu picks a *scope* ("SkillHub", "ClawHub" or a
+ * custom source) and the route answers it with a single request, so `mergeBatches` only
+ * has to append and de-duplicate what came back.
  */
 
 import type {
-  InstallSeat, InstalledRecord, MarketCategory, MarketItem, MarketSourceDescriptor,
-  SkillGroup, SkillRow, SkillUpstream, Translate,
+  InstallSeat, InstalledRecord, MarketBuiltinEntry, MarketCategory, MarketItem,
+  MarketSourceDescriptor, SkillGroup, SkillRow, SkillUpstream, Translate,
 } from '../../shared/types.ts';
 
 /** One candidate entry of a `market/icons` batch. */
@@ -58,14 +58,18 @@ interface MarketView {
 /**
  * The scopes the panel falls back to before `bootstrap` answers (or after it fails).
  *
- * These are filters, not identities: `all` asks the mirror for its whole catalogue, the
- * other two ask for one catalogue each. All three publish the same category table, so the
- * chips row does not flicker while `bootstrap` is in flight.
+ * These are filters, not identities: the two built-in catalogues. Both publish the same
+ * category table, so the chips row does not flicker while `bootstrap` is in flight.
  */
 export const MARKET_FALLBACK_SOURCES = Object.freeze([
-  Object.freeze({ id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' }),
   Object.freeze({ id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' }),
   Object.freeze({ id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' }),
+]);
+
+/** The two built-in source entries, in menu order, both visible. */
+export const MARKET_DEFAULT_BUILTINS: readonly MarketBuiltinEntry[] = Object.freeze([
+  Object.freeze({ id: 'skillhub', hidden: false }),
+  Object.freeze({ id: 'clawhub', hidden: false }),
 ]);
 
 /** The sources whose icons this client knows how to fetch (an installed row's identity). */
@@ -75,8 +79,8 @@ const MARKET_SOURCE_IDS = Object.freeze(['skillhub', 'clawhub']);
 const ICONS_PER_SOURCE = 12;
 const ICONS_PER_BATCH = 24;
 
-/** The scope the market opens on: everything, which is what the site shows by default. */
-export const MARKET_DEFAULT_SOURCE = 'all';
+/** The scope the market opens on: the first built-in catalogue, the host's default. */
+export const MARKET_DEFAULT_SOURCE = 'skillhub';
 
 /** Per-source page size. Two sources therefore add 24 cards per scroll page. */
 export const MARKET_PAGE_SIZE = 12;
@@ -154,7 +158,7 @@ export function marketKeyOf(item: MarketItem | null | undefined): string {
  * offset goes back to the top) and the stale-result snapshots, which are stored under the same
  * string. Two spellings would let one of them hold a list the other considers gone.
  * @param {object} market - the market sub-state.
- * @returns {string} e.g. `all|null|recommended|pdf`.
+ * @returns {string} e.g. `skillhub|null|recommended|pdf`.
  */
 export function marketQueryKeyOf(market: Pick<MarketView, 'filters' | 'keyword'> | null | undefined): string {
   const filters = market?.filters ?? {};
@@ -795,9 +799,7 @@ export function emptyKindOf(market: MarketView | null | undefined): 'search' | '
   if (market?.page?.status === 'loading') return null;
   if (typeof market.keyword === 'string' && market.keyword.trim() !== '') return 'search';
   if (market?.filters?.category !== null && market?.filters?.category !== undefined) return 'category';
-  // "This source has nothing" is only true when a source was picked; under "all sources"
-  // an empty list means the whole market is empty, which the page says differently.
-  return (market?.filters?.source ?? MARKET_DEFAULT_SOURCE) === 'all' ? null : 'source';
+  return 'source';
 }
 
 /**
@@ -997,6 +999,89 @@ export function sourceDescriptors(market: Pick<MarketView, 'sources'> | null | u
 }
 
 /**
+ * The surviving descriptors after hiding or showing one built-in source.
+ *
+ * Built-in scopes come first (skillhub, clawhub) and are kept only while visible; a hidden
+ * built-in leaves the list, a shown one returns to its fixed slot. Custom sources keep
+ * their add order after the built-ins.
+ * @param {MarketSourceDescriptor[]|null|undefined} sources - the current descriptors.
+ * @param {MarketBuiltinEntry[]|null|undefined} builtins - the new built-in visibility snapshot.
+ * @returns {MarketSourceDescriptor[]} the visible descriptors, reordered.
+ */
+export function visibleDescriptorsOf(
+  sources: MarketSourceDescriptor[] | null | undefined,
+  builtins: MarketBuiltinEntry[] | null | undefined,
+): MarketSourceDescriptor[] {
+  const current = Array.isArray(sources) ? sources : [];
+  const builtinIds = new Set<string>(MARKET_FALLBACK_SOURCES.map((source) => source.id));
+  const custom = current.filter((source) => typeof source?.id === 'string' && !builtinIds.has(source.id));
+  const hidden = new Set<string>(
+    (Array.isArray(builtins) ? builtins : []).filter((entry) => entry?.hidden === true).map((entry) => entry.id),
+  );
+  const visibleBuiltins = MARKET_FALLBACK_SOURCES
+    .filter((source) => !hidden.has(source.id))
+    .map((source) => ({ ...source }));
+  return [...visibleBuiltins, ...custom];
+}
+
+/**
+ * The first visible source id, or the fallback when the list is empty.
+ * @param {{id?: string}[]|null|undefined} sources - the visible descriptors.
+ * @param {string} [fallback] - the id to use when nothing is visible.
+ * @returns {string} a usable source id.
+ */
+export function firstVisibleSourceId(
+  sources: readonly { id?: string }[] | null | undefined,
+  fallback: string = MARKET_DEFAULT_SOURCE,
+): string {
+  const list = Array.isArray(sources) ? sources : [];
+  const first = list.find((source) => typeof source?.id === 'string' && source.id !== '');
+  return first !== undefined && typeof first.id === 'string' ? first.id : fallback;
+}
+
+/**
+ * Whether one source id is selectable from the given visible descriptors.
+ * @param {unknown} id - the current filter source.
+ * @param {{id?: string}[]|null|undefined} sources - the visible descriptors.
+ * @returns {boolean} true when the id appears in the visible list.
+ */
+export function sourceSelectable(id: unknown, sources: readonly { id?: string }[] | null | undefined): boolean {
+  if (typeof id !== 'string' || id === '') return false;
+  return Array.isArray(sources) && sources.some((source) => source?.id === id);
+}
+
+/**
+ * How many built-in sources are currently visible.
+ * @param {MarketBuiltinEntry[]|null|undefined} builtins - the built-in visibility snapshot.
+ * @returns {number} the visible built-in count.
+ */
+export function visibleBuiltinCount(builtins: MarketBuiltinEntry[] | null | undefined): number {
+  return (Array.isArray(builtins) ? builtins : []).filter((entry) => entry !== null && typeof entry === 'object' && entry.hidden !== true).length;
+}
+
+/**
+ * Whether one built-in source may be hidden without leaving zero visible sources.
+ *
+ * Showing (hiding a source that is already hidden) is always allowed. Hiding is allowed
+ * unless it would take the last visible source away.
+ * @param {MarketBuiltinEntry[]|null|undefined} builtins - the built-in visibility snapshot.
+ * @param {number} customCount - how many custom sources exist.
+ * @param {string} id - the built-in source id.
+ * @returns {boolean} true when the toggle may be sent.
+ */
+export function canHideBuiltin(
+  builtins: MarketBuiltinEntry[] | null | undefined,
+  customCount: number,
+  id: string,
+): boolean {
+  const list = Array.isArray(builtins) ? builtins : [];
+  const entry = list.find((item) => item?.id === id);
+  if (entry !== undefined && entry.hidden === true) return true;
+  const custom = typeof customCount === 'number' && Number.isFinite(customCount) ? customCount : 0;
+  return visibleBuiltinCount(list) - 1 + custom >= 1;
+}
+
+/**
  * The sources a fresh query fans out to.
  * @param {object} market - the market sub-state.
  * @returns {string[]} source ids, in render order.
@@ -1066,7 +1151,7 @@ export function sourceNameOf(
     const label = sourceLabelOf(descriptor, t);
     if (label !== '') return label;
   }
-  if (id === 'skillhub' || id === 'clawhub' || id === 'all') return t(`market.source.${id}`);
+  if (id === 'skillhub' || id === 'clawhub') return t(`market.source.${id}`);
   const handle = typeof ownerHandle === 'string' ? ownerHandle.trim() : '';
   if (handle !== '' && !/^src-[0-9a-f]{12}$/.test(handle)) return handle;
   return t('market.source.custom');
@@ -1105,6 +1190,13 @@ export function sourcesErrorKeyOf(code: unknown): string {
     case 'E_SOURCE_NOT_FOUND':
     case 'E_SOURCE_GONE': return 'market.sources.errorGone';
     case 'E_SOURCE_SAVE_FAILED': return 'market.sources.errorSave';
+    case 'E_SOURCE_LAST_VISIBLE': return 'market.sources.errorLastVisible';
+    case 'E_SOURCE_INDEX_INVALID': return 'market.sources.errorJsonIndex';
+    case 'E_SOURCE_INDEX_EMPTY': return 'market.sources.errorJsonArchive';
+    case 'E_SOURCE_TOO_LARGE': return 'market.sources.errorJsonTooLarge';
+    case 'E_SOURCE_REDIRECT': return 'market.sources.errorJsonRedirect';
+    case 'E_SOURCE_TIMEOUT': return 'market.sources.errorJsonTimeout';
+    case 'E_PACKAGE_INVALID': return 'market.sources.errorJsonSha';
     default: return 'market.sources.errorSave';
   }
 }

@@ -25,6 +25,7 @@ import {
   writeSources,
 } from '../../lib/market/sources/store.js';
 import { parseSourceInput, sourceIdOf } from '../../lib/market/sources/git-address.js';
+import { canonicalJsonUrl, jsonOwnerOf, jsonSourceIdOf } from '../../lib/market/sources/json-address.js';
 import { tempDir } from '../helpers/tree.mjs';
 
 /**
@@ -37,10 +38,29 @@ function recordOf(input, addedAt = 1700000000000) {
   const spec = parseSourceInput(input);
   return {
     id: sourceIdOf(spec),
+    kind: 'git',
     url: spec.url,
     ref: spec.ref,
     subdir: spec.subdir,
     owner: spec.owner,
+    addedAt,
+  };
+}
+
+/**
+ * One valid stored JSON source record, as `addJson` would build it.
+ * @param {string} indexUrl - final canonical index URL.
+ * @param {number} [addedAt] - the clock.
+ * @returns {object} the record.
+ */
+function jsonRecordOf(indexUrl, addedAt = 1700000000000) {
+  return {
+    id: jsonSourceIdOf(indexUrl),
+    kind: 'json',
+    url: canonicalJsonUrl(indexUrl),
+    ref: '',
+    subdir: '',
+    owner: jsonOwnerOf(indexUrl),
     addedAt,
   };
 }
@@ -58,7 +78,7 @@ test('K187 空 home 读出一张可读的空表，且不创建文件', async () 
   const { dir, cleanup } = await tempDir();
   try {
     const read = await readSources(dir);
-    assert.deepEqual(read, { sources: [], readable: true }, '缺文件就是空表且可读');
+    assert.deepEqual(read, { sources: [], hiddenBuiltins: [], readable: true }, '缺文件就是空表且可读');
     const entries = await readdir(dir);
     assert.deepEqual(entries, [], '读不落盘');
   } finally {
@@ -66,7 +86,7 @@ test('K187 空 home 读出一张可读的空表，且不创建文件', async () 
   }
 });
 
-test('K187 写读往返：只存六个字段、数组序即添加序、schemaVersion 1', async () => {
+test('K187 写读往返：只存七个字段、数组序即添加序、schemaVersion 1', async () => {
   const { dir, cleanup } = await tempDir();
   try {
     const first = recordOf('acme/skills', 1000);
@@ -83,8 +103,8 @@ test('K187 写读往返：只存六个字段、数组序即添加序、schemaVer
     for (const entry of doc.sources) {
       assert.deepEqual(
         Object.keys(entry).sort(),
-        ['addedAt', 'id', 'owner', 'ref', 'subdir', 'url'],
-        '每条只存六键，label / address 不落盘',
+        ['addedAt', 'id', 'kind', 'owner', 'ref', 'subdir', 'url'],
+        '每条只存七键（kind 缺省 git 也显式落盘），label / address 不落盘',
       );
     }
 
@@ -163,11 +183,11 @@ test('K187 未知 schemaVersion / 坏 JSON / 非对象文档：降级空表并�
     for (const [label, text] of cases) {
       await writeFile(sourceFile(dir), text, 'utf8');
       const read = await readSources(dir);
-      assert.deepEqual(read, { sources: [], readable: false }, `${label} 降级空表并标不可读`);
+      assert.deepEqual(read, { sources: [], hiddenBuiltins: [], readable: false }, `${label} 降级空表并标不可读`);
     }
     // 可解析且 schemaVersion 对、但 sources 不是数组：仍是可读的空表。
     await writeFile(sourceFile(dir), JSON.stringify({ schemaVersion: 1, sources: 'nope' }), 'utf8');
-    assert.deepEqual(await readSources(dir), { sources: [], readable: true }, 'sources 不是数组按空表读');
+    assert.deepEqual(await readSources(dir), { sources: [], hiddenBuiltins: [], readable: true }, 'sources 不是数组按空表读');
   } finally {
     await cleanup();
   }
@@ -244,14 +264,18 @@ test('K188 无凭据字段：记录与整份文件都不带任何凭据形状的
   const { dir, cleanup } = await tempDir();
   try {
     const record = recordOf('https://github.com/acme/skills/tree/dev/skills/pdf');
-    // A hand-edited record carrying extra fields: only the six schema keys survive.
+    // A hand-edited record carrying extra fields: only the seven schema keys survive.
     await mkdir(join(dir, 'dsh-skill-panel'), { recursive: true });
     await writeFile(sourceFile(dir), JSON.stringify({
       schemaVersion: 1,
       sources: [{ ...record, token: 'ghp_secret', password: 'hunter2', username: 'acme', credential: 'x' }],
     }), 'utf8');
     const read = await readSources(dir);
-    assert.deepEqual(Object.keys(read.sources[0]).sort(), ['addedAt', 'id', 'owner', 'ref', 'subdir', 'url'], '读侧只保留六键');
+    assert.deepEqual(
+      Object.keys(read.sources[0]).sort(),
+      ['addedAt', 'id', 'kind', 'owner', 'ref', 'subdir', 'url'],
+      '读侧只保留七键（含 kind）',
+    );
 
     await writeSources(dir, { sources: [{ ...record, token: 'ghp_secret', auth: 'Bearer x' }] });
     const text = await readFile(sourceFile(dir), 'utf8');
@@ -296,4 +320,71 @@ test('K187 normalizeSourceRecord 逐条判：非对象 / 通用主机带 ref / G
   assert.equal(normalizeSourceRecord(mismatchedRef), null, 'GitHub 记录的 url 未写 /tree 却带 ref，与规范不符');
   const ok = recordOf('https://github.com/acme/skills/tree/dev/skills/pdf');
   assert.deepEqual(normalizeSourceRecord(ok), ok, '规范记录原样归一');
+});
+
+test('K199 hiddenBuiltins：读侧缺省 []、去重、非法丢弃；写侧恒带该字段且只留两个内置 id', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    await writeSources(dir, { sources: [] });
+    const bare = await ledgerOnDisk(dir);
+    assert.deepEqual(bare.hiddenBuiltins, [], '缺省 []');
+    assert.deepEqual((await readSources(dir)).hiddenBuiltins, [], '读回也是 []');
+
+    await writeSources(dir, { sources: [], hiddenBuiltins: ['skillhub', 'skillhub', 'nope', 'clawhub', 7, null] });
+    assert.deepEqual((await ledgerOnDisk(dir)).hiddenBuiltins, ['skillhub', 'clawhub'], '去重、非法丢弃、保输入序');
+    assert.deepEqual((await readSources(dir)).hiddenBuiltins, ['skillhub', 'clawhub'], '读回一致');
+
+    // 手改文件：非数组 / 非法值 一律降级为 []。
+    await writeFile(sourceFile(dir), JSON.stringify({ schemaVersion: 1, hiddenBuiltins: 'skillhub', sources: [] }), 'utf8');
+    assert.deepEqual((await readSources(dir)).hiddenBuiltins, [], '非数组降级 []');
+    await writeFile(sourceFile(dir), JSON.stringify({
+      schemaVersion: 1, hiddenBuiltins: ['unknown', 'clawhub', 'clawhub', 1], sources: [],
+    }), 'utf8');
+    assert.deepEqual((await readSources(dir)).hiddenBuiltins, ['clawhub'], '只留合法内置 id 且去重');
+
+    // Phase 1 文件（无 hiddenBuiltins / 无 kind）：照读，kind 归一为 git。
+    const p1 = recordOf('acme/skills', 1000);
+    delete p1.kind;
+    await writeFile(sourceFile(dir), JSON.stringify({ schemaVersion: 1, sources: [p1] }), 'utf8');
+    const fromPhase1 = await readSources(dir);
+    assert.equal(fromPhase1.readable, true, 'Phase 1 文件可读');
+    assert.equal(fromPhase1.sources[0].kind, 'git', '缺 kind 归一为 git');
+    assert.equal(fromPhase1.sources[0].id, p1.id, 'id 不变');
+    assert.deepEqual(fromPhase1.hiddenBuiltins, [], '缺 hiddenBuiltins 归一为 []');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('K199 kind:json 记录 round-trip：id 由索引 URL 重算、ref/subdir 恒空、非法 kind 丢弃', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const jsonUrl = 'https://agentskills.io/.well-known/agent-skills/index.json';
+    const jsonRecord = jsonRecordOf(jsonUrl, 1500);
+    const gitRecord = recordOf('acme/skills', 1000);
+    await writeSources(dir, { sources: [gitRecord, jsonRecord], hiddenBuiltins: ['clawhub'] });
+    const doc = await ledgerOnDisk(dir);
+    assert.equal(doc.sources.length, 2, '两种 kind 共存');
+    assert.deepEqual(doc.sources[1], jsonRecord, 'json 记录逐字段落盘（id/url/owner/ref/subdir/addedAt）');
+    const back = await readSources(dir);
+    assert.deepEqual(back.sources, [gitRecord, jsonRecord], '读回逐字段一致');
+    assert.deepEqual(back.hiddenBuiltins, ['clawhub'], 'hiddenBuiltins 同时往返');
+
+    // 手改：kind 非法整条丢弃；json 记录带 ref 丢弃；id 与 url 不符丢弃。
+    await writeFile(sourceFile(dir), JSON.stringify({
+      schemaVersion: 1,
+      sources: [
+        { ...jsonRecord, kind: 'zip' },
+        { ...jsonRecord, ref: 'dev' },
+        { ...jsonRecord, id: 'src-000000000000' },
+        { ...jsonRecord, url: 'https://agentskills.io/index.json', id: jsonSourceIdOf('https://agentskills.io/index.json') },
+      ],
+    }), 'utf8');
+    const filtered = await readSources(dir);
+    assert.equal(filtered.sources.length, 1, '只有最后一条自洽');
+    assert.equal(filtered.sources[0].url, 'https://agentskills.io/index.json', '保留下来的就是那条自洽记录');
+    assert.equal(filtered.sources[0].owner, 'agentskills.io', 'owner 由 url 主机重算');
+  } finally {
+    await cleanup();
+  }
 });

@@ -2,7 +2,7 @@
  * Ambient declarations for the host UI primitives this plugin imports from
  * `@deepseek-ai/dsh-client-ui-primitives/client`. The real package is a browser module
  * whose own imports do not resolve during type checking; these declarations cover the
- * 41 exports actually imported by `src/client/**` (37 components + 4 helpers).
+ * 43 exports actually imported by `src/client/**` (39 components + 4 helpers).
  * This is an ambient script file: it has no top-level import or export.
  */
 
@@ -57,6 +57,8 @@ declare module '@deepseek-ai/dsh-client-ui-primitives/client' {
   export const IconDownloadOutlineRegular: PrimitiveComponent;
   export const IconEllipsisOutlineRegular: PrimitiveComponent;
   export const IconEnableFillMedium: PrimitiveComponent;
+  export const IconEyeOffOutlineRegular: PrimitiveComponent;
+  export const IconEyeOutlineRegular: PrimitiveComponent;
   export const IconFlatListOutlineRegular: PrimitiveComponent;
   export const IconLinkOutlineRegular: PrimitiveComponent;
   export const IconPlusOutlineRegular: PrimitiveComponent;

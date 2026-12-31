@@ -236,7 +236,7 @@ test('A.9 统一 48 框内全幅铺满：.skc_pluginIconImg / .skc_marketIconImg
 test('K136 类名总数与既有挂点的规则条数（终版精修实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 227, `skc_ 类名总数 227（实际 ${classes.length}）`);
+  assert.equal(classes.length, 228, `skc_ 类名总数 228（实际 ${classes.length}）`);
   assert.equal(css.includes('--skc-entry-icon-size'), false, '废弃变量 --skc-entry-icon-size 已删');
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
@@ -479,3 +479,13 @@ function capturedCss() {
   try { injectStyles(); } finally { delete globalThis.document; }
   return captured.replace(/\/\*[\s\S]*?\*\//g, '');
 }
+
+test('K217 隐藏态弱化类 skc_sourceNameMuted：只用宿主二级文字令牌，不是原语类', () => {
+  const css = capturedCss();
+  const body = ruleBody(css, '.skc_sourceNameMuted');
+  assert.match(body, /color:\s*var\(--dsw-alias-label-secondary\)/, '用 --dsw-alias-label-secondary 弱化');
+  assert.equal(/font-size|line-height|font-weight/.test(body), false, '只改颜色，不重复声明字号/字重（.skc_sourceName 已定）');
+  const primitives = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
+  assert.equal(primitives.has('skc_sourceNameMuted'), false, '不是原语类（宿主 primitive 不收它）');
+  assert.equal(new RegExp('\\.skc_sourceNameMuted\\.skc_sourceNameMuted(?![A-Za-z0-9_])').test(css), false, '非原语类不双写');
+});

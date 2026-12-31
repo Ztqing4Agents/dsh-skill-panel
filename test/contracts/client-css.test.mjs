@@ -38,9 +38,9 @@ function clientSources(dir = CLIENT, out = []) {
   return out;
 }
 
-test('primitives.ts 的 41 个重导出与 PRIMITIVE_NAMES 一致，且宿主包 specifier 只在两处', async () => {
+test('primitives.ts 的 43 个重导出与 PRIMITIVE_NAMES 一致，且宿主包 specifier 只在两处', async () => {
   const names = readPrimitiveNames(CLIENT);
-  assert.equal(names.length, 41, `重导出 41 个符号（实际 ${names.length}）`);
+  assert.equal(names.length, 43, `重导出 43 个符号（实际 ${names.length}）`);
   const { PRIMITIVE_NAMES } = await import('../../src/client/host-shell/primitives.ts');
   assert.deepEqual([...PRIMITIVE_NAMES], names, '只读常量与 export 列表同序同值');
   const holders = clientSources()
@@ -97,7 +97,7 @@ test('doublePrimitiveSelectors：只双写选择器里的原语类，幂等且�
   assert.ok(once.includes('.skc_marketRowIcon{ width: 48px }'), '非原语类保持单类');
 });
 
-test('三份 CSS 拼装后与构建期双写结果规则多重集相等（227 类名，顺序敏感点保持）', () => {
+test('三份 CSS 拼装后与构建期双写结果规则多重集相等（228 类名，顺序敏感点保持）', () => {
   const primitives = new Set(primitiveClassNames(CLIENT));
   const raw = readClientCss(ROOT);
   const built = doublePrimitiveSelectors(raw, primitives);
@@ -105,8 +105,8 @@ test('三份 CSS 拼装后与构建期双写结果规则多重集相等（227 �
   assert.equal(/(\.skc_[A-Za-z0-9_]+)\.\1/.test(raw), false, '源 CSS 不手写双类');
   assert.deepEqual(primitiveSelectorDoublingViolations(built, primitives), [], '所有原语选择器都双写');
   const classes = (css) => [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes(raw).length, 227, '组装后 227 个 skc_ 类名（215 个既有 + 12 个 sources 弹窗）');
-  assert.equal(classes(built).length, 227, '双写不改变类名集合');
+  assert.equal(classes(raw).length, 228, '组装后 228 个 skc_ 类名（215 个既有 + 12 个 sources 弹窗 + 1 个隐藏态名）');
+  assert.equal(classes(built).length, 228, '双写不改变类名集合');
   const normalize = (rule) => `${rule.selector.replace(/\s+/g, ' ').trim()}{${rule.body.replace(/\s+/g, ' ').trim()}}`;
   const multiset = (css) => {
     const map = new Map();
@@ -272,4 +272,24 @@ test('QA: host-shell 零业务依赖、无 t() 调用、无 UI 文案键字面�
   }
   const entry = readFileSync(join(CLIENT, 'app', 'index.tsx'), 'utf8');
   assert.match(entry, /export const inject = \['slots', 'locale', 'uiWorkspace'\];/, 'inject 保持字面量三件');
+});
+
+test('K217 两个眼睛图标进白名单：primitives.ts / PRIMITIVE_NAMES / 环境声明 / 测试 stub 各就各位', async () => {
+  const names = readPrimitiveNames(CLIENT);
+  const { PRIMITIVE_NAMES } = await import('../../src/client/host-shell/primitives.ts');
+  for (const icon of ['IconEyeOutlineRegular', 'IconEyeOffOutlineRegular']) {
+    assert.equal(names.includes(icon), true, `primitives.ts 重导出 ${icon}`);
+    assert.equal([...PRIMITIVE_NAMES].includes(icon), true, `${icon} 在 PRIMITIVE_NAMES 里`);
+  }
+  const indexOf = (icon) => [...PRIMITIVE_NAMES].indexOf(icon);
+  assert.equal(indexOf('IconEyeOutlineRegular') < indexOf('IconFlatListOutlineRegular'), true, '按字母序插在 IconFlatListOutlineRegular 前');
+  assert.equal(indexOf('IconEyeOffOutlineRegular') < indexOf('IconEyeOutlineRegular'), true, 'EyeOff 排在 Eye 前（字母序）');
+
+  const dts = readFileSync(join(CLIENT, 'host-shell', 'dsh-primitives.d.ts'), 'utf8');
+  for (const icon of ['IconEyeOutlineRegular', 'IconEyeOffOutlineRegular']) {
+    assert.match(dts, new RegExp(`export const ${icon}\\s*:\\s*PrimitiveComponent`), `环境声明有 ${icon}`);
+  }
+  const stub = readFileSync(join(ROOT, 'test', 'helpers', 'primitives-stub.mjs'), 'utf8');
+  assert.match(stub, /export const IconEyeOutlineRegular = iconOf\('eye'\)/, 'stub 有 IconEyeOutlineRegular（data-icon eye）');
+  assert.match(stub, /export const IconEyeOffOutlineRegular = iconOf\('eye-off'\)/, 'stub 有 IconEyeOffOutlineRegular（data-icon eye-off）');
 });

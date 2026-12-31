@@ -596,11 +596,11 @@ test('K89 图标管道与分类开关不回归：market/icons、icons()、caps�
   assert.equal(clawhub.packageKind, 'files', '包形态是逐文件清单（U7）');
   const skillhub = descriptors().find((entry) => entry.id === 'skillhub');
   assert.equal(skillhub.hasCategories, true, 'SkillHub 的分类表不受影响');
-  // The scope list is a different axis: three entries, `all` first, and no `all` identity.
+  // The scope list is a different axis: two entries (skillhub, clawhub) - there is no `all`.
   const { SCOPES, scopesFor } = await import('../../lib/market/sources/index.js');
-  assert.deepEqual(SCOPES.map((scope) => scope.id), ['all', 'skillhub', 'clawhub'], '范围轴三项，all 排第一');
-  assert.deepEqual(scopesFor().map((scope) => scope.hasCategories), [true, true, true], '三个 scope 都有分类表');
-  assert.equal(SCOPES.some((scope) => scope.adapterId === 'all'), false, 'all 没有自己的适配器');
+  assert.deepEqual(SCOPES.map((scope) => scope.id), ['skillhub', 'clawhub'], '范围轴两项（all 已下线）');
+  assert.deepEqual(scopesFor().map((scope) => scope.hasCategories), [true, true], '两个 scope 都有分类表');
+  assert.equal(SCOPES.some((scope) => scope.id === 'all'), false, 'SCOPES 没有 all 这一档');
 
   // Bootstrap counts one scope at a time, and maps the scope to its adapter.
   const routesText = await readFile(join(ROOT, 'lib', 'routes', 'market.js'), 'utf8');
@@ -688,7 +688,8 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，契约里没有�
   const { SOURCE_IDS, SCOPES_OF_LIST } = await import('../../lib/market/query.js');
   assert.deepEqual([...SOURCE_IDS].sort(), ['clawhub', 'skillhub'], '身份白名单仍只有两个 id');
   assert.equal(SOURCE_IDS.has('all'), false, 'all 不在身份白名单里');
-  assert.deepEqual([...SCOPES_OF_LIST].sort(), ['all', 'clawhub', 'skillhub'], '范围白名单是三项');
+  assert.deepEqual([...SCOPES_OF_LIST].sort(), ['clawhub', 'skillhub'], '范围白名单是两项（all 已下线）');
+  assert.equal(SCOPES_OF_LIST.has('all'), false, 'all 不在范围白名单里');
 });
 
 /* --------------------------------------------- K115 · 契约自洽门禁（U1 详情页） */
@@ -908,7 +909,7 @@ test('K115 视觉硬不变量：选中底色、6×6 更新圆点与工具栏顺�
   assert.match(stylesTest, /skc_marketSelect/, 'styles.test 守工具栏字重刻度');
 });
 
-test('K115 体积门禁抬到 295000，locale 恰好 261 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 295000，locale 恰好 273 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
   assert.match(bundleTest, /size < 295_000/, '产物上限是 295000 B');
   assert.equal(/size < 275_000/.test(bundleTest), false, '旧上限 275000 已经不在（不能两个都在）');
@@ -928,14 +929,14 @@ test('K115 体积门禁抬到 295000，locale 恰好 261 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 261, `locale 恰好 261 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 273, `locale 恰好 273 键（实际 ${summary[1]}）`);
 
-  // 口径自查：259 个扁平键 + meta 的两项 = 261（嵌套字典会让界面显示原始键名）。
+  // 口径自查：271 个扁平键 + meta 的两项 = 273（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 261, 'zh：259 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 273, 'zh：271 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
@@ -1006,9 +1007,9 @@ test('K115 契约自洽：市场面九条路径、16 条注册与共用 guard �
   assert.match(intro, /market\/sources 整条路径是一条 prefix 路由，GET 列表 \/ POST 添加 \/ DELETE 删除按方法分派/, '导语写明 market/sources 由一条 prefix 按方法分派');
 });
 
-/* ---------------------- K125 · 门禁同步（16 路径 / 261 键 / 31 码 / 295000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（16 路径 / 273 键 / 36 码 / 295000） ---------------------- */
 
-test('K125 门禁同步：16 条路径（16 条注册）、261 键、MARKET_STATUS 三十一个码、产物 ≤ 295000、文档门禁 0 red', async () => {
+test('K125 门禁同步：16 条路径（16 条注册）、273 键、MARKET_STATUS 三十六个码、产物 ≤ 295000、文档门禁 0 red', async () => {
   const { ROUTES } = await import('../../lib/routes.js');
   assert.equal(Object.keys(ROUTES).length, 16, '十六条路径（本地面 7 + 市场面 9）');
   assert.deepEqual(
@@ -1021,11 +1022,11 @@ test('K125 门禁同步：16 条路径（16 条注册）、261 键、MARKET_STAT
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 261, `locale 恰好 261 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 273, `locale 恰好 273 键（实际 ${keys[1]}）`);
 
   const { MARKET_STATUS } = await import('../../lib/market/errors.js');
   const codes = Object.keys(MARKET_STATUS);
-  assert.equal(codes.length, 31, `MARKET_STATUS 有 31 个码（实际 ${codes.length}）`);
+  assert.equal(codes.length, 36, `MARKET_STATUS 有 36 个码（实际 ${codes.length}）`);
   for (const code of ['E_NOT_MARKET_INSTALLED', 'E_ALREADY_UP_TO_DATE', 'E_UPDATE_RESTORED', 'E_UPDATE_LOST', 'E_UPDATE_UNCONFIRMED', 'E_SKILL_NAME_MISMATCH']) {
     assert.ok(codes.includes(code), `MARKET_STATUS 有 ${code}`);
   }

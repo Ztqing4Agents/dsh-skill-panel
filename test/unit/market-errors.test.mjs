@@ -57,10 +57,15 @@ const EXPECTED = {
   E_SOURCE_SAVE_FAILED: 500,
   E_SOURCE_NOT_FOUND: 404,
   E_SOURCE_GONE: 404,
+  E_SOURCE_LAST_VISIBLE: 409,
+  E_SOURCE_INDEX_INVALID: 502,
+  E_SOURCE_INDEX_EMPTY: 422,
+  E_SOURCE_TOO_LARGE: 413,
+  E_SOURCE_REDIRECT: 502,
 };
 
 test('K30 code → HTTP 状态表与市场错误码分组逐条一致，没有多余也没有遗漏', () => {
-  assert.deepEqual(MARKET_STATUS, EXPECTED, '三十一种市场失败码与状态一字不差（20 个既有码 + 11 个 E_SOURCE_*）');
+  assert.deepEqual(MARKET_STATUS, EXPECTED, '三十六种市场失败码与状态一字不差（20 个既有码 + 16 个 E_SOURCE_*）');
   for (const [code, status] of Object.entries(EXPECTED)) {
     assert.equal(statusOfMarketError(marketError(code, 'x')), status, `${code} ⇒ ${status}`);
   }

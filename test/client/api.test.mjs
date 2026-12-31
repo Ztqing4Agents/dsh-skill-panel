@@ -206,3 +206,50 @@ test('K44 marketUpdateStream 走 SSE：协商 text/event-stream，逐帧回调�
   assert.deepEqual(steps, ['checking', 'removing', 'installing'], '逐帧回调真实步骤');
   assert.deepEqual(result, { name: 'dev-god', version: '2.0.0' }, '终帧 envelope 的 data 被解出');
 });
+
+test('K216 marketSourcePatch：PATCH market/sources，带 JSON body {id, hidden}；hidden 只认 true', async () => {
+  const { fetchImpl, calls } = fetchStub({
+    body: { code: 'OK', data: { id: 'skillhub', hidden: true, builtins: [{ id: 'skillhub', hidden: true }] }, message: '' },
+  });
+  const api = new SkillCenterApi(fetchImpl);
+  const data = await api.marketSourcePatch({ id: 'skillhub', hidden: true });
+  assert.equal(calls[0].url, 'api/dsh-skill-panel/market/sources', 'URL 是文档相对的 market/sources');
+  assert.equal(calls[0].init.method, 'PATCH', '方法 PATCH');
+  assert.equal(calls[0].init.headers['content-type'], 'application/json', '发 JSON');
+  assert.deepEqual(JSON.parse(calls[0].init.body), { id: 'skillhub', hidden: true }, 'body 是 {id, hidden}');
+  assert.deepEqual(data, { id: 'skillhub', hidden: true, builtins: [{ id: 'skillhub', hidden: true }] }, '返回 data');
+
+  // Non-true hidden is normalized to false; a missing id becomes '' (the host refuses it).
+  await api.marketSourcePatch({ id: 'clawhub', hidden: 1 });
+  assert.deepEqual(JSON.parse(calls[1].init.body), { id: 'clawhub', hidden: false }, 'hidden 非 true ⇒ false');
+  await api.marketSourcePatch({ hidden: true });
+  assert.deepEqual(JSON.parse(calls[2].init.body), { id: '', hidden: true }, '缺 id 提交空串（由 Host 拒）');
+});
+
+test('K216 marketSources：GET market/sources 拿到 {sources, builtins, limits}', async () => {
+  const payload = {
+    sources: [{ id: 'src-0123456789ab', kind: 'json', label: 'agentskills.io', address: 'https://agentskills.io/index.json' }],
+    builtins: [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }],
+    limits: { maxSources: 20, maxUrl: 512 },
+  };
+  const { fetchImpl, calls } = fetchStub({ body: { code: 'OK', data: payload, message: '' } });
+  const data = await new SkillCenterApi(fetchImpl).marketSources();
+  assert.equal(calls[0].url, 'api/dsh-skill-panel/market/sources', 'URL 是文档相对的 market/sources');
+  assert.equal(calls[0].init, undefined, 'GET 不发 init');
+  assert.deepEqual(data, payload, 'data 原样返回（含 builtins）');
+});
+
+test('K216 marketSourceAdd / marketSourceRemove：POST JSON body 与 DELETE 的 URL 编码', async () => {
+  const { fetchImpl, calls } = fetchStub({ body: { code: 'OK', data: {}, message: '' } });
+  const api = new SkillCenterApi(fetchImpl);
+  await api.marketSourceAdd({ url: 'https://agentskills.io' });
+  assert.equal(calls[0].url, 'api/dsh-skill-panel/market/sources', 'add 走同一路径');
+  assert.equal(calls[0].init.method, 'POST', '方法 POST');
+  assert.deepEqual(JSON.parse(calls[0].init.body), { url: 'https://agentskills.io' }, 'body 是 {url}');
+  await api.marketSourceAdd({});
+  assert.deepEqual(JSON.parse(calls[1].init.body), { url: '' }, '缺 url 提交空串');
+
+  await api.marketSourceRemove('src-0123456789ab');
+  assert.equal(calls[2].url, 'api/dsh-skill-panel/market/sources/src-0123456789ab', 'remove 拼 id 到路径');
+  assert.equal(calls[2].init.method, 'DELETE', '方法 DELETE');
+});

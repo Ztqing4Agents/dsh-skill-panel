@@ -6,8 +6,10 @@
 import {
   MARKET_FALLBACK_SOURCES,
   MARKET_PAGE_SIZE,
+  canHideBuiltin,
   claimKeyOf,
   conflictSourceNameOf,
+  firstVisibleSourceId,
   stableClaimKeyOf,
   ledgerRecordFor,
   mergeBatches,
@@ -15,8 +17,10 @@ import {
   marketQueryKeyOf,
   pagedSources,
   reasonKeyOf,
+  sourceSelectable,
   sourceNameOf,
   updateFailText,
+  visibleDescriptorsOf,
 } from './model.ts';
 import { iconBatch, iconSeeds, nameSeeds } from './model.ts';
 import type { AppStore } from '../../app/runtime.ts';
@@ -81,10 +85,15 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
 
   /**
    * Read the scope list and one scope's category table, falling back to the built-in scopes.
-   * @param {string} scope - the scope whose counts to read.
+   *
+   * A `bootstrap` answer can name a source the menu no longer offers (a hidden built-in or
+   * a removed custom source): once it lands, the selection moves to the first visible
+   * source; the panel's own scope effect then boots that scope and reloads page one.
+   * @param {string} [scope] - the scope whose counts to read.
+   * @param {boolean} [redirected] - true on the one follow-up call the redirect makes.
    * @returns {Promise<void>}
    */
-  async function boot(scope?: string): Promise<void> {
+  async function boot(scope?: string, redirected = false): Promise<void> {
     if (disposed) return;
     bootToken += 1;
     const token = bootToken;
@@ -92,16 +101,32 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     try {
       const data = await api.marketBootstrap(scope);
       if (disposed || token !== bootToken) return;
+      const current = store.getSnapshot().market;
+      const visible = Array.isArray(data?.sources) ? data.sources : [];
       store.actions.marketBootReady(data);
+      if (!sourceSelectable(current.filters.source, visible)) {
+        const wanted = typeof data?.source === 'string' ? data.source : '';
+        const target = sourceSelectable(wanted, visible)
+          ? wanted
+          : firstVisibleSourceId(visible, firstVisibleSourceId(MARKET_FALLBACK_SOURCES));
+        if (target !== current.filters.source) {
+          store.actions.marketSetFilter({ source: target });
+        }
+      }
     } catch (error: unknown) {
       if (disposed || token !== bootToken) return;
       const code = (error as MarketCodedError | null)?.code ?? '';
       const current = store.getSnapshot().market;
-      // A scope that no longer exists (a removed custom source) falls back to "all" once.
-      if (code === 'E_BAD_QUERY' && current.filters.source !== 'all') {
-        store.actions.marketSetFilter({ source: 'all' });
-        await boot('all');
-        return;
+      // A scope that no longer exists (a removed custom source) falls back to the first
+      // visible source once; a second failure keeps the built-in fallback descriptors.
+      if (code === 'E_BAD_QUERY' && !redirected) {
+        const others = current.sources.filter((source) => source?.id !== current.filters.source);
+        const target = firstVisibleSourceId(others, firstVisibleSourceId(MARKET_FALLBACK_SOURCES));
+        if (current.filters.source !== target) {
+          store.actions.marketSetFilter({ source: target });
+          await boot(target, true);
+          return;
+        }
       }
       store.actions.marketBootFallback(MARKET_FALLBACK_SOURCES);
     }
@@ -264,8 +289,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         hasCategories: false,
         packageKind: 'files',
       }));
+      // The descriptor list stays the built-in fallback plus the custom rows; only
+      // `bootstrap` knows the authoritative visible list (hidden built-ins drop out there).
       store.actions.marketSourcesLoaded([...MARKET_FALLBACK_SOURCES, ...custom], data?.limits ?? null);
-      store.actions.marketSourcesRows(rows, data?.limits ?? null);
+      store.actions.marketSourcesRows(rows, data?.limits ?? null, Array.isArray(data?.builtins) ? data.builtins : undefined);
     } catch {
       // Fail-open: the built-in scopes stay usable and no custom source is judged removed.
     } finally {
@@ -280,7 +307,11 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     try {
       const data = await api.marketSources();
       if (disposed) return;
-      store.actions.marketSourcesRows(Array.isArray(data?.sources) ? data.sources : [], data?.limits ?? null);
+      store.actions.marketSourcesRows(
+        Array.isArray(data?.sources) ? data.sources : [],
+        data?.limits ?? null,
+        Array.isArray(data?.builtins) ? data.builtins : undefined,
+      );
     } catch {
       // Keep the rows the dialog already had.
     }
@@ -306,10 +337,10 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
   async function addSource(): Promise<void> {
     if (disposed) return;
     const current = store.getSnapshot().market;
-    if (current.sourcesUi.busy) return;
+    if (current.sourcesUi.busy !== null) return;
     const draft = current.sourcesUi.draft.trim();
     if (draft === '') return;
-    store.actions.marketSourcesBusy(true);
+    store.actions.marketSourcesBusy('add');
     try {
       const data = await api.marketSourceAdd({ url: draft });
       if (disposed) return;
@@ -329,28 +360,30 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         params: { max: String(store.getSnapshot().market.limits.maxSources) },
       });
     } finally {
-      if (!disposed) store.actions.marketSourcesBusy(false);
+      if (!disposed) store.actions.marketSourcesBusy(null);
     }
   }
 
   /**
-   * Remove one index source; if it was the current source, fall back to "all sources".
+   * Remove one custom index source; if it was the current source, fall back to the first
+   * remaining visible source and reload the discovery page.
    * @param {string} id - the source id.
    * @returns {Promise<void>}
    */
   async function removeSource(id: string): Promise<void> {
     if (disposed || typeof id !== 'string' || id === '') return;
     const current = store.getSnapshot().market;
-    if (current.sourcesUi.busy) return;
+    if (current.sourcesUi.busy !== null) return;
     const wasCurrent = current.filters.source === id;
-    store.actions.marketSourcesBusy(true);
+    store.actions.marketSourcesBusy('remove');
     try {
       await api.marketSourceRemove(id);
       if (disposed) return;
       store.actions.marketSourcesRemoved(id);
       store.actions.checksDropSource(id);
       if (wasCurrent) {
-        await boot('all');
+        const next = firstVisibleSourceId(store.getSnapshot().market.sources);
+        await boot(next);
         await loadFirst(true);
       }
     } catch (error: unknown) {
@@ -360,7 +393,48 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         code: typeof err.code === 'string' ? err.code : 'E_SOURCE_SAVE_FAILED',
       });
     } finally {
-      if (!disposed) store.actions.marketSourcesBusy(false);
+      if (!disposed) store.actions.marketSourcesBusy(null);
+    }
+  }
+
+  /**
+   * Hide or show one built-in index source. Hiding the source currently being browsed
+   * switches to the first remaining visible source and reloads the list; any other toggle
+   * leaves the list alone. Closing the dialog does not cancel the request.
+   * @param {string} id - the built-in source id (`skillhub` or `clawhub`).
+   * @returns {Promise<void>}
+   */
+  async function toggleBuiltin(id: string): Promise<void> {
+    if (disposed || typeof id !== 'string' || id === '') return;
+    const current = store.getSnapshot().market;
+    if (current.sourcesUi.busy !== null) return;
+    const entry = current.sourcesUi.builtins.find((item) => item?.id === id);
+    const hidden = entry?.hidden === true;
+    if (!hidden && !canHideBuiltin(current.sourcesUi.builtins, current.sourcesUi.rows.length, id)) return;
+    const wasCurrent = current.filters.source === id;
+    store.actions.marketSourcesBusy('toggle');
+    try {
+      const data = await api.marketSourcePatch({ id, hidden: !hidden });
+      if (disposed) return;
+      const nextHidden = data?.hidden === true;
+      const before = store.getSnapshot().market;
+      const builtins = Array.isArray(data?.builtins)
+        ? data.builtins
+        : before.sourcesUi.builtins.map((item) => (item?.id === id ? { ...item, hidden: nextHidden } : item));
+      const sources = visibleDescriptorsOf(before.sources, builtins);
+      store.actions.marketSourcesToggled(id, nextHidden, builtins, sources);
+      if (wasCurrent && nextHidden) {
+        await boot(firstVisibleSourceId(sources));
+        await loadFirst(true);
+      }
+    } catch (error: unknown) {
+      if (disposed) return;
+      const err = (error ?? {}) as MarketCodedError;
+      store.actions.marketSourcesFail({
+        code: typeof err.code === 'string' ? err.code : 'E_SOURCE_SAVE_FAILED',
+      });
+    } finally {
+      if (!disposed) store.actions.marketSourcesBusy(null);
     }
   }
 
@@ -408,18 +482,21 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       const occupied = err.code === 'E_ALREADY_INSTALLED'
         && existing !== null
         && (typeof existing.sourceId !== 'string' || existing.sourceId !== item.sourceId);
+      const digestMismatch = err.code === 'E_PACKAGE_INVALID' && data.digestMismatch === true;
       const reason = occupied
         ? t('market.conflictOccupied', {
           source: conflictSourceNameOf(market.sources, existing, t),
         })
-        : t(reasonKeyOf(err.code), {
-          source: sourceNameOf(item.sourceId, market.sources, item.owner, t),
-          name: typeof data.declaredName === 'string'
-            ? data.declaredName
-            : (typeof data.name === 'string' ? data.name : ''),
-          path: typeof data.path === 'string' ? data.path : '',
-          reason: err.message ?? '',
-        });
+        : digestMismatch
+          ? t('market.sources.errorJsonSha')
+          : t(reasonKeyOf(err.code), {
+            source: sourceNameOf(item.sourceId, market.sources, item.owner, t),
+            name: typeof data.declaredName === 'string'
+              ? data.declaredName
+              : (typeof data.name === 'string' ? data.name : ''),
+            path: typeof data.path === 'string' ? data.path : '',
+            reason: err.message ?? '',
+          });
       store.actions.marketInstallFail(id, reason);
     }
   }
@@ -601,6 +678,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     editSourceDraft,
     addSource,
     removeSource,
+    toggleBuiltin,
     askInstall,
     askUpdate,
     confirmInstall,

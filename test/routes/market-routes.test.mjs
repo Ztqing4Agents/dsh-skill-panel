@@ -300,7 +300,7 @@ test('K35 非 loopback 请求一律 403 E_FORBIDDEN，且没有发生上游调�
   }
 });
 
-test('K35 bootstrap：七个键，sources 是三个 scope，source 回显算的是哪一档', async () => {
+test('K35 bootstrap：七个键，sources 是两个 scope，source 回显算的是哪一档', async () => {
   const mounted = await mount({
     skillhub: adapter({
       id: 'skillhub',
@@ -318,21 +318,21 @@ test('K35 bootstrap：七个键，sources 是三个 scope，source 回显算的�
       '恰好七个键（U8 加了 source：这三个数字属于哪一档）');
     assert.deepEqual(
       response.json.data.sources.map((source) => source.id),
-      ['all', 'skillhub', 'clawhub'],
-      '范围轴三项，all 排第一',
+      ['skillhub', 'clawhub'],
+      '范围轴两项（all 已下线），skillhub 排第一',
     );
     assert.deepEqual(response.json.data.sources[0], {
-      id: 'all',
-      labelKey: 'market.source.all',
+      id: 'skillhub',
+      labelKey: 'market.source.skillhub',
       hasCategories: true,
       packageKind: 'files',
     }, 'scope 描述符形状固定（界面按它渲染筛选项，不枚举）');
     assert.deepEqual(
       response.json.data.sources.map((source) => source.hasCategories),
-      [true, true, true],
-      'U8 起三个 scope 都有分类表（ClawHub 终于有 chips）',
+      [true, true],
+      'U8 起两个 scope 都有分类表（ClawHub 终于有 chips）',
     );
-    assert.equal(response.json.data.source, 'all', '缺省算的是 all 这一档');
+    assert.equal(response.json.data.source, 'skillhub', '缺省算的是首可见源 skillhub 这一档');
     assert.deepEqual(response.json.data.categories, [{ key: 'dev-tools', name: '开发编程', nameEn: 'Dev tools', count: 137000 }], '分类表透传并带上各自的 count');
     assert.equal(response.json.data.categoriesOk, true, '分类读成功');
     assert.equal(response.json.data.total, 2540000, 'total 是「全部」的数量');
@@ -380,7 +380,7 @@ test('K35 list：200 只含七个键，一个 scope 一次请求，服务端不�
   }
 });
 
-test('K36 list：未知 source 仍是 400；缺 source 与 all 都是「所有来源」', async () => {
+test('K36 list：未知 source 仍是 400；缺 source 取首可见源 skillhub，显式 all 已下线 ⇒ 400', async () => {
   const mounted = await mount();
   try {
     for (const source of ['nope', 'SkillHub', 'community']) {
@@ -391,12 +391,17 @@ test('K36 list：未知 source 仍是 400；缺 source 与 all 都是「所有�
       assert.equal(response.status, 400, `source=${source} 应 400`);
       assert.equal(response.json.code, 'E_BAD_QUERY', `source=${source} 的错误码是 E_BAD_QUERY`);
     }
-    // "all" and "no source at all" are the same request, which is what the site does.
-    for (const url of [`${ROUTES.marketList}`, `${ROUTES.marketList}?source=all`]) {
-      const response = await callRoute(mounted.byPath[ROUTES.marketList], { headers: LOOPBACK_HEADERS, url });
-      assert.equal(response.status, 200, `${url} 200`);
-      assert.equal(response.json.data.source, 'all', `${url} 回显 scope=all`);
-    }
+    // Phase 2: a request without `source` falls on the first visible source (skillhub);
+    // an explicit `all` is no longer a scope and is refused.
+    const plain = await callRoute(mounted.byPath[ROUTES.marketList], { headers: LOOPBACK_HEADERS, url: ROUTES.marketList });
+    assert.equal(plain.status, 200, '缺 source 200');
+    assert.equal(plain.json.data.source, 'skillhub', '缺 source 回显首可见源 skillhub');
+    const all = await callRoute(mounted.byPath[ROUTES.marketList], {
+      headers: LOOPBACK_HEADERS,
+      url: `${ROUTES.marketList}?source=all`,
+    });
+    assert.equal(all.status, 400, 'source=all ⇒ 400');
+    assert.equal(all.json.code, 'E_BAD_QUERY', 'source=all 的码是 E_BAD_QUERY');
   } finally {
     await mounted.close();
   }
@@ -1072,7 +1077,7 @@ test('K66 单源失败不连坐：SkillHub 整体抛错 ⇒ 200、skillhub 键�
   }
 });
 
-test('K94 bootstrap 的范围轴：缺省回显 all，三档把各自的 sourceParam 交给计数，未知档 400', async () => {
+test('K94 bootstrap 的范围轴：缺省回显首可见源，各档把各自的 sourceParam 交给计数，未知档 400', async () => {
   const recorded = [];
   /** Wrap one adapter so the scope it was counted for is visible. */
   const withRecorder = (target) => ({
@@ -1096,26 +1101,27 @@ test('K94 bootstrap 的范围轴：缺省回显 all，三档把各自的 sourceP
   try {
     const plain = await boot();
     assert.equal(plain.status, 200, '不带 source 仍是 200');
-    assert.equal(plain.json.data.source, 'all', '缺省回显 all（客户端据此知道这份数字属于哪一档）');
+    assert.equal(plain.json.data.source, 'skillhub', '缺省回显首可见源 skillhub（客户端据此知道这份数字属于哪一档）');
     assert.deepEqual(
       plain.json.data.sources.map((entry) => entry.id),
-      ['all', 'skillhub', 'clawhub'],
-      'sources[] 是三个 scope，all 排第一（注册表仍是两个身份）',
+      ['skillhub', 'clawhub'],
+      'sources[] 是两个 scope（all 已下线；注册表仍是两个身份）',
     );
 
     await boot('skillhub');
     await boot('clawhub');
-    await boot('all');
-    assert.deepEqual(recorded, [null, 'community', 'clawhub', null], '计数拿到的是 scope 映射后的 sourceParam（all = 不带）');
+    assert.deepEqual(recorded, ['community', 'community', 'clawhub'], '计数拿到的是 scope 映射后的 sourceParam（缺省 = skillhub = community）');
 
-    for (const bad of ['unknown', 'community', 'ALL', '']) {
+    const all = await boot('all');
+    assert.equal(all.status, 400, 'source=all ⇒ 400（all 不再是 scope）');
+    assert.equal(all.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+    const empty = await boot('');
+    assert.equal(empty.json.data.source, 'skillhub', '空串等同不传（取首可见源）');
+
+    for (const bad of ['unknown', 'community', 'ALL']) {
       const response = await boot(bad);
-      if (bad === '') {
-        assert.equal(response.json.data.source, 'all', '空串等同不传（站点语义）');
-        continue;
-      }
       assert.equal(response.status, 400, `source=${bad} ⇒ 400`);
-      assert.equal(response.json.code, 'E_BAD_QUERY', '不在三值白名单里就是参数错误');
+      assert.equal(response.json.code, 'E_BAD_QUERY', '不在白名单里就是参数错误');
     }
   } finally {
     await mounted.close();

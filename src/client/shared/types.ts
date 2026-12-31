@@ -246,6 +246,7 @@ export interface MarketSourceDescriptor {
 /** One custom index source row from `GET market/sources`. */
 export interface MarketSourceEntry {
   id: string;
+  kind?: 'git' | 'json';
   url: string;
   ref?: string;
   subdir?: string;
@@ -254,9 +255,16 @@ export interface MarketSourceEntry {
   address: string;
 }
 
+/** One built-in source entry from `GET market/sources` (`builtins`). */
+export interface MarketBuiltinEntry {
+  id: 'skillhub' | 'clawhub';
+  hidden: boolean;
+}
+
 /** The `GET market/sources` payload. */
 export interface MarketSourcesData {
   sources?: MarketSourceEntry[];
+  builtins?: MarketBuiltinEntry[];
   limits?: { maxSources?: number; maxUrl?: number };
 }
 
@@ -268,6 +276,13 @@ export interface MarketSourceAddData {
 /** The `DELETE market/sources/<id>` payload. */
 export interface MarketSourceRemoveData {
   removed?: string;
+}
+
+/** The `PATCH market/sources` payload. */
+export interface MarketSourcePatchData {
+  id: string;
+  hidden: boolean;
+  builtins?: MarketBuiltinEntry[];
 }
 
 /** One category row from `market/bootstrap`. */

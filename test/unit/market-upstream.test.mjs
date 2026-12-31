@@ -66,12 +66,13 @@ test('K43 重定向主机正则只认小写连字符标签，不接受点段逃�
   assert.equal(REDIRECT_HOST.test('evil.com'), false, '任意主机不接受');
 });
 
-test('K43 createUpstream 只暴露两个出口：getJson / getBytes（+ dispose 与自身 Agent）', () => {
+test('K43 createUpstream 只暴露三个出口：getJson / getBytes / getRaw（+ dispose 与自身 Agent）', () => {
   const upstream = createUpstream();
   try {
-    assert.deepEqual(Object.keys(upstream).sort(), ['agent', 'dispose', 'getBytes', 'getJson'], '四个键，没有第五个');
+    assert.deepEqual(Object.keys(upstream).sort(), ['agent', 'dispose', 'getBytes', 'getJson', 'getRaw'], '五个键，没有第六个');
     assert.equal(typeof upstream.getJson, 'function', 'getJson 是函数');
     assert.equal(typeof upstream.getBytes, 'function', 'getBytes 是函数');
+    assert.equal(typeof upstream.getRaw, 'function', 'getRaw 是函数（JSON 索引引擎的唯一新增出网原语）');
     assert.equal(typeof upstream.dispose, 'function', 'dispose 是函数');
     assert.equal(upstream.agent.keepAlive, true, 'Agent 开了 keepAlive（socket 复用）');
     assert.equal(upstream.agent.maxSockets, 8, 'maxSockets 是 8');

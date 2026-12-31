@@ -22,6 +22,8 @@ export {
   IconDownloadOutlineRegular,
   IconEllipsisOutlineRegular,
   IconEnableFillMedium,
+  IconEyeOffOutlineRegular,
+  IconEyeOutlineRegular,
   IconFlatListOutlineRegular,
   IconLinkOutlineRegular,
   IconPlusOutlineRegular,
@@ -50,7 +52,7 @@ export {
   useRetryNotice,
 } from '@deepseek-ai/dsh-client-ui-primitives/client';
 
-/** The 41 host primitive names this plugin is allowed to use, in a stable order. */
+/** The 43 host primitive names this plugin is allowed to use, in a stable order. */
 export const PRIMITIVE_NAMES: readonly string[] = Object.freeze([
   'Button',
   'DetailDocument',
@@ -67,6 +69,8 @@ export const PRIMITIVE_NAMES: readonly string[] = Object.freeze([
   'IconDownloadOutlineRegular',
   'IconEllipsisOutlineRegular',
   'IconEnableFillMedium',
+  'IconEyeOffOutlineRegular',
+  'IconEyeOutlineRegular',
   'IconFlatListOutlineRegular',
   'IconLinkOutlineRegular',
   'IconPlusOutlineRegular',

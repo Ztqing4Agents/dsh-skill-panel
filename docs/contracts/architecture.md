@@ -14,7 +14,9 @@
 
 一个包、两半、四个导出点：Host 半部是纯数据面（node ESM，扫描/判定/写入/全量路由，零 React），Client 半部是纯展示面（esbuild 单产物 `client.js`），二者只通过 `/api/dsh-skill-panel/*` 的 JSON 契约耦合。已安装详情正文本地读盘（`lib/scan.js` 的 `readSkillContent`），不借 `market/detail`：详情答的是「磁盘上这一份」，与上游允许不一致。
 
-前端分层固定为 `app/`（组合根、`createAppRuntime()` 每 apply 建一套三切片 store、`coordinator.ts` 跨切片联动、`dispose()` 收尾）→ `domains/{installed,market,updates}`（各含 `store.ts`/`controller.ts`）→ `shared/`；`host-shell/` 只留展示壳与 `primitives.ts` 唯一原语出口。样式由 `tokens.css`（生成物）、`layout.css`、`feature.css` 三份真实 CSS 拼装。写路由统一走 `wrapper.js` 并共用 `lib/shared/write-lock.js` 同一锁表。
+前端分层固定为 `app/`（组合根、`createAppRuntime()` 每 apply 建一套三切片 store、`coordinator.ts` 跨切片联动、`dispose()` 收尾）→ `domains/{installed,market,updates}`（各含 `store.ts`/`controller.ts`）→ `shared/`；`host-shell/` 只留展示壳与 `primitives.ts` 唯一原语出口。
+
+`PRIMITIVE_NAMES` 43 个，含 `IconEyeOutlineRegular`/`IconEyeOffOutlineRegular`。样式由 `tokens.css`（生成物）、`layout.css`、`feature.css` 三份真实 CSS 拼装。写路由统一走 `wrapper.js` 并共用 `lib/shared/write-lock.js` 同一锁表。
 
 ## 模块边界
 
@@ -47,20 +49,26 @@ esbuild 打单一 CJS `client.js` 并套 `__ModuleLoader__.load` 外壳，产物
 两个数据源：A 自扫描 `$DSH_HOME/skills`（目录条目、软链事实、realpath、`SKILL.md` frontmatter、`_meta.json`），B `ctx.skills` 注册表快照（bundled/runtime/其它 provider 条目、项目级计数、同名裁决的 rank 参照）。
 `SkillSummary` 不暴露 `rank`，由 `lib/registry.js` 的 `rankOfSummary` 反推：`source` → 100/200/300/400/500/600，`provider==='runtime'` 且缺 source → 250，其它 provider → 600；加新来源先补表。`mergeCatalog` 先按 name 取 rank 最小者（同 rank 自扫描优先）再对胜者判级，新鲜扫描不缓存。判据阶梯见 [data-model.md](data-model.md)。
 
-## 索引源与 Git 边界
+## 索引源与 Git/JSON 边界
 
 | 模块（`lib/market/sources/`） | 职责 |
 | --- | --- |
-| `git-address.js` | 输入规范化（只收 https，拒凭据、私网回环与 `-` 开头段）、canonical URL 与 `src-<12hex>` ID、owner 与 label/address 派生 |
-| `store.js` | `$DSH_HOME/dsh-skill-panel/sources.json`（`schemaVersion: 1`）读写与上限；损坏降级空表，写侧原子替换 |
+| `git-address.js` | Git 输入规范化（只收 https，拒凭据、私网回环与 `-` 开头段）、canonical URL 与 `src-<12hex>` ID、owner 与 label/address 派生 |
+| `public-host.js` | 主机公网性校验 `createHostGuard({lookup})` → `assertPublicHost(url)`（字面量 + DNS），`index.js` 同一实例注入 git 缓存与 registry，`git-cache.js` 不 import registry |
+| `json-address.js` | JSON spec（`.json` 直连或两处 `.well-known` 探测）、canonical 索引 URL、`jsonSourceIdOf`、`ownerHandle`、label/address |
+| `json-fetch.js` | JSON 出网：每跳 https + `assertPublicHost`，重定向 ≤3 跳，索引/文件大小与超时、`parseIndexDocument`（skill-md 与 files 两形） |
+| `json-cache.js` | `$DSH_HOME/dsh-skill-panel/json-cache/<id>/index.json`：TTL、单源串行队列、降级、整目录清理 |
+| `json-adapter.js` | JSON 源的 `MarketSource` 适配器：`ensureSkillFrontmatter` 三态合成、`jsonVersionOf`、digest 校验、`plan`/`fetchFile`/`versions` |
+| `store.js` | `$DSH_HOME/dsh-skill-panel/sources.json`（`schemaVersion: 1`，含 `hiddenBuiltins` 与 `kind`）读写与上限；损坏降级空表，写侧原子替换 |
 | `git-remote.js` | 唯一 git 子命令集（`ls-remote`、浅克隆、sparse-checkout、`ls-tree`、`rev-parse`），全部经注入的 `run` |
-| `git-cache.js` | `$DSH_HOME/dsh-skill-panel/git-cache/<id>/{index.json,repo/}`：串行刷新队列、TTL、整目录换位、降级读缓存 |
-| `git-adapter.js` | Git 源的 `MarketSource` 适配器：读缓存快照、`plan` 现算 size/sha256、`fetchFile` 只认清单路径 |
-| `registry.js` | 内置源与已注册 Git 源的运行时注册表：`reload()`、增删编排、主机解析校验 |
+| `git-cache.js` | `$DSH_HOME/dsh-skill-panel/git-cache/<id>/{index.json,repo/}`：串行刷新队列、TTL、整目录换位、过期后复检 `assertPublicHost`、降级读缓存 |
+| `git-adapter.js` | Git 源的 `MarketSource` 适配器：读缓存快照、`plan` 现算 size/sha256、`fetchFile` 只认清单路径；仅 `update===true` 严格比版本 |
+| `registry.js` | 内置源与已注册 Git/JSON 源的运行时注册表：`reload()`、增删编排、`hiddenBuiltins`、`setHidden`、`builtins`/`defaultScopeId` |
 
-- **Git 出网红线**：`lib/market/**` 不 import `lib/local` 与 `node:child_process`；git runner 由 `index.js` 注入 `makeMarketDeps({git: {run: runGit}})`，`runGit` 本身属 `lib/local/git.js`。
-- 自定义源台账与缓存都在 `$DSH_HOME/dsh-skill-panel/` 下（`sources.json`、`git-cache/`），不碰 `$DSH_HOME/skills/`；删源只删缓存与台账行。
-- `routes/wrapper.js` 的 `route()` 支持 `kind`（`exact` / `prefix`）、`method` 数组与 `parseBody` 谓词（按请求决定是否读 body），既有 exact 路由不变；宿主 `match` 只看 pathname、exact 恒先于 prefix 且不看方法，`market/sources` 因此只挂一条 prefix 路由按方法分派。
+- **出网红线**：`lib/market/**` 不 import `lib/local` 与 `node:child_process`；git runner 由 `index.js` 注入 `makeMarketDeps({git: {run: runGit}})`，`runGit` 属 `lib/local/git.js`；JSON 出网经 `upstream.js` 的 `getRaw`（单跳不跟随，重定向与每跳校验在 `json-fetch.js`），测试注入 `makeMarketDeps({http: {getRaw}, lookup})`。
+- 自定义源台账与缓存都在 `$DSH_HOME/dsh-skill-panel/` 下（`sources.json`、`git-cache/`、`json-cache/`），不碰 `$DSH_HOME/skills/`；删源删两棵缓存与台账行。
+- 路由接线：`routes/wrapper.js` 的 `route()` 支持 `kind`（`exact`/`prefix`）、`method` 数组与 `parseBody` 谓词（按请求决定是否读 body），既有 exact 路由不变；宿主 `match` 只看 pathname、exact 恒先于 prefix 且不看方法，`market/sources` 因此只挂一条 prefix 路由按方法分派（方法集 `GET`/`POST`/`PATCH`/`DELETE`，PATCH 切内置源可见性）。
+- `market/sources` 的默认源由 `registry.defaultScopeId()`（首个可见来源）解析，`bootstrap`/`list` 缺 `source` 都走它；隐藏内置源仍注册在 `sourceById`。
 
 ## 视觉实现策略
 

@@ -191,12 +191,19 @@ test('K193 plan：清单现算 size 与 sha256、要求 SKILL.md、拒软链、�
     const cra = await import('node:crypto');
     assert.equal(notes.sha256, cra.createHash('sha256').update('notes body').digest('hex'), 'sha256 与内容对得上');
 
-    // 请求了另一个版本：缓存里没有，`plan` 拒绝（版本只能来自快照）。
+    // 请求了另一个版本：install 档（update 未传 / false）忽略请求版本、按缓存最新版打包。
+    const relaxed = await frame.adapter.plan({ owner: 'acme', slug: 'alpha', version: '9.9.9' }, {});
+    assert.equal(relaxed.version, plan.version, 'install 档忽略请求版本，仍返回缓存最新版');
+    const relaxedExplicit = await frame.adapter.plan({ owner: 'acme', slug: 'alpha', version: '9.9.9' }, {}, { update: false });
+    assert.equal(relaxedExplicit.version, plan.version, 'update:false 同样忽略请求版本');
+    // update 档仍严格：版本与缓存不符 ⇒ E_PACKAGE_INVALID。
     await assert.rejects(
-      frame.adapter.plan({ owner: 'acme', slug: 'alpha', version: '9.9.9' }, {}),
+      frame.adapter.plan({ owner: 'acme', slug: 'alpha', version: '9.9.9' }, {}, { update: true }),
       (error) => error?.code === 'E_PACKAGE_INVALID',
-      '版本与缓存不符 ⇒ E_PACKAGE_INVALID',
+      'update:true 时版本与缓存不符 ⇒ E_PACKAGE_INVALID',
     );
+    const strictSame = await frame.adapter.plan({ owner: 'acme', slug: 'alpha', version: plan.version }, {}, { update: true });
+    assert.equal(strictSame.version, plan.version, 'update:true 且版本一致时放行');
 
     // fetchFile 只认清单上的路径。
     const bytes = await frame.adapter.fetchFile(plan, 'notes.md', {});

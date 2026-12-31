@@ -6,7 +6,9 @@
  * and remove chains, the install pipeline) and docs/contracts/data-model.md (the Git
  * skill identity and the version list); case ids K195 (the read/write route surface),
  * K196 (add / list / detail / remove / re-add), K197 (every refusal and the guards),
- * K198 (install, update and the public URL through the Git source).
+ * K198 (install, update and the public URL through the Git source), K209 (PATCH hiding a
+ * built-in source), K210 (the pathname check and the PATCH body fences), K211 (the JSON
+ * index source end to end: POST, list/detail/versions/install/update, digest refusal).
  *
  * The mount helper dispatches the way the host WebServer does: the exact table first by
  * pathname, then the longest prefix, method-agnostic; the single `market/sources` prefix
@@ -22,6 +24,7 @@ import { ROUTES, makeRoutes } from '../../lib/routes.js';
 import { runGit } from '../../lib/local/git.js';
 import { makeMarketDeps } from '../../lib/market/sources/index.js';
 import { parseSourceInput, sourceIdOf } from '../../lib/market/sources/git-address.js';
+import { jsonSourceIdOf } from '../../lib/market/sources/json-address.js';
 import { sourceFile } from '../../lib/market/sources/store.js';
 import { storeFile } from '../../lib/market/store.js';
 import { identityKeyOf, slugKeyOf } from '../../lib/market/identity.js';
@@ -121,10 +124,12 @@ async function mount(options = {}) {
   const urlMap = options.urls ?? {};
   const { run, calls } = fileUrlRunner(runGit, urlMap);
   const lookupCalls = [];
-  const lookup = async (host) => {
+  const lookup = options.lookup ?? (async (host) => {
     lookupCalls.push(host);
     return [{ address: '93.184.216.34', family: 4 }];
-  };
+  });
+  const httpCalls = [];
+  const http = options.http === undefined ? undefined : { getRaw: recordingRaw(options.http, httpCalls) };
   const market = makeMarketDeps({
     dshHome: dir,
     skillsRoot,
@@ -132,6 +137,7 @@ async function mount(options = {}) {
     git: { run },
     lookup,
     now: NOW,
+    ...(http === undefined ? {} : { http }),
   });
   const routes = makeRoutes({}, {
     dshHome: dir,
@@ -151,9 +157,67 @@ async function mount(options = {}) {
     io,
     urlMap,
     lookupCalls,
+    httpCalls,
     gitCalls: calls,
     call,
     close: cleanup,
+  };
+}
+
+/**
+ * Wrap a route-table `getRaw` so every call is recorded and an over-limit body throws the
+ * way `upstream.getRaw` does.
+ * @param {Record<string, any>} routes - URL → response (or function of opts).
+ * @param {string[]} calls - call log.
+ * @returns {Function} the raw client.
+ */
+function recordingRaw(routes, calls) {
+  return async (url, opts) => {
+    calls.push(url);
+    const route = routes[url];
+    if (route === undefined) {
+      throw Object.assign(new Error(`no route for ${url}`), { code: 'E_SOURCE_UNAVAILABLE' });
+    }
+    const answer = typeof route === 'function' ? await route(opts) : route;
+    if (opts?.maxBytes !== undefined && answer.body.length > opts.maxBytes) {
+      throw Object.assign(new Error('too large'), { code: 'E_SOURCE_TOO_LARGE' });
+    }
+    return answer;
+  };
+}
+
+/**
+ * One mock HTTP response.
+ * @param {number} status - HTTP status.
+ * @param {string|Buffer} body - the body.
+ * @param {Record<string, string>} [headers] - response headers.
+ * @returns {{status: number, headers: Record<string, string>, body: Buffer}} the response.
+ */
+function reply(status, body, headers = {}) {
+  return { status, headers, body: Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8') };
+}
+
+/** The JSON index URL the JSON-source tests serve. */
+const JSON_INDEX = 'https://agentskills.io/.well-known/agent-skills/index.json';
+
+/** One JSON-index skill body (with frontmatter). */
+const JSON_ALPHA = '---\nname: alpha\nversion: 1.0.0\ndescription: Alpha skill.\n---\n# Alpha\n\nAlpha body.\n';
+
+/**
+ * The route table for one JSON index source listing alpha (a single skill-md entry).
+ * @param {{skills?: object[], alphaBody?: string, indexUrl?: string}} [options] - overrides.
+ * @returns {Record<string, any>} the routes.
+ */
+function jsonRoutes(options = {}) {
+  const indexUrl = options.indexUrl ?? JSON_INDEX;
+  const alphaUrl = 'https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md';
+  const body = options.alphaBody ?? JSON_ALPHA;
+  const digest = `sha256:${createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex')}`;
+  return {
+    [indexUrl]: reply(200, JSON.stringify({
+      skills: options.skills ?? [{ name: 'alpha', type: 'skill-md', url: alphaUrl, description: 'Alpha skill.', digest }],
+    })),
+    [alphaUrl]: reply(200, body),
   };
 }
 
@@ -251,8 +315,9 @@ test('K195 market/sources 只注册一条 prefix 路由（同一 path 分派 GET
     assert.equal(response.status, 200, 'GET 200');
     assert.deepEqual(response.json.data, {
       sources: [],
+      builtins: [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }],
       limits: { maxSources: 20, maxUrl: 512 },
-    }, '空表与上限（20 个源 / 512 字符）');
+    }, '空表、两个内置源（都可见）与上限（20 个源 / 512 字符）');
   } finally {
     await mounted.close();
   }
@@ -268,13 +333,14 @@ test('K195 有行：POST 成功后 GET market/sources 列出 row（id/url/ref/su
     assert.equal(row.id, idOf('https://github.com/acme/skills/tree/main/skills'), 'row.id 是确定性 id');
     assert.deepEqual(row, {
       id: row.id,
+      kind: 'git',
       url: 'https://github.com/acme/skills',
       ref: 'main',
       subdir: 'skills',
       owner: 'acme',
       label: 'acme/skills@main#skills',
       address: 'https://github.com/acme/skills/tree/main/skills',
-    }, 'row 七键，label / address 现算');
+    }, 'row 八键（含 kind），label / address 现算');
 
     const list = await mounted.call('GET', ROUTES.marketSources);
     assert.equal(list.status, 200, 'GET 200');
@@ -298,12 +364,14 @@ test('K196 POST 成功：写 sources.json、建 git-cache/<id>/index.json、boot
     assert.equal(ledger.sources.length, 1, 'ledger 一条');
     assert.deepEqual(ledger.sources[0], {
       id: row.id,
+      kind: 'git',
       url: 'https://github.com/acme/skills',
       ref: '',
       subdir: '',
       owner: 'acme',
       addedAt: NOW(),
-    }, 'ledger 记录六键；显示文本不落盘');
+    }, 'ledger 记录七键（含 kind）；显示文本不落盘');
+    assert.deepEqual(ledger.hiddenBuiltins, [], 'hiddenBuiltins 缺省是空数组');
 
     const index = JSON.parse(await readFile(join(mounted.dshHome, 'dsh-skill-panel', 'git-cache', row.id, 'index.json'), 'utf8'));
     assert.equal(index.skills.length, 1, '缓存索引里有一个技能');
@@ -313,7 +381,6 @@ test('K196 POST 成功：写 sources.json、建 git-cache/<id>/index.json、boot
     const boot = await mounted.call('GET', ROUTES.marketBootstrap);
     assert.equal(boot.status, 200, 'bootstrap 200');
     assert.deepEqual(boot.json.data.sources, [
-      { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
       { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
       { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       {
@@ -324,7 +391,7 @@ test('K196 POST 成功：写 sources.json、建 git-cache/<id>/index.json、boot
         hasCategories: false,
         packageKind: 'files',
       },
-    ], 'bootstrap 的三个内置 scope 在前，自定义源在后（描述符带 label/url/custom）');
+    ], 'bootstrap 的两个内置 scope 在前，自定义源在后（描述符带 label/url/custom）');
   } finally {
     await mounted.close();
     await repo.cleanup();
@@ -429,7 +496,7 @@ test('K196 DELETE 存在：200 + 删 git-cache/<id> + skills/ 快照逐文件一
     assert.deepEqual(list.json.data.sources, [], 'GET sources 空了');
     const boot = await mounted.call('GET', ROUTES.marketBootstrap);
     assert.equal(boot.json.data.sources.some((source) => source.id === row.id), false, 'bootstrap.sources 不再含该源');
-    assert.equal(boot.json.data.sources.length, 3, '只剩三个内置 scope');
+    assert.equal(boot.json.data.sources.length, 2, '只剩两个内置 scope（all 已下线）');
 
     const ledger = JSON.parse(await readFile(sourceFile(mounted.dshHome), 'utf8'));
     assert.deepEqual(ledger.sources, [], 'sources.json 里也没有了');
@@ -651,14 +718,19 @@ test('K197 守卫：跨站 Origin ⇒ 403；非 loopback ⇒ 403；方法不对 
     const remoteGet = await mounted.call('GET', ROUTES.marketSources, { remoteAddress: '203.0.113.9' });
     assert.equal(remoteGet.status, 403, 'GET 也过同一道围栏');
 
-    for (const method of ['PATCH', 'PUT']) {
+    for (const method of ['PUT', 'HEAD']) {
       const wrong = await mounted.call(method, ROUTES.marketSources, { body: { url: ACME } });
       assert.equal(wrong.status, 405, `${method} ⇒ 405`);
       assert.equal(wrong.json.code, 'E_METHOD', `${method} ⇒ E_METHOD`);
     }
-    const wrongOnId = await mounted.call('PATCH', `${ROUTES.marketSources}/src-0123456789ab`, { body: { url: ACME } });
-    assert.equal(wrongOnId.status, 405, 'PATCH /sources/<id>（prefix 路由只收 GET/POST/DELETE）⇒ 405');
-    assert.equal(wrongOnId.json.code, 'E_METHOD', 'E_METHOD');
+    // Phase 2：PATCH 是允许的方法，但 body 必须是 {id: skillhub|clawhub, hidden: boolean}。
+    const wrongPatchBody = await mounted.call('PATCH', ROUTES.marketSources, { body: { url: ACME } });
+    assert.equal(wrongPatchBody.status, 400, 'PATCH 坏 body ⇒ 400');
+    assert.equal(wrongPatchBody.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+    // PATCH 只收精确 pathname：/sources/<id> 落进子路径拒绝。
+    const wrongOnId = await mounted.call('PATCH', `${ROUTES.marketSources}/src-0123456789ab`, { body: { id: 'skillhub', hidden: true } });
+    assert.equal(wrongOnId.status, 400, 'PATCH /sources/<id> ⇒ 400（PATCH 只收精确路径）');
+    assert.equal(wrongOnId.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
     assert.equal(mounted.gitCalls.length, 0, '所有被拒的请求都没跑 git');
   } finally {
     await mounted.close();
@@ -983,5 +1055,464 @@ test('K196 删源后重加同源：id 不变，installed / claims 仍认领，�
   } finally {
     await mounted.close();
     await repo.cleanup();
+  }
+});
+
+/* ------------------------------ v2.1.0 Phase 2 · A3 路径校验 / PATCH 隐藏 / JSON 源 ------------------------------ */
+
+test('K210 A3 路径精确校验：GET/POST/PATCH 只认精确 pathname；DELETE 只认 /<src-12hex>', { skip: !gitOk && 'git 不可用' }, async () => {
+  const mounted = await mount();
+  try {
+    const exact = await mounted.call('GET', ROUTES.marketSources);
+    assert.equal(exact.status, 200, 'GET 精确路径 200');
+    const trailing = await mounted.call('GET', `${ROUTES.marketSources}/`);
+    assert.equal(trailing.status, 400, 'GET /sources/ ⇒ 400');
+    assert.equal(trailing.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+    const extra = await mounted.call('GET', `${ROUTES.marketSources}/extra`);
+    assert.equal(extra.status, 400, 'GET /sources/extra ⇒ 400');
+    assert.equal(extra.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+
+    const postExtra = await mounted.call('POST', `${ROUTES.marketSources}/extra`, { body: { url: ACME } });
+    assert.equal(postExtra.status, 400, 'POST /sources/extra ⇒ 400');
+    assert.equal(postExtra.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+    const patchExtra = await mounted.call('PATCH', `${ROUTES.marketSources}/extra`, { body: { id: 'skillhub', hidden: true } });
+    assert.equal(patchExtra.status, 400, 'PATCH /sources/extra ⇒ 400');
+    assert.equal(patchExtra.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+
+    const deleteExtra = await mounted.call('DELETE', `${ROUTES.marketSources}/src-0123456789ab/extra`);
+    assert.equal(deleteExtra.status, 400, 'DELETE /src-<id>/extra ⇒ 400');
+    assert.equal(deleteExtra.json.code, 'E_BAD_QUERY', 'E_BAD_QUERY');
+    assert.equal(mounted.gitCalls.length, 0, '被拒的路径都没有跑 git');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K209 PATCH 隐藏 / 显示内置源：写 hiddenBuiltins、bootstrap 过滤可见源、显式 source 仍 200', { skip: !gitOk && 'git 不可用' }, async () => {
+  const mounted = await mount();
+  try {
+    const hide = await mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'skillhub', hidden: true } });
+    assert.equal(hide.status, 200, `PATCH 隐藏 200: ${hide.body}`);
+    assert.deepEqual(hide.json.data, {
+      id: 'skillhub',
+      hidden: true,
+      builtins: [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: false }],
+    }, 'PATCH 回 {id, hidden, builtins}');
+    const ledger = JSON.parse(await readFile(sourceFile(mounted.dshHome), 'utf8'));
+    assert.deepEqual(ledger.hiddenBuiltins, ['skillhub'], 'hiddenBuiltins 落盘');
+    assert.deepEqual(ledger.sources, [], '不碰自定义源');
+
+    const boot = await mounted.call('GET', ROUTES.marketBootstrap);
+    assert.equal(boot.status, 200, 'bootstrap 200');
+    assert.deepEqual(boot.json.data.sources.map((source) => source.id), ['clawhub'], '隐藏的 skillhub 不在可见源里');
+    assert.equal(boot.json.data.source, 'clawhub', '缺省 source 落到首可见源 clawhub');
+
+    const hidden = await mounted.call('GET', at(ROUTES.marketBootstrap, { source: 'skillhub' }));
+    assert.equal(hidden.status, 200, '显式问隐藏的源仍是 200（隐藏 ≠ 断联）');
+    assert.equal(hidden.json.data.source, 'skillhub', 'source 回显');
+
+    // list on a built-in scope reaches the upstream (the fake io refuses here); what the
+    // default resolution does for a *working* source is pinned in the custom-source case.
+    const listHidden = await mounted.call('GET', at(ROUTES.marketList, { source: 'skillhub' }));
+    assert.equal(listHidden.status, 503, '显式问隐藏的源仍路由到该 adapter（假 io 对上游不答 ⇒ 503，不是 400）');
+    // Hiding is a menu/default change only: detail by identity still reaches the adapter.
+    const detailHidden = await mounted.call('GET', at(ROUTES.marketDetail, { source: 'skillhub', owner: 'ake', slug: 'x' }));
+    assert.equal(detailHidden.status, 503, '隐藏后 detail?source=skillhub 仍路由到 adapter（不是 400/404）');
+    assert.equal(detailHidden.json.code, 'E_SOURCE_UNAVAILABLE', '上游不答 ⇒ 原码 503（隐藏 ≠ 断联）');
+
+    const show = await mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'skillhub', hidden: false } });
+    assert.equal(show.status, 200, 'PATCH 显示 200');
+    assert.deepEqual(show.json.data.builtins, [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }], 'builtins 回到全可见');
+    const back = await mounted.call('GET', ROUTES.marketBootstrap);
+    assert.equal(back.json.data.source, 'skillhub', '显示后缺省源回到 skillhub');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K209 PATCH 最后一个可见源 ⇒ 409 E_SOURCE_LAST_VISIBLE；显示恒允许；隐藏后可被自定义源兜底', { skip: !gitOk && 'git 不可用' }, async () => {
+  const repo = await makeBareRepo({ skills: [{ dir: 'alpha', name: 'alpha', description: 'Alpha.' }] });
+  const mounted = await mount({ urls: { 'https://github.com/acme/skills': repo.url } });
+  try {
+    await mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'skillhub', hidden: true } });
+    const last = await mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'clawhub', hidden: true } });
+    assert.equal(last.status, 409, `隐藏最后一个可见源 ⇒ 409: ${last.body}`);
+    assert.equal(last.json.code, 'E_SOURCE_LAST_VISIBLE', 'E_SOURCE_LAST_VISIBLE');
+    const ledger = JSON.parse(await readFile(sourceFile(mounted.dshHome), 'utf8'));
+    assert.deepEqual(ledger.hiddenBuiltins, ['skillhub'], '失败不写配置');
+
+    // With a custom source present, hiding both built-ins is allowed.
+    const added = await addSource(mounted, ACME);
+    assert.equal(added.response.status, 200, `自定义源添加成功: ${added.response.body}`);
+    const hideClawhub = await mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'clawhub', hidden: true } });
+    assert.equal(hideClawhub.status, 200, '有自定义源兜底时可以全部隐藏内置源');
+    const boot = await mounted.call('GET', ROUTES.marketBootstrap);
+    assert.equal(boot.json.data.source, added.row.id, '缺省源落到首个自定义源');
+    const listDefault = await mounted.call('GET', ROUTES.marketList);
+    assert.equal(listDefault.status, 200, `无 source 的 list 200: ${listDefault.body}`);
+    assert.equal(listDefault.json.data.source, added.row.id, '无 source 的 list 也落到首个自定义源');
+    assert.deepEqual(listDefault.json.data.items.map((item) => item.slug), ['alpha'], 'list 真读到了自定义源');
+
+    // Showing a hidden built-in is always allowed - even when it is the only visible one.
+    const mountedShow = await mount();
+    try {
+      const show = await mountedShow.call('PATCH', ROUTES.marketSources, { body: { id: 'clawhub', hidden: false } });
+      assert.equal(show.status, 200, '显示本来就是可见的源也允许（幂等）');
+    } finally {
+      await mountedShow.close();
+    }
+  } finally {
+    await mounted.close();
+    await repo.cleanup();
+  }
+});
+
+test('K210 PATCH 非法输入：id 非法 / hidden 非 boolean / body 非对象 ⇒ 400 E_BAD_QUERY；跨站与远地址 ⇒ 403', { skip: !gitOk && 'git 不可用' }, async () => {
+  const mounted = await mount();
+  try {
+    for (const body of [
+      { id: 'nope', hidden: true },
+      { id: 'src-0123456789ab', hidden: true },
+      { id: 'skillhub', hidden: 'yes' },
+      { id: 'skillhub' },
+      { url: ACME },
+      [],
+      { id: null, hidden: true },
+    ]) {
+      const response = await mounted.call('PATCH', ROUTES.marketSources, { body });
+      assert.equal(response.status, 400, `${JSON.stringify(body)} ⇒ 400`);
+      assert.equal(response.json.code, 'E_BAD_QUERY', `${JSON.stringify(body)} ⇒ E_BAD_QUERY`);
+
+    }
+    await assert.rejects(stat(sourceFile(mounted.dshHome)), (error) => error?.code === 'ENOENT', '非法请求没有落盘');
+
+    const cross = await mounted.call('PATCH', ROUTES.marketSources, {
+      body: { id: 'skillhub', hidden: true },
+      headers: { origin: 'https://evil.example' },
+    });
+    assert.equal(cross.status, 403, '跨站 Origin ⇒ 403');
+    assert.equal(cross.json.code, 'E_FORBIDDEN', 'E_FORBIDDEN');
+    const remote = await mounted.call('PATCH', ROUTES.marketSources, {
+      body: { id: 'skillhub', hidden: true },
+      remoteAddress: '203.0.113.9',
+    });
+    assert.equal(remote.status, 403, '非 loopback ⇒ 403');
+    await assert.rejects(stat(sourceFile(mounted.dshHome)), (error) => error?.code === 'ENOENT', '被守卫拒的 PATCH 没有落盘');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K209 PATCH 并发：同时隐藏两个内置源 ⇒ 至少一路 429（写锁 market-sources）', { skip: !gitOk && 'git 不可用' }, async () => {
+  const mounted = await mount();
+  try {
+    const [left, right] = await Promise.all([
+      mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'skillhub', hidden: true } }),
+      mounted.call('PATCH', ROUTES.marketSources, { body: { id: 'clawhub', hidden: true } }),
+    ]);
+    const busy = [left, right].filter((response) => response.status === 429);
+    assert.equal(busy.length >= 1, true, `并发两路至少一路 429（实际 ${left.status}/${right.status}）`);
+    assert.equal(busy[0].json.code, 'E_INSTALL_BUSY', '429 码是 E_INSTALL_BUSY');
+    const ledger = JSON.parse(await readFile(sourceFile(mounted.dshHome), 'utf8'));
+    assert.equal(ledger.hiddenBuiltins.length <= 1, true, '至多一路落盘');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K211 POST JSON 源：写 sources.json kind=json + json-cache/<id>/index.json；重复 409；bootstrap 含自定义描述符', { skip: !gitOk && 'git 不可用' }, async () => {
+  const mounted = await mount({ http: jsonRoutes() });
+  try {
+    const response = await mounted.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+    assert.equal(response.status, 200, `POST JSON 源 200: ${response.body}`);
+    const row = response.json.data.source;
+    const id = jsonSourceIdOf(JSON_INDEX);
+    assert.equal(row.id, id, 'id 是最终索引 URL 的确定性哈希');
+    assert.equal(row.kind, 'json', 'row.kind 是 json');
+    assert.equal(row.url, JSON_INDEX, 'url 是探测出的最终索引 URL');
+    assert.equal(row.ref, '', 'json 源 ref 恒空');
+    assert.equal(row.subdir, '', 'json 源 subdir 恒空');
+    assert.equal(row.owner, 'agentskills.io', 'owner 是域名 ownerHandle');
+    assert.equal(row.label, 'agentskills.io', 'label 是 ownerHandle');
+    assert.equal(row.address, JSON_INDEX, 'address 是索引 URL');
+
+    const ledger = JSON.parse(await readFile(sourceFile(mounted.dshHome), 'utf8'));
+    assert.deepEqual(ledger.sources[0], {
+      id,
+      kind: 'json',
+      url: JSON_INDEX,
+      ref: '',
+      subdir: '',
+      owner: 'agentskills.io',
+      addedAt: NOW(),
+    }, 'sources.json 记录七键（kind=json）');
+    const cache = JSON.parse(await readFile(join(mounted.dshHome, 'dsh-skill-panel', 'json-cache', id, 'index.json'), 'utf8'));
+    assert.equal(cache.schemaVersion, 1, 'json-cache schemaVersion 1');
+    assert.equal(cache.indexUrl, JSON_INDEX, 'indexUrl 落盘');
+    assert.deepEqual(cache.skills.map((skill) => skill.name), ['alpha'], '技能快照');
+    assert.equal(mounted.gitCalls.length, 0, 'JSON 路径一个 git 调用都没有');
+    assert.equal(mounted.httpCalls.includes(JSON_INDEX), true, '走了 getRaw 拉索引');
+
+    const boot = await mounted.call('GET', ROUTES.marketBootstrap);
+    const custom = boot.json.data.sources.find((source) => source.id === id);
+    assert.deepEqual(custom, {
+      id,
+      label: 'agentskills.io',
+      url: JSON_INDEX,
+      custom: true,
+      hasCategories: false,
+      packageKind: 'files',
+    }, 'bootstrap 自定义描述符带 label/url/custom');
+
+    const again = await mounted.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io/.well-known/agent-skills/index.json' } });
+    assert.equal(again.status, 409, '同一索引换个写法再加 ⇒ 409');
+    assert.equal(again.json.code, 'E_SOURCE_DUPLICATE', 'E_SOURCE_DUPLICATE');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K211 POST JSON 源：探测两址都无索引 ⇒ 502 E_SOURCE_INDEX_INVALID；全 archive ⇒ 422 E_SOURCE_INDEX_EMPTY；不写配置', { skip: !gitOk && 'git 不可用' }, async () => {
+  const emptyRoutes = {
+    'https://agentskills.io/.well-known/agent-skills/index.json': reply(404, 'nope'),
+    'https://agentskills.io/.well-known/skills/index.json': reply(404, 'nope'),
+  };
+  const indexInvalid = await mount({ http: emptyRoutes });
+  try {
+    const response = await indexInvalid.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+    assert.equal(response.status, 502, `两址 404 ⇒ 502: ${response.body}`);
+    assert.equal(response.json.code, 'E_SOURCE_INDEX_INVALID', 'E_SOURCE_INDEX_INVALID');
+    await assert.rejects(stat(sourceFile(indexInvalid.dshHome)), (error) => error?.code === 'ENOENT', '没有写 sources.json');
+    const cacheRoot = join(indexInvalid.dshHome, 'dsh-skill-panel', 'json-cache');
+    await assert.rejects(stat(cacheRoot), (error) => error?.code === 'ENOENT', '没有留 json-cache');
+  } finally {
+    await indexInvalid.close();
+  }
+
+  const archiveOnly = {
+    [JSON_INDEX]: reply(200, JSON.stringify({
+      skills: [{ name: 'alpha', type: 'archive', url: 'https://agentskills.io/alpha.zip' }],
+    })),
+  };
+  const indexEmpty = await mount({ http: archiveOnly });
+  try {
+    const response = await indexEmpty.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io/.well-known/agent-skills/index.json' } });
+    assert.equal(response.status, 422, `全 archive ⇒ 422: ${response.body}`);
+    assert.equal(response.json.code, 'E_SOURCE_INDEX_EMPTY', 'E_SOURCE_INDEX_EMPTY');
+    await assert.rejects(stat(sourceFile(indexEmpty.dshHome)), (error) => error?.code === 'ENOENT', '没有写 sources.json');
+  } finally {
+    await indexEmpty.close();
+  }
+});
+
+test('K211 JSON 源 list / detail / versions / install / update：_meta.json 八键、版本变化 SSE、只改一技能不误报', { skip: !gitOk && 'git 不可用' }, async () => {
+  const routes = jsonRoutes();
+  const mounted = await mount({ http: routes });
+  try {
+    const added = await mounted.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+    assert.equal(added.status, 200, `前置：JSON 源添加成功 ${added.body}`);
+    const id = added.json.data.source.id;
+
+    const list = await mounted.call('GET', at(ROUTES.marketList, { source: id }));
+    assert.equal(list.status, 200, `list 200: ${list.body}`);
+    assert.deepEqual(list.json.data.items.map((item) => item.slug), ['alpha'], 'list 走 JSON 适配器');
+    const version = list.json.data.items[0].version;
+    assert.match(version, /^1\.0\.0\+[0-9a-f]{8}$/, 'item 带 <v>+<8hex> 版本');
+
+    const detail = await mounted.call('GET', at(ROUTES.marketDetail, { source: id, owner: 'agentskills.io', slug: 'alpha' }));
+    assert.equal(detail.status, 200, `detail 200: ${detail.body}`);
+    assert.equal(detail.json.data.item.slug, 'alpha', 'detail.item 是行形状');
+    assert.equal(detail.json.data.declaredName, 'alpha', 'declaredName');
+    assert.match(detail.json.data.overview, /Alpha/, 'overview 来自 SKILL.md');
+
+    const versions = await mounted.call('GET', at(ROUTES.marketVersions, { source: id, owner: 'agentskills.io', slug: 'alpha' }));
+    assert.equal(versions.status, 200, `versions 200: ${versions.body}`);
+    assert.equal(versions.json.data.latest, version, 'versions 回单版本');
+    assert.equal(versions.json.data.total, 1, 'JSON 源只有一个版本');
+
+    const installed = await mounted.call('POST', ROUTES.marketInstall, {
+      body: { source: id, owner: 'agentskills.io', slug: 'alpha', version },
+    });
+    assert.equal(installed.status, 200, `install 200: ${installed.body}`);
+    const meta = JSON.parse(await readFile(join(mounted.skillsRoot, 'alpha', '_meta.json'), 'utf8'));
+    assert.deepEqual(Object.keys(meta).sort(), [
+      'installedAt', 'name', 'ownerHandle', 'publisherId', 'schemaVersion', 'slug', 'source', 'version',
+    ], '_meta.json 恰好八键');
+    assert.equal(meta.schemaVersion, 2, 'schemaVersion 2');
+    assert.equal(meta.source, id, 'source 是 src-* 源 id');
+    assert.equal(meta.ownerHandle, 'agentskills.io', 'ownerHandle 是域名');
+    assert.equal(meta.publisherId, '', 'JSON 源 publisherId 空串');
+    assert.equal(meta.version, version, 'version 与 plan 一致');
+    const skillText = await readFile(join(mounted.skillsRoot, 'alpha', 'SKILL.md'), 'utf8');
+    assert.equal(skillText, JSON_ALPHA, 'SKILL.md 已落地');
+
+    // Upstream changes alpha's content: the version changes (digest changes).
+    const changedBody = JSON_ALPHA.replace('1.0.0', '1.1.0');
+    const changedDigest = `sha256:${createHash('sha256').update(Buffer.from(changedBody, 'utf8')).digest('hex')}`;
+    routes[JSON_INDEX] = reply(200, JSON.stringify({
+      skills: [{ name: 'alpha', type: 'skill-md', url: 'https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md', description: 'Alpha skill.', digest: changedDigest }],
+    }));
+    routes['https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md'] = reply(200, changedBody);
+
+    const versionsAfter = await mounted.call('GET', at(ROUTES.marketVersions, { source: id, owner: 'agentskills.io', slug: 'alpha' }));
+    assert.equal(versionsAfter.status, 200, '更新后 versions 200');
+    const target = versionsAfter.json.data.latest;
+    assert.notEqual(target, version, '远端版本变了');
+
+    const updated = await mounted.call('POST', ROUTES.marketUpdate, {
+      body: {
+        name: 'alpha',
+        path: join(mounted.skillsRoot, 'alpha', 'SKILL.md'),
+        source: id,
+        owner: 'agentskills.io',
+        slug: 'alpha',
+        version: target,
+      },
+      headers: { accept: 'text/event-stream' },
+    });
+    assert.equal(updated.status, 200, `update 200: ${updated.body}`);
+    assert.match(String(updated.headers['content-type'] ?? ''), /text\/event-stream/, 'SSE 响应');
+    const final = updated.frames.at(-1);
+    assert.equal(final.code, 'OK', '终帧 OK');
+    assert.equal(final.data.version, target, '终帧带新版本');
+    assert.equal(final.data.from, version, '终帧带旧版本');
+    const metaAfter = JSON.parse(await readFile(join(mounted.skillsRoot, 'alpha', '_meta.json'), 'utf8'));
+    assert.equal(metaAfter.version, target, '_meta.json version 更新');
+    const landed = await readFile(join(mounted.skillsRoot, 'alpha', 'SKILL.md'), 'utf8');
+    assert.equal(landed.includes('version: 1.1.0'), true, 'SKILL.md 换成新版（版本号 1.1.0）');
+    assert.equal(landed.includes('Alpha body.'), true, '正文来自新版字节');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K211 JSON 源 digest 篡改：install 被拒 422 E_PACKAGE_INVALID {digestMismatch:true}，不落 _meta.json', { skip: !gitOk && 'git 不可用' }, async () => {
+  const good = jsonRoutes();
+  const mounted = await mount({ http: good });
+  try {
+    const added = await mounted.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+    assert.equal(added.status, 200, '前置：JSON 源添加成功');
+    const id = added.json.data.source.id;
+    const list = await mounted.call('GET', at(ROUTES.marketList, { source: id }));
+    const version = list.json.data.items[0].version;
+
+    // Tamper with the served bytes after the snapshot was taken.
+    const tampered = JSON_ALPHA.replace('Alpha body.', 'Tampered body.');
+    good['https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md'] = reply(200, tampered);
+
+    const installed = await mounted.call('POST', ROUTES.marketInstall, {
+      body: { source: id, owner: 'agentskills.io', slug: 'alpha', version },
+    });
+    assert.equal(installed.status, 422, `篡改后 install ⇒ 422: ${installed.body}`);
+    assert.equal(installed.json.code, 'E_PACKAGE_INVALID', 'E_PACKAGE_INVALID');
+    assert.deepEqual(installed.json.data, { path: 'SKILL.md', digestMismatch: true }, 'data 带 path 与 digestMismatch');
+    await assert.rejects(
+      stat(join(mounted.skillsRoot, 'alpha', '_meta.json')),
+      (error) => error?.code === 'ENOENT',
+      '没有落 _meta.json（安装点没落地）',
+    );
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K211 JSON 源只改一技能：versions 只该技能变，未改技能 latest === installed', { skip: !gitOk && 'git 不可用' }, async () => {
+  const betaBody = '---\nname: beta\nversion: 2.0.0\ndescription: Beta skill.\n---\n# Beta\n\nBeta body.\n';
+  const digestOf = (body) => `sha256:${createHash('sha256').update(Buffer.from(body, 'utf8')).digest('hex')}`;
+  const routes = {
+    [JSON_INDEX]: reply(200, JSON.stringify({
+      skills: [
+        { name: 'alpha', type: 'skill-md', url: 'https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md', description: 'Alpha skill.', digest: digestOf(JSON_ALPHA) },
+        { name: 'beta', type: 'skill-md', url: 'https://agentskills.io/.well-known/agent-skills/beta/SKILL.md', description: 'Beta skill.', digest: digestOf(betaBody) },
+      ],
+    })),
+    'https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md': reply(200, JSON_ALPHA),
+    'https://agentskills.io/.well-known/agent-skills/beta/SKILL.md': reply(200, betaBody),
+  };
+  const mounted = await mount({ http: routes });
+  try {
+    const added = await mounted.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+    assert.equal(added.status, 200, `前置：JSON 源添加成功 ${added.body}`);
+    const id = added.json.data.source.id;
+    const list = await mounted.call('GET', at(ROUTES.marketList, { source: id }));
+    const versions = Object.fromEntries(list.json.data.items.map((item) => [item.slug, item.version]));
+    const alphaInstalled = await mounted.call('POST', ROUTES.marketInstall, {
+      body: { source: id, owner: 'agentskills.io', slug: 'alpha', version: versions.alpha },
+    });
+    const betaInstalled = await mounted.call('POST', ROUTES.marketInstall, {
+      body: { source: id, owner: 'agentskills.io', slug: 'beta', version: versions.beta },
+    });
+    assert.equal(alphaInstalled.status, 200, 'alpha 安装成功');
+    assert.equal(betaInstalled.status, 200, 'beta 安装成功');
+
+    // Only alpha's content changes.
+    const nextAlpha = JSON_ALPHA.replace('1.0.0', '1.0.1');
+    routes[JSON_INDEX] = reply(200, JSON.stringify({
+      skills: [
+        { name: 'alpha', type: 'skill-md', url: 'https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md', description: 'Alpha skill.', digest: digestOf(nextAlpha) },
+        { name: 'beta', type: 'skill-md', url: 'https://agentskills.io/.well-known/agent-skills/beta/SKILL.md', description: 'Beta skill.', digest: digestOf(betaBody) },
+      ],
+    }));
+    routes['https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md'] = reply(200, nextAlpha);
+
+    const alphaNow = await mounted.call('GET', at(ROUTES.marketVersions, { source: id, owner: 'agentskills.io', slug: 'alpha' }));
+    const betaNow = await mounted.call('GET', at(ROUTES.marketVersions, { source: id, owner: 'agentskills.io', slug: 'beta' }));
+    assert.notEqual(alphaNow.json.data.latest, versions.alpha, '改过的 alpha 有了新版本');
+    assert.equal(betaNow.json.data.latest, versions.beta, '没改的 beta：latest === installed（不误报）');
+  } finally {
+    await mounted.close();
+  }
+});
+
+test('K211 JSON 源删除：DELETE 200 同时删 json-cache/<id>、不碰 skills/；DELETE 拒绝删除最后一个可见源', { skip: !gitOk && 'git 不可用' }, async () => {
+  const mounted = await mount({ http: jsonRoutes() });
+  try {
+    const added = await mounted.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+    assert.equal(added.status, 200, `前置：JSON 源添加成功 ${added.body}`);
+    const id = added.json.data.source.id;
+    const list = await mounted.call('GET', at(ROUTES.marketList, { source: id }));
+    const version = list.json.data.items[0].version;
+    const installed = await mounted.call('POST', ROUTES.marketInstall, {
+      body: { source: id, owner: 'agentskills.io', slug: 'alpha', version },
+    });
+    assert.equal(installed.status, 200, '前置：安装成功');
+    const before = await snapshotTree(mounted.skillsRoot);
+
+    const removed = await mounted.call('DELETE', `${ROUTES.marketSources}/${id}`);
+    assert.equal(removed.status, 200, `DELETE 200: ${removed.body}`);
+    assert.deepEqual(removed.json.data, { removed: id }, '回 removed id');
+    await assert.rejects(
+      stat(join(mounted.dshHome, 'dsh-skill-panel', 'json-cache', id)),
+      (error) => error?.code === 'ENOENT',
+      'json-cache/<id> 整棵删掉',
+    );
+    assert.deepEqual(await snapshotTree(mounted.skillsRoot), before, 'skills/ 逐文件一致（删源不删已安装技能）');
+    const listed = await mounted.call('GET', ROUTES.marketSources);
+    assert.deepEqual(listed.json.data.sources, [], 'GET sources 空了');
+
+    const missing = await mounted.call('DELETE', `${ROUTES.marketSources}/src-0123456789ab`);
+    assert.equal(missing.status, 404, '不存在的源 ⇒ 404');
+    assert.equal(missing.json.code, 'E_SOURCE_NOT_FOUND', 'E_SOURCE_NOT_FOUND');
+
+    // Both built-ins hidden + this custom source: deleting it would leave zero visible sources.
+    const mountedLast = await mount({ http: jsonRoutes() });
+    try {
+      const addedLast = await mountedLast.call('POST', ROUTES.marketSources, { body: { url: 'https://agentskills.io' } });
+      assert.equal(addedLast.status, 200, `前置：再挂一个 JSON 源 ${addedLast.body}`);
+      const lastId = addedLast.json.data.source.id;
+      for (const builtin of ['skillhub', 'clawhub']) {
+        const hidden = await mountedLast.call('PATCH', ROUTES.marketSources, { body: { id: builtin, hidden: true } });
+        assert.equal(hidden.status, 200, `前置：隐藏 ${builtin} 成功（自定义源兜底）`);
+      }
+      const refused = await mountedLast.call('DELETE', `${ROUTES.marketSources}/${lastId}`);
+      assert.equal(refused.status, 409, `删除最后一个可见源 ⇒ 409: ${refused.body}`);
+      assert.equal(refused.json.code, 'E_SOURCE_LAST_VISIBLE', 'E_SOURCE_LAST_VISIBLE');
+      const ledger = JSON.parse(await readFile(sourceFile(mountedLast.dshHome), 'utf8'));
+      assert.equal(ledger.sources.length, 1, '被拒的删除没有改动配置');
+    } finally {
+      await mountedLast.close();
+    }
+  } finally {
+    await mounted.close();
   }
 });

@@ -4,7 +4,8 @@
  * Contract: docs/contracts/data-model.md (the index snapshot, the TTL and the degrade
  * rule, the version grammar) and docs/contracts/backend-api.md (the add chain); case ids
  * K189 (scan, dedupe, caps, version grammar), K190 (TTL, head comparison, degrade on
- * failure), K191 (remove, concurrency).
+ * failure), K191 (remove, concurrency), K212 (the Phase 2 DNS re-check before any refresh
+ * network call: TTL hit costs no lookup, a private answer is never masked by a cache).
  *
  * The engine runs against a throwaway bare repository through the real `runGit` runner:
  * `ls-remote`, `--filter=blob:none --no-checkout --depth 1`, `sparse-checkout --no-cone`,
@@ -18,6 +19,7 @@ import { dirname, join } from 'node:path';
 
 import { runGit } from '../../lib/local/git.js';
 import { SOURCE_TTL_MS, createGitCache, versionOf } from '../../lib/market/sources/git-cache.js';
+import { createHostGuard } from '../../lib/market/sources/public-host.js';
 import { parseSourceInput, sourceIdOf } from '../../lib/market/sources/git-address.js';
 import { fileUrlRunner, gitAvailable, makeBareRepo } from '../helpers/git-fixture.mjs';
 import { tempDir } from '../helpers/tree.mjs';
@@ -40,14 +42,14 @@ async function haveGit() {
  * @returns {{spec: object, id: string, cache: object, handle: object, calls: string[][],
  *   now: () => number, advance: (ms: number) => void, root: string}} the fixture.
  */
-function cacheFor({ repo, input, root }) {
+function cacheFor({ repo, input, root, assertPublicHost }) {
   const spec = parseSourceInput(input);
   const id = sourceIdOf(spec);
   const { run, calls } = fileUrlRunner(runGit, { [spec.url]: repo.url });
   let clock = START;
   const now = () => clock;
   const cacheRoot = root ?? join(repo.root, 'home', 'dsh-skill-panel', 'git-cache');
-  const cache = createGitCache({ root: cacheRoot, run, now });
+  const cache = createGitCache({ root: cacheRoot, run, now, ...(assertPublicHost === undefined ? {} : { assertPublicHost }) });
   return {
     spec,
     id,
@@ -415,4 +417,129 @@ test('K189 versionOf：严格 SemVer 拼 +tree8，否则 git-<tree8>，结果都
   }
   // 超长版本号不进 <v>+tree（加上 +8hex 会破 32 字符上限）。
   assert.equal(versionOf(`${'1'.repeat(23)}.0.0`, 'abcdef12'), 'git-abcdef12', '超长 SemVer 退成 git-<8hex>');
+});
+
+/* ------------------------------------------------ v2.1.0 Phase 2 · A1 DNS 复检（K212） */
+
+/**
+ * A lookup recording every host it was asked about and answering from a switchable value.
+ * @param {{address?: string}} [initial] - the first answer.
+ * @returns {{lookup: Function, calls: string[], set: (answer: string) => void}} the fake DNS.
+ */
+function lookupsFor(initial = {}) {
+  const calls = [];
+  let answer = initial.address ?? '93.184.216.34';
+  return {
+    calls,
+    lookup: async (host) => {
+      calls.push(host);
+      if (answer === 'FAIL') throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' });
+      return [{ address: answer, family: 4 }];
+    },
+    set: (next) => { answer = next; },
+  };
+}
+
+test('K212 TTL 命中零 lookup、零 git；过 TTL 先 lookup 再 ls-remote', { skip: !gitOk && 'git 不可用' }, async () => {
+  const repo = await makeBareRepo({ skills: [{ dir: 'alpha', name: 'alpha', description: 'Alpha.' }] });
+  try {
+    const dns = lookupsFor();
+    const guard = createHostGuard({ lookup: dns.lookup });
+    const frame = cacheFor({ repo, input: 'https://github.com/acme/skills', assertPublicHost: guard });
+    const first = await frame.handle.ensureFresh(frame.spec);
+    assert.equal(dns.calls.length, 1, '首次拉取做一次 lookup');
+    assert.equal(first.skills.length, 1, '前置：拿到快照');
+
+    const gitAfterFirst = frame.calls.length;
+    const cached = await frame.handle.ensureFresh(frame.spec);
+    assert.equal(dns.calls.length, 1, 'TTL 命中零 lookup');
+    assert.equal(frame.calls.length, gitAfterFirst, 'TTL 命中零 git');
+    assert.deepEqual(cached.skills, first.skills, '返回同一份快照');
+
+    frame.advance(SOURCE_TTL_MS + 1);
+    await frame.handle.ensureFresh(frame.spec);
+    assert.equal(dns.calls.length, 2, '过 TTL 复检一次 lookup');
+    assert.equal(countOf(frame.calls, 'ls-remote'), 2, '复检后照常比对 HEAD');
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test('K212 DNS 改私网：有缓存也抛 E_SOURCE_PRIVATE_ADDRESS（不降级、不跑 git）', { skip: !gitOk && 'git 不可用' }, async () => {
+  const repo = await makeBareRepo({ skills: [{ dir: 'alpha', name: 'alpha', description: 'Alpha.' }] });
+  try {
+    const dns = lookupsFor();
+    const guard = createHostGuard({ lookup: dns.lookup });
+    const frame = cacheFor({ repo, input: 'https://github.com/acme/skills', assertPublicHost: guard });
+    await frame.handle.ensureFresh(frame.spec);
+
+    dns.set('10.0.0.5');
+    frame.advance(SOURCE_TTL_MS + 1);
+    const gitBefore = frame.calls.length;
+    for (const options of [{}, { strict: true }]) {
+      await assert.rejects(
+        frame.handle.ensureFresh(frame.spec, options),
+        (error) => error?.code === 'E_SOURCE_PRIVATE_ADDRESS',
+        `DNS 改私网 ⇒ 有缓存也抛私网码（${JSON.stringify(options)}）`,
+      );
+    }
+    assert.equal(frame.calls.length, gitBefore, '被拒后一个 git 调用都没有');
+
+    // force does not bypass the re-check either.
+    dns.set('127.0.0.1');
+    await assert.rejects(
+      frame.handle.ensureFresh(frame.spec, { force: true }),
+      (error) => error?.code === 'E_SOURCE_PRIVATE_ADDRESS',
+      'force 也不绕过复检',
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test('K212 DNS 解析失败：有缓存且非 strict 降级旧快照；strict 抛 unreachableCode', { skip: !gitOk && 'git 不可用' }, async () => {
+  const repo = await makeBareRepo({ skills: [{ dir: 'alpha', name: 'alpha', description: 'Alpha.' }] });
+  try {
+    const dns = lookupsFor();
+    const guard = createHostGuard({ lookup: dns.lookup });
+    const frame = cacheFor({ repo, input: 'https://github.com/acme/skills', assertPublicHost: guard });
+    const first = await frame.handle.ensureFresh(frame.spec);
+
+    dns.set('FAIL');
+    frame.advance(SOURCE_TTL_MS + 1);
+    const degraded = await frame.handle.ensureFresh(frame.spec);
+    assert.deepEqual(degraded.skills, first.skills, '非 strict 降级旧快照');
+    assert.equal(degraded.head, first.head, '降级时 head 不变');
+
+    await assert.rejects(
+      frame.handle.ensureFresh(frame.spec, { strict: true }),
+      (error) => error?.code === 'E_SOURCE_UNAVAILABLE',
+      'strict 抛 E_SOURCE_UNAVAILABLE',
+    );
+    await assert.rejects(
+      frame.handle.ensureFresh(frame.spec, { strict: true, unreachableCode: 'E_SOURCE_UNREACHABLE' }),
+      (error) => error?.code === 'E_SOURCE_UNREACHABLE',
+      '调用方给 unreachableCode 时抛 E_SOURCE_UNREACHABLE',
+    );
+  } finally {
+    await repo.cleanup();
+  }
+});
+
+test('K212 无缓存时 DNS 解析失败：非 strict 也抛 unreachableCode（没有旧快照可用）', { skip: !gitOk && 'git 不可用' }, async () => {
+  const repo = await makeBareRepo({ skills: [{ dir: 'alpha', name: 'alpha', description: 'Alpha.' }] });
+  try {
+    const dns = lookupsFor();
+    dns.set('FAIL');
+    const guard = createHostGuard({ lookup: dns.lookup });
+    const frame = cacheFor({ repo, input: 'https://github.com/acme/skills', assertPublicHost: guard });
+    await assert.rejects(
+      frame.handle.ensureFresh(frame.spec, { unreachableCode: 'E_SOURCE_UNREACHABLE' }),
+      (error) => error?.code === 'E_SOURCE_UNREACHABLE',
+      '没有缓存 ⇒ 上抛 E_SOURCE_UNREACHABLE',
+    );
+    assert.equal(frame.calls.length, 0, 'DNS 失败时一个 git 调用都没有');
+  } finally {
+    await repo.cleanup();
+  }
 });

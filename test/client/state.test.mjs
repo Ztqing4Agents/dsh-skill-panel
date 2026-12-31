@@ -163,10 +163,10 @@ function marketItem(id, sourceId = 'skillhub') {
   };
 }
 
-test('K45 初始 market 子状态：默认「所有来源 / 默认排序 / 未筛分类」，什么都没加载', () => {
+test('K45 初始 market 子状态：默认「SkillHub / 默认排序 / 未筛分类」，什么都没加载', () => {
   const market = createStore().getSnapshot().market;
-  // U8：与站点一致，默认是「所有来源」（不传上游 source），排序默认仍是 score。
-  assert.deepEqual(market.filters, { source: 'all', category: null, sort: 'recommended' }, '默认筛选与设计一致');
+  // Phase 2 去 all：默认是第一档内置源（SkillHub），排序默认仍是 score。
+  assert.deepEqual(market.filters, { source: 'skillhub', category: null, sort: 'recommended' }, '默认筛选与设计一致');
   assert.equal(market.bootScope, '', '还没有哪一档的计数');
   assert.equal(market.categoriesLoading, false, '没有在等计数');
   assert.equal(market.total, null, 'bootstrap 之前没有总数');
@@ -185,10 +185,10 @@ test('K45 初始 market 子状态：默认「所有来源 / 默认排序 / 未�
 test('K45 marketSetFilter 过滤空操作：同一个值再设一次不产生新快照（不会白重拉一页）', () => {
   const store = createStore();
   const before = store.getSnapshot().market;
-  store.actions.marketSetFilter({ source: 'all' });
-  assert.equal(store.getSnapshot().market, before, '值没变 ⇒ 状态对象不变（引用相等）');
   store.actions.marketSetFilter({ source: 'skillhub' });
-  assert.equal(store.getSnapshot().market.filters.source, 'skillhub', '换 scope 生效');
+  assert.equal(store.getSnapshot().market, before, '值没变 ⇒ 状态对象不变（引用相等）');
+  store.actions.marketSetFilter({ source: 'clawhub' });
+  assert.equal(store.getSnapshot().market.filters.source, 'clawhub', '换 scope 生效');
   assert.equal(store.getSnapshot().market.categoriesLoading, true, '切 scope 先让 chips 进骨架（卡片不动）');
   const reset = store.getSnapshot().market;
   store.actions.marketSetFilter(null);
@@ -395,8 +395,9 @@ test('K45 市场子状态的 action 数量是可核对的：收藏读写都已�
   // （`marketUpdateStart` / `marketInstalledVersion` / `marketUpdateFail`），31 → 34；
   // 阶段 A 收藏全链路下线，删读侧 `marketFavoritesLoaded`，34 → 33；v2.1.0 Phase 1
   // 索引源弹窗加 9 个（sources 的 loaded / rows / open / close / draft / busy / fail /
-  // added / removed），33 → 42。
-  assert.equal(market.length, 42, '市场子状态共 42 个 action（33 个既有 + 9 个索引源弹窗 action）');
+  // added / removed），33 → 42；v2.1.0 Phase 2 加 `marketSourcesToggled`（内置源隐藏/显示
+  // 顺切），42 → 43。
+  assert.equal(market.length, 43, '市场子状态共 43 个 action（33 个既有 + 9 个 Phase 1 + 1 个 Phase 2）');
   assert.equal(market.includes('marketLocale'), true, 'M14 的语言落点还在（chips 与分类名的取槽依据）');
   assert.equal(market.includes('marketReload'), false, 'marketReload 已删（零调用方的 action 不留）');
   assert.equal(market.includes('marketFavoritesLoaded'), false, '阶段 A：读侧 action 随本地收藏一起下线');
@@ -430,7 +431,7 @@ test('K105 marketSetFilter 的三条路径都保留列表、只清分页（M10�
   const seeded = () => {
     const store = createStore();
     store.actions.marketPageAppended({
-      pages: [{ sourceId: 'all', page: { items, next: 'c2' } }],
+      pages: [{ sourceId: 'skillhub', page: { items, next: 'c2' } }],
       merged: items,
     });
     store.actions.marketDetailOpen(items[0]);
@@ -472,7 +473,7 @@ test('K105 marketSetFilter 的三条路径都保留列表、只清分页（M10�
   // 值没变就什么都不做（既有语义，别因为这次改动被顺手改掉）。
   const store = seeded();
   const untouched = store.getSnapshot().market;
-  store.actions.marketSetFilter({ source: 'all' });
+  store.actions.marketSetFilter({ source: 'skillhub' });
   store.actions.marketSetFilter({ category: null });
   store.actions.marketSetFilter({ sort: 'recommended' });
   assert.equal(store.getSnapshot().market, untouched, '三个筛选都是原值时状态对象一动不动');
@@ -484,10 +485,10 @@ test('K108 落点键只被筛选与搜索改动：刷新 / 翻页 / 加载态 / 
   const keyOf = (market) => `${market.filters.source}|${market.filters.category}|${market.filters.sort}|${market.keyword}`;
   const store = createStore();
   const items = [marketItem('skillhub:ake:a')];
-  store.actions.marketPageAppended({ pages: [{ sourceId: 'all', page: { items, next: 'c2' } }], merged: items });
+  store.actions.marketPageAppended({ pages: [{ sourceId: 'skillhub', page: { items, next: 'c2' } }], merged: items });
   store.actions.marketSetScroll(300);
   const key = keyOf(store.getSnapshot().market);
-  assert.equal(key, 'all|null|recommended|', '键的构成：四条查询输入，默认值也参与');
+  assert.equal(key, 'skillhub|null|recommended|', '键的构成：四条查询输入，默认值也参与');
 
   const untouched = [
     // 页头刷新（= `marketReload()`）已撤；替代它占位的是一条同样「只动缓存、不动查询键」
@@ -496,7 +497,7 @@ test('K108 落点键只被筛选与搜索改动：刷新 / 翻页 / 加载态 / 
     ['第一页请求在飞', () => store.actions.marketListLoading()],
     ['追加请求在飞', () => store.actions.marketPageStart()],
     ['一页答案落地', () => store.actions.marketPageAppended({
-      pages: [{ sourceId: 'all', page: { items, next: null } }],
+      pages: [{ sourceId: 'skillhub', page: { items, next: null } }],
       merged: items,
     })],
     ['打开详情', () => store.actions.marketDetailOpen(items[0])],
@@ -512,9 +513,9 @@ test('K108 落点键只被筛选与搜索改动：刷新 / 翻页 / 加载态 / 
 
   // 只有「换了一个查询」才变——这才是落点回到第一张卡的时刻。
   store.actions.marketSetFilter({ category: 'dev-tools' });
-  assert.equal(keyOf(store.getSnapshot().market), 'all|dev-tools|recommended|', '换分类改键');
+  assert.equal(keyOf(store.getSnapshot().market), 'skillhub|dev-tools|recommended|', '换分类改键');
   store.actions.marketCommitKeyword('pdf');
-  assert.equal(keyOf(store.getSnapshot().market), 'all|dev-tools|recommended|pdf', '搜索改键');
+  assert.equal(keyOf(store.getSnapshot().market), 'skillhub|dev-tools|recommended|pdf', '搜索改键');
   store.actions.marketSetFilter({ source: 'clawhub', sort: 'stars' });
   // v2.1.0 Phase 1：换来源会清空分类（分类表属于上一个来源），排序同时被改。
   assert.equal(keyOf(store.getSnapshot().market), 'clawhub|null|stars|pdf', '换来源清空分类并改排序');
@@ -1251,7 +1252,7 @@ test('K161 marketInstalledVersion：静默写回台账版本并标脏；runtime=
 /* ------------- K38 · 落地归属按「发请求那一刻的查询」定（迟到答案整条丢弃，R2 回归） ------------- */
 
 /** The query key the market state spells for one keyword, as `docs/contracts/client.md` spells it. */
-const QUERY_KEY = (keyword, category = 'null') => `all|${category}|recommended|${keyword}`;
+const QUERY_KEY = (keyword, category = 'null') => `skillhub|${category}|recommended|${keyword}`;
 
 test('K38 迟到成功（查询已变）：不换 items、不写游标、不写新查询的快照、不清 stale', () => {
   const store = createStore();
@@ -1471,4 +1472,178 @@ test('dropStaleVersions 读真实 payload.groups：有效缓存保留，离开�
   assert.equal(Object.hasOwn(checks, 'clawhub:guipi:changed'), false, '答的是旧已装版本（1.0.0 ≠ 2.0.0）被丢弃');
   assert.equal(checks['skillhub:ake:checking'].phase, 'checking', '在飞的检查保留');
   assert.equal(checks['clawhub:guipi:legacy'].installed, null, 'installed==null 的结论保留');
+});
+
+/* ------------------------------- v2.1.0 Phase 2 · busy 枚举 / 隐藏顺切（K215） */
+
+test('K215 sourcesUi 初始态：busy=null、builtins 两个都可见、rows 空', () => {
+  const ui = createStore().getSnapshot().market.sourcesUi;
+  assert.equal(ui.open, false, '初始未打开');
+  assert.equal(ui.busy, null, 'busy 初值 null');
+  assert.equal(ui.failure, null, 'failure 初值 null');
+  assert.deepEqual(ui.rows, [], 'rows 初值空数组');
+  assert.deepEqual(ui.builtins, [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }], 'builtins 两个都可见（菜单顺序）');
+});
+
+test('K215 marketSourcesBusy 四值：add / remove / toggle / null，其余一律落 null', () => {
+  const store = createStore();
+  for (const busy of ['add', 'remove', 'toggle']) {
+    store.actions.marketSourcesBusy(busy);
+    assert.equal(store.getSnapshot().market.sourcesUi.busy, busy, `busy=${busy} 被采信`);
+  }
+  for (const bad of [true, false, 'delete', 'ADD', '', 1, null, undefined]) {
+    store.actions.marketSourcesBusy('toggle');
+    store.actions.marketSourcesBusy(bad);
+    assert.equal(store.getSnapshot().market.sourcesUi.busy, null, `${JSON.stringify(bad)} ⇒ null`);
+  }
+});
+
+test('K215 marketSourcesRows：传入 builtins 覆盖、缺省保持；limits 非正整数保持旧值', () => {
+  const store = createStore();
+  const rows = [{ id: 'src-0123456789ab', label: 'acme/skills', address: 'https://github.com/acme/skills' }];
+  store.actions.marketSourcesRows(rows, { maxSources: 8, maxUrl: 300 }, [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: false }]);
+  const after = store.getSnapshot().market;
+  assert.deepEqual(after.sourcesUi.rows, rows, 'rows 被覆盖');
+  assert.deepEqual(after.sourcesUi.builtins, [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: false }], 'builtins 被覆盖');
+  assert.deepEqual(after.limits, { maxSources: 8, maxUrl: 300 }, 'limits 被覆盖');
+
+  store.actions.marketSourcesRows(rows);
+  const kept = store.getSnapshot().market;
+  assert.deepEqual(kept.sourcesUi.builtins, after.sourcesUi.builtins, '不传 builtins 时保持旧快照');
+  assert.deepEqual(kept.limits, after.limits, '不传 limits 时保持旧值');
+
+  store.actions.marketSourcesRows(rows, { maxSources: 0, maxUrl: -1 });
+  assert.deepEqual(store.getSnapshot().market.limits, after.limits, '非正整数 limits 不采信');
+});
+
+test('K215 marketSourcesToggled 顺切：隐藏当前源 ⇒ 切到首个可见源、清分页、关详情；隐藏别的源不动列表', () => {
+  const store = createStore();
+  const descriptors = [
+    { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
+    { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
+  ];
+  store.actions.marketBootReady({ source: 'skillhub', sources: descriptors, categories: [], categoriesOk: true, total: 10, countsOk: true });
+  store.actions.marketPageAppended({
+    pages: [{ sourceId: 'skillhub', page: { items: [marketItem('skillhub:ake:a')], next: 'c2' } }],
+    merged: [marketItem('skillhub:ake:a')],
+  });
+  store.actions.marketDetailOpen(marketItem('skillhub:ake:a'));
+
+  // Hiding the *other* built-in does not touch the current list.
+  const before = store.getSnapshot().market;
+  store.actions.marketSourcesToggled(
+    'clawhub',
+    true,
+    [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: true }],
+    [descriptors[0]],
+  );
+  const otherHidden = store.getSnapshot().market;
+  assert.equal(otherHidden.filters.source, 'skillhub', '当前源没变');
+  assert.equal(otherHidden.items, before.items, '列表引用不变');
+  assert.deepEqual(otherHidden.sourcesUi.builtins, [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: true }], 'builtins 快照已更新');
+  assert.deepEqual(otherHidden.sources.map((source) => source.id), ['skillhub'], 'sources 换成服务端同步后的可见列表');
+
+  // Hiding the *current* source falls to the first visible source.
+  store.actions.marketSourcesToggled(
+    'skillhub',
+    true,
+    [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: false }],
+    [descriptors[1]],
+  );
+  const switched = store.getSnapshot().market;
+  assert.equal(switched.filters.source, 'clawhub', '隐藏当前源 ⇒ 切到首个可见源');
+  assert.equal(switched.filters.category, null, '分类清空（属于上一个来源）');
+  assert.equal(switched.filters.sort, 'recommended', '排序回默认');
+  assert.equal(switched.detail, null, '详情关闭');
+  assert.equal(switched.categoriesLoading, true, '计数待补（chips 进骨架）');
+  assert.deepEqual(switched.cursors, {}, '游标清空');
+  assert.equal(switched.pages, 0, '分页归零');
+  assert.equal(switched.items, before.items, '卡片原地不动（不闪骨架）');
+});
+
+test('K215 marketSourcesToggled 显示当前隐藏源：不动筛选（只看 hidden=true 且 id 是当前源）', () => {
+  const store = createStore();
+  const descriptors = [{ id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' }];
+  store.actions.marketBootReady({ source: 'clawhub', sources: descriptors, categories: [], categoriesOk: true, total: 10, countsOk: true });
+  store.actions.marketSetFilter({ source: 'clawhub' });
+  store.actions.marketSourcesToggled(
+    'skillhub',
+    false,
+    [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: false }],
+    [
+      { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
+      descriptors[0],
+    ],
+  );
+  const after = store.getSnapshot().market;
+  assert.equal(after.filters.source, 'clawhub', '显示一个非当前源不切筛选');
+  assert.deepEqual(after.sources.map((source) => source.id), ['skillhub', 'clawhub'], 'sources 按内置固定序重排');
+});
+
+test('K215 marketSourcesRemoved 切首可见源（无 all）：删除当前源 ⇒ firstVisibleSourceId；删除别的源不动列表', () => {
+  const store = createStore();
+  const rows = [
+    { id: 'src-0123456789ab', label: 'acme/skills', address: 'https://github.com/acme/skills' },
+    { id: 'src-9ae16c8da8a5', label: 'other/skills', address: 'https://github.com/other/skills' },
+  ];
+  const descriptors = [
+    { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
+    { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
+    { id: 'src-0123456789ab', label: 'acme/skills', url: 'https://github.com/acme/skills', custom: true, hasCategories: false, packageKind: 'files' },
+    { id: 'src-9ae16c8da8a5', label: 'other/skills', url: 'https://github.com/other/skills', custom: true, hasCategories: false, packageKind: 'files' },
+  ];
+  store.actions.marketSourcesRows(rows);
+  store.actions.marketBootReady({ source: 'src-0123456789ab', sources: descriptors, categories: [], categoriesOk: true, total: 1, countsOk: true });
+  store.actions.marketSetFilter({ source: 'src-0123456789ab' });
+  store.actions.marketPageAppended({
+    pages: [{ sourceId: 'src-0123456789ab', page: { items: [marketItem('a')], next: 'c2' } }],
+    merged: [marketItem('a')],
+  });
+
+  // Removing a non-current source leaves the list alone.
+  store.actions.marketSourcesRemoved('src-9ae16c8da8a5');
+  const other = store.getSnapshot().market;
+  assert.equal(other.filters.source, 'src-0123456789ab', '删非当前源不切筛选');
+  assert.deepEqual(other.sourcesUi.rows.map((row) => row.id), ['src-0123456789ab'], '行被移除');
+  assert.deepEqual(other.sources.map((source) => source.id), ['skillhub', 'clawhub', 'src-0123456789ab'], '描述符被移除');
+
+  // Removing the current source falls back to the first visible one (not 'all').
+  store.actions.marketDetailOpen(marketItem('a'));
+  store.actions.marketSourcesRemoved('src-0123456789ab');
+  const current = store.getSnapshot().market;
+  assert.equal(current.filters.source, 'skillhub', '删当前源 ⇒ 切首个可见源（skillhub），不是 all');
+  assert.equal(current.filters.category, null, '分类清空');
+  assert.equal(current.filters.sort, 'recommended', '排序回默认');
+  assert.equal(current.detail, null, '详情关闭');
+  assert.equal(current.categoriesLoading, true, '计数待补');
+  assert.deepEqual(current.cursors, {}, '游标清空');
+  assert.equal(current.pages, 0, '分页归零');
+
+  // A custom-source removal never falls back to 'all': with no built-ins visible the
+  // fallback is the remaining visible custom source.
+  const customOnly = createStore();
+  customOnly.actions.marketSourcesRows(rows);
+  customOnly.actions.marketBootReady({
+    source: 'src-0123456789ab',
+    sources: [
+      descriptors[2],
+      descriptors[3],
+    ],
+    categories: [],
+    categoriesOk: true,
+    total: 1,
+    countsOk: true,
+  });
+  customOnly.actions.marketSetFilter({ source: 'src-0123456789ab' });
+  customOnly.actions.marketSourcesRemoved('src-0123456789ab');
+  assert.equal(customOnly.getSnapshot().market.filters.source, 'src-9ae16c8da8a5', '全部内置隐藏时切到下一个自定义源');
+});
+
+test('K215 marketSourcesRemoved 非法入参被忽略', () => {
+  const store = createStore();
+  const before = store.getSnapshot().market;
+  for (const bad of ['', null, undefined, 42, {}]) {
+    store.actions.marketSourcesRemoved(bad);
+  }
+  assert.equal(store.getSnapshot().market, before, '非法 id 不产生新状态');
 });

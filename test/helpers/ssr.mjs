@@ -54,6 +54,7 @@ const SOURCES = {
   pluginDetail: 'domains/installed/detail.tsx',
   markdown: 'shared/markdown.tsx',
   panel: 'domains/market/panel.tsx',
+  sourcesDialog: 'domains/market/sources-dialog.tsx',
   confirm: 'domains/market/confirm.tsx',
   selectors: 'app/selectors.ts',
   hooks: 'shared/hooks.ts',

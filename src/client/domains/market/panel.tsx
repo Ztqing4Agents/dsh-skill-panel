@@ -440,6 +440,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
       <SourcesDialog
         open={market.sourcesUi.open}
         rows={market.sourcesUi.rows}
+        builtins={market.sourcesUi.builtins}
         draft={market.sourcesUi.draft}
         busy={market.sourcesUi.busy}
         failure={market.sourcesUi.failure}
@@ -448,6 +449,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
         onDraft={(text: string) => controller.editSourceDraft(text)}
         onSubmit={() => { void controller.addSource(); }}
         onRemove={(id: string) => { void controller.removeSource(id); }}
+        onToggle={(id: string) => { void controller.toggleBuiltin(id); }}
         onClose={() => controller.closeSources()}
       />
     </section>

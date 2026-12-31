@@ -387,7 +387,6 @@ test('K38 双源卡片：两源各出一张，来源 Tag 各自本地化', () =>
   const html = renderMarket((store) => {
     store.actions.marketBootReady({
       sources: [
-        { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
         { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
         { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       ],
@@ -595,7 +594,6 @@ test('K38 工具栏：搜索框、来源与排序菜单、分类 chips；ClawHub
   const skillhub = renderMarket((store) => {
     store.actions.marketBootReady({
       sources: [
-        { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
         { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
         { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       ],
@@ -615,8 +613,8 @@ test('K38 工具栏：搜索框、来源与排序菜单、分类 chips；ClawHub
   // 菜单选项只在展开时渲染（Menu 是本组件的 useState），字符串渲染拿到的是锚点上的当前值。
   // 这里断言锚点形状与当前值；点开之后的三个选项由真机抽查覆盖。
   assert.equal(matches(skillhub.slice(skillhub.indexOf('class="skc_marketSection"')), /aria-haspopup="menu"/g).length, 2, '市场工具栏两个锚点声明自己是 menu（来源 / 排序；页头隐藏的添加菜单不算）');
-  // U8: the anchor shows the scope, and the default scope is "all sources".
-  assert.ok(skillhub.includes('>所有来源<'), '来源锚点显示当前值「所有来源」（默认 scope）');
+  // Phase 2: there is no "all sources" scope any more - the anchor shows the default skillhub.
+  assert.ok(skillhub.includes('>SkillHub<'), '来源锚点显示当前值「SkillHub」（默认 scope）');
   assert.ok(skillhub.includes('>排序：默认排序<'), '排序锚点显示前缀+当前值（机器值仍是 recommended）');
   // 分类 chips 上的数字：`total` 挂在「全部」上，`count` 挂在各自 chip 上（K54）。
   assert.equal(matches(skillhub, /class="skc_marketChipCount"/g).length, 2, '「全部」与「开发工具」都带数字');
@@ -626,7 +624,6 @@ test('K38 工具栏：搜索框、来源与排序菜单、分类 chips；ClawHub
   const clawhub = renderMarket((store) => {
     store.actions.marketBootReady({
       sources: [
-        { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
         { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
         { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       ],
@@ -769,6 +766,7 @@ const MARKET_ACTIONS = [
   'marketSourcesOpen',
   'marketSourcesRemoved',
   'marketSourcesRows',
+  'marketSourcesToggled',
   'marketUpdateFail',
   'marketUpdateStart',
 ].sort();
@@ -891,7 +889,6 @@ test('K54 countsOk:false ⇒ 一个数字都不渲染（chips 照常可点）', 
   const html = renderMarket((store) => {
     store.actions.marketBootReady({
       sources: [
-        { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
         { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
         { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       ],
@@ -906,11 +903,10 @@ test('K54 countsOk:false ⇒ 一个数字都不渲染（chips 照常可点）', 
   assert.ok(html.includes('>开发工具<'), '分类 chip 仍在（数字没了不影响筛选）');
 });
 
-test('K55 单源：一次只问一个 scope，默认「所有来源」；切到 ClawHub 仍有分类行', () => {
+test('K55 单源：一次只问一个 scope，默认 SkillHub；切到 ClawHub 仍有分类行', () => {
   const html = renderMarket((store) => {
     store.actions.marketBootReady({
       sources: [
-        { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
         { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
         { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       ],
@@ -921,14 +917,13 @@ test('K55 单源：一次只问一个 scope，默认「所有来源」；切到 
     });
   });
   assert.ok(html.includes('aria-label="来源"'), '来源菜单在');
-  assert.ok(html.includes('>所有来源<'), '锚点显示「所有来源」（默认 scope）');
+  assert.ok(html.includes('>SkillHub<'), '锚点显示「SkillHub」（默认 scope）');
   // 下拉里的选项在展开时渲染；这里断言「能展开」的那两个稳定钩子，选项数量由真机抽查数。
   assert.equal(matches(html.slice(html.indexOf('class="skc_marketSection"')), /aria-haspopup="menu"/g).length, 2, '市场工具栏来源与排序两个 anchor（页头隐藏的添加菜单不算）');
 
   const claw = renderMarket((store) => {
     store.actions.marketBootReady({
       sources: [
-        { id: 'all', labelKey: 'market.source.all', hasCategories: true, packageKind: 'files' },
         { id: 'skillhub', labelKey: 'market.source.skillhub', hasCategories: true, packageKind: 'files' },
         { id: 'clawhub', labelKey: 'market.source.clawhub', hasCategories: true, packageKind: 'files' },
       ],
@@ -2374,7 +2369,7 @@ test('K38 迟到成功：查询已变、新请求还没发出 ⇒ 整条丢弃�
   const after = store.getSnapshot().market;
   assert.equal(after.items, switched.items, 'items 的引用没换：旧答案没有落到屏上');
   assert.deepEqual(after.items.map((entry) => entry.slug), ['alpha', 'beta'], '屏上还是切查询前那一份');
-  assert.deepEqual(Object.keys(after.snapshots), ['all|null|recommended|'], '没有凭空写出 b 的快照');
+  assert.deepEqual(Object.keys(after.snapshots), ['skillhub|null|recommended|'], '没有凭空写出 b 的快照');
   assert.deepEqual(after.cursors, {}, '旧答案的游标没有写进 b');
   assert.equal(after.page.status, 'idle', '尾部也没被推进');
 
