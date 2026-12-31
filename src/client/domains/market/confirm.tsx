@@ -24,7 +24,7 @@ import {
 import { cn } from '../../styles.ts';
 import { MarketIcon } from './card.tsx';
 import { FactsTable } from './detail.tsx';
-import { updateOutcomeOf } from './model.ts';
+import { sourceNameOf, updateOutcomeOf } from './model.ts';
 import type { MarketState } from './store.ts';
 import type { MarketDetail, MarketItem, Translate, UpdateRunResult, UpdateStep } from '../../shared/types.ts';
 
@@ -96,6 +96,7 @@ function stepRows(announced: UpdateStep[], phase: UpdatePhase, result: UpdateRun
 export interface UpdateConfirmProps {
   name: string;
   sourceId?: string;
+  source?: string;
   from: string;
   to: string;
   fromOwner?: string;
@@ -119,13 +120,13 @@ export interface UpdateConfirmProps {
  * @returns {import('react').ReactElement} the dialog.
  */
 export function UpdateConfirm({
-  name, sourceId = '', from, to, fromOwner = '', toOwner = '', t, onRun, onClose, onSuccess,
+  name, sourceId = '', source: sourceProp = '', from, to, fromOwner = '', toOwner = '', t, onRun, onClose, onSuccess,
 }: UpdateConfirmProps) {
   const [phase, setPhase] = useState<UpdatePhase>('confirm');
   const [result, setResult] = useState<UpdateRunResult | null>(null);
   const [steps, setSteps] = useState<UpdateStep[]>([]);
   const alive = useRef(true);
-  const initial = useRef({ name, sourceId, from, to, fromOwner, toOwner });
+  const initial = useRef({ name, sourceId, source: sourceProp, from, to, fromOwner, toOwner });
   const snap = initial.current;
 
   useEffect(() => {
@@ -179,13 +180,14 @@ export function UpdateConfirm({
       from: result.from || snap.from,
       to: result.to || snap.to,
       sourceId: snap.sourceId,
+      source: snap.source,
       name: snap.name,
       path: typeof result.data?.path === 'string' ? result.data.path : '',
       reason: result.message,
     })
     : null;
   const rows = stepRows(Array.isArray(result?.steps) && result.steps.length > 0 ? result.steps : steps, phase, result);
-  const source = t(`market.source.${snap.sourceId}`);
+  const source = snap.source !== '' ? snap.source : t(`market.source.${snap.sourceId}`);
   const stepLabels: Record<UpdateStep, string> = {
     checking: t('detail.updateStepChecking', { to: snap.to }),
     removing: t('detail.updateStepRemoving', { from: snap.from === '' ? unknown : snap.from }),
@@ -234,7 +236,7 @@ export function UpdateConfirm({
             </div>
             <dl className={cn('updateSource')}>
               <dt>{t('detail.updateSource')}</dt>
-              <dd>{t(`market.source.${snap.sourceId}`)}</dd>
+              <dd>{source}</dd>
             </dl>
             <p className={cn('updateText')}>
               {t('detail.updateDescription', { from: snap.from === '' ? unknown : snap.from, to: snap.to })}
@@ -310,7 +312,7 @@ export function MarketConfirm({ item, detail, market, t, onCancel, onConfirm }: 
   const installTo = typeof data?.installTo === 'string' && data.installTo !== '' ? data.installTo : null;
   const unknown = t('market.factUnknown');
   const facts = [
-    { label: t('market.factSource'), value: t(`market.source.${item?.sourceId}`), code: false },
+    { label: t('market.factSource'), value: sourceNameOf(item?.sourceId, market?.sources, item?.owner, t), code: false },
     {
       label: t('market.factAuthor'),
       value: typeof item?.author === 'string' && item.author !== '' ? item.author : unknown,
@@ -345,7 +347,7 @@ export function MarketConfirm({ item, detail, market, t, onCancel, onConfirm }: 
           <div className={cn('marketMain')}>
             <div className={cn('marketTitleRow')}>
               <span className={cn('marketDetailTitle')}>{title}</span>
-              <Tag>{t(`market.source.${item?.sourceId}`)}</Tag>
+              <Tag>{sourceNameOf(item?.sourceId, market?.sources, item?.owner, t)}</Tag>
             </div>
           </div>
         </div>

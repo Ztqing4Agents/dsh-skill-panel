@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type {
-  Check, ListPayload, SidebarState, SkillRow, Translate,
+  Check, ListPayload, MarketSourceDescriptor, SidebarState, SkillRow, Translate,
 } from '../../shared/types.ts';
 import type { PluginBlock } from './model.ts';
 
@@ -58,10 +58,15 @@ export interface SidebarListProps {
   sidebarListRef?: RefObject<HTMLDivElement | null> | null;
   sidebarState?: Partial<SidebarState> | null;
   onSidebarState?: (patch: Partial<SidebarState>) => void;
+  /** The dynamic source descriptors (custom sources included). */
+  sources?: MarketSourceDescriptor[];
+  /** Whether the source list has been loaded (fail-open until then). */
+  sourcesLoaded?: boolean;
 }
 
 import { SidebarNavigation } from '../../host-shell/master-detail.tsx';
 import { rowKey, toGroups, toPluginBlocks, hasUpdateOf } from './model.ts';
+import { sourceNameOf } from '../market/model.ts';
 import {
   SIDEBAR_DEFAULT,
   clampSidebarWidth,
@@ -86,7 +91,10 @@ const FOLD_LIMIT = 10;
  */
 function skillEntriesOf(
   group: { key: string; skills: SkillRow[] },
-  { t, visuals, checks }: { t: Translate; visuals: Record<string, SidebarVisual>; checks: Record<string, Check> },
+  { t, visuals, checks, sources, sourcesLoaded }: {
+    t: Translate; visuals: Record<string, SidebarVisual>; checks: Record<string, Check>;
+    sources?: MarketSourceDescriptor[]; sourcesLoaded?: boolean;
+  },
 ): SidebarEntry[] {
   return group.skills.map((row) => {
     const key = rowKey(row);
@@ -95,7 +103,13 @@ function skillEntriesOf(
     const upstream = row.upstream ?? null;
     const source = upstream === null
       ? ''
-      : [upstream.sourceId, t(`market.source.${upstream.sourceId}`), upstream.owner, upstream.slug].join(' ');
+      : [
+        upstream.sourceId,
+        sourceNameOf(upstream.sourceId, sources, upstream.ownerHandle ?? upstream.owner, t),
+        upstream.ownerHandle ?? '',
+        upstream.owner ?? '',
+        upstream.slug,
+      ].join(' ');
     return {
       id: key,
       kind: 'skill' as const,
@@ -105,7 +119,7 @@ function skillEntriesOf(
       description: typeof row.description === 'string' ? row.description : '',
       enabled: row.enabled !== false,
       iconUrl: visual.iconUrl ?? null,
-      hasUpdate: hasUpdateOf(row, checks),
+      hasUpdate: hasUpdateOf(row, checks, { sources, sourcesLoaded }),
       searchText: [title, row.name, row.displayName ?? '', row.description ?? '', row.pluginPackage ?? '', source].join(' '),
     };
   });
@@ -116,7 +130,7 @@ function skillEntriesOf(
  * @param {{payload: object|null, visuals?: object, checks?: object, t: Function}} input - data.
  * @returns {{key: string, label: string, entries: object[]}[]} three groups in display order.
  */
-export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }: { payload?: ListPayload | null; visuals?: Record<string, SidebarVisual>; checks?: Record<string, Check>; t: Translate }): SidebarGroup[] {
+export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t, sources = [], sourcesLoaded = false }: { payload?: ListPayload | null; visuals?: Record<string, SidebarVisual>; checks?: Record<string, Check>; t: Translate; sources?: MarketSourceDescriptor[]; sourcesLoaded?: boolean }): SidebarGroup[] {
   const groups = toGroups(payload);
   const byKey = new Map(groups.map((group) => [group.key, group]));
   return GROUP_ORDER.map((key) => {
@@ -144,7 +158,7 @@ export function buildSidebarGroups({ payload, visuals = {}, checks = {}, t }: { 
     return {
       key,
       label: t(`group.${key}`),
-      entries: skillEntriesOf(byKey.get(key) ?? { key, skills: [] }, { t, visuals, checks }),
+      entries: skillEntriesOf(byKey.get(key) ?? { key, skills: [] }, { t, visuals, checks, sources, sourcesLoaded }),
     };
   });
 }
@@ -172,6 +186,8 @@ export function SidebarList({
   sidebarListRef = null,
   sidebarState = null,
   onSidebarState = () => {},
+  sources = [],
+  sourcesLoaded = false,
 }: SidebarListProps) {
   const [query, setQuery] = useState(() => (typeof sidebarState?.query === 'string' ? sidebarState.query : ''));
   const [expandedGroups, setExpandedGroups] = useState(() => new Set(sidebarState?.expandedGroups ?? []));
@@ -215,7 +231,7 @@ export function SidebarList({
       return next;
     });
   }, [onSidebarState]);
-  const groups = buildSidebarGroups({ payload, visuals, checks, t });
+  const groups = buildSidebarGroups({ payload, visuals, checks, t, sources, sourcesLoaded });
   const needle = normalizeSearch(query);
   const searching = needle !== '';
   const visibleGroups = groups

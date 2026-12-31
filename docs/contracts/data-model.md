@@ -2,8 +2,8 @@
 
 > 类型：契约
 > 读者：改 `lib/classify.js`、`lib/scan.js`、`lib/frontmatter.js`、`lib/registry.js`、`lib/market/normalize.js`、`lib/market/query.js` 或读 payload 的人
-> 真源：上述模块的导出签名、`src/client/shared/types.ts` 与 `test/unit/classify.test.mjs`、`test/unit/frontmatter.test.mjs`、`test/unit/market-normalize.test.mjs`、`test/unit/market-query.test.mjs`
-> 更新触发：改 payload 字段、判据阶梯、rank 反推、frontmatter 读写、身份判据或归一化算法时同步改本文件
+> 真源：上述模块与 `lib/market/sources/**` 的导出签名、`src/client/shared/types.ts` 与 `test/unit/classify.test.mjs`、`test/unit/frontmatter.test.mjs`、`test/unit/market-normalize.test.mjs`、`test/unit/market-query.test.mjs`
+> 更新触发：改 payload 字段、判据阶梯、rank 反推、frontmatter 读写、身份判据、归一化算法或索引源数据形状时同步改本文件
 > 规模上限：300
 
 ## 范围
@@ -82,7 +82,27 @@
 `lib/market/query.js` 定义查询白名单、游标编解码与 URL 拼装：`SCOPES_OF_LIST` 三值 `all`/`skillhub`/`clawhub`（`all` 只是不传 `source` 的查询 scope，不是身份）；`SOURCE_IDS` 两值 `skillhub`/`clawhub`（`enterprise` 按行折叠进 `skillhub`）。
 任何值进上游 URL 前先过闭合字符类 + `..` 检查 + `URL.searchParams.set` + origin 断言；不可解码的游标回 `400`。筛选变化清游标与 items；末页以 `data.total` 判（无 total 才退回短页）；分类计数按 scope 各算、缓存 key 用 `sourceParam`；排序全在源侧完成；`all` 传给 `detail`/`install`/`icons` 即 `400`。
 
+自定义索引源 id（`^src-[0-9a-f]{12}$`）进 `list` / `detail` / `install` / `versions` / `icons` 的身份位；`src-<12hex>` 未注册为 `404 E_SOURCE_GONE`，其余未知 id 仍 `400 E_BAD_QUERY`；`parseListQuery` 另读 `refresh=1`，Git 源的 `category` 恒空。
+
 浏览器侧 `src/client/domains/market/model.ts` 的 `mergeBatches` 不交错、不排序：`existing` 原样在前，新页按 `pages` 的来源顺序整段拼接，按 `marketKeyOf` 去重保首条；短页照收，只看 `next === null` 判末页，不修改入参。
+
+## 索引源与 Git 缓存
+
+### sources.json 与来源 ID
+
+- `$DSH_HOME/dsh-skill-panel/sources.json` 是 `{schemaVersion: 1, sources: [...]}`，数组序即添加序；每条只存 `{id, url, ref, subdir, owner, addedAt}`，显示文本（`label` / `address`）现算不落盘，无凭据字段；上限 20；读侧损坏或未知 `schemaVersion` 降级空表，写侧原子替换；`normalizeSourceRecord` 重算 id 与 owner，手改文件不能放宽身份。
+- canonical URL = 规范化 https URL + GitHub 显式 `/tree/<ref>[/<subdir>]`（通用主机 `@<ref>#<subdir>`，本轮无 ref / subdir）；`id = 'src-' + sha256(canonicalUrl utf8).hex.slice(0,12)`，形状 `^src-[0-9a-f]{12}$`。规范化：去 `.git` 与尾斜杠、host 小写、GitHub owner / repo 小写、ref 与 subdir 保留大小写。
+- 接受形态：`owner/repo`、`https://github.com/owner/repo(.git)`、`https://github.com/owner/repo/tree/<ref>[/<subdir>]`、通用 `https://<host>/<path>.git`；仅 https，拒 http / ssh / `git@` / file / 含 `@` 凭据 / `-` 开头段 / query / hash / 私网回环（字面量、IPv4-mapped IPv6 十六进制如 `::ffff:7f00:1`、DNS lookup）。
+- 向量：`acme/skills` ⇒ `src-9ae16c8da8a5`；`https://github.com/acme/skills/tree/dev` ⇒ `src-eb0ec0b343da`；`/tree/dev/skills/pdf` ⇒ `src-b3dcc8116028`；`/tree/main` ⇒ `src-204a276b9524`；`https://example.com/tools/repo.git` ⇒ `src-5055544a1739`。
+- `GET market/sources` 的 `row` 为 `{id, url, ref, subdir, owner, label, address}`：`label` 是 `owner/repo@<ref>#<subdir>`（通用主机 `host/path` 前缀），`address` 是 canonical URL。
+
+### Git 技能身份、index.json 与版本
+
+- 身份：`owner` = 仓库命名空间（GitHub owner 段；通用主机首段、末段回退，兜底 `repo`），`slug` = frontmatter 声明名，`publisherId` 恒 `''`；`_meta.json` 仍 `schemaVersion: 2` 八键；Git 行 `MarketItem.id = ${sourceId}:${owner}:${slug}`、`iconUrl` / `category` 为 `null`、`packageKind: 'files'`。
+- `git-cache/<id>/index.json` 为 `{schemaVersion: 1, head, ref, fetchedAt, truncated, skills: [{name, dir, tree, version, description, author, files}]}`；同名技能按 frontmatter 声明名去重，取最浅路径 + 字典序；单仓 200 技能、候选 500；跳过 `.git`、`node_modules`、软链（mode 120000）与 gitlink（160000）；单技能 ≤200 文件、≤20 MiB（`plan` 时强制）。
+- 版本 = 技能目录 tree hash 前 8 位；frontmatter 合法 SemVer（无 build 元数据、≤23 字符）⇒ `<version>+<8hex>`，否则 `git-<8hex>`；根技能用 `HEAD^{tree}`。
+- 缓存 `$DSH_HOME/dsh-skill-panel/git-cache/<id>/{index.json,repo/}`，TTL 5 分钟；`refresh=1`、TTL 过期或 `market/versions` 先 `ls-remote` 比 HEAD，未变零下载；远端不可达且有缓存时 list / detail 降级返回缓存，`versions` strict 不可达报 `E_SOURCE_UNAVAILABLE`。
+- Git 适配器不挂 icons / categories / counts（路由按能力跳过）；`bootstrap ?source=src-*` 返回 `categories: []` 且零上游请求；安装与更新走既有 `installLocked` / `updateLocked`；`plan` 现算 size 与 sha256，`fetchFile` 只认清单路径并拒软链；`publicUrlOf` 委托来源：Git 源返回仓库 / 技能目录 URL（GitHub `/tree/<ref或HEAD>[/subdir/skillDir]`）、已删源 `null`。
 
 ## 验收
 

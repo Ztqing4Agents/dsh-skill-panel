@@ -5,12 +5,13 @@
  * route that merges a fresh scan of $DSH_HOME/skills with the skill registry and
  * the install ledgers, one write route that rewrites the `disable-model-invocation`
  * field of a local SKILL.md byte for byte, one write route for the panel-owned
- * provider toggle store, one health route, and the eight market routes (bootstrap,
- * list, detail, installed map, install, versions, update and batched icons) that talk
- * to the one upstream (the SkillHub mirror)
- * through lib/market/upstream.js. Two write routes serve the installed tab: one
- * copies a local directory into the skills root, one deletes a skill directory and
- * its ledger record.
+ * provider toggle store, one health route, and the nine market routes (eight catalogue
+ * routes - bootstrap, list, detail, installed map, install, versions, update and batched
+ * icons - that talk to the one upstream (the SkillHub mirror) through
+ * lib/market/upstream.js, plus index-source management on market/sources, mounted as one
+ * prefix route that dispatches GET/POST/DELETE by method). Two write routes serve the
+ * installed tab: one copies a local directory into the skills root, one deletes a skill
+ * directory and its ledger record.
  *
  * The browser half (./client) renders the sidebar entry and the global page; the
  * two halves meet only at the JSON envelope below.
@@ -20,6 +21,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { makeRoutes } from './lib/routes.js';
+import { runGit } from './lib/local/git.js';
 import { makeMarketDeps } from './lib/market/sources/index.js';
 
 const require = createRequire(import.meta.url);
@@ -64,7 +66,9 @@ export function apply(ctx, config) {
   const configuredRoot = typeof config?.skillsRoot === 'string' ? config.skillsRoot.trim() : '';
   const skillsRoot = configuredRoot !== '' ? configuredRoot : join(dshHome, 'skills');
   const logger = { warn: (entry) => ctx.logger.warn(entry) };
-  const market = makeMarketDeps({ dshHome, skillsRoot, logger });
+  // The safe git environment lives in lib/local/git.js; the market half receives it as an
+  // injected runner instead of importing the local face (the dependency direction gate).
+  const market = makeMarketDeps({ dshHome, skillsRoot, logger, git: { run: runGit } });
   const routes = makeRoutes(ctx, {
     dshHome,
     skillsRoot,

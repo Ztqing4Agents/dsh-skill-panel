@@ -15,11 +15,11 @@ import { PageHeader, useAddMenu } from './header.tsx';
 import { cn } from '../styles.ts';
 import { useCompactViewport, useStoreSelector } from '../shared/hooks.ts';
 import { bindAppRuntime } from './runtime.ts';
-import type { AppRuntime, AppStore } from './runtime.ts';
+import type { AppRuntime, AppState, AppStore } from './runtime.ts';
 import type { AgentCreator } from '../host-shell/cordis-bridge.ts';
 import type { SkillCenterApi } from '../shared/api.ts';
 import type { InstalledView } from '../domains/installed/controller.ts';
-import type { InstalledRecord, MarketItem, Translate } from '../shared/types.ts';
+import type { InstalledRecord, MarketItem, MarketSourceDescriptor, Translate } from '../shared/types.ts';
 import { selectSkillsView, skillsViewEqual } from './selectors.ts';
 import { installedWorkspace, useInstalledWorkspace } from '../domains/installed/workspace.tsx';
 import { MarketPanel } from '../domains/market/panel.tsx';
@@ -34,6 +34,33 @@ import {
 
 /** A portal needs a document; without one the menu renders in place (string render). */
 const CAN_PORTAL = typeof document !== 'undefined';
+
+/** The source slice the page needs: descriptors plus whether they have been loaded. */
+interface MarketSourcesSlice {
+  sources: MarketSourceDescriptor[];
+  sourcesLoaded: boolean;
+}
+
+/**
+ * Project the dynamic source list out of the composed state.
+ * @param {AppState} state - the page store snapshot.
+ * @returns {MarketSourcesSlice} the slice.
+ */
+function selectMarketSources(state: AppState): MarketSourcesSlice {
+  return { sources: state.market.sources, sourcesLoaded: state.market.sourcesLoaded };
+}
+
+/**
+ * Value equality for the source slice.
+ * @param {MarketSourcesSlice|null} a - previous slice.
+ * @param {MarketSourcesSlice|null} b - next slice.
+ * @returns {boolean} true when both fields are identical.
+ */
+function marketSourcesEqual(a: MarketSourcesSlice | null, b: MarketSourcesSlice | null): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  return a.sources === b.sources && a.sourcesLoaded === b.sourcesLoaded;
+}
 
 /** Props of the skill center page. */
 export interface SkillsPageProps {
@@ -53,6 +80,7 @@ export interface SkillsPageProps {
 export function SkillsPage({ t = identityTranslate, store, api, agent = null, runtime }: SkillsPageProps) {
   const rt = runtime ?? bindAppRuntime({ store, api, t });
   const state = useStoreSelector(store, selectSkillsView, skillsViewEqual);
+  const marketSources = useStoreSelector(store, selectMarketSources, marketSourcesEqual);
   const view: InstalledView = useSyncExternalStore(rt.installed.subscribeView, rt.installed.getView, rt.installed.getView);
   const tabsId = useId();
   const compact = useCompactViewport();
@@ -85,13 +113,18 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
     void rt.installed.load('initial');
   }, [rt, store]);
 
+  // The dynamic source list is read once per session; failure keeps it fail-open.
+  useEffect(() => {
+    void rt.market.loadSources();
+  }, [rt]);
+
   // Desktop: automatically ask each installed market skill for its versions so an available
   // update lights the sidebar's blue dot. The session-only TTL keeps this from repeating.
   useEffect(() => {
     if (compact || state.tab !== TAB_INSTALLED || state.payload === null) return;
     const rows = toGroups(state.payload).find((group) => group.key === 'installed')?.skills ?? [];
     for (const row of rows) rt.updates.ensure(row);
-  }, [compact, rt, state.payload, state.tab]);
+  }, [compact, rt, state.payload, state.tab, marketSources.sourcesLoaded]);
 
   // Another skill (or the list) means the expander and both dialogs start closed.
   useEffect(() => {
@@ -150,6 +183,8 @@ export function SkillsPage({ t = identityTranslate, store, api, agent = null, ru
           detailPaneRef,
           sidebarListRef,
           onCompactScroll,
+          sources: marketSources.sources,
+          sourcesLoaded: marketSources.sourcesLoaded,
         }) : (
           <div
             className={cn('tabPanel')}

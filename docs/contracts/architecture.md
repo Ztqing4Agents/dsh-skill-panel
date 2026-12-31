@@ -3,7 +3,7 @@
 > 类型：契约
 > 读者：判断「为什么这样接」、加删模块、改构建/接线/依赖或从源码反推档位的人
 > 真源：`package.json`、`cordis.patch.yml`、`index.js`、`lib/**`、`src/client/**` 的实际导出、`scripts/build-client.mjs`、`test/contracts/**`
-> 更新触发：加删模块、换构建方式、改依赖或座位接线、改合并与 rank 反推表时同步改本文件
+> 更新触发：加删模块（含索引源模块）、换构建方式、改依赖或座位接线、改 Git 出网注入或合并与 rank 反推表时同步改本文件
 > 规模上限：300
 
 ## 范围
@@ -23,7 +23,7 @@
 | 层 | 边界红线 |
 | --- | --- |
 | `index.js` / `cordis.patch.yml` | Host 入口（`name`/`inject`/`apply`、`dshHome`/`skillsRoot`、装配路由、`ctx.effect` 释放、`WeakSet<ctx>` 重入）；bundle 层一行 `insert` |
-| `lib/` 数据面 | `routes.js` 与 `routes/{wrapper,context,skills,market,local}.js` 按 skills→market→local 固定顺序装配，路由域互不 import；`shared/` 只 import `node:*`；`market/` 出网只经 `upstream.js` |
+| `lib/` 数据面 | `routes.js` 与 `routes/{wrapper,context,skills,market,local}.js` 按 skills→market→local 固定顺序装配，路由域互不 import；`shared/` 只 import `node:*`；`market/` 出网只经 `upstream.js`，`sources/**` 的 git 只经注入的 `run`；`market/**` 不 import `lib/local` 与 `node:child_process` |
 | `src/client/` 展示面 | `domains` 不互引对方 `store.*`、不直连 primitives（只经 `host-shell/primitives.ts`）；`host-shell` 不 import domains；跨切片只走 `coordinator.ts`；`styles.ts` 只拼装三份 CSS |
 | `locale/{zh,en}.json` | 文案唯一真源（单层扁平点号键 + 顶层 `meta` 例外） |
 | `scripts/` / `test/` | 构建、门禁、宿主同步与测试入口；`test/` 按 `unit/` `client/` `routes/` `contracts/` 四栏组织 |
@@ -46,6 +46,21 @@ esbuild 打单一 CJS `client.js` 并套 `__ModuleLoader__.load` 外壳，产物
 
 两个数据源：A 自扫描 `$DSH_HOME/skills`（目录条目、软链事实、realpath、`SKILL.md` frontmatter、`_meta.json`），B `ctx.skills` 注册表快照（bundled/runtime/其它 provider 条目、项目级计数、同名裁决的 rank 参照）。
 `SkillSummary` 不暴露 `rank`，由 `lib/registry.js` 的 `rankOfSummary` 反推：`source` → 100/200/300/400/500/600，`provider==='runtime'` 且缺 source → 250，其它 provider → 600；加新来源先补表。`mergeCatalog` 先按 name 取 rank 最小者（同 rank 自扫描优先）再对胜者判级，新鲜扫描不缓存。判据阶梯见 [data-model.md](data-model.md)。
+
+## 索引源与 Git 边界
+
+| 模块（`lib/market/sources/`） | 职责 |
+| --- | --- |
+| `git-address.js` | 输入规范化（只收 https，拒凭据、私网回环与 `-` 开头段）、canonical URL 与 `src-<12hex>` ID、owner 与 label/address 派生 |
+| `store.js` | `$DSH_HOME/dsh-skill-panel/sources.json`（`schemaVersion: 1`）读写与上限；损坏降级空表，写侧原子替换 |
+| `git-remote.js` | 唯一 git 子命令集（`ls-remote`、浅克隆、sparse-checkout、`ls-tree`、`rev-parse`），全部经注入的 `run` |
+| `git-cache.js` | `$DSH_HOME/dsh-skill-panel/git-cache/<id>/{index.json,repo/}`：串行刷新队列、TTL、整目录换位、降级读缓存 |
+| `git-adapter.js` | Git 源的 `MarketSource` 适配器：读缓存快照、`plan` 现算 size/sha256、`fetchFile` 只认清单路径 |
+| `registry.js` | 内置源与已注册 Git 源的运行时注册表：`reload()`、增删编排、主机解析校验 |
+
+- **Git 出网红线**：`lib/market/**` 不 import `lib/local` 与 `node:child_process`；git runner 由 `index.js` 注入 `makeMarketDeps({git: {run: runGit}})`，`runGit` 本身属 `lib/local/git.js`。
+- 自定义源台账与缓存都在 `$DSH_HOME/dsh-skill-panel/` 下（`sources.json`、`git-cache/`），不碰 `$DSH_HOME/skills/`；删源只删缓存与台账行。
+- `routes/wrapper.js` 的 `route()` 支持 `kind`（`exact` / `prefix`）、`method` 数组与 `parseBody` 谓词（按请求决定是否读 body），既有 exact 路由不变；宿主 `match` 只看 pathname、exact 恒先于 prefix 且不看方法，`market/sources` 因此只挂一条 prefix 路由按方法分派。
 
 ## 视觉实现策略
 

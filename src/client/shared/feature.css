@@ -278,3 +278,35 @@ color: var(--dsw-alias-label-primary-foreground);
 color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere;
 margin-top: 2px; font-size: 12px; line-height: 18px; display: block;
 }
+
+/* index sources dialog (host DiscoverSection.module.css, transcribed) */
+.skc_sourcesDialog{ width: min(480px, calc(100vw - 32px)) }
+.skc_sourcesDialogBody{ flex-direction: column; gap: 12px; display: flex }
+.skc_sourcesList{ flex-direction: column; margin: 0; padding: 0; list-style: none; display: flex }
+.skc_sourceRow{
+align-items: center; gap: 8px; padding: 8px 0;
+border-bottom: .5px solid var(--dsw-alias-border-l2); display: flex;
+}
+.skc_sourceMain{ flex: 1; flex-direction: column; gap: 2px; min-width: 0; display: flex }
+.skc_sourceName{
+font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere;
+}
+.skc_sourceUrl{
+font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary);
+overflow-wrap: anywhere;
+}
+.skc_sourceForm{ flex-direction: column; gap: 8px; display: flex }
+.skc_sourceField{
+flex-direction: column; gap: 4px; font-size: 13px; line-height: 20px; font-weight: 500;
+display: flex;
+}
+.skc_sourceActions{ justify-content: flex-end; display: flex }
+.skc_sourceError{
+margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-state-error-primary);
+}
+.skc_sourceNotice{
+display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px;
+border-radius: var(--dsw-radius-md); background: var(--dsw-alias-state-warn-tertiary);
+font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary);
+}
+.skc_sourceNotice > svg{ flex: none; margin-top: 2px; color: var(--dsw-alias-state-warn-primary) }

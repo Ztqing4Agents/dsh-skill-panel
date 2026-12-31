@@ -64,12 +64,12 @@ test('插件自报的名字与必需服务与设计一致', () => {
   assert.deepEqual(inject, ['webServer', 'skills', 'sessions'], '必需服务是 webServer/skills/sessions');
 });
 
-test('首次 apply 注册十五条路由，且扫描的是 config 指定的目录', async () => {
+test('首次 apply 注册十六条路由，且扫描的是 config 指定的目录', async () => {
   const tree = await customTree({ 'configured-skill': skillFile({ name: 'configured-skill' }) });
   try {
     const { ctx, registrations, cleanups } = fakeContext();
     apply(ctx, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
-    assert.equal(registrations.length, 15, '一次 apply 注册十五条路由（本地面 7 + 市场面 8）');
+    assert.equal(registrations.length, 16, '一次 apply 注册十六条路由（本地面 7 + 市场面 7 条旧 exact + sources 一条 prefix）');
     assert.deepEqual(registrations.map((route) => route.path).sort(), [
       '/api/dsh-skill-panel/add',
       '/api/dsh-skill-panel/detail',
@@ -81,14 +81,20 @@ test('首次 apply 注册十五条路由，且扫描的是 config 指定的目�
       '/api/dsh-skill-panel/market/install',
       '/api/dsh-skill-panel/market/installed',
       '/api/dsh-skill-panel/market/list',
+      '/api/dsh-skill-panel/market/sources',
       '/api/dsh-skill-panel/market/update',
       '/api/dsh-skill-panel/market/versions',
       '/api/dsh-skill-panel/provider-toggle',
       '/api/dsh-skill-panel/remove',
       '/api/dsh-skill-panel/toggle',
-    ], '十五条路径与设计一致（backend-api.md 路由清单）');
+    ], '十六条注册与设计一致（market/sources 只注册一条 prefix：GET 列表 / POST 添加 / DELETE 删除）');
     assert.equal(registrations.every((route) => typeof route.handler === 'function'), true, '每条路由都有 handler');
-    assert.equal(registrations.every((route) => route.kind === 'exact'), true, '全部是 exact 路由');
+    assert.equal(registrations.filter((route) => route.kind === 'exact').length, 15, '十五条 exact 路由');
+    assert.deepEqual(
+      registrations.filter((route) => route.kind === 'prefix').map((route) => route.path),
+      [ROUTES.marketSources],
+      '唯一一条 prefix 路由是 market/sources',
+    );
 
     const list = registrations.find((route) => route.path === ROUTES.list);
     const response = await callRoute(list, { headers: LOOPBACK_HEADERS });
@@ -115,9 +121,9 @@ test('首次 apply 注册十五条路由，且扫描的是 config 指定的目�
 test('第二次 apply 是空操作（重复注册 exact 路由会让宿主抛错）', () => {
   const { ctx, registrations, cleanups } = fakeContext();
   apply(ctx, {});
-  assert.equal(registrations.length, 15, '本轮第一条 apply 在活跃状态下注册了十五条路由');
+  assert.equal(registrations.length, 16, '本轮第一条 apply 在活跃状态下注册了十六条路由');
   apply(ctx, {});
-  assert.equal(registrations.length, 15, '活跃状态下第二次 apply 不再注册任何路由');
+  assert.equal(registrations.length, 16, '活跃状态下第二次 apply 不再注册任何路由');
   // Hand the guard back to a clean state so the apply-after-dispose case below starts fresh.
   cleanups[0]();
 });
@@ -127,13 +133,14 @@ test('清理后再 apply：同一进程里路由能重新挂载', async () => {
   try {
     const { ctx, registrations, cleanups } = fakeContext();
     apply(ctx, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
-    assert.equal(registrations.length, 15, '第一条 apply 注册十五条路由');
+    assert.equal(registrations.length, 16, '第一条 apply 注册十六条路由');
     cleanups[0]();
     assert.equal(registrations.length, 0, '清理之后宿主的路由表里一条也不剩');
     const again = fakeContext();
     apply({ ...ctx, webServer: again.ctx.webServer, effect: again.ctx.effect }, { dshHome: tree.dshHome, skillsRoot: tree.skillsRoot });
-    assert.equal(again.registrations.length, 15, '清理之后再 apply 重新注册十五条路由');
-    assert.equal(again.registrations.every((route) => route.kind === 'exact'), true, '重新挂载的路由全部是 exact');
+    assert.equal(again.registrations.length, 16, '清理之后再 apply 重新注册十六条路由');
+    assert.equal(again.registrations.filter((route) => route.kind === 'exact').length, 15, '重新挂载的路由里十五条 exact');
+    assert.equal(again.registrations.filter((route) => route.kind === 'prefix').length, 1, '重新挂载的路由里一条 prefix');
     const health = again.registrations.find((route) => route.path === ROUTES.health);
     const response = await callRoute(health, { headers: LOOPBACK_HEADERS });
     assert.equal(response.status, 200, '重新挂载后的 health 路由可调用');
@@ -146,11 +153,11 @@ test('清理后再 apply：同一进程里路由能重新挂载', async () => {
 test('清理抛错（disposer 失败）也会复位守卫：同进程仍能重新 apply', () => {
   const { ctx, registrations, cleanups } = fakeContext({ throwOnDispose: true });
   apply(ctx, {});
-  assert.equal(registrations.length, 15, '第一条 apply 注册十五条');
+  assert.equal(registrations.length, 16, '第一条 apply 注册十六条');
   assert.throws(() => cleanups[0](), /disposer failed/, 'disposer 抛错原样传出');
   const again = fakeContext();
   apply(again.ctx, {});
-  assert.equal(again.registrations.length, 15, 'disposer 抛错之后守卫仍已复位');
+  assert.equal(again.registrations.length, 16, 'disposer 抛错之后守卫仍已复位');
   again.cleanups[0]();
 });
 
@@ -204,16 +211,16 @@ test('防重入守卫按 ctx 实例化：不同 ctx 各自挂载、同 ctx 幂�
   try {
     apply(first.ctx, {});
     apply(second.ctx, {});
-    assert.equal(first.registrations.length, 15, '第一个 ctx 挂载十五条');
-    assert.equal(second.registrations.length, 15, '第二个 ctx 各自挂载十五条');
+    assert.equal(first.registrations.length, 16, '第一个 ctx 挂载十六条');
+    assert.equal(second.registrations.length, 16, '第二个 ctx 各自挂载十六条');
     apply(first.ctx, {});
-    assert.equal(first.registrations.length, 15, '同一个 ctx 二次 apply 是空操作');
+    assert.equal(first.registrations.length, 16, '同一个 ctx 二次 apply 是空操作');
     assert.equal(first.cleanups.length, 1, '二次 apply 没有新增 effect');
     first.cleanups[0]();
     assert.equal(first.registrations.length, 0, '第一个 ctx 清理后路由清空');
-    assert.equal(second.registrations.length, 15, '第二个 ctx 不受影响');
+    assert.equal(second.registrations.length, 16, '第二个 ctx 不受影响');
     apply(first.ctx, {});
-    assert.equal(first.registrations.length, 15, '第一个 ctx dispose 后可以重挂');
+    assert.equal(first.registrations.length, 16, '第一个 ctx dispose 后可以重挂');
   } finally {
     if (first.cleanups.length > 0) first.cleanups.at(-1)();
     if (second.cleanups.length > 0) second.cleanups.at(-1)();

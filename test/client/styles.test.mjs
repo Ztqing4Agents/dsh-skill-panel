@@ -236,7 +236,7 @@ test('A.9 统一 48 框内全幅铺满：.skc_pluginIconImg / .skc_marketIconImg
 test('K136 类名总数与既有挂点的规则条数（终版精修实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 215, `skc_ 类名总数 215（实际 ${classes.length}）`);
+  assert.equal(classes.length, 227, `skc_ 类名总数 227（实际 ${classes.length}）`);
   assert.equal(css.includes('--skc-entry-icon-size'), false, '废弃变量 --skc-entry-icon-size 已删');
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
@@ -260,11 +260,11 @@ test('K148 添加菜单的四条宿主刻度（逐字取宿主「插件」页那
   assert.match(desc, /-webkit-box-orient:\s*vertical/);
 });
 
-test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（19 类）', () => {
+test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（20 类）', () => {
   const css = capturedCss();
   const primitives = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
-  assert.equal(primitives.size, 19, `原语类恰好 19 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
-  for (const name of ['skc_pageTabList', 'skc_detailActionButton', 'skc_detailTabs', 'skc_detailVersionChevron', 'skc_addMore', 'skc_addMenu']) {
+  assert.equal(primitives.size, 20, `原语类恰好 20 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
+  for (const name of ['skc_pageTabList', 'skc_detailActionButton', 'skc_detailTabs', 'skc_detailVersionChevron', 'skc_addMore', 'skc_addMenu', 'skc_sourcesDialog']) {
     assert.ok(primitives.has(name), `原语类集合点名包含 ${name}`);
   }
   for (const name of ['skc_marketRowIcon', 'skc_marketSearchField']) {

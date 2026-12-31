@@ -10,7 +10,7 @@ import type { RefObject } from 'react';
 import type { AppRuntime, AppStore } from '../../app/runtime.ts';
 import type { SkillsView } from '../../app/selectors.ts';
 import type { InstalledView } from './controller.ts';
-import type { SkillRow, Translate } from '../../shared/types.ts';
+import type { MarketSourceDescriptor, SkillRow, Translate } from '../../shared/types.ts';
 
 /** Props of the installed workspace view. */
 export interface InstalledWorkspaceProps {
@@ -26,6 +26,8 @@ export interface InstalledWorkspaceProps {
   detailPaneRef: RefObject<HTMLDivElement | null>;
   sidebarListRef: RefObject<HTMLDivElement | null>;
   onCompactScroll: (top: number) => void;
+  sources?: MarketSourceDescriptor[];
+  sourcesLoaded?: boolean;
 }
 import {
   Button,
@@ -144,7 +146,7 @@ export function useInstalledWorkspace({ store, runtime, state, compact }: { stor
 export function installedWorkspace(props: InstalledWorkspaceProps) {
   const {
     t, store, state, view, runtime, compact, sidebarWidth, onResizeSidebar,
-    bodyRef, detailPaneRef, sidebarListRef, onCompactScroll,
+    bodyRef, detailPaneRef, sidebarListRef, onCompactScroll, sources = [], sourcesLoaded = false,
   } = props;
   const controller = runtime.installed;
 
@@ -207,6 +209,8 @@ export function installedWorkspace(props: InstalledWorkspaceProps) {
           sidebarState={state.sidebar}
           onSidebarState={store.actions.sidebarSet}
           footer={excluded > 0 ? t('footer.excluded', { count: excluded }) : null}
+          sources={sources}
+          sourcesLoaded={sourcesLoaded}
         />
       )}
       detail={(
@@ -275,6 +279,8 @@ export function installedWorkspace(props: InstalledWorkspaceProps) {
                 onDelete={(row: SkillRow) => { void runRemove(row); }}
                 origin={compact ? null : (fromMarket ? 'market' : null)}
                 onBackToMarket={returnToMarket}
+                sources={sources}
+                sourcesLoaded={sourcesLoaded}
               />
             ) : (
               <WelcomePane hasSkills={hasAnySkill} t={t} />

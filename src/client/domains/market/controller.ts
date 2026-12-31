@@ -7,6 +7,7 @@ import {
   MARKET_FALLBACK_SOURCES,
   MARKET_PAGE_SIZE,
   claimKeyOf,
+  conflictSourceNameOf,
   stableClaimKeyOf,
   ledgerRecordFor,
   mergeBatches,
@@ -14,7 +15,7 @@ import {
   marketQueryKeyOf,
   pagedSources,
   reasonKeyOf,
-  sourceLabelOf,
+  sourceNameOf,
   updateFailText,
 } from './model.ts';
 import { iconBatch, iconSeeds, nameSeeds } from './model.ts';
@@ -22,7 +23,8 @@ import type { AppStore } from '../../app/runtime.ts';
 import type { Coordinator } from '../../app/coordinator.ts';
 import type { SkillCenterApi } from '../../shared/api.ts';
 import type {
-  MarketItem, MarketListPage, MarketListQuery, Translate, UpdateRunResult, UpdateStep,
+  MarketItem, MarketListPage, MarketListQuery, MarketSourceDescriptor,
+  Translate, UpdateRunResult, UpdateStep,
 } from '../../shared/types.ts';
 
 /** Collaborators of the market controller. */
@@ -73,6 +75,8 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
   let refreshInFlight = false;
   /** Whether an icon batch is in flight. */
   let iconsInFlight = false;
+  /** Whether the dynamic source list is being read. */
+  let sourcesInFlight = false;
   let unsubscribe: (() => void) | null = null;
 
   /**
@@ -89,8 +93,17 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       const data = await api.marketBootstrap(scope);
       if (disposed || token !== bootToken) return;
       store.actions.marketBootReady(data);
-    } catch {
-      if (!disposed && token === bootToken) store.actions.marketBootFallback(MARKET_FALLBACK_SOURCES);
+    } catch (error: unknown) {
+      if (disposed || token !== bootToken) return;
+      const code = (error as MarketCodedError | null)?.code ?? '';
+      const current = store.getSnapshot().market;
+      // A scope that no longer exists (a removed custom source) falls back to "all" once.
+      if (code === 'E_BAD_QUERY' && current.filters.source !== 'all') {
+        store.actions.marketSetFilter({ source: 'all' });
+        await boot('all');
+        return;
+      }
+      store.actions.marketBootFallback(MARKET_FALLBACK_SOURCES);
     }
   }
 
@@ -114,7 +127,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {MarketListQuery} query - the query with the cursor.
    * @returns {Promise<MarketListPage>} the route's page.
    */
-  async function fetchPage(query: MarketListQuery): Promise<MarketListPage> {
+  async function fetchPage(query: MarketListQuery, options: { refresh?: boolean } = {}): Promise<MarketListPage> {
     const page = await api.marketList({
       source: query.source,
       sort: query.sort,
@@ -122,6 +135,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       keyword: query.keyword,
       cursor: query.cursor,
       limit: MARKET_PAGE_SIZE,
+      refresh: options?.refresh === true,
     });
     return page !== null && typeof page === 'object' ? page : { items: [], next: null };
   }
@@ -131,7 +145,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
    * @param {boolean} [reset] - true when the list is being replaced rather than refreshed.
    * @returns {Promise<void>}
    */
-  async function loadFirst(reset = false) {
+  async function loadFirst(reset = false, options: { refresh?: boolean } = {}) {
     if (disposed) return;
     firstToken += 1;
     const token = firstToken;
@@ -145,7 +159,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         category: current.filters.category,
         keyword: current.keyword,
         cursor: undefined,
-      });
+      }, options);
       if (disposed || token !== firstToken) return;
       const items = Array.isArray(page.items) ? page.items : [];
       store.actions.marketPageAppended({
@@ -222,9 +236,131 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     if (disposed || refreshInFlight) return;
     refreshInFlight = true;
     try {
-      await Promise.all([loadFirst(true), loadInstalled()]);
+      await Promise.all([loadFirst(true, { refresh: true }), loadInstalled()]);
     } finally {
       refreshInFlight = false;
+    }
+  }
+
+  /**
+   * Read the dynamic source list: the built-in three plus every custom source.
+   * Failure leaves `sourcesLoaded` false (fail-open), so a missing list never makes a
+   * registered source look removed.
+   * @returns {Promise<void>}
+   */
+  async function loadSources(): Promise<void> {
+    if (disposed || sourcesInFlight) return;
+    if (store.getSnapshot().market.sourcesLoaded === true) return;
+    sourcesInFlight = true;
+    try {
+      const data = await api.marketSources();
+      if (disposed) return;
+      const rows = Array.isArray(data?.sources) ? data.sources : [];
+      const custom: MarketSourceDescriptor[] = rows.map((row) => ({
+        id: row.id,
+        label: row.label,
+        url: row.url,
+        custom: true,
+        hasCategories: false,
+        packageKind: 'files',
+      }));
+      store.actions.marketSourcesLoaded([...MARKET_FALLBACK_SOURCES, ...custom], data?.limits ?? null);
+      store.actions.marketSourcesRows(rows, data?.limits ?? null);
+    } catch {
+      // Fail-open: the built-in scopes stay usable and no custom source is judged removed.
+    } finally {
+      sourcesInFlight = false;
+    }
+  }
+
+  /** Open the index-source dialog and refresh its rows. @returns {Promise<void>} */
+  async function openSources(): Promise<void> {
+    if (disposed) return;
+    store.actions.marketSourcesOpen();
+    try {
+      const data = await api.marketSources();
+      if (disposed) return;
+      store.actions.marketSourcesRows(Array.isArray(data?.sources) ? data.sources : [], data?.limits ?? null);
+    } catch {
+      // Keep the rows the dialog already had.
+    }
+  }
+
+  /** Close the index-source dialog (an in-flight request still lands). @returns {void} */
+  function closeSources(): void {
+    if (disposed) return;
+    store.actions.marketSourcesClose();
+  }
+
+  /**
+   * Edit the dialog draft (typing clears the inline failure).
+   * @param {string} text - the input value.
+   * @returns {void}
+   */
+  function editSourceDraft(text: string): void {
+    if (disposed) return;
+    store.actions.marketSourcesDraft(text);
+  }
+
+  /** Submit the draft: validate, add, and switch the market to the new source. @returns {Promise<void>} */
+  async function addSource(): Promise<void> {
+    if (disposed) return;
+    const current = store.getSnapshot().market;
+    if (current.sourcesUi.busy) return;
+    const draft = current.sourcesUi.draft.trim();
+    if (draft === '') return;
+    store.actions.marketSourcesBusy(true);
+    try {
+      const data = await api.marketSourceAdd({ url: draft });
+      if (disposed) return;
+      const row = data?.source;
+      if (row === undefined || typeof row.id !== 'string') {
+        store.actions.marketSourcesFail({ code: 'E_SOURCE_SAVE_FAILED' });
+        return;
+      }
+      store.actions.marketSourcesAdded(row);
+      await boot(row.id);
+      await loadFirst(true);
+    } catch (error: unknown) {
+      if (disposed) return;
+      const err = (error ?? {}) as MarketCodedError;
+      store.actions.marketSourcesFail({
+        code: typeof err.code === 'string' ? err.code : 'E_SOURCE_SAVE_FAILED',
+        params: { max: String(store.getSnapshot().market.limits.maxSources) },
+      });
+    } finally {
+      if (!disposed) store.actions.marketSourcesBusy(false);
+    }
+  }
+
+  /**
+   * Remove one index source; if it was the current source, fall back to "all sources".
+   * @param {string} id - the source id.
+   * @returns {Promise<void>}
+   */
+  async function removeSource(id: string): Promise<void> {
+    if (disposed || typeof id !== 'string' || id === '') return;
+    const current = store.getSnapshot().market;
+    if (current.sourcesUi.busy) return;
+    const wasCurrent = current.filters.source === id;
+    store.actions.marketSourcesBusy(true);
+    try {
+      await api.marketSourceRemove(id);
+      if (disposed) return;
+      store.actions.marketSourcesRemoved(id);
+      store.actions.checksDropSource(id);
+      if (wasCurrent) {
+        await boot('all');
+        await loadFirst(true);
+      }
+    } catch (error: unknown) {
+      if (disposed) return;
+      const err = (error ?? {}) as MarketCodedError;
+      store.actions.marketSourcesFail({
+        code: typeof err.code === 'string' ? err.code : 'E_SOURCE_SAVE_FAILED',
+      });
+    } finally {
+      if (!disposed) store.actions.marketSourcesBusy(false);
     }
   }
 
@@ -267,14 +403,24 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
       if (disposed) return;
       const err = (error ?? {}) as MarketCodedError;
       const data = err.data ?? {};
-      store.actions.marketInstallFail(id, t(reasonKeyOf(err.code), {
-        source: sourceLabelOf(item.sourceId, t),
-        name: typeof data.declaredName === 'string'
-          ? data.declaredName
-          : (typeof data.name === 'string' ? data.name : ''),
-        path: typeof data.path === 'string' ? data.path : '',
-        reason: err.message ?? '',
-      }));
+      const market = store.getSnapshot().market;
+      const existing = (data.existing ?? null) as { sourceId?: unknown; ownerHandle?: unknown } | null;
+      const occupied = err.code === 'E_ALREADY_INSTALLED'
+        && existing !== null
+        && (typeof existing.sourceId !== 'string' || existing.sourceId !== item.sourceId);
+      const reason = occupied
+        ? t('market.conflictOccupied', {
+          source: conflictSourceNameOf(market.sources, existing, t),
+        })
+        : t(reasonKeyOf(err.code), {
+          source: sourceNameOf(item.sourceId, market.sources, item.owner, t),
+          name: typeof data.declaredName === 'string'
+            ? data.declaredName
+            : (typeof data.name === 'string' ? data.name : ''),
+          path: typeof data.path === 'string' ? data.path : '',
+          reason: err.message ?? '',
+        });
+      store.actions.marketInstallFail(id, reason);
     }
   }
 
@@ -364,7 +510,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
         version: failedFrom,
         from: failedFrom,
         to: target,
-        source: sourceLabelOf(item.sourceId, t),
+        source: sourceNameOf(item.sourceId, store.getSnapshot().market.sources, item.owner, t),
         name,
         path: dir,
         reason: err.message ?? '',
@@ -435,6 +581,7 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     appending = false;
     refreshInFlight = false;
     iconsInFlight = false;
+    sourcesInFlight = false;
     if (unsubscribe !== null) {
       unsubscribe();
       unsubscribe = null;
@@ -448,6 +595,12 @@ export function createMarketController({ store, api, t, coordinatorRef, now = Da
     loadMore,
     loadDetail,
     refresh,
+    loadSources,
+    openSources,
+    closeSources,
+    editSourceDraft,
+    addSource,
+    removeSource,
     askInstall,
     askUpdate,
     confirmInstall,

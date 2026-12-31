@@ -728,7 +728,11 @@ test('K36 市场路由的失败信封是唯一允许带 data 的：已装与坏�
     assert.equal(again.status, 409, '第二次安装 409');
     assert.equal(again.json.code, 'E_ALREADY_INSTALLED', '错误码 E_ALREADY_INSTALLED');
     assert.equal(again.json.data.path, join(mounted.skillsRoot, 'dev-god'), 'data.path 指出已装在哪');
-    assert.deepEqual(again.json.data.existing, { name: 'dev-god', version: '1.0.0' }, 'data.existing 报出已有版本');
+    assert.deepEqual(
+      again.json.data.existing,
+      { name: 'dev-god', version: '1.0.0', sourceId: 'skillhub', ownerHandle: 'ake' },
+      'data.existing 报出已有版本、来源 id 与所有者 handle（客户端据此区分「同源已装」与「跨源占用」）',
+    );
   } finally {
     await mounted.close();
   }

@@ -393,17 +393,26 @@ test('K45 市场子状态的 action 数量是可核对的：收藏读写都已�
   // U20 收尾：`marketReload()` 因「零调用方」被删（页头刷新已随工具条退场），31 → 30；
   // M14 加 `marketLocale`（分类 chip 按语言取槽，见 K156），30 → 31；M2 加三个更新座位
   // （`marketUpdateStart` / `marketInstalledVersion` / `marketUpdateFail`），31 → 34；
-  // 阶段 A 收藏全链路下线，删读侧 `marketFavoritesLoaded`，34 → 33。
-  assert.equal(market.length, 33, '市场子状态共 33 个 action（U5 撤写侧 3 个，U20 加 marketInstalledStale 1 个、删 marketReload 1 个，M14 加 marketLocale 1 个，M2 加更新三件 3 个，阶段 A 删 marketFavoritesLoaded 1 个）');
+  // 阶段 A 收藏全链路下线，删读侧 `marketFavoritesLoaded`，34 → 33；v2.1.0 Phase 1
+  // 索引源弹窗加 9 个（sources 的 loaded / rows / open / close / draft / busy / fail /
+  // added / removed），33 → 42。
+  assert.equal(market.length, 42, '市场子状态共 42 个 action（33 个既有 + 9 个索引源弹窗 action）');
   assert.equal(market.includes('marketLocale'), true, 'M14 的语言落点还在（chips 与分类名的取槽依据）');
   assert.equal(market.includes('marketReload'), false, 'marketReload 已删（零调用方的 action 不留）');
   assert.equal(market.includes('marketFavoritesLoaded'), false, '阶段 A：读侧 action 随本地收藏一起下线');
   // 添加技能成功后台账已过期（新目录还没进台账）：由这个 action 打标，安装页据此重读。
   assert.equal(market.includes('marketInstalledStale'), true, 'U20 的台账过期标记仍在（add 成功后用）');
+  for (const name of [
+    'marketSourcesLoaded', 'marketSourcesRows', 'marketSourcesOpen', 'marketSourcesClose',
+    'marketSourcesDraft', 'marketSourcesBusy', 'marketSourcesFail', 'marketSourcesAdded',
+    'marketSourcesRemoved',
+  ]) {
+    assert.equal(market.includes(name), true, `${name} 是索引源弹窗的 action`);
+  }
   assert.equal(
     names.includes('addApplied'),
     true,
-    'addApplied 不带 market 前缀，所以不计入这 33 个（它归已安装页的 notice）',
+    'addApplied 不带 market 前缀，所以不计入这 42 个（它归已安装页的 notice）',
   );
   for (const gone of ['marketFavoriteToggle', 'marketFavoriteOk', 'marketFavoriteFail']) {
     assert.equal(market.includes(gone), false, `${gone} 已随卡片上的收藏开关一起撤除`);
@@ -507,7 +516,8 @@ test('K108 落点键只被筛选与搜索改动：刷新 / 翻页 / 加载态 / 
   store.actions.marketCommitKeyword('pdf');
   assert.equal(keyOf(store.getSnapshot().market), 'all|dev-tools|recommended|pdf', '搜索改键');
   store.actions.marketSetFilter({ source: 'clawhub', sort: 'stars' });
-  assert.equal(keyOf(store.getSnapshot().market), 'clawhub|dev-tools|stars|pdf', '换来源与排序同时改键');
+  // v2.1.0 Phase 1：换来源会清空分类（分类表属于上一个来源），排序同时被改。
+  assert.equal(keyOf(store.getSnapshot().market), 'clawhub|null|stars|pdf', '换来源清空分类并改排序');
 });
 
 /* --------------------------------------------- K111 · 已安装详情：就地替换、返回不重拉 */

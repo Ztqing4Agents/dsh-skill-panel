@@ -404,6 +404,7 @@ export const IconEnableFillMedium = iconOf('enable');
 export const IconEllipsisOutlineRegular = iconOf('ellipsis');
 export const IconFlatListOutlineRegular = iconOf('flat-list');
 export const IconCompactOutlineRegular = iconOf('compact');
+export const IconSlidersTwoOutlineRegular = iconOf('sliders-two');
 
 /**
  * The host DetailDocument state mapping, transcribed from the 0.4 primitives package.

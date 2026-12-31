@@ -451,12 +451,12 @@ test('K181 收藏全链路下线：模块、路由、状态、文案与旧用例
   // 1) The module itself is gone.
   assert.equal(existsSync(join(libDir, 'market', 'favorites.js')), false, 'lib/market/favorites.js 已删除');
 
-  // 2) The route is gone; the tables count 15 / 8.
+  // 2) The route is gone; the tables count 16 keys / 9 market paths.
   const { ROUTES } = await import('../../lib/routes.js');
   assert.equal(ROUTES.marketFavorite, undefined, 'ROUTES 里没有 marketFavorite');
   assert.equal('marketFavorite' in ROUTES, false, 'ROUTES 连键名都不再有 marketFavorite');
-  assert.equal(Object.keys(ROUTES).length, 15, 'ROUTES 15 个键（本地面 7 + 市场面 8）');
-  assert.equal(Object.values(ROUTES).filter((path) => path.includes('/market/')).length, 8, '市场面恰好 8 条');
+  assert.equal(Object.keys(ROUTES).length, 16, 'ROUTES 16 个键（本地面 7 + 市场面 9）');
+  assert.equal(Object.values(ROUTES).filter((path) => path.includes('/market/')).length, 9, '市场面恰好 9 条路径');
 
   // 3) Host + client sources carry no favorites identifier or route literal.
   const GONE = [
@@ -582,7 +582,7 @@ test('K89 图标管道与分类开关不回归：market/icons、icons()、caps�
   assert.equal(typeof ROUTES.marketIcons, 'string', 'market/icons 这条路由仍在');
   assert.equal(ROUTES.marketLucide, undefined, 'market/lucide 已删除（U7）');
   assert.equal(ROUTES.marketClawhubIcon, undefined, 'market/clawhub-icon 已删除（U7）');
-  assert.equal(Object.keys(ROUTES).length, 15, '路由 15 条（7 本地 + 8 市场）');
+  assert.equal(Object.keys(ROUTES).length, 16, '路由 16 条（7 本地 + 9 市场）');
   const indexText = await readFile(join(ROOT, 'index.js'), 'utf8');
   assert.match(indexText, /import \{ makeRoutes \} from '\.\/lib\/routes\.js'/, 'index.js 仍从 routes.js 取路由表');
   assert.match(indexText, /makeRoutes\(ctx, \{/, '仍然一次装配、逐条 register');
@@ -606,7 +606,7 @@ test('K89 图标管道与分类开关不回归：market/icons、icons()、caps�
   const routesText = await readFile(join(ROOT, 'lib', 'routes', 'market.js'), 'utf8');
   assert.match(routesText, /scopeById/, 'bootstrap 用 scope 解析适配器');
   assert.match(routesText, /sourceParam: scope\.sourceParam/, '计数的 source 参数来自 scope（不串号）');
-  assert.match(routesText, /sources: scopesFor\(\)/, 'bootstrap 回三个 scope 描述符');
+  assert.match(routesText, /sources: scopesOf\(\)/, 'bootstrap 回 scope 描述符（内置三档 + 自定义源，运行时快照）');
   assert.match(routesText, /countsOk: counted\.ok === true/, 'countsOk 语义未变');
 });
 
@@ -676,9 +676,9 @@ test('K93 单源退场：lib 与 client 里没有 clawhub.ai，契约里没有�
   assert.equal(routesParts.length >= 2, true, `lib/routes.js 与 lib/routes/ 下的文件都被读到（实际 ${routesParts.length} 个）`);
   assert.equal(routesText.includes('market/lucide'), false, '路由表里没有 lucide 代理');
   assert.equal(routesText.includes('market/clawhub-icon'), false, '路由表里没有 clawhub-icon 代理');
-  assert.match(indexText, /eight market routes/, 'index.js 的头注说的是八条市场路由');
+  assert.match(indexText, /market routes/, 'index.js 的头注仍说明市场路由');
   const { ROUTES } = await import('../../lib/routes.js');
-  assert.equal(Object.keys(ROUTES).length, 15, '路由 15 条');
+  assert.equal(Object.keys(ROUTES).length, 16, '路由 16 条（本地面 7 + 市场面 9）');
 
   // Both sources report the same package shape.
   const { descriptors } = await import('../../lib/market/sources/index.js');
@@ -755,23 +755,23 @@ function routeCellsOf(slice) {
     .map((line) => line.split('|')[1].trim());
 }
 
-test('K115 契约自洽：ROUTES、本地面与市场面两张路由表说的是同一个十五条', async () => {
+test('K115 契约自洽：ROUTES、本地面与市场面两张路由表说的是同一个十六条路径', async () => {
   const { ROUTES } = await import('../../lib/routes.js');
-  assert.equal(Object.keys(ROUTES).length, 15, 'ROUTES 恰好 15 个键');
+  assert.equal(Object.keys(ROUTES).length, 16, 'ROUTES 恰好 16 个路径');
 
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'backend-api.md'), 'utf8');
-  assert.match(text, /本地面七条与市场面八条/, '范围说明写本地面七条与市场面八条');
+  assert.match(text, /本地面七条与市场面九条共用同一个 `guard\(\)`/, '范围说明写本地面七条与市场面九条');
   const local = routeCellsOf(sectionOf(text, '本地面路由表', '市场路由表'));
   const market = routeCellsOf(sectionOf(text, '市场路由表', '守卫与访问策略'));
   assert.equal(local.length, 7, '本地面路由表七条');
-  assert.equal(market.length, 8, '市场面路由表八条');
+  assert.equal(market.length, 9, '市场面路由表九条路径（一条路径一行）');
   const routeSet = new Set(Object.values(ROUTES));
   for (const cell of [...local, ...market]) {
     const parsed = /^`(GET|POST|PUT|DELETE) ([^`]+)`$/.exec(cell);
     assert.ok(parsed !== null, `路由表单元格是「方法 + 路径」形态：${cell}`);
     assert.ok(routeSet.has(parsed[2]), `路由表路径在 ROUTES 里：${parsed[2]}`);
   }
-  assert.equal(local.length + market.length, 15, '两张表的条数合计就是 15 条');
+  assert.equal(local.length + market.length, 16, '两张表的条数合计就是 16 条路径');
   assert.equal(/#(?:10|12|13|14|17|18)\b/.test(text), false, '不再有历史跳号墓碑（直接按路径分组）');
   assert.match(text, /\| `GET \/api\/dsh-skill-panel\/detail` \| `\?name=<kebab>`（必填，过 `isSkillName`；只收 name，没有任何路径 \/ 目录参数） \|/, 'detail 入参白名单写在表里');
   assert.match(text, /\| `POST \/api\/dsh-skill-panel\/add` \|/, 'add 在路由表里');
@@ -908,9 +908,10 @@ test('K115 视觉硬不变量：选中底色、6×6 更新圆点与工具栏顺�
   assert.match(stylesTest, /skc_marketSelect/, 'styles.test 守工具栏字重刻度');
 });
 
-test('K115 体积门禁抬到 275000，locale 恰好 237 键（含 6 个 markdown.* chrome 标签）', async () => {
+test('K115 体积门禁抬到 295000，locale 恰好 261 键（含 6 个 markdown.* chrome 标签）', async () => {
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 275_000/, '产物上限是 275000 B');
+  assert.match(bundleTest, /size < 295_000/, '产物上限是 295000 B');
+  assert.equal(/size < 275_000/.test(bundleTest), false, '旧上限 275000 已经不在（不能两个都在）');
   assert.equal(/size < 225_000/.test(bundleTest), false, '旧上限 225000 已经不在（不能两个都在）');
   assert.equal(/size < 215_000/.test(bundleTest), false, '旧上限 215000 已经不在（不能两个都在）');
   assert.equal(/size < 200_000/.test(bundleTest), false, '旧上限 200000 已经不在（不能两个都在）');
@@ -927,19 +928,19 @@ test('K115 体积门禁抬到 275000，locale 恰好 237 键（含 6 个 markdow
   assert.equal(gate.code, 0, `check:i18n 必须 exit 0：${gate.stdout}${gate.stderr}`);
   const summary = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(gate.stdout);
   assert.ok(summary !== null, '门禁输出里带键数');
-  assert.equal(Number(summary[1]), 237, `locale 恰好 237 键（实际 ${summary[1]}）`);
+  assert.equal(Number(summary[1]), 261, `locale 恰好 261 键（实际 ${summary[1]}）`);
 
-  // 口径自查：235 个扁平键 + meta 的两项 = 237（嵌套字典会让界面显示原始键名）。
+  // 口径自查：259 个扁平键 + meta 的两项 = 261（嵌套字典会让界面显示原始键名）。
   const [zh, en] = await Promise.all(['zh', 'en'].map(async (language) => (
     JSON.parse(await readFile(join(ROOT, 'locale', `${language}.json`), 'utf8'))
   )));
   const flat = (dictionary) => Object.keys(dictionary).filter((key) => key !== 'meta');
-  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 237, 'zh：235 扁平 + meta 两项');
+  assert.equal(flat(zh).length + Object.keys(zh.meta).length, 261, 'zh：259 扁平 + meta 两项');
   assert.deepEqual(flat(zh).sort(), flat(en).sort(), 'zh/en 键集一致');
   assert.deepEqual(
     flat(zh).filter((key) => key.startsWith('detail.')).sort(),
-    ['detail.alreadyUpToDate', 'detail.alreadyUpToDateDetail', 'detail.checkAgain', 'detail.checkFailed', 'detail.checkOffline', 'detail.checkedAt', 'detail.checking', 'detail.collapse', 'detail.disableAction', 'detail.documentTitle', 'detail.enableAction', 'detail.error', 'detail.factCheckedAt', 'detail.factCodeSource', 'detail.factInstallPath', 'detail.factPackage', 'detail.factRegistry', 'detail.factRepo', 'detail.factSource', 'detail.factVersion', 'detail.latestTag', 'detail.loading', 'detail.moreActions', 'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newVersionCountOne', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry', 'detail.sectionInfo', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.sourceLocal', 'detail.tabOverview', 'detail.tabsLabel', 'detail.truncated', 'detail.uninstall', 'detail.upToDate', 'detail.update', 'detail.updateClose', 'detail.updateDescription', 'detail.updateDoneDetail', 'detail.updateFailed', 'detail.updateFinish', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateLostDetail', 'detail.updateNamespaceChanged', 'detail.updateOk', 'detail.updateRemoveFailed', 'detail.updateRestoredDetail', 'detail.updateRetry', 'detail.updateRolledBack', 'detail.updateRunning', 'detail.updateSource', 'detail.updateStepChecking', 'detail.updateStepInstalling', 'detail.updateStepRemoving', 'detail.updateStepRestoring', 'detail.updateTitle', 'detail.updateUnconfirmedDetail', 'detail.updateUnknown', 'detail.updating', 'detail.upgradeTo'],
-    'detail.* 恰好 65 个键（版本卡页脚与四步更新文案入字典）',
+    ['detail.alreadyUpToDate', 'detail.alreadyUpToDateDetail', 'detail.checkAgain', 'detail.checkFailed', 'detail.checkOffline', 'detail.checkedAt', 'detail.checking', 'detail.collapse', 'detail.disableAction', 'detail.documentTitle', 'detail.enableAction', 'detail.error', 'detail.factCheckedAt', 'detail.factCodeSource', 'detail.factInstallPath', 'detail.factPackage', 'detail.factRegistry', 'detail.factRepo', 'detail.factSource', 'detail.factVersion', 'detail.latestTag', 'detail.loading', 'detail.moreActions', 'detail.moreNewVersions', 'detail.newVersionCount', 'detail.newVersionCountOne', 'detail.newerVersion', 'detail.noBody', 'detail.publishedAt', 'detail.retry', 'detail.sectionInfo', 'detail.sectionVersion', 'detail.sourceBuiltin', 'detail.sourceLocal', 'detail.sourceRemoved', 'detail.tabOverview', 'detail.tabsLabel', 'detail.truncated', 'detail.uninstall', 'detail.upToDate', 'detail.update', 'detail.updateClose', 'detail.updateDescription', 'detail.updateDoneDetail', 'detail.updateFailed', 'detail.updateFinish', 'detail.updateKeptDetail', 'detail.updateLost', 'detail.updateLostDetail', 'detail.updateNamespaceChanged', 'detail.updateOk', 'detail.updateRemoveFailed', 'detail.updateRestoredDetail', 'detail.updateRetry', 'detail.updateRolledBack', 'detail.updateRunning', 'detail.updateSource', 'detail.updateStepChecking', 'detail.updateStepInstalling', 'detail.updateStepRemoving', 'detail.updateStepRestoring', 'detail.updateTitle', 'detail.updateUnconfirmedDetail', 'detail.updateUnknown', 'detail.updating', 'detail.upgradeTo'],
+    'detail.* 恰好 66 个键（版本卡页脚与四步更新文案入字典；v2.1.0 加 detail.sourceRemoved）',
   );
 
   // 内置区折块 + 插件页：五个键（列表块副行、区块标题、计数行、行内状态两态；复制命令已删）。
@@ -997,33 +998,34 @@ test('K115 check:docs:standards 认全部契约：头注齐全且 0 red', async 
   assert.match(gate.stdout, /docs-standards: 0 red/, '文档门禁 0 red');
 });
 
-test('K115 契约自洽：市场面 8 条与共用 guard 的说明一致', async () => {
+test('K115 契约自洽：市场面九条路径、16 条注册与共用 guard 的说明一致', async () => {
   const text = await readFile(join(ROOT, 'docs', 'contracts', 'backend-api.md'), 'utf8');
   const intro = sectionOf(text, '市场路由表', '守卫与访问策略');
-  assert.match(intro, /市场面八条/, '市场路由表导语写市场面八条');
-  assert.match(intro, /共用同一个 `guard\(\)`/, '导语说明与本地七条共用同一个 guard()');
+  assert.match(intro, /市场面九条与本地七条共用同一个 `guard\(\)`/, '市场路由表导语写市场面九条');
+  assert.match(intro, /市场面九条路径注册为 16 条（15 exact \+ 1 prefix）/, '导语写明九条路径注册成 16 条（15 exact + 1 prefix）');
+  assert.match(intro, /market\/sources 整条路径是一条 prefix 路由，GET 列表 \/ POST 添加 \/ DELETE 删除按方法分派/, '导语写明 market/sources 由一条 prefix 按方法分派');
 });
 
-/* ---------------------- K125 · 门禁同步（D15：15 条 / 237 键 / 19 码 / 275000） ---------------------- */
+/* ---------------------- K125 · 门禁同步（16 路径 / 261 键 / 31 码 / 295000） ---------------------- */
 
-test('K125 门禁同步：15 条路由、237 键、MARKET_STATUS 十九个码、产物 ≤ 275000、文档门禁 0 red', async () => {
+test('K125 门禁同步：16 条路径（16 条注册）、261 键、MARKET_STATUS 三十一个码、产物 ≤ 295000、文档门禁 0 red', async () => {
   const { ROUTES } = await import('../../lib/routes.js');
-  assert.equal(Object.keys(ROUTES).length, 15, '十五条路由（本地面 7 + 市场面 8）');
+  assert.equal(Object.keys(ROUTES).length, 16, '十六条路径（本地面 7 + 市场面 9）');
   assert.deepEqual(
     Object.values(ROUTES).filter((path) => path.includes('/market/')).length,
-    8,
-    '市场面八条',
+    9,
+    '市场面九条路径',
   );
 
   const i18n = await runGate('check-i18n.mjs');
   assert.equal(i18n.code, 0, `check:i18n 必须 exit 0：${i18n.stdout}${i18n.stderr}`);
   const keys = /check-i18n: OK \((\d+) keys in both dictionaries/.exec(i18n.stdout);
   assert.ok(keys !== null, '门禁输出里带键数');
-  assert.equal(Number(keys[1]), 237, `locale 恰好 237 键（实际 ${keys[1]}）`);
+  assert.equal(Number(keys[1]), 261, `locale 恰好 261 键（实际 ${keys[1]}）`);
 
   const { MARKET_STATUS } = await import('../../lib/market/errors.js');
   const codes = Object.keys(MARKET_STATUS);
-  assert.equal(codes.length, 19, `MARKET_STATUS 有 19 个码（实际 ${codes.length}）`);
+  assert.equal(codes.length, 31, `MARKET_STATUS 有 31 个码（实际 ${codes.length}）`);
   for (const code of ['E_NOT_MARKET_INSTALLED', 'E_ALREADY_UP_TO_DATE', 'E_UPDATE_RESTORED', 'E_UPDATE_LOST', 'E_UPDATE_UNCONFIRMED', 'E_SKILL_NAME_MISMATCH']) {
     assert.ok(codes.includes(code), `MARKET_STATUS 有 ${code}`);
   }
@@ -1032,10 +1034,10 @@ test('K125 门禁同步：15 条路由、237 键、MARKET_STATUS 十九个码、
   assert.match(routesDoc, /MARKET_STATUS/, '市场错误码分组点名 MARKET_STATUS');
 
   const bundleTest = await readFile(join(ROOT, 'test', 'contracts', 'bundle-contract.test.mjs'), 'utf8');
-  assert.match(bundleTest, /size < 275_000/, '体积门禁是 275000');
+  assert.match(bundleTest, /size < 295_000/, '体积门禁是 295000');
   const artifact = await readFile(join(ROOT, 'client.js'), 'utf8');
   const size = Buffer.byteLength(artifact);
-  assert.equal(size < 275_000, true, `产物 ${size} B 在 275000 以内`);
+  assert.equal(size < 295_000, true, `产物 ${size} B 在 295000 以内`);
   assert.equal(size > 40_000, true, `产物 ${size} B 不是空壳`);
 
   const docs = await runGate('check-docs-standards.mjs');

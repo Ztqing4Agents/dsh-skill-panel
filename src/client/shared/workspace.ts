@@ -197,6 +197,9 @@ export function safeExternalUrl(value: unknown): string | null {
 export function needsVersionCheck(check: Check | null | undefined, now = Date.now()): boolean {
   if (check === null || check === undefined) return true;
   if (check.phase === 'checking' || check.phase === 'running') return true;
+  // A "source removed" verdict is not an answer about versions: once the source is back,
+  // the next ensure() asks again instead of waiting out the TTL.
+  if (check.phase === 'removed') return true;
   const at = Number(check.at);
   if (!Number.isFinite(at)) return true;
   return now - at >= VERSION_TTL_MS || now < at;

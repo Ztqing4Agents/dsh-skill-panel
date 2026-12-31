@@ -34,6 +34,7 @@ interface SelectProps {
   prefix?: string;
   value: string;
   items: MarketSelectItem[];
+  footer?: MarketSelectItem[];
   menu: string | null;
   className?: string;
   onToggle: (name: string) => void;
@@ -51,6 +52,7 @@ export interface MarketFiltersProps {
   onView?: (view: MarketView) => void;
   onRefresh?: () => void;
   refreshing?: boolean;
+  onOpenSources?: () => void;
 }
 import {
   Button,
@@ -64,6 +66,7 @@ import {
   IconFlatListOutlineRegular,
   IconRefreshOutlineRegular,
   IconSearchOutlineRegular,
+  IconSlidersTwoOutlineRegular,
 } from '../../host-shell/primitives.ts';
 
 import { useMenuScrollGuard } from '../../shared/hooks.ts';
@@ -75,6 +78,7 @@ import {
   countText,
   sourceDescriptors,
   sourceLabelOf,
+  sortOptionsOf,
   visibleCategories,
 } from './model.ts';
 
@@ -108,7 +112,7 @@ const GRID_ICON = (
  *   the two handlers.
  * @returns {import('react').ReactElement} the anchored menu.
  */
-function Select({ name, label, prefix = '', value, items, menu, className, onToggle, onSelect }: SelectProps) {
+function Select({ name, label, prefix = '', value, items, footer, menu, className, onToggle, onSelect }: SelectProps) {
   const open = menu === name;
   const current = items.find((item) => item.id === value);
   return (
@@ -119,6 +123,7 @@ function Select({ name, label, prefix = '', value, items, menu, className, onTog
       autoFocus
       selectedId={value}
       items={items}
+      footer={footer}
       onSelect={(id: string) => onSelect(name, id)}
       anchor={(
         <Button
@@ -146,6 +151,7 @@ function Select({ name, label, prefix = '', value, items, menu, className, onTog
  */
 export function MarketFilters({
   market, t, onInput, onCommit, onFilter, view = 'list', onView, onRefresh, refreshing = false,
+  onOpenSources,
 }: MarketFiltersProps) {
   const [menu, setMenu] = useState<string | null>(null);
   /** The field container, so the clear button can hand focus back to the input. */
@@ -167,8 +173,14 @@ export function MarketFilters({
   const selectedSource = market.filters.source ?? MARKET_DEFAULT_SOURCE;
   const selectedSort = market.filters.sort ?? MARKET_SORTS[0] ?? 'recommended';
   const sourceItems = sourceDescriptors(market)
-    .map((source) => ({ id: source.id, label: sourceLabelOf(source.id, t) }));
-  const sortItems = MARKET_SORTS.map((value) => ({ id: value, label: t(`market.sort.${value}`) }));
+    .map((source) => ({ id: source.id, label: sourceLabelOf(source, t) }));
+  // The footer entry is a command, not a source: it never takes the selected mark.
+  const sourceFooter = [{
+    id: 'manage',
+    label: t('market.sources.manage'),
+    icon: <IconSlidersTwoOutlineRegular size={14} />,
+  }];
+  const sortItems = sortOptionsOf(market).map((value) => ({ id: value, label: t(`market.sort.${value}`) }));
 
   /**
    * Drop a pending commit, if there is one.
@@ -231,6 +243,11 @@ export function MarketFilters({
     setMenu(menu === name ? null : name);
   };
   const onSelect = (name: string, id: string) => {
+    if (name === 'source' && id === 'manage') {
+      setMenu(null);
+      onOpenSources?.();
+      return;
+    }
     // A pick that changes the query hands the landing point to the panel's paint effect (top);
     // only a pick of the value already selected keeps the offset captured at open time.
     if (id !== (name === 'source' ? selectedSource : selectedSort)) menuGuard.cancel();
@@ -246,6 +263,7 @@ export function MarketFilters({
           label={t('market.sourceLabel')}
           value={selectedSource}
           items={sourceItems}
+          footer={sourceFooter}
           menu={menu}
           className={cn('marketSelect', 'marketSourceSelect')}
           onToggle={onToggle}

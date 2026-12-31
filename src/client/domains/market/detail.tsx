@@ -19,7 +19,7 @@ import {
 
 import { cn } from '../../styles.ts';
 import { InstallAction, MarketIcon } from './card.tsx';
-import { detailFacts, marketKeyOf } from './model.ts';
+import { detailFacts, marketKeyOf, sourceNameOf } from './model.ts';
 import { MarkdownBoundary } from '../../shared/markdown.tsx';
 import type { MarketState } from './store.ts';
 import type { MarketDetail as MarketDetailState, MarketItem, SkillFile, Translate } from '../../shared/types.ts';
@@ -114,7 +114,7 @@ export function MarketDetail({
             {typeof item.version === 'string' && item.version !== ''
               ? <Tag tone="neutral">{t('market.metaVersion', { version: item.version })}</Tag>
               : null}
-            <Tag>{t(`market.source.${item.sourceId}`)}</Tag>
+            <Tag>{sourceNameOf(item.sourceId, market.sources, item.owner, t)}</Tag>
           </div>
         </div>
         <InstallAction

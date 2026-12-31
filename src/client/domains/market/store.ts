@@ -9,7 +9,7 @@
 import { MARKET_DEFAULT_SOURCE, marketKeyOf, marketQueryKeyOf } from './model.ts';
 import type {
   InstallSeat, InstalledRecord, MarketCategory, MarketDetail, MarketDetailData, MarketItem,
-  MarketSourceDescriptor, UpdateRunResult,
+  MarketSourceDescriptor, MarketSourceEntry, UpdateRunResult,
 } from '../../shared/types.ts';
 
 export type { MarketCategory, MarketSourceDescriptor } from '../../shared/types.ts';
@@ -69,6 +69,27 @@ export interface MarketState {
   names: Record<string, string>;
   installedDirty: boolean;
   scrollTop: number;
+  /** Whether the dynamic source list (bootstrap or GET market/sources) has been read. */
+  sourcesLoaded: boolean;
+  /** The index-source dialog state. */
+  sourcesUi: MarketSourcesUi;
+  /** Server-side limits of the index-source dialog. */
+  limits: { maxSources: number; maxUrl: number };
+}
+
+/** The failure shown inside the index-source dialog. */
+export interface MarketSourcesFailure {
+  code: string;
+  params?: Record<string, string>;
+}
+
+/** The index-source dialog state. */
+export interface MarketSourcesUi {
+  open: boolean;
+  draft: string;
+  busy: boolean;
+  failure: MarketSourcesFailure | null;
+  rows: MarketSourceEntry[];
 }
 
 /** Collaborators the market store takes from the composed store. */
@@ -162,6 +183,9 @@ export function initialMarket(): MarketState {
     names: {},
     installedDirty: false,
     scrollTop: 0,
+    sourcesLoaded: false,
+    sourcesUi: { open: false, draft: '', busy: false, failure: null, rows: [] },
+    limits: { maxSources: 20, maxUrl: 512 },
   };
 }
 
@@ -253,6 +277,7 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
       setMarket({
         boot: 'ready',
         sources: Array.isArray(data?.sources) ? data.sources : [],
+        sourcesLoaded: true,
         categories: Array.isArray(data?.categories) ? data.categories : [],
         categoriesOk: data?.categoriesOk !== false,
         total: typeof data?.total === 'number' && Number.isFinite(data.total) ? data.total : null,
@@ -316,6 +341,11 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
       let changed = false;
       if ('source' in patch && patch.source !== undefined && patch.source !== filters.source) {
         filters.source = patch.source;
+        // A new source is a new filter world: categories belong to the old source, and a
+        // source without categories only offers the default order.
+        filters.category = null;
+        const descriptor = state.sources.find((source) => source?.id === filters.source);
+        if (descriptor !== undefined && descriptor.hasCategories === false) filters.sort = 'recommended';
         changed = true;
       }
       if ('category' in patch && patch.category !== undefined && patch.category !== filters.category) {
@@ -690,6 +720,138 @@ export function createMarketStore({ nextSeq, onChange = () => {} }: MarketDeps) 
         reason: typeof reason === 'string' ? reason : '',
         mode: 'update',
         ...(result === null ? {} : { result }),
+      });
+    },
+    /**
+     * The dynamic source list arrived (bootstrap or GET market/sources).
+     * @param {MarketSourceDescriptor[]} descriptors - every source, built-ins first.
+     * @param {{maxSources?: number, maxUrl?: number}|null} [limits] - server limits.
+     * @returns {void}
+     */
+    marketSourcesLoaded: (descriptors: MarketSourceDescriptor[], limits?: { maxSources?: number; maxUrl?: number } | null) => {
+      const patch: Partial<MarketState> = {
+        sources: Array.isArray(descriptors) ? descriptors : [],
+        sourcesLoaded: true,
+      };
+      if (limits !== undefined && limits !== null) {
+        patch.limits = {
+          maxSources: typeof limits.maxSources === 'number' && Number.isInteger(limits.maxSources) && limits.maxSources > 0
+            ? limits.maxSources
+            : state.limits.maxSources,
+          maxUrl: typeof limits.maxUrl === 'number' && Number.isInteger(limits.maxUrl) && limits.maxUrl > 0
+            ? limits.maxUrl
+            : state.limits.maxUrl,
+        };
+      }
+      setMarket(patch);
+    },
+    /**
+     * The dialog's row list arrived (or changed).
+     * @param {MarketSourceEntry[]} rows - the custom sources.
+     * @param {{maxSources?: number, maxUrl?: number}|null} [limits] - server limits.
+     * @returns {void}
+     */
+    marketSourcesRows: (rows: MarketSourceEntry[], limits?: { maxSources?: number; maxUrl?: number } | null) => {
+      const patch: Partial<MarketState> = {
+        sourcesUi: { ...state.sourcesUi, rows: Array.isArray(rows) ? rows : [] },
+      };
+      if (limits !== undefined && limits !== null) {
+        patch.limits = {
+          maxSources: typeof limits.maxSources === 'number' && Number.isInteger(limits.maxSources) && limits.maxSources > 0
+            ? limits.maxSources
+            : state.limits.maxSources,
+          maxUrl: typeof limits.maxUrl === 'number' && Number.isInteger(limits.maxUrl) && limits.maxUrl > 0
+            ? limits.maxUrl
+            : state.limits.maxUrl,
+        };
+      }
+      setMarket(patch);
+    },
+    /** Open the index-source dialog. @returns {void} */
+    marketSourcesOpen: () => {
+      setMarket({ sourcesUi: { ...state.sourcesUi, open: true, failure: null } });
+    },
+    /** Close the dialog: the failure goes, the draft stays. @returns {void} */
+    marketSourcesClose: () => {
+      setMarket({ sourcesUi: { ...state.sourcesUi, open: false, failure: null } });
+    },
+    /**
+     * Edit the draft; typing clears the previous failure.
+     * @param {unknown} text - the input value.
+     * @returns {void}
+     */
+    marketSourcesDraft: (text: unknown) => {
+      setMarket({
+        sourcesUi: { ...state.sourcesUi, draft: typeof text === 'string' ? text : '', failure: null },
+      });
+    },
+    /**
+     * One add/remove request is in flight.
+     * @param {boolean} busy - whether the dialog is busy.
+     * @returns {void}
+     */
+    marketSourcesBusy: (busy: boolean) => {
+      setMarket({ sourcesUi: { ...state.sourcesUi, busy: busy === true } });
+    },
+    /**
+     * Record (or clear) the dialog's inline failure.
+     * @param {MarketSourcesFailure|null} failure - the failure.
+     * @returns {void}
+     */
+    marketSourcesFail: (failure: MarketSourcesFailure | null) => {
+      setMarket({
+        sourcesUi: {
+          ...state.sourcesUi,
+          failure: failure !== null && typeof failure === 'object' && typeof failure.code === 'string'
+            ? failure
+            : null,
+        },
+      });
+    },
+    /**
+     * One source was added: it joins the dialog rows and the source list, becomes the
+     * current source, and the draft clears.
+     * @param {MarketSourceEntry} row - the new row.
+     * @returns {void}
+     */
+    marketSourcesAdded: (row: MarketSourceEntry) => {
+      if (row === null || typeof row !== 'object' || typeof row.id !== 'string') return;
+      const rows = state.sourcesUi.rows.filter((entry) => entry?.id !== row.id);
+      rows.push(row);
+      const sources = state.sources.filter((source) => source?.id !== row.id);
+      sources.push({ id: row.id, label: row.label, url: row.url, custom: true, hasCategories: false, packageKind: 'files' });
+      setMarket({
+        sources,
+        sourcesLoaded: true,
+        filters: { source: row.id, category: null, sort: 'recommended' },
+        detail: null,
+        categoriesLoading: true,
+        sourcesUi: { ...state.sourcesUi, rows, draft: '', failure: null },
+        ...clearedPaging(state),
+      });
+    },
+    /**
+     * One source was removed: the row and descriptor disappear; if it was the current
+     * source the selection falls back to "all sources".
+     * @param {string} id - the removed source id.
+     * @returns {void}
+     */
+    marketSourcesRemoved: (id: string) => {
+      if (typeof id !== 'string' || id === '') return;
+      const rows = state.sourcesUi.rows.filter((entry) => entry?.id !== id);
+      const sources = state.sources.filter((source) => source?.id !== id);
+      const wasCurrent = state.filters.source === id;
+      setMarket({
+        sources,
+        sourcesUi: { ...state.sourcesUi, rows },
+        ...(wasCurrent
+          ? {
+            filters: { source: MARKET_DEFAULT_SOURCE, category: null, sort: 'recommended' },
+            detail: null,
+            categoriesLoading: true,
+            ...clearedPaging(state),
+          }
+          : {}),
       });
     },
     /**

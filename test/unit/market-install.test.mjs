@@ -280,7 +280,11 @@ test('K34 同名已存在：409 E_ALREADY_INSTALLED，带 data.path 与 data.exi
     await assert.rejects(() => card.install(REF), (error) => {
       assert.equal(error.code, 'E_ALREADY_INSTALLED', '第二次安装报 E_ALREADY_INSTALLED');
       assert.equal(error.detail.path, join(card.skillsRoot, 'dev-god'), 'data.path 指出已装在哪');
-      assert.deepEqual(error.detail.existing, { name: 'dev-god', version: '1.0.0' }, 'data.existing 报出版本');
+      assert.deepEqual(
+        error.detail.existing,
+        { name: 'dev-god', version: '1.0.0', sourceId: SOURCE, ownerHandle: 'ake' },
+        'data.existing 报出版本、来源 id 与所有者 handle（客户端据此区分同源与跨源占用）',
+      );
       return true;
     });
     assert.equal(source.calls.filter((path) => path === 'SKILL.md').length, 2, '冲突判定只花了 1 次 SKILL.md 请求（第二次安装一次）');
@@ -290,7 +294,7 @@ test('K34 同名已存在：409 E_ALREADY_INSTALLED，带 data.path 与 data.exi
   }
 });
 
-test('K34 同名目录若由别的工具写（无 _meta.json）：existing.version 是 null，不是请求里的版本', async () => {
+test('K34 同名目录若由别的工具写（无 _meta.json）：existing.version 是 null，sourceId/ownerHandle 是空串', async () => {
   const source = fakeSource();
   const card = await rig(source);
   try {
@@ -299,6 +303,8 @@ test('K34 同名目录若由别的工具写（无 _meta.json）：existing.versi
     await assert.rejects(() => card.install(REF), (error) => {
       assert.equal(error.code, 'E_ALREADY_INSTALLED', '目录已存在即拒绝');
       assert.equal(error.detail.existing.version, null, '读不到别人目录的版本就报 null');
+      assert.equal(error.detail.existing.sourceId, '', '没有 _meta.json 就没有来源 id（空串而不是 null）');
+      assert.equal(error.detail.existing.ownerHandle, '', '没有 _meta.json 就没有所有者 handle（空串而不是 null）');
       return true;
     });
   } finally {
@@ -972,8 +978,10 @@ test('K34 / K124 落位 rename 失败只回收空 claim 目录（源码级：rmd
   const block = tail.slice(0, end);
   assert.match(block, /try \{\s*await rmdir\(target\);\s*\} catch \{/, '只尝试 rmdir(target)，并吞掉非空/已消失的错');
   assert.equal(/\brm\(target\b/.test(block), false, 'rename 失败分支不得再出现递归 rm(target, …)');
-  assert.match(tail.slice(end, end + 400), /existing: \{ name: declaredName, version: await existingVersion\(target\) \}/,
-    'EEXIST/ENOTEMPTY 仍映射到 E_ALREADY_INSTALLED 并带 existingVersion');
+  assert.match(tail.slice(end, end + 500), /const info = await existingInfoOf\(target\);/,
+    'EEXIST/ENOTEMPTY 分支先读一次已有目录的自述信息（版本 / 来源 / 所有者）');
+  assert.match(tail.slice(end, end + 500), /existing: \{\s*name: declaredName,\s*version: info\.version,\s*sourceId: info\.sourceId,\s*ownerHandle: info\.ownerHandle,?\s*\}/,
+    'EEXIST/ENOTEMPTY 仍映射到 E_ALREADY_INSTALLED，data.existing 带 name/version/sourceId/ownerHandle 四键');
   assert.match(tail.slice(end, end + 400), /E_ALREADY_INSTALLED/, '错误码仍是 E_ALREADY_INSTALLED');
 });
 

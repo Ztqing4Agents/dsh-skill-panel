@@ -43,6 +43,7 @@ interface MarketView {
   filters?: { source?: string; category?: string | null; sort?: string };
   keyword?: string;
   sources?: MarketSourceDescriptor[];
+  sourcesLoaded?: boolean;
   categories?: MarketCategory[];
   categoriesOk?: boolean;
   cursors?: Record<string, string | null>;
@@ -815,22 +816,32 @@ export function detailFacts(detail: { item?: MarketItem; installTo?: string } | 
   const category = categories.find((entry) => entry?.key === item.category);
   const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
   const sourceId = text(item.sourceId);
-  return [
-    { label: t('market.factSource'), value: sourceId === null ? unknown : t(`market.source.${sourceId}`), code: false },
+  const sources = Array.isArray((market as MarketView | null | undefined)?.sources)
+    ? (market as MarketView).sources ?? []
+    : [];
+  const descriptor = sourceId === null ? undefined : sourceDescriptorOf(sources, sourceId);
+  const rows: Array<{ label: string; value: string; code: boolean }> = [
+    { label: t('market.factSource'), value: sourceId === null ? unknown : sourceNameOf(sourceId, sources, undefined, t), code: false },
     { label: t('market.factAuthor'), value: text(item.author) ?? unknown, code: false },
     { label: t('market.factVersion'), value: text(item.version) ?? unknown, code: false },
-    {
+  ];
+  // A source without categories or popularity has no meaningful numbers to print: the
+  // two rows disappear instead of showing "unknown" forever.
+  const hasCategories = descriptor === undefined ? true : descriptor.hasCategories !== false;
+  if (hasCategories) {
+    rows.push({
       label: t('market.factDownloads'),
       value: typeof item.downloads === 'number' && Number.isFinite(item.downloads) ? String(item.downloads) : unknown,
       code: false,
-    },
-    {
+    });
+    rows.push({
       label: t('market.factCategory'),
       value: category === undefined ? unknown : (categoryLabelOf(category, locale) || unknown),
       code: false,
-    },
-    { label: t('market.factInstallTo'), value: text(detail?.installTo) ?? unknown, code: true },
-  ];
+    });
+  }
+  rows.push({ label: t('market.factInstallTo'), value: text(detail?.installTo) ?? unknown, code: true });
+  return rows;
 }
 
 /**
@@ -910,12 +921,14 @@ export interface UpdateOutcome {
 export function updateOutcomeOf(
   code: unknown,
   t: Translate,
-  params: { from: string; to: string; sourceId?: string; name?: string; path?: string; reason?: string },
+  params: { from: string; to: string; sourceId?: string; source?: string; name?: string; path?: string; reason?: string },
 ): UpdateOutcome {
   const from = typeof params.from === 'string' ? params.from : '';
   const to = typeof params.to === 'string' ? params.to : '';
   const reason = typeof params.reason === 'string' ? params.reason : '';
-  const source = t(`market.source.${params.sourceId ?? ''}`);
+  const source = typeof params.source === 'string' && params.source !== ''
+    ? params.source
+    : t(`market.source.${params.sourceId ?? ''}`);
   const failParams = {
     version: from,
     from,
@@ -1005,10 +1018,123 @@ export function pagedSources(market: Pick<MarketView, 'cursors' | 'filters'> | n
 
 /**
  * The display label of one source id.
- * @param {string} sourceId - `skillhub`, `clawhub`, or a source added later.
+ * @param {MarketSourceDescriptor|string} source - a descriptor (custom or built-in) or a bare id.
  * @param {Function} t - translate function.
  * @returns {string} the localized source name.
  */
-export function sourceLabelOf(sourceId: unknown, t: Translate): string {
-  return t(`market.source.${sourceId}`);
+export function sourceLabelOf(source: MarketSourceDescriptor | string | null | undefined, t: Translate): string {
+  if (typeof source === 'string') return t(`market.source.${source}`);
+  if (source === null || source === undefined) return '';
+  if (typeof source.label === 'string' && source.label !== '') return source.label;
+  if (typeof source.labelKey === 'string' && source.labelKey !== '') return t(source.labelKey);
+  if (typeof source.id === 'string' && source.id !== '') return t(`market.source.${source.id}`);
+  return '';
+}
+
+/**
+ * One source descriptor out of the current list, by id.
+ * @param {MarketSourceDescriptor[]|null|undefined} sources - the descriptors.
+ * @param {string} id - the source id.
+ * @returns {MarketSourceDescriptor|undefined} the descriptor, when known.
+ */
+export function sourceDescriptorOf(sources: MarketSourceDescriptor[] | null | undefined, id: unknown): MarketSourceDescriptor | undefined {
+  if (!Array.isArray(sources) || typeof id !== 'string' || id === '') return undefined;
+  return sources.find((source) => source?.id === id);
+}
+
+/**
+ * The display name of one source for a surface that only has the id and an installed row.
+ *
+ * Four tiers: the current descriptor (custom label or built-in key), a built-in id, the
+ * installed record's `ownerHandle`, then the generic "custom source". A removed custom
+ * source therefore never prints its internal `src-xxxx` id.
+ * @param {unknown} sourceId - the upstream source id.
+ * @param {MarketSourceDescriptor[]|null|undefined} sources - the current descriptors.
+ * @param {unknown} ownerHandle - the installed record's owner handle.
+ * @param {Function} t - translate function.
+ * @returns {string} the name to show.
+ */
+export function sourceNameOf(
+  sourceId: unknown,
+  sources: MarketSourceDescriptor[] | null | undefined,
+  ownerHandle: unknown,
+  t: Translate,
+): string {
+  const id = typeof sourceId === 'string' ? sourceId : '';
+  const descriptor = sourceDescriptorOf(sources, id);
+  if (descriptor !== undefined) {
+    const label = sourceLabelOf(descriptor, t);
+    if (label !== '') return label;
+  }
+  if (id === 'skillhub' || id === 'clawhub' || id === 'all') return t(`market.source.${id}`);
+  const handle = typeof ownerHandle === 'string' ? ownerHandle.trim() : '';
+  if (handle !== '' && !/^src-[0-9a-f]{12}$/.test(handle)) return handle;
+  return t('market.source.custom');
+}
+
+/**
+ * The sort options a source actually offers.
+ *
+ * A source without categories has no downloads/stars numbers to order by, so only the
+ * default order is offered; the built-in sources keep the four.
+ * @param {Pick<MarketView, 'filters' | 'sources'>|null|undefined} market - the market sub-state.
+ * @returns {string[]} the sort ids.
+ */
+export function sortOptionsOf(market: Pick<MarketView, 'filters' | 'sources'> | null | undefined): string[] {
+  const selected = market?.filters?.source ?? MARKET_DEFAULT_SOURCE;
+  const descriptor = sourceDescriptorOf(market?.sources, selected);
+  if (descriptor !== undefined && descriptor.hasCategories === false) return ['recommended'];
+  return [...MARKET_SORTS];
+}
+
+/**
+ * The locale key that explains a failed index-source call.
+ * @param {unknown} code - the route's `E_*` code.
+ * @returns {string} a key that exists in both dictionaries.
+ */
+export function sourcesErrorKeyOf(code: unknown): string {
+  switch (code) {
+    case 'E_SOURCE_INPUT_INVALID': return 'market.sources.errorInvalid';
+    case 'E_SOURCE_SCHEME_FORBIDDEN': return 'market.sources.errorScheme';
+    case 'E_SOURCE_PRIVATE_ADDRESS': return 'market.sources.errorPrivate';
+    case 'E_SOURCE_NOT_GIT': return 'market.sources.errorNotGit';
+    case 'E_SOURCE_DUPLICATE': return 'market.sources.errorDuplicate';
+    case 'E_SOURCE_LIMIT': return 'market.sources.errorLimit';
+    case 'E_SOURCE_UNREACHABLE': return 'market.sources.errorUnreachable';
+    case 'E_SOURCE_EMPTY': return 'market.sources.errorEmpty';
+    case 'E_SOURCE_NOT_FOUND':
+    case 'E_SOURCE_GONE': return 'market.sources.errorGone';
+    case 'E_SOURCE_SAVE_FAILED': return 'market.sources.errorSave';
+    default: return 'market.sources.errorSave';
+  }
+}
+
+/**
+ * The server-side limits of the sources dialog, with safe defaults.
+ * @param {{maxSources?: unknown, maxUrl?: unknown}|null|undefined} limits - the payload limits.
+ * @returns {{maxSources: number, maxUrl: number}} the limits.
+ */
+export function sourcesLimitOf(limits: { maxSources?: unknown; maxUrl?: unknown } | null | undefined): { maxSources: number; maxUrl: number } {
+  const maxSources = typeof limits?.maxSources === 'number' && Number.isInteger(limits.maxSources) && limits.maxSources > 0
+    ? limits.maxSources
+    : 20;
+  const maxUrl = typeof limits?.maxUrl === 'number' && Number.isInteger(limits.maxUrl) && limits.maxUrl > 0
+    ? limits.maxUrl
+    : 512;
+  return { maxSources, maxUrl };
+}
+
+/**
+ * The name of the source that occupies an installed skill name, for the conflict message.
+ * @param {MarketSourceDescriptor[]|null|undefined} sources - the current descriptors.
+ * @param {{sourceId?: unknown, ownerHandle?: unknown}|null|undefined} existing - the host's `data.existing`.
+ * @param {Function} t - translate function.
+ * @returns {string} the occupying source's name.
+ */
+export function conflictSourceNameOf(
+  sources: MarketSourceDescriptor[] | null | undefined,
+  existing: { sourceId?: unknown; ownerHandle?: unknown } | null | undefined,
+  t: Translate,
+): string {
+  return sourceNameOf(existing?.sourceId, sources, existing?.ownerHandle, t);
 }

@@ -160,5 +160,8 @@ test('产物体积没有异常膨胀（防止误把依赖打进来）', async ()
   // 275 KB: the streaming market/update lifecycle (four update steps, outcome card,
   // version card footer and circle marks, updated installed detail) brought the artifact
   // to 265030 B. Same tripwire, same rationale.
-  assert.equal(size < 275_000, true, `产物不超过 275 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
+  // 295 KB: v2.1.0 Phase 1 (index-source management: sources dialog, dynamic source
+  // filter, deleted-source state) brought the artifact to 285749 B. Same tripwire, same
+  // rationale.
+  assert.equal(size < 295_000, true, `产物不超过 295 KB（实际 ${size} B，说明没有把 react 之类打进来）`);
 });

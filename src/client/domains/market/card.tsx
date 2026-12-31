@@ -45,7 +45,7 @@ import {
   installViewOf,
   marketKeyOf,
   metaSegments,
-  sourceLabelOf,
+  sourceNameOf,
   statSegments,
 } from './model.ts';
 import type { InstallView } from './model.ts';
@@ -170,7 +170,7 @@ export function MarketIcon({ item, title, market, className, imageClass }: { ite
 function listMetaText(item: MarketItem, market: MarketState, t: Translate): string {
   const parts: string[] = [];
   if (typeof item.version === 'string' && item.version !== '') parts.push(t('market.metaVersion', { version: item.version }));
-  const source = sourceLabelOf(item.sourceId, t);
+  const source = sourceNameOf(item.sourceId, market.sources, item.owner, t);
   if (source !== '') parts.push(source);
   for (const slot of statSegments(item, market.locale)) {
     if (slot.present) parts.push(t(slot.labelKey, { [slot.param]: slot.value }));
@@ -204,7 +204,7 @@ export function MarketCard({
   const stats = statSegments(item, market.locale);
   const tags: string[] = Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string') : [];
   const srcView = installViewOf(market, key, item);
-  const source = sourceLabelOf(item.sourceId, t);
+  const source = sourceNameOf(item.sourceId, market.sources, item.owner, t);
   const metaText = list ? listMetaText(item, market, t) : '';
   return (
     <MarketCardFrame

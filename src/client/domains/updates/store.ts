@@ -107,6 +107,27 @@ export function createUpdatesStore({ getPayload, onChange = () => {} }: UpdatesD
     },
 
     /**
+     * Forget every verdict of one source (the identity key prefix is `${sourceId}:`).
+     * Called after an index source is removed so no stale "update available" survives.
+     * @param {string} sourceId - the removed source id.
+     * @returns {void}
+     */
+    checksDropSource: (sourceId: string) => {
+      if (typeof sourceId !== 'string' || sourceId === '') return;
+      const prefix = `${sourceId}:`;
+      const checks: Record<string, Check> = {};
+      let dropped = false;
+      for (const [key, check] of Object.entries(state.checks ?? {}) as [string, Check][]) {
+        if (key.startsWith(prefix)) {
+          dropped = true;
+          continue;
+        }
+        checks[key] = check;
+      }
+      if (dropped) set({ checks });
+    },
+
+    /**
      * Forget verdicts that no longer describe a row - the host's `dropStaleVersions`: an
      * identity that left the list, one that stopped being checkable, and one that answered
      * for another installed version.

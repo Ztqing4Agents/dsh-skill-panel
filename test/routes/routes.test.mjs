@@ -1,5 +1,6 @@
 /**
- * `lib/routes.js` — the fifteen exact routes, one shared guard, one identity check.
+ * `lib/routes.js` — the sixteen exact routes plus one prefix route, one shared guard,
+ * one identity check.
  *
  * Contracts: docs/contracts/backend-api.md (route table), (path identity) and
  * (local codes); docs/contracts/backend-api.md (the market routes) and (market codes);
@@ -22,7 +23,8 @@ const FIELD = 'disable-model-invocation';
 /**
  * Mount the routes over one temporary DSH home.
  * @param {{registry?: object, sessions?: object, entries?: Record<string, Buffer|string>}} [options] - host service stubs and tree.
- * @returns {Promise<{byPath: Record<string, object>, tree: object, targetRepo: string, linkedPath: string,
+ * @returns {Promise<{byPath: Record<string, object>, prefixByPath: Record<string, object>,
+ *   routes: object[], tree: object, targetRepo: string, linkedPath: string,
  *   close: () => Promise<void>}>} the mounted routes.
  */
 async function mount(options = {}) {
@@ -43,7 +45,12 @@ async function mount(options = {}) {
     logger: { warn: () => {} },
   });
   return {
-    byPath: Object.fromEntries(routes.map((route) => [route.path, route])),
+    // `market/sources` is registered twice (an exact GET and a prefix POST/DELETE on the
+    // same path); `byPath` keeps the exact route so a path-keyed lookup still reaches the
+    // read half, and `prefixByPath` holds the prefix half.
+    byPath: Object.fromEntries(routes.filter((route) => route.kind === 'exact').map((route) => [route.path, route])),
+    prefixByPath: Object.fromEntries(routes.filter((route) => route.kind === 'prefix').map((route) => [route.path, route])),
+    routes,
     tree,
     targetRepo,
     linkedPath: join(tree.skillsRoot, 'linked-skill', 'SKILL.md'),
@@ -51,7 +58,7 @@ async function mount(options = {}) {
   };
 }
 
-test('路由表就是设计里的十五条 exact 路由（本地面 7 + 市场面 8）', () => {
+test('路由表就是设计里的十六条路径：十五条 exact + 一条 market/sources prefix（本地面 7 + 市场面 9 路径）', () => {
   assert.deepEqual(ROUTES, {
     list: '/api/dsh-skill-panel/list',
     detail: '/api/dsh-skill-panel/detail',
@@ -66,21 +73,27 @@ test('路由表就是设计里的十五条 exact 路由（本地面 7 + 市场�
     marketVersions: '/api/dsh-skill-panel/market/versions',
     marketUpdate: '/api/dsh-skill-panel/market/update',
     marketIcons: '/api/dsh-skill-panel/market/icons',
+    marketSources: '/api/dsh-skill-panel/market/sources',
     add: '/api/dsh-skill-panel/add',
     remove: '/api/dsh-skill-panel/remove',
-  }, '十五条路径与设计逐字一致（本地面 7 条 + 市场面 8 条，见 backend-api.md 路由清单）');
+  }, '十六条路径与设计逐字一致（本地面 7 条 + 市场面 9 条，见 backend-api.md 路由清单）');
 });
 
-test('路由都是 exact 类型，不用前缀匹配', async () => {
+test('路由表 16 条 = 15 条 exact + 1 条 prefix（market/sources 整条 path 一条 prefix，按方法分派）', async () => {
   const mounted = await mount();
   try {
-    const routes = Object.values(mounted.byPath);
-    assert.equal(routes.length, 15, '一共注册十五条路由');
-    assert.equal(routes.every((route) => route.kind === 'exact'), true, '十五条都是 exact 路由');
+    const routes = mounted.routes;
+    assert.equal(routes.length, 16, '一共注册十六条路由');
+    assert.equal(routes.filter((route) => route.kind === 'exact').length, 15, '十五条 exact 路由');
+    assert.deepEqual(
+      routes.filter((route) => route.kind === 'prefix').map((route) => route.path),
+      [ROUTES.marketSources],
+      '唯一一条 prefix 路由是 market/sources（GET 列表 / POST 添加 / DELETE 删除）',
+    );
     assert.equal(
       routes.filter((route) => route.path.includes('/market/')).length,
-      8,
-      '市场面恰好八条（bootstrap/list/detail/installed/install/versions/update/icons）',
+      9,
+      '市场面恰好九条（bootstrap/list/detail/installed/install/versions/update/icons/sources prefix）',
     );
   } finally {
     await mounted.close();
@@ -648,7 +661,7 @@ test('K112 detail 在表里，正常行 200：出参形状 + 已去 frontmatter 
   const mounted = await mount({ entries: DETAIL_ENTRIES });
   try {
     assert.equal(ROUTES.detail, '/api/dsh-skill-panel/detail', '路径就是契约里那一条');
-    assert.equal(Object.keys(ROUTES).length, 15, 'route 表恰好 15 条（本地面 7 + 市场面 8）');
+    assert.equal(Object.keys(ROUTES).length, 16, 'route 表恰好 16 个路径（本地面 7 + 市场面 9）');
 
     const response = await detailOf(mounted, '?name=hand-made');
     assert.equal(response.status, 200, '正常行 200');

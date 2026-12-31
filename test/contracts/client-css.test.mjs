@@ -38,9 +38,9 @@ function clientSources(dir = CLIENT, out = []) {
   return out;
 }
 
-test('primitives.ts 的 40 个重导出与 PRIMITIVE_NAMES 一致，且宿主包 specifier 只在两处', async () => {
+test('primitives.ts 的 41 个重导出与 PRIMITIVE_NAMES 一致，且宿主包 specifier 只在两处', async () => {
   const names = readPrimitiveNames(CLIENT);
-  assert.equal(names.length, 40, `重导出 40 个符号（实际 ${names.length}）`);
+  assert.equal(names.length, 41, `重导出 41 个符号（实际 ${names.length}）`);
   const { PRIMITIVE_NAMES } = await import('../../src/client/host-shell/primitives.ts');
   assert.deepEqual([...PRIMITIVE_NAMES], names, '只读常量与 export 列表同序同值');
   const holders = clientSources()
@@ -54,14 +54,14 @@ test('primitives.ts 的 40 个重导出与 PRIMITIVE_NAMES 一致，且宿主包
   );
 });
 
-test('primitiveClassNames 扫出 19 个原语类（含 addMore / addMenu / pageTabList / detailVersionChevron）', () => {
+test('primitiveClassNames 扫出 20 个原语类（含 addMore / addMenu / pageTabList / detailVersionChevron / sourcesDialog）', () => {
   const classes = primitiveClassNames(CLIENT);
   assert.deepEqual(classes, [
     'skc_addButton', 'skc_addMenu', 'skc_addMore', 'skc_addPrimary',
     'skc_detailActionButton', 'skc_detailDanger', 'skc_detailDangerFill', 'skc_detailMoreAction',
     'skc_detailRecheck', 'skc_detailTabs', 'skc_detailVersionChevron', 'skc_failureIcon', 'skc_failureRetry',
     'skc_marketConfirmDialog', 'skc_marketCrumbIcon', 'skc_marketInstallDialog', 'skc_marketSearch',
-    'skc_marketViewButton', 'skc_pageTabList',
+    'skc_marketViewButton', 'skc_pageTabList', 'skc_sourcesDialog',
   ]);
 });
 
@@ -97,7 +97,7 @@ test('doublePrimitiveSelectors：只双写选择器里的原语类，幂等且�
   assert.ok(once.includes('.skc_marketRowIcon{ width: 48px }'), '非原语类保持单类');
 });
 
-test('三份 CSS 拼装后与构建期双写结果规则多重集相等（215 类名，顺序敏感点保持）', () => {
+test('三份 CSS 拼装后与构建期双写结果规则多重集相等（227 类名，顺序敏感点保持）', () => {
   const primitives = new Set(primitiveClassNames(CLIENT));
   const raw = readClientCss(ROOT);
   const built = doublePrimitiveSelectors(raw, primitives);
@@ -105,8 +105,8 @@ test('三份 CSS 拼装后与构建期双写结果规则多重集相等（215 �
   assert.equal(/(\.skc_[A-Za-z0-9_]+)\.\1/.test(raw), false, '源 CSS 不手写双类');
   assert.deepEqual(primitiveSelectorDoublingViolations(built, primitives), [], '所有原语选择器都双写');
   const classes = (css) => [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes(raw).length, 215, '组装后 215 个 skc_ 类名');
-  assert.equal(classes(built).length, 215, '双写不改变类名集合');
+  assert.equal(classes(raw).length, 227, '组装后 227 个 skc_ 类名（215 个既有 + 12 个 sources 弹窗）');
+  assert.equal(classes(built).length, 227, '双写不改变类名集合');
   const normalize = (rule) => `${rule.selector.replace(/\s+/g, ' ').trim()}{${rule.body.replace(/\s+/g, ' ').trim()}}`;
   const multiset = (css) => {
     const map = new Map();

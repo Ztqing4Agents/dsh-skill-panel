@@ -12,6 +12,7 @@ import {
   detectionTargets,
   identityOf,
   needsVersions,
+  sourceKnown,
   targetOf,
   toGroups,
 } from '../installed/model.ts';
@@ -112,6 +113,19 @@ export function createUpdatesController({ store, api, now = Date.now }: UpdatesC
    */
   function checkOne(target: CheckTarget): Promise<void> {
     if (disposed) return Promise.resolve();
+    // A removed index source is never queried: the block shows "source removed" instead
+    // of a red network error, and a manual "check again" lands the same verdict.
+    const market = store.getSnapshot().market;
+    if (!sourceKnown(target.source, market.sources, market.sourcesLoaded)) {
+      store.actions.versionsPatch(target.key, {
+        key: target.key,
+        phase: 'removed',
+        busy: false,
+        at: now(),
+        reason: 'E_SOURCE_GONE',
+      });
+      return Promise.resolve();
+    }
     const running = inFlight.get(target.key);
     if (running !== undefined) return running;
     if (updatingKey !== null && updatingKey === target.key) return Promise.resolve();
@@ -139,7 +153,11 @@ export function createUpdatesController({ store, api, now = Date.now }: UpdatesC
   async function checkAll(report?: (current: number, total: number) => void): Promise<void> {
     if (disposed) return;
     const rows = toGroups(store.getSnapshot().payload).find((group) => group.key === 'installed')?.skills ?? [];
-    const targets = detectionTargets(rows).map((target) => {
+    const market = store.getSnapshot().market;
+    const targets = detectionTargets(rows, {
+      sources: market.sources,
+      sourcesLoaded: market.sourcesLoaded,
+    }).map((target) => {
       const row = rows.find((item: SkillRow) => identityOf(item?.upstream) === target.key);
       return { ...target, installed: typeof row?.version === 'string' ? row.version : null };
     });
@@ -160,6 +178,8 @@ export function createUpdatesController({ store, api, now = Date.now }: UpdatesC
     const upstream = row?.upstream ?? null;
     if (upstream === null || row?.symlink === true) return;
     if (typeof row?.version !== 'string' || row.version === '') return;
+    const market = store.getSnapshot().market;
+    if (!sourceKnown(upstream.sourceId, market.sources, market.sourcesLoaded)) return;
     const key = identityOf(upstream);
     if (!needsVersions(store.getSnapshot().checks[key], now())) return;
     void checkOne({ ...targetOf(upstream), installed: row.version });

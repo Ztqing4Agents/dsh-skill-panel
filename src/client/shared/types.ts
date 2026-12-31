@@ -236,8 +236,38 @@ export interface AppliedUpdate {
 export interface MarketSourceDescriptor {
   id: string;
   labelKey?: string;
+  label?: string;
+  url?: string;
+  custom?: boolean;
   hasCategories?: boolean;
   packageKind?: string;
+}
+
+/** One custom index source row from `GET market/sources`. */
+export interface MarketSourceEntry {
+  id: string;
+  url: string;
+  ref?: string;
+  subdir?: string;
+  owner?: string;
+  label: string;
+  address: string;
+}
+
+/** The `GET market/sources` payload. */
+export interface MarketSourcesData {
+  sources?: MarketSourceEntry[];
+  limits?: { maxSources?: number; maxUrl?: number };
+}
+
+/** The `POST market/sources` payload. */
+export interface MarketSourceAddData {
+  source?: MarketSourceEntry;
+}
+
+/** The `DELETE market/sources/<id>` payload. */
+export interface MarketSourceRemoveData {
+  removed?: string;
 }
 
 /** One category row from `market/bootstrap`. */
@@ -267,6 +297,7 @@ export interface MarketListQuery {
   keyword?: string;
   cursor?: string | null;
   limit?: number;
+  refresh?: boolean;
 }
 
 /** One page of `market/list`. */

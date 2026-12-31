@@ -28,6 +28,7 @@ import { ROOT } from '../helpers/ssr.mjs';
 const EXPECTED = {
   E_BAD_QUERY: 400,
   E_BAD_REQUEST: 400,
+  E_NOT_FOUND: 404,
   E_SOURCE_UNKNOWN: 400,
   E_SOURCE_UNAVAILABLE: 503,
   E_SOURCE_TIMEOUT: 504,
@@ -45,10 +46,21 @@ const EXPECTED = {
   E_UPDATE_LOST: 500,
   E_UPDATE_UNCONFIRMED: 500,
   E_INTERNAL: 500,
+  E_SOURCE_INPUT_INVALID: 400,
+  E_SOURCE_SCHEME_FORBIDDEN: 400,
+  E_SOURCE_PRIVATE_ADDRESS: 400,
+  E_SOURCE_NOT_GIT: 400,
+  E_SOURCE_DUPLICATE: 409,
+  E_SOURCE_LIMIT: 409,
+  E_SOURCE_UNREACHABLE: 502,
+  E_SOURCE_EMPTY: 422,
+  E_SOURCE_SAVE_FAILED: 500,
+  E_SOURCE_NOT_FOUND: 404,
+  E_SOURCE_GONE: 404,
 };
 
 test('K30 code → HTTP 状态表与市场错误码分组逐条一致，没有多余也没有遗漏', () => {
-  assert.deepEqual(MARKET_STATUS, EXPECTED, '十九种市场失败码与状态一字不差');
+  assert.deepEqual(MARKET_STATUS, EXPECTED, '三十一种市场失败码与状态一字不差（20 个既有码 + 11 个 E_SOURCE_*）');
   for (const [code, status] of Object.entries(EXPECTED)) {
     assert.equal(statusOfMarketError(marketError(code, 'x')), status, `${code} ⇒ ${status}`);
   }

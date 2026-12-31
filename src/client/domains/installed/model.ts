@@ -7,7 +7,8 @@
  */
 import { VERSION_TTL_MS, needsVersionCheck } from '../../shared/workspace.ts';
 import type {
-  Check, DetailData, MarketVersion, RowRuntime, SkillGroup, SkillRow, SkillUpstream, Translate,
+  Check, DetailData, MarketSourceDescriptor, MarketVersion, RowRuntime, SkillGroup, SkillRow,
+  SkillUpstream, Translate,
 } from '../../shared/types.ts';
 
 /** One builtin package block as the sidebar shows it. */
@@ -283,13 +284,37 @@ export function targetOf(upstream: SkillUpstream): CheckTarget {
 }
 
 /**
+ * Whether a source id still exists in the dynamic source list.
+ *
+ * Fail-open until the list has been loaded: an unready list must never make a custom
+ * source look removed. Built-in ids (and any non-custom id) are always known.
+ * @param {unknown} sourceId - the upstream source id.
+ * @param {MarketSourceDescriptor[]|null|undefined} sources - the current descriptors.
+ * @param {unknown} sourcesLoaded - whether the list has been read.
+ * @returns {boolean} true when the source may be queried.
+ */
+export function sourceKnown(
+  sourceId: unknown,
+  sources: MarketSourceDescriptor[] | null | undefined,
+  sourcesLoaded: unknown,
+): boolean {
+  if (sourcesLoaded !== true) return true;
+  if (typeof sourceId !== 'string' || sourceId === '') return true;
+  if (!/^src-[0-9a-f]{12}$/.test(sourceId)) return true;
+  return Array.isArray(sources) && sources.some((source) => source?.id === sourceId);
+}
+
+/**
  * The rows an update check is allowed to ask about: market-installed, not a symlink, and
  * carrying a version of its own. Anything else is one request fewer.
  * @param {object[]} rows - the installed partition's rows.
  * @returns {{key: string, source: string, owner: string, slug: string}[]} one entry per
  *   identity, in row order.
  */
-export function detectionTargets(rows: SkillRow[] | null | undefined): CheckTarget[] {
+export function detectionTargets(
+  rows: SkillRow[] | null | undefined,
+  options: { sources?: MarketSourceDescriptor[] | null; sourcesLoaded?: boolean } = {},
+): CheckTarget[] {
   const list = Array.isArray(rows) ? rows : [];
   const seen = new Set<string>();
   const targets: CheckTarget[] = [];
@@ -297,6 +322,7 @@ export function detectionTargets(rows: SkillRow[] | null | undefined): CheckTarg
     if (row?.upstream === null || row?.upstream === undefined) continue;
     if (row.symlink === true) continue;
     if (typeof row.version !== 'string' || row.version === '') continue;
+    if (!sourceKnown(row.upstream.sourceId, options?.sources, options?.sourcesLoaded)) continue;
     const key = identityOf(row.upstream);
     if (key === '' || seen.has(key)) continue;
     seen.add(key);
@@ -333,6 +359,7 @@ export function needsVersions(check: Check | null | undefined, now = Date.now())
  */
 export function verdictOf(verdict: Check | null | undefined, version: string | null): string {
   if (verdict === null || verdict === undefined) return 'checking';
+  if (verdict.phase === 'removed') return 'removed';
   if (verdict.phase === 'ready') {
     const candidate = typeof verdict.candidate === 'string' ? verdict.candidate : '';
     if (candidate === '') return 'failed';
@@ -367,9 +394,14 @@ export function verdictOf(verdict: Check | null | undefined, version: string | n
  * @param {Record<string, object>|undefined} checks - the session's verdict cache.
  * @returns {boolean} true when this row should show the badge.
  */
-export function hasUpdateOf(row: Partial<SkillRow> | null | undefined, checks: Record<string, Check> | null | undefined): boolean {
+export function hasUpdateOf(
+  row: Partial<SkillRow> | null | undefined,
+  checks: Record<string, Check> | null | undefined,
+  options: { sources?: MarketSourceDescriptor[] | null; sourcesLoaded?: boolean } = {},
+): boolean {
   const key = identityOf(row?.upstream);
   if (key === '') return false;
+  if (!sourceKnown(row?.upstream?.sourceId, options?.sources, options?.sourcesLoaded)) return false;
   // A symlinked skill is read-only through three layers, and this is the first one: the write
   // route answers 409 E_SYMLINK_READONLY for it, so a badge here would promise an action that
   // cannot land. `detectionTargets()` skips these rows for the same reason.

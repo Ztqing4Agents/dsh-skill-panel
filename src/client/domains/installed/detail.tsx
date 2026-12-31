@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import type { Check, DetailData, RowRuntime, SkillRow, Translate, UpdateRunResult, UpdateStep } from '../../shared/types.ts';
+import type { Check, DetailData, MarketSourceDescriptor, RowRuntime, SkillRow, Translate, UpdateRunResult, UpdateStep } from '../../shared/types.ts';
 import type { PluginBlock } from './model.ts';
 
 /** Props of the unified installed-skill detail. */
@@ -32,6 +32,8 @@ interface InstalledDetailProps {
   onDelete?: (row: SkillRow) => void;
   origin?: string | null;
   onBackToMarket?: () => void;
+  sources?: MarketSourceDescriptor[];
+  sourcesLoaded?: boolean;
 }
 import {
   Button,
@@ -74,9 +76,11 @@ import {
   isPending,
   newerVersions,
   rowKey,
+  sourceKnown,
   switchMode,
   verdictOf,
 } from './model.ts';
+import { sourceNameOf } from '../market/model.ts';
 import { safeExternalUrl } from '../../shared/workspace.ts';
 
 /** The glyph inside one circular version mark. */
@@ -98,7 +102,7 @@ export function InstalledDetail({
   detail, row, rows, t, status, check = null, updating = false, deleting = false, iconUrl = null,
   title, expanded = false, updateTarget = null, deleteOpen = false, onRetry, onToggle,
   onCheck, onUpdate, onExpand, onUpdatePrompt, onDeletePrompt, onDelete,
-  origin = null, onBackToMarket,
+  origin = null, onBackToMarket, sources = [], sourcesLoaded = false,
 }: InstalledDetailProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const key = row === null || row === undefined ? '' : rowKey(row);
@@ -149,12 +153,13 @@ export function InstalledDetail({
       ? (row.symlink === true ? `link:${dir}` : dir)
       : (version === null ? `${upstream.owner}/${upstream.slug}` : `${upstream.owner}/${upstream.slug}@${version}`));
   const sourceLabel = upstream !== null
-    ? t(`market.source.${upstream.sourceId}`)
+    ? sourceNameOf(upstream.sourceId, sources, upstream.ownerHandle ?? upstream.owner, t)
     : (row.partition === 'builtin' ? t('detail.sourceBuiltin') : t('detail.sourceLocal'));
   const identity = upstream === null ? '' : identityOf(upstream);
   const verdict = identity !== '' && check !== null && check.key === identity ? check : null;
   const busy = verdict?.busy === true;
-  const face = version === null ? 'failed' : verdictOf(verdict, version);
+  const sourceRemoved = upstream !== null && !sourceKnown(upstream.sourceId, sources, sourcesLoaded);
+  const face = version === null ? 'failed' : (sourceRemoved ? 'removed' : verdictOf(verdict, version));
   const candidate = typeof verdict?.candidate === 'string' ? verdict.candidate : '';
   const updateLabel = t('detail.upgradeTo', { version: candidate });
   const newer = newerVersions(verdict?.versions ?? [], version, verdict?.total ?? 0);
@@ -167,26 +172,34 @@ export function InstalledDetail({
     && Number.isFinite(candidateEntry.publishedAt)
     ? dateText(candidateEntry.publishedAt)
     : '';
-  const subText = face === 'upToDate'
+  const subText = face === 'removed'
+    ? ''
+    : face === 'upToDate'
     ? (checkedAt === '' ? '' : t('detail.checkedAt', { time: checkedAt }))
     : (face === 'available'
       ? (candidateDate !== ''
         ? t('detail.publishedAt', { date: candidateDate })
         : (checkedAt === '' ? '' : t('detail.checkedAt', { time: checkedAt })))
       : '');
-  const faceText = face === 'upToDate'
+  const faceText = face === 'removed'
+    ? t('detail.sourceRemoved')
+    : face === 'upToDate'
     ? t('detail.upToDate')
     : (face === 'available'
       ? t('detail.newerVersion', { version: candidate })
       : (face === 'offline'
         ? t('detail.checkOffline')
         : (face === 'failed' ? t('detail.checkFailed') : t('detail.checking'))));
-  const markTone = face === 'upToDate'
+  const markTone = face === 'removed'
+    ? 'error'
+    : face === 'upToDate'
     ? 'success'
     : (face === 'available'
       ? 'info'
       : (face === 'offline' || face === 'failed' ? 'error' : 'neutral'));
-  const markGlyph = face === 'upToDate'
+  const markGlyph = face === 'removed'
+    ? <IconCloseOutlineRegular size={14} />
+    : face === 'upToDate'
     ? <IconCheckOutlineRegular size={14} />
     : (face === 'available'
       ? <IconDownloadOutlineRegular size={14} />
@@ -198,6 +211,8 @@ export function InstalledDetail({
   const directUninstall = canUninstall && reason !== null;
   const repoUrl = safeExternalUrl(data?.repoUrl);
   const showVersion = upstream !== null && row.symlink !== true;
+  // `removed` keeps the "check again" button: clicking it explains the source is gone
+  // instead of hiding the only control that could tell the reader.
   const isRefused = face === 'failed' || face === 'offline';
   const unfolds = newer.count > 0;
   const expandedVersion = expanded && unfolds;
@@ -332,7 +347,7 @@ export function InstalledDetail({
             <div className={cn('detailVersionMeta')}>
               <dl className={cn('detailVersionFact')}>
                 <dt>{t('detail.factRegistry')}</dt>
-                <dd>{t(`market.source.${sourceId}`)}</dd>
+                <dd>{sourceNameOf(sourceId, sources, upstream?.ownerHandle ?? upstream?.owner, t)}</dd>
               </dl>
               {checkedAt === '' ? null : (
                 <dl className={cn('detailVersionFact')}>

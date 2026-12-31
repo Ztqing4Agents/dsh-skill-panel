@@ -12,9 +12,9 @@
 import type {
   AddSkillResult, InstalledRecord, ListPayload, MarketBootstrapData, MarketDetailData,
   MarketIconRequestItem, MarketIconsData, MarketInstallResult, MarketInstalledData,
-  MarketListPage, MarketListQuery, MarketRef, MarketUpdateQuery, MarketUpdateResult,
-  MarketVersionsData, ProviderToggleResult, RemoveSkillResult, SkillContent, ToggleResult,
-  UpdateStep,
+  MarketListPage, MarketListQuery, MarketRef, MarketSourceAddData, MarketSourceRemoveData,
+  MarketSourcesData, MarketUpdateQuery, MarketUpdateResult, MarketVersionsData,
+  ProviderToggleResult, RemoveSkillResult, SkillContent, ToggleResult, UpdateStep,
 } from './types.ts';
 
 /** A failed call, carrying the route's error code. */
@@ -204,7 +204,41 @@ export class SkillCenterApi {
       keyword: typeof query?.keyword === 'string' ? query.keyword.trim() : '',
       cursor: query?.cursor,
       limit: typeof query?.limit === 'number' && Number.isInteger(query.limit) && query.limit > 0 ? String(query.limit) : '',
+      refresh: query?.refresh === true ? '1' : '',
     })}`);
+  }
+
+  /**
+   * Read the custom index sources and their server-side limits.
+   * @returns {Promise<MarketSourcesData>} `{sources, limits}`.
+   */
+  async marketSources(): Promise<MarketSourcesData> {
+    return this.request<MarketSourcesData>('market/sources');
+  }
+
+  /**
+   * Add one Git index source. The host validates, checks reachability, scans the
+   * repository and only then writes the ledger.
+   * @param {{url: string}} payload - the raw address the user typed.
+   * @returns {Promise<MarketSourceAddData>} `{source}`.
+   */
+  async marketSourceAdd(payload: { url: string }): Promise<MarketSourceAddData> {
+    return this.request<MarketSourceAddData>('market/sources', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: payload?.url ?? '' }),
+    });
+  }
+
+  /**
+   * Remove one custom index source (its config and git cache; never an installed skill).
+   * @param {string} id - the source id.
+   * @returns {Promise<MarketSourceRemoveData>} `{removed}`.
+   */
+  async marketSourceRemove(id: string): Promise<MarketSourceRemoveData> {
+    return this.request<MarketSourceRemoveData>(`market/sources/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   /**

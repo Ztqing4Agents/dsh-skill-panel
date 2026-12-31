@@ -22,11 +22,13 @@ import {
   visibleCategories,
   marketKeyOf,
   marketQueryKeyOf,
+  sourceNameOf,
 } from './model.ts';
 import { MarketCard } from './card.tsx';
 import { MarketConfirm, UpdateConfirm } from './confirm.tsx';
 import { MarketDetail } from './detail.tsx';
 import { MarketFilters } from './filters.tsx';
+import { SourcesDialog } from './sources-dialog.tsx';
 import { MarketChipsSkeleton, MarketSkeleton, MarketTailSkeleton } from '../../host-shell/discover-shell.tsx';
 import { readMarketView, writeMarketView } from '../../shared/workspace.ts';
 import { bindAppRuntime } from '../../app/runtime.ts';
@@ -253,6 +255,16 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
   // numbers it has (one request old, replaced in place) instead of growing a second,
   // placeholder row underneath: that duplicate row moved the grid by 42px every time.
   const chipsRow = visibleCategories(market).visible;
+  const confirmSource = confirmItem === null
+    ? ''
+    : sourceNameOf(
+      confirmItem.sourceId,
+      market.sources,
+      (typeof confirmRecord?.ownerHandle === 'string' && confirmRecord.ownerHandle !== ''
+        ? confirmRecord.ownerHandle
+        : confirmItem.owner) ?? '',
+      t,
+    );
 
   const emptyCopy = emptyKind === 'search'
     ? {
@@ -298,6 +310,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
             onInput={(text: string) => store.actions.marketSetInput(text)}
             onCommit={(text: string) => store.actions.marketCommitKeyword(text)}
             onFilter={(patch: MarketFilterPatch) => store.actions.marketSetFilter(patch)}
+            onOpenSources={() => { void controller.openSources(); }}
           />
           {(market.categoriesLoading && !chipsRow) || (market.boot === 'loading' && market.sources.length === 0)
             ? <MarketChipsSkeleton />
@@ -405,6 +418,7 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
           key={confirmId}
           name={confirmItem.displayName || confirmItem.slug || ''}
           sourceId={confirmItem.sourceId}
+          source={confirmSource}
           from={typeof confirmRecord?.version === 'string' ? confirmRecord.version : ''}
           to={typeof confirmItem.version === 'string' ? confirmItem.version : ''}
           fromOwner={typeof confirmRecord?.owner === 'string' ? confirmRecord.owner : ''}
@@ -423,6 +437,19 @@ export function MarketPanel({ store, api, t, onOpenInstalled, runtime }: MarketP
           onConfirm={(item: MarketItem) => void confirmInstall(item)}
         />
       )}
+      <SourcesDialog
+        open={market.sourcesUi.open}
+        rows={market.sourcesUi.rows}
+        draft={market.sourcesUi.draft}
+        busy={market.sourcesUi.busy}
+        failure={market.sourcesUi.failure}
+        limits={market.limits}
+        t={t}
+        onDraft={(text: string) => controller.editSourceDraft(text)}
+        onSubmit={() => { void controller.addSource(); }}
+        onRemove={(id: string) => { void controller.removeSource(id); }}
+        onClose={() => controller.closeSources()}
+      />
     </section>
   );
 }
