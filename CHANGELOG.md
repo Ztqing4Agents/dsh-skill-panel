@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.1.0] - 2027-01-01
+
 ### Added
 
 - **自定义索引源**：「发现」页来源菜单底部新增「管理索引源…」入口，可添加、移除 HTTPS Git 仓库形式的自定义索引源（地址规范化、私网与凭据拦截、稀疏缓存与离线降级）；来源下拉改由 `bootstrap.sources` 动态渲染，自定义源按无分类、仅默认排序处理，事实表来源名支持四档回退；已删源保留已安装技能并跳过自动更新检查，跨源同名冲突单独说明。
@@ -22,6 +24,10 @@
 - **刷新时复检来源主机**：缓存过期后再次联网前复检主机公网性（私网或回环地址即使有缓存也拒绝，DNS 解析失败在有缓存且非严格场景下降级旧缓存），TTL 内命中不产生额外 DNS 与 git 调用。
 - **停留过久后的安装误报失败**：安装忽略卡片上的旧版本号、直接装缓存中的最新版本，只有更新才严格比对版本。
 - **索引源路由路径校验**：`market/sources` 的 GET/POST/PATCH 必须命中路由本身，仅 DELETE 接受 `/src-<12hex>`，其余路径一律 `400 E_BAD_QUERY`。
+- **JSON 索引刷新跳过未变技能**：v0.2.0 源在 TTL 过期或手动刷新时，`digest`、`url` 与 `description` 未变的技能直接复用旧快照，不再重复拉取技能文件。
+- **v0.1.0 多文件版本哈希**：无 `digest` 且含附属文件的技能，版本号按排序后的全部文件路径与字节计算，附属文件变化也会触发版本变化，并记录全部文件总字节数。
+- **全隐藏兜底恢复可见源**：读取 `sources.json` 时若没有任何自定义源且内置源被全部隐藏，只在内存兜底恢复 `skillhub` 可见，避免默认来源为空导致列表与启动失败。
+- **最后一条自定义源禁止删除**：两个内置源都被隐藏时，唯一一条自定义源的删除按钮同步置灰并提示「至少保留一个可见来源」。
 
 ## [2.0.2] - 2026-12-29
 
@@ -267,7 +273,8 @@
 - **字节保真写入**：切换本地或已安装技能开关时，仅精确修改目标 `SKILL.md` 的 `disable-model-invocation` 字段，完整保留原有换行符（CRLF/LF）、BOM 与行序。
 - **软链只读保护与边界提示**：符号链接引入的技能标记为「软链·只读」并禁用写操作；页脚统计并提示位于项目级或其他未扫描目录中的技能数量。
 
-[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.2...HEAD
+[Unreleased]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/Ztqing4Agents/dsh-skill-panel/compare/v1.3.0...v2.0.0
