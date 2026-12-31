@@ -4,7 +4,8 @@
  *
  * Contract: docs/contracts/client.md (the sources dialog: built-in rows with an eye toggle,
  * the busy enumeration, the add button's StateDot rule) and docs/contracts/backend-api.md
- * (PATCH market/sources); case id K213.
+ * (PATCH market/sources); case ids K213 and K222 (the last-visible custom row's disabled
+ * trash with the errorLastVisible tooltip).
  *
  * The dialog is a pure props component, so each state is a string render. The one piece of
  * state it owns is an IME ref (`useRef`), so it is driven through the hook harness; the
@@ -324,4 +325,94 @@ test('K213 关闭态与空自定义区：open=false 不渲染；rows=[] 不画�
   const empty = renderDialog(propsOf({ rows: [] }));
   assert.equal(empty.html.includes(`aria-label="${t('market.sources.listLabel')}"`), false, '没有自定义源时不画自定义列表');
   assert.equal(empty.html.includes('内置来源'), true, '内置区仍在');
+});
+
+test('K222 最后一个可见来源是自定义源：垃圾桶 disabled、Tooltip 是 errorLastVisible；有兜底时可点', () => {
+  const row = {
+    id: 'src-0123456789ab', kind: 'git', url: 'https://github.com/acme/skills', ref: '', subdir: '',
+    owner: 'acme', label: 'acme/skills', address: 'https://github.com/acme/skills',
+  };
+  const secondRow = {
+    id: 'src-9ae16c8da8a5', kind: 'json', url: 'https://agentskills.io/.well-known/agent-skills/index.json',
+    ref: '', subdir: '', owner: 'agentskills.io', label: 'agentskills.io',
+    address: 'https://agentskills.io/.well-known/agent-skills/index.json',
+  };
+  /** The trash buttons of one render. */
+  const trashesOf = (elements) => labelledButtons(elements)
+    .filter((button) => button.props['aria-label'].startsWith('移除'));
+  /** The label of every tooltip that sits on a trash button (the custom-row list only). */
+  const trashTooltipsOf = (elements) => elements
+    .filter((element) => typeof element.type === 'function'
+      && element.type.name === 'Tooltip'
+      && typeof element.props?.label === 'string'
+      && element.props.label !== t('market.sources.hide')
+      && element.props.label !== t('market.sources.show')
+      && element.props.label !== t('market.sources.errorLastVisible'))
+    .map((element) => element.props.label);
+  /** Whether the tree carries the errorLastVisible tooltip. */
+  const hasLastVisibleTooltip = (elements) => elements.some((element) => typeof element.type === 'function'
+    && element.type.name === 'Tooltip'
+    && element.props.label === t('market.sources.errorLastVisible'));
+
+  // Both built-ins hidden and exactly one custom row: that row is the last visible source.
+  const only = renderDialog(propsOf({
+    rows: [row],
+    builtins: [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: true }],
+  }));
+  const onlyTrash = trashesOf(only.elements);
+  assert.equal(onlyTrash.length, 1, '一条自定义源一个垃圾桶');
+  assert.equal(onlyTrash[0].props.disabled, true, '唯一的可见源是自定义源 ⇒ 垃圾桶 disabled');
+  assert.equal(hasLastVisibleTooltip(only.elements), true, 'Tooltip 文案是 errorLastVisible（至少保留一个可见来源）');
+  assert.equal(
+    trashTooltipsOf(only.elements).includes(t('market.sources.remove')),
+    false,
+    '禁用时不再用「移除」文案',
+  );
+  // The built-in eyes are all in the hidden state: showing one is still allowed.
+  for (const id of ['SkillHub', 'ClawHub']) {
+    const eye = buttonByLabel(only.elements, `显示 ${id}`);
+    assert.equal(eye.props.disabled, false, `${id} 处于隐藏态，显示恒允许`);
+  }
+
+  // Two custom rows: removing either one still leaves a visible source.
+  const two = renderDialog(propsOf({
+    rows: [row, secondRow],
+    builtins: [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: true }],
+  }));
+  const twoTrash = trashesOf(two.elements);
+  assert.equal(twoTrash.length, 2, '两条自定义源两个垃圾桶');
+  assert.equal(twoTrash.every((button) => button.props.disabled === false), true, '有 2 条自定义源 ⇒ 垃圾桶都可点');
+  assert.equal(hasLastVisibleTooltip(two.elements), false, '不禁用时不出 errorLastVisible 提示');
+  assert.deepEqual(
+    trashTooltipsOf(two.elements),
+    [t('market.sources.remove'), t('market.sources.remove')],
+    '可删除时每行的 Tooltip 都是「移除」',
+  );
+
+  // One custom row but at least one built-in still visible: deleting it is allowed too.
+  const backed = renderDialog(propsOf({
+    rows: [row],
+    builtins: [{ id: 'skillhub', hidden: false }, { id: 'clawhub', hidden: true }],
+  }));
+  const backedTrash = trashesOf(backed.elements);
+  assert.equal(backedTrash[0].props.disabled, false, '还有可见内置源兜底 ⇒ 自定义源垃圾桶可点');
+  assert.equal(hasLastVisibleTooltip(backed.elements), false, '有内置源可见时不出 errorLastVisible 提示');
+  assert.deepEqual(trashTooltipsOf(backed.elements), [t('market.sources.remove')], '可删除时 Tooltip 是「移除」');
+  assert.equal(
+    buttonByLabel(backed.elements, '隐藏 SkillHub').props.disabled,
+    false,
+    '自定义源同样是兜底：唯一可见的内置源仍可隐藏',
+  );
+
+  // Busy still wins: the last-visible rule does not un-disable anything while busy.
+  const busy = renderDialog(propsOf({
+    rows: [row, secondRow],
+    builtins: [{ id: 'skillhub', hidden: true }, { id: 'clawhub', hidden: true }],
+    busy: 'remove',
+  }));
+  assert.equal(
+    trashesOf(busy.elements).every((button) => button.props.disabled === true),
+    true,
+    'busy=remove 时垃圾桶仍全部禁用',
+  );
 });

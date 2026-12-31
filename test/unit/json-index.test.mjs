@@ -1,10 +1,13 @@
 /**
- * `lib/market/sources/json-fetch.js` (index parsing) and
- * `lib/market/sources/json-adapter.js` (frontmatter synthesis, version grammar).
+ * `lib/market/sources/json-fetch.js` (index parsing),
+ * `lib/market/sources/json-adapter.js` (frontmatter synthesis, version grammar) and
+ * `lib/market/sources/json-cache.js` (snapshot reuse and the multi-file content hash).
  *
  * Contract: docs/contracts/data-model.md (the v0.2.0 / v0.1.0 index shapes, the digest
  * rule, the frontmatter synthesis and the version grammar); case ids K202 (index parsing),
- * K203 (frontmatter synthesis), K204 (version grammar).
+ * K203 (frontmatter synthesis), K204 (version grammar), K219 (unchanged digest-pinned
+ * skills are reused without refetching on a TTL/forced refresh) and K220 (a multi-file
+ * v0.1.0 skill hashes every file and reports the total size).
  *
  * Both RFC shapes are accepted side by side in one index when they parse; anything the
  * RFC does not define (an archive, a bad name, an unsafe path) is dropped rather than
@@ -13,6 +16,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 
 import { parseIndexDocument } from '../../lib/market/sources/json-fetch.js';
 import {
@@ -21,8 +25,11 @@ import {
   hash8Of,
   jsonVersionOf,
 } from '../../lib/market/sources/json-adapter.js';
+import { createJsonCache } from '../../lib/market/sources/json-cache.js';
+import { JSON_INDEX_TTL_MS, jsonSourceIdOf } from '../../lib/market/sources/json-address.js';
 import { parseFrontmatter } from '../../lib/frontmatter.js';
 import { isSkillName } from '../../lib/names.js';
+import { tempDir } from '../helpers/tree.mjs';
 
 /** The v0.2.0 index URL every parsing test uses as its base. */
 const IDX_V2 = 'https://agentskills.io/.well-known/agent-skills/index.json';
@@ -304,4 +311,177 @@ test('K204 hash8Of / declaredVersionOf：digest 前缀优先，无 digest 用内
   assert.equal(declaredVersionOf('# Body only\n'), '', '没有 frontmatter ⇒ 空串');
   assert.equal(declaredVersionOf(null), '', '非字符串 ⇒ 空串');
   assert.equal(declaredVersionOf('---\r\nname: alpha\r\nversion: 2.0.0\r\n---\r\n'), '2.0.0', 'CRLF 也能读');
+});
+
+/** The v0.2.0 index URL the cache-refresh tests use as their source. */
+const CACHE_V2 = 'https://agentskills.io/.well-known/agent-skills/index.json';
+/** The v0.1.0 index URL the multi-file hash test uses as its source. */
+const CACHE_V1 = 'https://agentskills.io/.well-known/skills/index.json';
+
+/**
+ * A route-table fetcher for the cache tests: `fetchIndex` answers one parsed index,
+ * `fetchFile` answers the bytes registered for a URL, and every call is logged as
+ * `index <url>` / `file <url>` so a test can assert which URLs were actually fetched.
+ * @param {{index: () => object, files: Record<string, Buffer>}} routes - the fixture.
+ * @returns {{fetcher: object, calls: string[]}} the fetcher and its call log.
+ */
+function routeFetcher(routes) {
+  const calls = [];
+  return {
+    calls,
+    fetcher: {
+      fetchIndex: async (url) => {
+        calls.push(`index ${url}`);
+        return parseIndexDocument(routes.index(), url);
+      },
+      fetchFile: async (url) => {
+        calls.push(`file ${url}`);
+        const bytes = routes.files[url];
+        if (bytes === undefined) {
+          throw Object.assign(new Error(`no route for ${url}`), { code: 'E_SOURCE_UNAVAILABLE' });
+        }
+        return bytes;
+      },
+    },
+  };
+}
+
+test('K219 v0.2.0 刷新：digest/url/description 未变的技能复用旧快照、只重拉 index.json；digest 变更才重拉', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const alphaUrl = 'https://agentskills.io/.well-known/agent-skills/alpha/SKILL.md';
+    const betaUrl = 'https://agentskills.io/.well-known/agent-skills/beta/SKILL.md';
+    const digestA = `sha256:${'a'.repeat(64)}`;
+    const digestB = `sha256:${'b'.repeat(64)}`;
+    const entry = {
+      alphaDigest: digestA,
+      alphaDescription: 'Alpha.',
+      alphaText: '---\nname: alpha\nversion: 1.2.3\ndescription: Alpha.\n---\n# Alpha\n\nBody.\n',
+    };
+    const routes = {
+      index: () => ({
+        skills: [
+          { name: 'alpha', type: 'skill-md', url: 'alpha/SKILL.md', digest: entry.alphaDigest, description: entry.alphaDescription },
+          { name: 'beta', type: 'skill-md', url: 'beta/SKILL.md', digest: digestB, description: 'Beta.' },
+        ],
+      }),
+      files: {
+        [alphaUrl]: Buffer.from(entry.alphaText, 'utf8'),
+        [betaUrl]: Buffer.from('---\nname: beta\nversion: 2.0.0\ndescription: Beta.\n---\n# Beta\n', 'utf8'),
+      },
+    };
+    const { fetcher, calls } = routeFetcher(routes);
+    let clock = 1_700_000_000_000;
+    const cache = createJsonCache({ root: join(dir, 'json-cache'), fetcher, now: () => clock });
+    const handle = cache.forSource(jsonSourceIdOf(CACHE_V2));
+
+    const first = await handle.ensureFresh(CACHE_V2);
+    assert.deepEqual(first.skills.map((skill) => skill.name), ['alpha', 'beta'], '前置：首次刷新拿到两个技能');
+    assert.deepEqual(
+      calls.filter((call) => call.startsWith('file ')).sort(),
+      [`file ${alphaUrl}`, `file ${betaUrl}`].sort(),
+      '前置：首次刷新两份 SKILL.md 都拉',
+    );
+
+    // TTL expires: the index is fetched again, the unchanged digest-pinned skills are not.
+    clock += JSON_INDEX_TTL_MS;
+    calls.length = 0;
+    const afterTtl = await handle.ensureFresh(CACHE_V2);
+    assert.deepEqual(calls, [`index ${CACHE_V2}`], '过 TTL 刷新只重拉 index.json，未变的技能一个 fetchFile 都不发');
+    assert.deepEqual(
+      afterTtl.skills.map((skill) => skill.version),
+      first.skills.map((skill) => skill.version),
+      '复用的旧条目版本原样',
+    );
+    assert.equal(afterTtl.skills[0].size, first.skills[0].size, '复用的旧条目 size 原样');
+
+    // A forced refresh inside the TTL behaves the same way.
+    calls.length = 0;
+    await handle.ensureFresh(CACHE_V2, { force: true });
+    assert.deepEqual(calls, [`index ${CACHE_V2}`], 'force:true 也只重拉 index.json，未变技能不重拉文件');
+
+    // Only the digest-changed skill is refetched; the untouched one is still reused.
+    entry.alphaDigest = `sha256:${'c'.repeat(64)}`;
+    entry.alphaText = '---\nname: alpha\nversion: 1.3.0\ndescription: Alpha.\n---\n# Alpha\n\nNew body.\n';
+    routes.files[alphaUrl] = Buffer.from(entry.alphaText, 'utf8');
+    calls.length = 0;
+    const afterDigest = await handle.ensureFresh(CACHE_V2, { force: true });
+    assert.deepEqual(calls, [`index ${CACHE_V2}`, `file ${alphaUrl}`], '只有 digest 变更的 alpha 被重拉，beta 仍复用');
+    assert.equal(
+      afterDigest.skills[0].version,
+      `1.3.0+${'c'.repeat(8)}`,
+      'digest 变 ⇒ 版本换成新 digest 的前 8 位',
+    );
+    assert.equal(afterDigest.skills[1].version, first.skills[1].version, 'beta 版本不变（未重拉）');
+
+    // A description change alone also invalidates the reuse (the old overview is stale).
+    entry.alphaDescription = 'Alpha, renamed.';
+    calls.length = 0;
+    await handle.ensureFresh(CACHE_V2, { force: true });
+    assert.deepEqual(calls, [`index ${CACHE_V2}`, `file ${alphaUrl}`], 'description 变 ⇒ 该技能重拉，其余继续复用');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('K220 v0.1.0 多文件技能（无 digest）：SKILL.md 不变、仅附属文件变化时 version 随之变化，size 是所有文件字节总和', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    const base = 'https://agentskills.io/.well-known/skills/alpha/';
+    const skillMd = '---\nname: alpha\nversion: 1.0.0\ndescription: Alpha.\n---\n# Alpha\n\nBody.\n';
+    const guideUrl = `${base}references/guide.md`;
+    const skillBytes = Buffer.from(skillMd, 'utf8');
+    let guideBytes = Buffer.from('# Guide\n\nOriginal.\n', 'utf8');
+    const routes = {
+      index: () => ({
+        skills: [{ name: 'alpha', files: ['SKILL.md', 'references/guide.md'], description: 'Alpha.' }],
+      }),
+      files: { [`${base}SKILL.md`]: skillBytes, [guideUrl]: guideBytes },
+    };
+    const { fetcher, calls } = routeFetcher(routes);
+    let clock = 1_700_000_000_000;
+    const cache = createJsonCache({ root: join(dir, 'json-cache'), fetcher, now: () => clock });
+    const handle = cache.forSource(jsonSourceIdOf(CACHE_V1));
+
+    /** The 8 hex a multi-file v0.1.0 package hashes: sorted paths + NUL-separated bytes. */
+    const expectedHash = (skill, attachment) => {
+      const hash = createHash('sha256');
+      for (const [path, bytes] of [['SKILL.md', skill], ['references/guide.md', attachment]]) {
+        hash.update(path, 'utf8');
+        hash.update('\0');
+        hash.update(bytes);
+        hash.update('\0');
+      }
+      return hash.digest('hex').slice(0, 8);
+    };
+
+    const first = await handle.ensureFresh(CACHE_V1);
+    const alpha = first.skills[0];
+    assert.equal(alpha.digest, null, 'v0.1.0 条目没有 digest');
+    assert.equal(alpha.version, `1.0.0+${expectedHash(skillBytes, guideBytes)}`, 'version 按全部文件内容哈希');
+    assert.equal(alpha.size, skillBytes.length + guideBytes.length, 'size 是所有文件字节总和');
+
+    // Only the attachment's bytes change; SKILL.md stays byte for byte.
+    guideBytes = Buffer.from('# Guide\n\nRewritten with new guidance.\n', 'utf8');
+    routes.files[guideUrl] = guideBytes;
+    clock += JSON_INDEX_TTL_MS;
+    calls.length = 0;
+    const second = await handle.ensureFresh(CACHE_V1);
+    const renamed = second.skills[0];
+    assert.equal(
+      calls.includes(`file ${base}SKILL.md`) && calls.includes(`file ${guideUrl}`),
+      true,
+      '无 digest 条目每次都重拉全部文件',
+    );
+    assert.notEqual(renamed.version, alpha.version, 'SKILL.md 不变、附属文件变 ⇒ version 变');
+    assert.equal(
+      renamed.version,
+      `1.0.0+${expectedHash(skillBytes, guideBytes)}`,
+      '新 version 用新附属文件字节算',
+    );
+    assert.equal(renamed.size, skillBytes.length + guideBytes.length, 'size 仍是所有文件字节总和（随附属文件更新）');
+    assert.equal(renamed.version.startsWith('1.0.0+'), true, '声明的 SemVer 仍保留为前缀');
+  } finally {
+    await cleanup();
+  }
 });

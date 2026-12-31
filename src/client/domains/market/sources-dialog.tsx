@@ -77,6 +77,8 @@ export function SourcesDialog({
     : t(sourcesErrorKeyOf(failure.code), { max: limits.maxSources, ...(failure.params ?? {}) });
   const builtinRows = Array.isArray(builtins) ? builtins : [];
   const busyAny = busy !== null;
+  const visibleBuiltinCount = builtinRows.filter((entry) => entry?.hidden !== true).length;
+  const lastVisibleCustom = visibleBuiltinCount === 0 && rows.length === 1;
 
   return (
     <Modal
@@ -127,14 +129,19 @@ export function SourcesDialog({
                   <span className={cn('sourceName')}>{row.label}</span>
                   <span className={cn('sourceUrl')}>{row.address}</span>
                 </div>
-                <Tooltip label={t('market.sources.remove')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
+                <Tooltip
+                  label={lastVisibleCustom ? t('market.sources.errorLastVisible') : t('market.sources.remove')}
+                  side="bottom"
+                  portal={CAN_PORTAL}
+                  delayMs={300}
+                >
                   <Button
                     variant="ghost"
                     size="sm"
                     icon={<IconTrashOutlineRegular size={13} />}
                     aria-label={t('market.sources.removeNamed', { url: row.address })}
                     aria-busy={busy === 'remove'}
-                    disabled={busyAny}
+                    disabled={busyAny || lastVisibleCustom}
                     onClick={() => onRemove(row.id)}
                   />
                 </Tooltip>

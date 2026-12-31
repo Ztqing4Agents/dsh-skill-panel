@@ -5,7 +5,8 @@
  * Contract: docs/contracts/data-model.md (the `sources.json` schema, the limit and the
  * "corrupt file degrades to an empty list" rule) and docs/contracts/backend-api.md
  * (the add / remove chain); case ids K187 (schema, normalization, limits), K188 (atomic
- * writes and the no-credential rule).
+ * writes and the no-credential rule), K199 (the hiddenBuiltins field) and K221 (the
+ * read-only fallback that keeps at least one built-in source visible).
  *
  * The ledger is a hand-editable file, so the tests write it by hand as often as they
  * write it through the module: a hand-edited file must never be trusted further than
@@ -332,7 +333,17 @@ test('K199 hiddenBuiltins：读侧缺省 []、去重、非法丢弃；写侧恒�
 
     await writeSources(dir, { sources: [], hiddenBuiltins: ['skillhub', 'skillhub', 'nope', 'clawhub', 7, null] });
     assert.deepEqual((await ledgerOnDisk(dir)).hiddenBuiltins, ['skillhub', 'clawhub'], '去重、非法丢弃、保输入序');
-    assert.deepEqual((await readSources(dir)).hiddenBuiltins, ['skillhub', 'clawhub'], '读回一致');
+    // 写侧照写，读侧对「没有自定义源且两个内置源全隐藏」做只读兜底（K221）：skillhub 恢复可见。
+    assert.deepEqual(
+      (await readSources(dir)).hiddenBuiltins,
+      ['clawhub'],
+      '无自定义源时读回不含 skillhub（写盘仍是两份，兜底只在内存）',
+    );
+    // 有自定义源兜底时两个内置源可以同时隐藏，读回与写盘逐字一致。
+    await writeSources(dir, { sources: [recordOf('acme/skills', 1000)], hiddenBuiltins: ['skillhub', 'clawhub'] });
+    const withCustom = await readSources(dir);
+    assert.equal(withCustom.sources.length, 1, '前置：有一条自定义源兜底');
+    assert.deepEqual(withCustom.hiddenBuiltins, ['skillhub', 'clawhub'], '有自定义源时两内置可同时隐藏、读回一致');
 
     // 手改文件：非数组 / 非法值 一律降级为 []。
     await writeFile(sourceFile(dir), JSON.stringify({ schemaVersion: 1, hiddenBuiltins: 'skillhub', sources: [] }), 'utf8');
@@ -351,6 +362,56 @@ test('K199 hiddenBuiltins：读侧缺省 []、去重、非法丢弃；写侧恒�
     assert.equal(fromPhase1.sources[0].kind, 'git', '缺 kind 归一为 git');
     assert.equal(fromPhase1.sources[0].id, p1.id, 'id 不变');
     assert.deepEqual(fromPhase1.hiddenBuiltins, [], '缺 hiddenBuiltins 归一为 []');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('K221 可见来源不空：sources 为空且两个内置源都隐藏时，readSources 自动恢复 skillhub 可见', async () => {
+  const { dir, cleanup } = await tempDir();
+  try {
+    // ① 手改 / 旧文件：sources 为空数组、hiddenBuiltins 写了两个内置源。
+    await mkdir(join(dir, 'dsh-skill-panel'), { recursive: true });
+    await writeFile(sourceFile(dir), JSON.stringify({
+      schemaVersion: 1,
+      sources: [],
+      hiddenBuiltins: ['skillhub', 'clawhub'],
+    }), 'utf8');
+    const emptyList = await readSources(dir);
+    assert.equal(emptyList.readable, true, '文件仍可读');
+    assert.deepEqual(emptyList.sources, [], '自定义源列表不变');
+    assert.deepEqual(
+      emptyList.hiddenBuiltins,
+      ['clawhub'],
+      '自动恢复首个内置源 skillhub 可见（返回的 hiddenBuiltins 不含 skillhub）',
+    );
+
+    // ② 唯一一条自定义源记录损坏被丢弃 ⇒ 等同于没有自定义源，同样恢复 skillhub。
+    const good = recordOf('acme/skills', 1000);
+    const handEdited = JSON.stringify({
+      schemaVersion: 1,
+      sources: [{ ...good, id: 'src-000000000000' }],
+      hiddenBuiltins: ['skillhub', 'clawhub'],
+    });
+    await writeFile(sourceFile(dir), handEdited, 'utf8');
+    const droppedOne = await readSources(dir);
+    assert.deepEqual(droppedOne.sources, [], '损坏的自定义源被丢弃');
+    assert.deepEqual(droppedOne.hiddenBuiltins, ['clawhub'], '唯一自定义源不可用 ⇒ 同样恢复 skillhub 可见');
+
+    // ③ 兜底只在内存：读完之后磁盘文本逐字节不变（两份 hiddenBuiltins 与那条记录都原样留着）。
+    assert.equal(await readFile(sourceFile(dir), 'utf8'), handEdited, '兜底不反向写盘：文件文本逐字节不变');
+
+    // ④ 有任意一条可用的自定义源时不兜底，两个内置源保持隐藏。
+    await writeSources(dir, { sources: [good], hiddenBuiltins: ['skillhub', 'clawhub'] });
+    const withCustom = await readSources(dir);
+    assert.deepEqual(withCustom.sources, [good], '自定义源可用');
+    assert.deepEqual(withCustom.hiddenBuiltins, ['skillhub', 'clawhub'], '有自定义源兜底时两内置保持隐藏');
+
+    // ⑤ 只隐藏一个内置源时不兜底（可见列表本来就非空）。
+    await writeSources(dir, { sources: [], hiddenBuiltins: ['clawhub'] });
+    assert.deepEqual((await readSources(dir)).hiddenBuiltins, ['clawhub'], '只隐藏 clawhub ⇒ 原样返回');
+    await writeSources(dir, { sources: [], hiddenBuiltins: ['skillhub'] });
+    assert.deepEqual((await readSources(dir)).hiddenBuiltins, ['skillhub'], '只隐藏 skillhub ⇒ 原样返回');
   } finally {
     await cleanup();
   }
