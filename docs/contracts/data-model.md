@@ -143,8 +143,8 @@
 - `$DSH_HOME/dsh-skill-panel/sources.json` 为 `{schemaVersion: 1, hiddenBuiltins: [], sources: []}`，每条带
   `kind`（`'git'|'json'`，缺省 `'git'`）；两棵缓存落
   `$DSH_HOME/dsh-skill-panel/{git-cache/,json-cache/}`，快照都是 `index.json`。
-- Git 版本取技能目录 tree hash 前 8 位（合法 SemVer ⇒ `<version>+<8hex>`，否则 `git-<8hex>`）；JSON 版本
-  取最终 `SKILL.md` 的哈希（合法 SemVer ⇒ `<version>+<8hex>`，否则 `sha-<8hex>`），身份 `owner`=域名 handle。
+- 版本号形态：Git 为 `<version>+<8hex>` 或 `git-<8hex>`，JSON 为 `<version>+<8hex>` 或 `sha-<8hex>`，仅合法
+  SemVer 才带 `<version>+`；JSON 身份 `owner` 为域名 handle，哈希算法见 [index-sources.md](index-sources.md)。
 - 两源产物与 market 面同形：`_meta.json` 仍 `schemaVersion: 2` 八键、`publisherId` 恒 `''`、
   `packageKind: 'files'`，`iconUrl`/`category` 为 `null`。
 - 测试锚点：`test/unit/{source-address,json-address,sources-store,git-cache,git-adapter,json-index}.test.mjs`。

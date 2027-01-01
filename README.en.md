@@ -61,7 +61,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 - **No silent overwrite**: if a skill with the same name already exists, installation stops and reports the path; remove the old directory or use Update instead.
 - **Symlinks are read-only**: local skills brought in through symlinks are marked `symlink · read-only`, have no toggle, and the server refuses writes to them.
 
-More details (classification by source, scope of built-in switches, offline behavior, access scope) live in the [architecture contract](docs/contracts/architecture.md), [API contract](docs/contracts/backend-api.md), [client contract](docs/contracts/client.md), and an [index sources contract](docs/contracts/index-sources.md).
+More details (classification by source, scope of built-in switches, offline behavior, access scope) live in the [architecture contract](docs/contracts/architecture.md), [API contract](docs/contracts/backend-api.md), [client contract](docs/contracts/client.md), and [index sources contract](docs/contracts/index-sources.md).
 
 ## Local development
 

@@ -2,14 +2,13 @@
 
 > 类型：契约
 > 读者：改 `lib/market/sources/**`、`lib/routes/market.js` 或排查索引源添加/隐藏/删除链路的人
-> 真源：`lib/market/sources/**`、`lib/routes/market.js`、`test/unit/{source-address,json-address,sources-store,git-cache,git-adapter,json-index,market-sources}.test.mjs`、`test/routes/market-sources.test.mjs`
+> 真源：`lib/market/sources/**`、`lib/routes/market.js`、`test/unit/{source-address,json-address,sources-store,git-cache,git-adapter,json-index,json-adapter,market-sources}.test.mjs`、`test/routes/market-sources.test.mjs`
 > 更新触发：改 `sources.json` 或两种缓存的形状、Git/JSON 校验与上限、增删显隐路由或错误码时同步改本文件
 > 规模上限：300
 
 ## 范围
 
 索引源的存储、两种取源引擎与增删显隐链路：类型判据见 [data-model.md](data-model.md)，路由与错误码全貌见 [backend-api.md](backend-api.md)，弹窗交互见 [client.md](client.md)。
-Git 输入解析的真源文件名是 `git-address.js`，仓库里不存在 `address.js`。
 
 ## sources.json 账本
 
@@ -87,11 +86,11 @@ Git 输入解析的真源文件名是 `git-address.js`，仓库里不存在 `add
 - `DELETE`：校验形状与写锁 → 清 `git-cache/<id>` 与 `json-cache/<id>` → 重写 `sources.json`。
 - `DELETE` 不碰 `$DSH_HOME/skills`，已安装技能保留；删到可见源不足同样 `409 E_SOURCE_LAST_VISIBLE`。
 - 形状合法但没配过的 id，`DELETE` 回 `404 E_SOURCE_NOT_FOUND`；读路由用已删源的 `src-<12hex>` 回 `404 E_SOURCE_GONE`，其它未知 id 回 `400 E_BAD_QUERY`。
-- 错误码真源是 `lib/market/errors.js` 的 `MARKET_STATUS`（只点名，不抄全表），这里只点五个新码。
-- 五个新码：`E_SOURCE_LAST_VISIBLE`（409）、`E_SOURCE_INDEX_INVALID`（502）、`E_SOURCE_INDEX_EMPTY`（422）、`E_SOURCE_TOO_LARGE`（413）、`E_SOURCE_REDIRECT`（502）。
+- 错误码真源是 `lib/market/errors.js` 的 `MARKET_STATUS`（只点名，不抄全表），这里只点索引源核心错误码。
+- 索引源核心错误码：`E_SOURCE_LAST_VISIBLE`（409）、`E_SOURCE_INDEX_INVALID`（502）、`E_SOURCE_INDEX_EMPTY`（422）、`E_SOURCE_TOO_LARGE`（413）、`E_SOURCE_REDIRECT`（502）。
 
 ## 验收
 
 `npm test`；`test/unit/source-address.test.mjs`、`test/unit/json-address.test.mjs`、`test/unit/sources-store.test.mjs` 守地址解析与账本。
-`test/unit/git-cache.test.mjs`、`test/unit/git-adapter.test.mjs`、`test/unit/json-index.test.mjs` 守两种缓存、版本算法与适配器。
+`test/unit/git-cache.test.mjs`、`test/unit/git-adapter.test.mjs`、`test/unit/json-index.test.mjs`、`test/unit/json-adapter.test.mjs` 守两种缓存、版本算法与适配器。
 `test/unit/market-sources.test.mjs`、`test/routes/market-sources.test.mjs` 守四条写链路与错误码；`node scripts/check-docs-standards.mjs` 守本文档门禁。
