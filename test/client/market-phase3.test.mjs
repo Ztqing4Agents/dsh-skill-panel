@@ -194,20 +194,22 @@ test('default view is list; stored grid switches layout; toolbar toggles and per
   assert.match(listHtml, /<img[^>]+referrerPolicy="no-referrer"/, 'list icon keeps the no-referrer probe image');
   assert.match(listHtml, /class="skc_marketDesc skc_marketRowDesc"/, 'one-line description in row');
   assert.match(listHtml, /class="skc_marketMeta skc_marketRowMeta"[^>]*>v1\.0\.0 · SkillHub · 评分 4\.6 · 下载 1\.2万 · 收藏 34</, 'metadata line has version / source / compact stats');
-  assert.ok(listHtml.includes('aria-label="列表视图"') && listHtml.includes('aria-label="网格视图"'), 'both view controls have labels');
-  assert.match(listHtml, /aria-label="列表视图"[^>]*aria-pressed="true"/, 'list is pressed by default');
+  assert.ok(listHtml.includes('aria-label="切换为网格视图"'), 'list 态只渲染一颗目标态按钮（指向网格视图）');
+  assert.equal(listHtml.includes('aria-label="切换为列表视图"'), false, 'list 态没有列表视图按钮（不再是双按钮分段槽）');
   assert.ok(listHtml.includes('aria-label="刷新"'), 'refresh button is in the market toolbar');
   // 0.4 Discover order: sort → view switch → refresh (refresh is the rightmost control).
   const toolbarAt = listHtml.indexOf('class="skc_marketToolbar"');
   const toolbar = listHtml.slice(toolbarAt, listHtml.indexOf('</div>', toolbarAt) + 6);
   const sortAt = toolbar.indexOf('aria-label="排序"');
-  const switchAt = toolbar.indexOf('class="skc_marketViewSwitch"');
+  const switchAt = toolbar.indexOf('aria-label="切换为网格视图"');
   const refreshAt = toolbar.indexOf('aria-label="刷新"');
-  assert.ok(sortAt < switchAt && switchAt < refreshAt, '工具栏顺序：排序 → 视图切换 → 刷新（刷新在末位）');
+  assert.ok(sortAt < switchAt && switchAt < refreshAt, '工具栏顺序：排序 → 切换为网格视图 → 刷新（刷新在末位）');
+  assert.equal((toolbar.match(/aria-label="切换为(网格|列表)视图"/g) ?? []).length, 1, '视图切换只有一颗按钮');
+  assert.equal(toolbar.includes('aria-pressed'), false, '视图切换不带 aria-pressed 分段态');
+  assert.equal(toolbar.includes('skc_marketViewButton'), false, '视图切换不带自定义 class（复用宿主 Button ghost/sm）');
   // GRID_ICON matches the host's flat-list-outline: 14×14 rendered, 16×16 viewBox,
   // stroke-width 1 (ICON_REGULAR_STROKE), round caps/joins, grid cells at 2.5/9.5.
-  const gridButtonAt = toolbar.indexOf('aria-label="网格视图"');
-  const gridTag = toolbar.slice(toolbar.lastIndexOf('<button', gridButtonAt), toolbar.indexOf('</button>', gridButtonAt) + 9);
+  const gridTag = toolbar.slice(toolbar.lastIndexOf('<button', switchAt), toolbar.indexOf('</button>', switchAt) + 9);
   const gridSvg = gridTag.slice(gridTag.indexOf('<svg'), gridTag.indexOf('</svg>') + 6);
   assert.match(gridSvg, /width="14" height="14"/, '网格图标与列表图标同为 14×14');
   assert.match(gridSvg, /viewBox="0 0 16 16"/, '网格图标 viewBox 与宿主 flat-list-outline 同为 16×16');
@@ -215,10 +217,6 @@ test('default view is list; stored grid switches layout; toolbar toggles and per
   assert.match(gridSvg, /stroke-linecap="round" stroke-linejoin="round"/, '圆头圆角');
   assert.equal((gridSvg.match(/x="2\.5" y="(2\.5|9\.5)"/g) ?? []).length, 2, '格位 2.5');
   assert.equal((gridSvg.match(/x="9\.5" y="(2\.5|9\.5)"/g) ?? []).length, 2, '格位 9.5');
-  const listButtonAt = toolbar.indexOf('aria-label="列表视图"');
-  const listTag = toolbar.slice(toolbar.lastIndexOf('<button', listButtonAt), toolbar.indexOf('</button>', listButtonAt) + 9);
-  const listSvg = listTag.slice(listTag.indexOf('<svg'), listTag.indexOf('</svg>') + 6);
-  assert.match(listSvg, /width="14" height="14"/, '列表图标同为 14×14 宿主原语');
 
   const gridHtml = renderWithStorage(store, 'grid', () => renderToStaticMarkup(createElement(modules.panel.MarketPanel, {
     store, api: API, t,
@@ -227,7 +225,14 @@ test('default view is list; stored grid switches layout; toolbar toggles and per
   assert.match(gridHtml, /<li class="skc_marketCard"/, 'grid card has no row modifier');
   assert.ok(gridHtml.includes('class="skc_marketBody"'), 'grid keeps description/tags/stats body');
   assert.ok(gridHtml.includes('class="skc_marketSourceMark"'), 'grid keeps source mark in title row');
-  assert.match(gridHtml, /aria-label="网格视图"[^>]*aria-pressed="true"/, 'grid control is pressed');
+  assert.ok(gridHtml.includes('aria-label="切换为列表视图"'), 'grid 态只渲染一颗目标态按钮（指向列表视图）');
+  assert.equal(gridHtml.includes('aria-label="切换为网格视图"'), false, 'grid 态没有网格视图按钮');
+  const gridToolbarAt = gridHtml.indexOf('class="skc_marketToolbar"');
+  const gridToolbar = gridHtml.slice(gridToolbarAt, gridHtml.indexOf('</div>', gridToolbarAt) + 6);
+  const listSwitchAt = gridToolbar.indexOf('aria-label="切换为列表视图"');
+  const listTag = gridToolbar.slice(gridToolbar.lastIndexOf('<button', listSwitchAt), gridToolbar.indexOf('</button>', listSwitchAt) + 9);
+  const listSvg = listTag.slice(listTag.indexOf('<svg'), listTag.indexOf('</svg>') + 6);
+  assert.match(listSvg, /width="14" height="14"/, '列表图标同为 14×14 宿主原语');
 
   const view = mountHooks(modules.panel.MarketPanel, { store, api: API, t });
   const before = globalThis.window;
@@ -253,6 +258,37 @@ test('default view is list; stored grid switches layout; toolbar toggles and per
     else globalThis.window = before;
     delete globalThis.__storedView;
   }
+});
+
+test('view switch is one host ghost/sm icon button whose click calls onView with the target view', () => {
+  const store = seededStore();
+  const seen = [];
+  const base = {
+    market: store.getSnapshot().market,
+    t,
+    onInput() {},
+    onCommit() {},
+    onFilter() {},
+    onView: (next) => seen.push(next),
+  };
+  const mounted = mountHooks(filters.MarketFilters, { ...base, view: 'list' });
+  const viewButtonOf = (tree) => elementsOf(tree)
+    .filter((el) => el.type?.name === 'Button')
+    .find((el) => typeof el.props['aria-label'] === 'string' && el.props['aria-label'].startsWith('切换为'));
+
+  const toGrid = viewButtonOf(mounted.render());
+  assert.ok(toGrid !== undefined, 'list 态渲染视图切换按钮');
+  assert.equal(toGrid.props['aria-label'], '切换为网格视图', 'list 态按钮的标签指向目标态（网格）');
+  assert.equal(toGrid.props.className, undefined, '不传自定义 className（与刷新按钮同构复用宿主 ghost/sm）');
+  assert.equal(toGrid.props['aria-pressed'], undefined, '不带 aria-pressed（单图标目标态，不是分段槽）');
+  toGrid.props.onClick();
+  assert.deepEqual(seen, ['grid'], 'list 态点击调用 onView("grid")');
+
+  const toList = viewButtonOf(mounted.render({ ...base, view: 'grid' }));
+  assert.ok(toList !== undefined, 'grid 态渲染视图切换按钮');
+  assert.equal(toList.props['aria-label'], '切换为列表视图', 'grid 态按钮的标签指向目标态（列表）');
+  toList.props.onClick();
+  assert.deepEqual(seen, ['grid', 'list'], 'grid 态点击调用 onView("list")');
 });
 
 test('manual refresh re-reads first page + installed ledger, keeps query, and disables the refresh button while busy', async () => {
@@ -477,9 +513,8 @@ test('market phase 3 style ticks: 1000px tab panel, list/grid rules, 48 icon + 3
   assert.match(ruleOf('.skc_marketCardOpen::after'), /inset: 0/, 'click layer fills row');
   assert.match(ruleOf('.skc_marketCardOpen::after'), /border-radius: var\(--dsw-radius-xl\)/, 'click layer radius 20');
   assert.match(ruleOf('.skc_marketCardEnd'), /z-index: 1/, 'action remains above click layer');
-  assert.match(ruleOf(".skc_marketViewButton[aria-pressed='true']"), /background: var\(--dsw-alias-bg-layer-1\); color: var\(--dsw-alias-label-primary\)/, 'active view switch token');
-  assert.match(ruleOf('.skc_marketViewSwitch'), /padding: 2px/, 'view switch track padding');
-  assert.match(ruleOf('.skc_marketViewButton'), /color: var\(--dsw-alias-label-secondary\)/, 'inactive view switch token');
+  assert.equal(css.includes('.skc_marketViewSwitch'), false, '自造视图切换槽规则已删（复用宿主 Button ghost/sm）');
+  assert.equal(css.includes('.skc_marketViewButton'), false, '自造视图切换按钮规则已删');
   assert.match(ruleOf('.skc_marketDetailDocument') + ruleOf(".skc_marketDetailDocument [data-detail-document] [role='region']"), /overflow: visible/, 'market detail flattens inner document scroll');
   const back = ruleOf('.skc_detailBack');
   assert.match(back, /font-size: 12\.5px/, 'detail back affordance tick');

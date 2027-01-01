@@ -1401,7 +1401,7 @@ test('K84 四态下动作位都待在唯一那一层里：安装按钮始终落�
   }
 });
 
-test('K100 工具栏恒为三个子元素：加载更多提示挪到列表底部（视觉件 aria-hidden）', () => {
+test('K100 工具栏恒为五个子元素：加载更多提示挪到列表底部（视觉件 aria-hidden）', () => {
   /** The toolbar's own markup, so its children can be counted and compared. */
   const toolbarOf = (html) => {
     const start = html.indexOf('class="skc_marketToolbar"');
@@ -1417,14 +1417,17 @@ test('K100 工具栏恒为三个子元素：加载更多提示挪到列表底部
     store.actions.marketPageStart();
   });
 
-  // Five children in host 0.4 order: source menu, search field, sort menu, view switch,
-  // and the trailing refresh button. No status dot in the toolbar (a fourth child once
-  // narrowed the search box by 21px for the duration of every page load).
+  // Five children in host 0.4 order: source menu, search field, sort menu, the single
+  // icon view switch, and the trailing refresh button. No status dot in the toolbar
+  // (a fourth child once narrowed the search box by 21px for the duration of every page
+  // load).
   const toolbar = toolbarOf(loading);
-  assert.equal(matches(toolbar, /<(span|button) class="[^"]*skc_market(SearchField|Select|ViewSwitch)[^"]*"/g).length, 4,
-    '工具栏前四个子元素（来源、搜索框、排序、视图切换）');
+  assert.equal(matches(toolbar, /<(span|button) class="[^"]*skc_market(SearchField|Select)[^"]*"/g).length, 3,
+    '工具栏前三个 skc_ 子元素（来源、搜索框、排序）');
+  assert.equal(matches(toolbar, /<button type="button" aria-label="切换为列表视图"/g).length, 1,
+    '视图切换是第四个、单图标宿主按钮（无自定义 class；本用例走 grid 偏好，标签指向列表）');
   assert.equal(matches(toolbar, /<button type="button" aria-label="刷新"/g).length, 1, '刷新是工具栏第五个、最右端子元素');
-  assert.ok(toolbar.indexOf('class="skc_marketViewSwitch"') < toolbar.indexOf('aria-label="刷新"'), '视图切换在刷新之前');
+  assert.ok(toolbar.indexOf('aria-label="切换为列表视图"') < toolbar.indexOf('aria-label="刷新"'), '视图切换在刷新之前');
   assert.equal(toolbar.includes('skc_statusWithDot'), false, '工具栏里没有状态圆点');
   assert.equal(toolbar.includes('skc_marketLoadMore'), false, '加载提示不在工具栏里');
   assert.equal(toolbarOf(idle), toolbar, '加载态与空闲态的工具栏逐字相同（搜索框不再忽宽忽窄）');

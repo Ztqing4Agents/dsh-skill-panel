@@ -890,7 +890,7 @@ test('K115 视觉硬不变量：选中底色、6×6 更新圆点与工具栏顺�
   const invariants = sectionOf(text, '视觉硬不变量', '命名、i18n 与纯逻辑');
   assert.match(invariants, /--dsw-\*/, '令牌单源写进契约');
   assert.match(invariants, /skc_/, 'skc_ 前缀写进契约');
-  assert.match(invariants, /来源 → 搜索 → 排序 → 32px 分段视图槽 → 刷新/, '发现页工具栏顺序写进契约');
+  assert.match(invariants, /来源 → 搜索 → 排序 → 视图切换 → 刷新/, '发现页工具栏顺序写进契约');
   assert.match(invariants, /corner-shape: round/, '正圆机制写进契约');
   assert.match(invariants, /\.skc_marketSelect` 无字重/, '排序下拉无字重写进契约（来源下拉的 500 由 styles.test 守）');
   assert.match(text, /LOADED_ICONS|图标已加载集合|图标瓦片/, '图标相关不变量写进契约');
@@ -905,7 +905,8 @@ test('K115 视觉硬不变量：选中底色、6×6 更新圆点与工具栏顺�
     assert.ok(feature.includes(rule), `记下 ${rule}`);
   }
   const stylesTest = await readFile(join(ROOT, 'test', 'client', 'styles.test.mjs'), 'utf8');
-  assert.match(stylesTest, /skc_marketViewSwitch/, 'styles.test 守视图切换槽刻度');
+  assert.match(stylesTest, /css\.includes\('\.skc_marketViewSwitch'\),\s*false/, 'styles.test 反向守视图切换槽规则已删');
+  assert.match(stylesTest, /css\.includes\('\.skc_marketViewButton'\),\s*false/, 'styles.test 反向守视图切换按钮规则已删');
   assert.match(stylesTest, /skc_marketSelect/, 'styles.test 守工具栏字重刻度');
 });
 

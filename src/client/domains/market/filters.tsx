@@ -1,7 +1,9 @@
 /**
  * The market toolbar: source menu, search box, sort menu, list/grid switch, manual refresh,
  * and category chips. The order follows the host 0.4 Discover toolbar, with the local
- * list/grid view switch seated just before the trailing refresh button.
+ * list/grid view switch seated just before the trailing refresh button: one host
+ * `Button` (ghost/sm) whose icon and label name the view it switches to, matching the
+ * refresh button it sits beside.
  *
  * The search box is debounced here, not in the store: the store holds the text and the
  * committed keyword, and this component owns the one timer that bridges them (the host
@@ -181,6 +183,10 @@ export function MarketFilters({
     icon: <IconSlidersTwoOutlineRegular size={14} />,
   }];
   const sortItems = sortOptionsOf(market).map((value) => ({ id: value, label: t(`market.sort.${value}`) }));
+  // The view switch names the view it switches to: list state offers grid, grid state offers list.
+  const viewToggle: { next: MarketView; label: string } = view === 'grid'
+    ? { next: 'list', label: t('market.viewList') }
+    : { next: 'grid', label: t('market.viewGrid') };
 
   /**
    * Drop a pending commit, if there is one.
@@ -324,30 +330,15 @@ export function MarketFilters({
           onToggle={onToggle}
           onSelect={onSelect}
         />
-        <span className={cn('marketViewSwitch')}>
-          <Tooltip label={t('market.viewList')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn('marketViewButton')}
-              aria-label={t('market.viewList')}
-              aria-pressed={view === 'list'}
-              onClick={() => onView?.('list')}
-              icon={<IconFlatListOutlineRegular size={14} />}
-            />
-          </Tooltip>
-          <Tooltip label={t('market.viewGrid')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className={cn('marketViewButton')}
-              aria-label={t('market.viewGrid')}
-              aria-pressed={view === 'grid'}
-              onClick={() => onView?.('grid')}
-              icon={GRID_ICON}
-            />
-          </Tooltip>
-        </span>
+        <Tooltip label={viewToggle.label} side="bottom" portal={CAN_PORTAL} delayMs={300}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={viewToggle.label}
+            onClick={() => onView?.(viewToggle.next)}
+            icon={view === 'grid' ? <IconFlatListOutlineRegular size={14} /> : GRID_ICON}
+          />
+        </Tooltip>
         <Tooltip label={t('market.refresh')} side="bottom" portal={CAN_PORTAL} delayMs={300}>
           <Button
             variant="ghost"

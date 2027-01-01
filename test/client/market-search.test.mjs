@@ -125,14 +125,14 @@ test('0.4 Discover 工具栏顺序：来源 → 搜索 → 排序 → 视图切�
   const source = at('aria-label="来源"');
   const search = at('class="skc_marketSearchField"');
   const sort = at('aria-label="排序"');
-  const viewSwitch = at('class="skc_marketViewSwitch"');
+  const viewSwitch = at('aria-label="切换为网格视图"');
   const refresh = at('aria-label="刷新"');
   assert.ok(source < search, '来源在搜索框之前');
   assert.ok(search < sort, '搜索框在排序之前');
   assert.ok(sort < viewSwitch, '排序在视图切换之前');
   assert.ok(viewSwitch < refresh, '视图切换在刷新之前');
   assert.equal(toolbar.lastIndexOf('aria-label="刷新"'), refresh, '刷新按钮回到工具栏最右端（末位）');
-  assert.equal(toolbar.includes('class="skc_marketViewSwitch"', refresh), false, '视图切换不在刷新之后');
+  assert.equal(toolbar.includes('aria-label="切换为网格视图"', refresh), false, '视图切换不在刷新之后');
 });
 
 test('K99 × 只在有文字时渲染，且带可读的名字', async () => {

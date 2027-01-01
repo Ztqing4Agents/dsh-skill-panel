@@ -42,20 +42,6 @@ outline-offset: 1px;
 .skc_marketSelect{ max-width: 240px }
 .skc_marketSourceSelect{ font-weight: 500; margin-left: -8px }
 .skc_marketSelectLabel{ text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
-.skc_marketViewSwitch{
-display: inline-flex; align-items: center; gap: 2px; padding: 2px;
-height: 32px; box-sizing: border-box;
-border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md);
-background: var(--dsw-alias-interactive-bg-hover);
-}
-.skc_marketViewButton{
-height: 100%; min-height: 0; padding: 0; border-radius: var(--dsw-radius-sm);
-color: var(--dsw-alias-label-secondary);
-}
-.skc_marketViewButton[aria-pressed='true']{
-background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
-box-shadow: var(--dsw-elevation-soft);
-}
 .skc_marketChips{ flex-wrap: wrap; align-items: center; gap: 6px; display: flex }
 .skc_marketScope{ color: var(--dsw-alias-label-tertiary); margin: 0; font-size: 13px; line-height: 20px }
 .skc_marketNotice{

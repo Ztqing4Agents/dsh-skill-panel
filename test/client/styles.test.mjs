@@ -236,7 +236,7 @@ test('A.9 统一 48 框内全幅铺满：.skc_pluginIconImg / .skc_marketIconImg
 test('K136 类名总数与既有挂点的规则条数（终版精修实测）', async () => {
   const css = capturedCss();
   const classes = [...new Set([...css.matchAll(/\.(skc_[A-Za-z0-9_]+)/g)].map((match) => match[1]))];
-  assert.equal(classes.length, 228, `skc_ 类名总数 228（实际 ${classes.length}）`);
+  assert.equal(classes.length, 226, `skc_ 类名总数 226（实际 ${classes.length}）`);
   assert.equal(css.includes('--skc-entry-icon-size'), false, '废弃变量 --skc-entry-icon-size 已删');
   const counts = (name) => (css.match(new RegExp(`\\.${name}(?![A-Za-z0-9_])`, 'g')) ?? []).length;
   assert.equal(counts('skc_addGroup'), 1);
@@ -260,10 +260,10 @@ test('K148 添加菜单的四条宿主刻度（逐字取宿主「插件」页那
   assert.match(desc, /-webkit-box-orient:\s*vertical/);
 });
 
-test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（20 类）', () => {
+test('K154 传给 primitive 的 skc_ 类：构建期把所有原语选择器双写（19 类）', () => {
   const css = capturedCss();
   const primitives = new Set(primitiveClassNames(join(ROOT, 'src', 'client')));
-  assert.equal(primitives.size, 20, `原语类恰好 20 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
+  assert.equal(primitives.size, 19, `原语类恰好 19 个（实际 ${primitives.size}：${[...primitives].sort().join(', ')}）`);
   for (const name of ['skc_pageTabList', 'skc_detailActionButton', 'skc_detailTabs', 'skc_detailVersionChevron', 'skc_addMore', 'skc_addMenu', 'skc_sourcesDialog']) {
     assert.ok(primitives.has(name), `原语类集合点名包含 ${name}`);
   }
@@ -380,7 +380,7 @@ test('版本卡与更新弹窗刻度：状态圆标三色、版本号等宽、�
   assert.match(css.slice(css.indexOf('@media (pointer: coarse){\n.skc_detailActions')), /--skc-action-height:\s*44px/);
 });
 
-test('0.4 Discover 工具栏刻度：8px gap、来源字重、32px Input 圆角、视图切换轻槽与激活 token', () => {
+test('0.4 Discover 工具栏刻度：8px gap、来源字重、32px Input 圆角、视图切换无自造槽样式', () => {
   const css = capturedCss();
   assert.match(ruleBody(css, '.skc_marketToolbar'), /gap:\s*8px/, '工具栏控件间距 8px');
   assert.equal(/font-weight:/.test(ruleBody(css, '.skc_marketSelect')), false, '排序下拉不带字重覆盖（宿主 Button 默认）');
@@ -399,25 +399,9 @@ test('0.4 Discover 工具栏刻度：8px gap、来源字重、32px Input 圆角�
   assert.match(hostInputCss, /height:\s*32px/, '宿主 Input 高度 32px');
   assert.match(hostInputCss, /border-radius:\s*var\(--dsw-radius-md\)/, '宿主 Input 圆角取 --dsw-radius-md');
 
-  // 视图切换：2px 内边距、细边框、轻底轨、无 margin-left:auto（刷新回到最右端）。
-  const sw = ruleBody(css, '.skc_marketViewSwitch');
-  assert.equal(/margin-left:\s*auto/.test(sw), false, '视图切换不再抢占最右端');
-  assert.match(sw, /padding:\s*2px/, '2px 内边距');
-  assert.match(sw, /height:\s*32px/, '外槽与 32px 搜索框严格等高');
-  assert.match(sw, /box-sizing:\s*border-box/, '外槽 border-box 不撑高');
-  assert.match(sw, /border:\s*\.5px solid var\(--dsw-alias-border-l2\)/, '细边框 l2');
-  assert.match(sw, /border-radius:\s*var\(--dsw-radius-md\)/, '圆角与宿主 Input 一致');
-  assert.match(sw, /background:\s*var\(--dsw-alias-interactive-bg-hover\)/, '轨道用 hover 轻底');
-  const button = ruleBody(css, '.skc_marketViewButton');
-  assert.match(button, /height:\s*100%/, '按钮填满外槽可用高度');
-  assert.match(button, /min-height:\s*0/, '按钮不受宿主 sm 28px 下限撑破外槽');
-  assert.match(button, /padding:\s*0/, '按钮零内边距，图标居中');
-  assert.match(button, /border-radius:\s*var\(--dsw-radius-sm\)/, '内圆角比外槽小一档且同心');
-  assert.match(button, /color:\s*var\(--dsw-alias-label-secondary\)/, '非激活项次级标签色');
-  const active = ruleBody(css, ".skc_marketViewButton[aria-pressed='true']");
-  assert.match(active, /background:\s*var\(--dsw-alias-bg-layer-1\)/, '激活项托起底色');
-  assert.match(active, /color:\s*var\(--dsw-alias-label-primary\)/, '激活项主标签色');
-  assert.match(active, /box-shadow:\s*var\(--dsw-elevation-soft\)/, '激活项轻托起');
+  // 视图切换复用宿主 Button ghost/sm：不再有自造槽与按钮规则（单图标按钮与刷新按钮 1:1 同构）。
+  assert.equal(css.includes('.skc_marketViewSwitch'), false, '自造视图切换槽规则已删');
+  assert.equal(css.includes('.skc_marketViewButton'), false, '自造视图切换按钮规则已删');
 });
 
 test('A.3 窄窗（<600px）：@container plugin-page-bar 隐藏 toolbarLabel（含刷新计数），按钮退成 32px 纯图标', () => {

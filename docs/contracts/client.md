@@ -45,7 +45,8 @@ TS 成员以 `src/client/**` 与 `locale/` 为真源，本文件只写不变量�
 
 ### 双视图、详情与跨页签返回
 
-默认 `list`、可选 `grid`，偏好键 `dsh.skill-panel.market-view`；两视图共用 `domains/market/model.ts` 与
+默认 `list`、可选 `grid`，偏好键 `dsh.skill-panel.market-view`；工具栏视图切换是单图标按钮，图标与
+`aria-label` 指向目标态（`market.viewGrid` / `market.viewList`）；两视图共用 `domains/market/model.ts` 与
 `MarketCard`/`InstallAction`，只切 `data-view` 与行布局。打开详情记 `market.scrollTop`，返回恢复偏移
 不重拉，正文 `DetailDocument` 三态；「已安装」「已是最新」为可点 `ghost/sm`；`openDetailFromMarket(row)`
 原子切 `installed` 页签并清 `pluginDetail`，返回保留搜索/筛选/排序/分页与 `scrollTop`。
@@ -154,8 +155,8 @@ idle、`role="alert"` 显 `error.E_*` 并留输入，回车带 IME 保护。chev
 - **正圆机制**：满圆（32px 圆标、20px 步骤点、6px 状态点）在 `border-radius:50%/999px` 旁成对声明
   `corner-shape: round`，防宿主 `superellipse(1.5)` 压成 squircle；**颜色字面量唯二落点**：三份 CSS 与
   `avatar.ts`，市场不新增色值。
-- **发现页工具栏**：来源 → 搜索 → 排序 → 32px 分段视图槽 → 刷新；`.skc_marketToolbar` gap 8px、
-  搜索 32px、`.skc_marketSelect` 无字重；视图槽 `box-sizing:border-box`、按钮高 100% 且 `padding:0`。
+- **发现页工具栏**：来源 → 搜索 → 排序 → 视图切换 → 刷新；`.skc_marketToolbar` gap 8px、搜索 32px、
+  `.skc_marketSelect` 无字重；视图切换复用宿主 `Button ghost/sm` 单图标目标态切换，无自定义槽样式。
 - **侧栏与图标**：`.skc_entry`、`.skc_updateDot`（6×6）、`.skc_roTag`、`.skc_detailDanger`；`.skc_iconTile`
   48 盒 + `.5px border-l3` + radius-lg，插件位 `PluginArtworkDefault` 36；`.skc_sourceNameMuted` 用
   `--dsw-alias-label-secondary`；首帧复用见 `LOADED_ICONS`。
