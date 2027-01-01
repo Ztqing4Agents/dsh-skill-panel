@@ -24,6 +24,7 @@ DSH 技能面板：Host node ESM + Client esbuild 单产物 `client.js`；真源
 | 类型判据、frontmatter、身份、归一化 | `docs/contracts/data-model.md` |
 | 路由、守卫、写盘、错误码、市场安装链路 | `docs/contracts/backend-api.md` |
 | 前端分层、状态机、详情页、视觉硬不变量、i18n | `docs/contracts/client.md` |
+| 索引源存储、Git 与 .well-known/JSON 引擎、增删显隐链路 | `docs/contracts/index-sources.md` |
 | 宿主区间、换代、发布契约 | `docs/contracts/host-support.md` |
 | 宿主「插件」页 DOM 与交互 | `docs/reference/host-plugin-page.md`（机器刻度在 `host-baseline.json`） |
 | 使用者视角与历史 | `README*.md`、`CHANGELOG.md`、`docs/releases/`、`git log` |

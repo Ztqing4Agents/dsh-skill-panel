@@ -4,7 +4,7 @@
 
 [![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-0.4.x-4B6EF5)](#installation) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
-A skill management entry for DSH that matches the native Plugins panel in visual and interaction experience, unifying built-in, local, and market skills in one place and integrating the SkillHub market.
+A skill management entry for DSH that matches the native Plugins panel in visual and interaction experience, unifying built-in, local, and market skills in one place, with the built-in SkillHub / ClawHub markets and support for custom Git repository and `.well-known` JSON index sources.
 
 ![My skills: skills grouped by source alongside details and enable/disable actions for the selected skill](docs/assets/installed-page.png)
 
@@ -12,7 +12,7 @@ A skill management entry for DSH that matches the native Plugins panel in visual
 
 - **One entry for every skill**: built-in, local, and market-installed skills live in one place, classified by their real source; duplicate names keep only the copy that is actually active.
 - **Native panel experience**: layout, toolbar, controls, and interactions follow the DSH Plugins panel, staying consistent with the rest of the host.
-- **SkillHub market integration**: browse, search, and one-click install skills from the SkillHub mirror in Discover; installed entries can be updated in place.
+- **Multi-source market and custom index sources**: browse, search, and one-click install skills from SkillHub / ClawHub and custom index sources in Discover, with installed entries updatable in place; add custom Git repository and `.well-known` JSON index sources, and show or hide built-in sources as needed.
 - **Safe toggles and updates**: enabling or disabling only changes the necessary switch field rather than rewriting the whole file; failed updates roll back to the previous version.
 
 ## Installation
@@ -50,7 +50,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 
 ![Discover: toolbar with source, search, sort, view switch, and refresh above category filters and the skill list](docs/assets/market-page.png)
 
-- **Browse and search**: switch sources (All sources / SkillHub / ClawHub) and combine keyword search, category filters, sorting (Default / Recently updated / Downloads / Favorites), manual **Refresh**, and the **List** (default) / **Grid** view switch on the right side of the toolbar.
+- **Browse and search**: switch sources (built-in SkillHub / ClawHub and custom index sources) and use **Manage index sources…** to add custom Git or `.well-known` JSON sources or hide built-in sources you do not need; combine keyword search, category filters, sorting (Default / Recently updated / Downloads / Favorites), manual **Refresh**, and the **List** (default) / **Grid** view switch on the right side of the toolbar.
 - **Install**: skills install to `$DSH_HOME/skills/<name>` (default `~/.dsh/skills/<name>`), named after the `name` declared in `SKILL.md`; newly installed skills can be invoked right away in new chat sessions.
 - **Update and uninstall**: when a newer version is available, click **Update** on a market card, list row, or detail pane to replace the directory in place while keeping the enabled state; **Uninstall** removes both the skill directory and the install record. Click **Re-check** in the detail pane to check upstream versions immediately.
 
@@ -61,7 +61,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 - **No silent overwrite**: if a skill with the same name already exists, installation stops and reports the path; remove the old directory or use Update instead.
 - **Symlinks are read-only**: local skills brought in through symlinks are marked `symlink · read-only`, have no toggle, and the server refuses writes to them.
 
-More details (classification by source, scope of built-in switches, offline behavior, access scope) live in the [architecture contract](docs/contracts/architecture.md), [API contract](docs/contracts/backend-api.md), and [client contract](docs/contracts/client.md).
+More details (classification by source, scope of built-in switches, offline behavior, access scope) live in the [architecture contract](docs/contracts/architecture.md), [API contract](docs/contracts/backend-api.md), [client contract](docs/contracts/client.md), and an [index sources contract](docs/contracts/index-sources.md).
 
 ## Local development
 

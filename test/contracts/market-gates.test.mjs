@@ -987,7 +987,7 @@ test('K115 契约不手写会腐化的 detail.* 键数（真源是 locale 字典
 
 test('K115 check:docs:standards 认全部契约：头注齐全且 0 red', async () => {
   const files = await contractFiles();
-  assert.equal(files.length, 5, '契约收敛到 5 份');
+  assert.equal(files.length, 6, '契约收敛到 6 份');
   for (const file of files) {
     const text = await readFile(file, 'utf8');
     for (const field of ['> 类型：', '> 读者：', '> 真源：', '> 更新触发：', '> 规模上限：']) {
@@ -1004,7 +1004,7 @@ test('K115 契约自洽：市场面九条路径、16 条注册与共用 guard �
   const intro = sectionOf(text, '市场路由表', '守卫与访问策略');
   assert.match(intro, /市场面九条与本地七条共用同一个 `guard\(\)`/, '市场路由表导语写市场面九条');
   assert.match(intro, /市场面九条路径注册为 16 条（15 exact \+ 1 prefix）/, '导语写明九条路径注册成 16 条（15 exact + 1 prefix）');
-  assert.match(intro, /market\/sources 整条路径是一条 prefix 路由，GET 列表 \/ POST 添加 \/ DELETE 删除按方法分派/, '导语写明 market/sources 由一条 prefix 按方法分派');
+  assert.match(intro, /market\/sources 整条路径是一条 prefix 路由，GET 列表 \/ POST 添加 \/ PATCH 显隐 \/ DELETE 删除按方法分派/, '导语写明 market/sources 由一条 prefix 按方法分派');
 });
 
 /* ---------------------- K125 · 门禁同步（16 路径 / 273 键 / 36 码 / 295000） ---------------------- */

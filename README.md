@@ -4,7 +4,7 @@
 
 [![npm package](https://img.shields.io/npm/v/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20package)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![npm downloads](https://img.shields.io/npm/dt/%40ztqing4agents%2Fdsh-skill-panel?label=npm%20downloads)](https://www.npmjs.com/package/@ztqing4agents/dsh-skill-panel) [![DSH](https://img.shields.io/badge/DSH-0.4.x-4B6EF5)](#安装指南) ![Node](https://img.shields.io/badge/Node-%3E%3D20-339933) [![license](https://img.shields.io/github/license/Ztqing4Agents/dsh-skill-panel)](LICENSE)
 
-为 DSH 提供与原生「插件」面板视觉和交互体验一致的技能管理入口，统一管理内置、本地与市场技能，并集成 SkillHub 技能市场。
+为 DSH 提供与原生「插件」面板视觉和交互体验一致的技能管理入口，统一管理内置、本地与市场技能，内置 SkillHub / ClawHub 市场，并支持添加自定义 Git 仓库与 `.well-known` JSON 索引源。
 
 ![「我的」页：按来源分组的技能列表与所选技能的详情和启停操作](docs/assets/installed-page.png)
 
@@ -12,7 +12,7 @@
 
 - **统一技能入口**：内置、本地与市场安装的技能集中在同一处，按真实来源自动归类，同名技能只保留实际生效的一条。
 - **原生面板体验**：页面布局、工具栏、控件与交互沿用 DSH「插件」面板的习惯，与宿主其余页面保持一致。
-- **SkillHub 市场集成**：在「发现」中浏览、检索并一键安装 SkillHub 镜像里的技能，已安装的条目可原地升级。
+- **多来源市场与自定义索引源**：在「发现」中浏览、检索并一键安装来自 SkillHub / ClawHub 与自定义索引源的技能，已安装的条目可原地升级；可添加自定义 Git 仓库与 `.well-known` JSON 索引源，并按需显示或隐藏内置源。
 - **安全启停与更新**：启用或停用只改必要的开关字段，不重写整个文件；更新失败自动回滚到原版本。
 
 ## 安装指南
@@ -50,7 +50,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 
 ![「发现」页：工具栏含来源、搜索、排序、视图切换与刷新，下方是分类筛选与技能列表](docs/assets/market-page.png)
 
-- **浏览与检索**：按来源（所有来源 / SkillHub / ClawHub）切换，配合关键词搜索、场景分类筛选、排序（默认排序 / 最近更新 / 下载量 / 收藏量）、手动刷新，以及工具栏右侧的列表（默认）/ 网格视图切换。
+- **浏览与检索**：按来源（内置 SkillHub / ClawHub 与自定义索引源）切换，并可在「管理索引源…」中添加自定义 Git / `.well-known` JSON 源或隐藏不需要的内置源；配合关键词搜索、场景分类筛选、排序（默认排序 / 最近更新 / 下载量 / 收藏量）、手动刷新，以及工具栏右侧的列表（默认）/ 网格视图切换。
 - **安装**：技能安装到 `$DSH_HOME/skills/<name>`（默认 `~/.dsh/skills/<name>`），目录名取自包内 `SKILL.md` 声明的 `name`；安装完成后在新建的对话会话中即可直接调用。
 - **更新与卸载**：有新版时可在市场卡片、列表行或详情页点 **「更新」**，原地替换目录并保留启用状态；点 **「卸载」** 会同时清理技能目录与安装记录。详情里的 **「重新检查」** 可立即检查上游版本。
 
@@ -61,7 +61,7 @@ dsh plugin --profile <your-profile-name> add @ztqing4agents/dsh-skill-panel
 - **同名不覆盖**：目标目录已有同名技能时，安装会被拦截并提示路径；请先移除旧目录或改用更新。
 - **软链只读**：以软链引入的本地技能标记为「软链·只读」，不提供开关，服务端也拒绝写入。
 
-其余细节（按来源分区判定、内置技能开关的作用域、离线表现、访问范围）见 [架构契约](docs/contracts/architecture.md)、[接口契约](docs/contracts/backend-api.md) 与 [前端契约](docs/contracts/client.md)。
+其余细节（按来源分区判定、内置技能开关的作用域、离线表现、访问范围）见 [架构契约](docs/contracts/architecture.md)、[接口契约](docs/contracts/backend-api.md)、[前端契约](docs/contracts/client.md) 与 [索引源契约](docs/contracts/index-sources.md)。
 
 ## 本地开发
 
